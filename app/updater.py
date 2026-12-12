@@ -17,9 +17,13 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.1.2"
+APP_VERSION = "7.2.0"
 PATCH_NOTES = """
-- Rules: new variables to use in your rules: ping (with ping on in Processing), your heart rate status, source and averages (since GD Quiet opened, and on this level, including at your deaths), whether Geometry Dash is open, level sync, Tracker, OBS and Pulsoid status, whether an update is waiting, and GD Quiet's version
+- New: Runs on the Levels tab. Your best runs (like 0-67 and 32-100), runs to the end from start positions (like 40-100 x3), how often you get past each part of the level with the hardest part marked, and your best % from 0 each day
+- New: Stream Deck and chat-bot links on the OBS tab (off until you turn them on). Buttons that pause watching, mute, change the mute %, save a clip or run one of your rules, and links that answer with a line for your chat, like "Best on Bloodbath: 87%"
+- Rules: new triggers: dying a number of times without a new best, attempt milestones, every few minutes, heart rate dropping, ping going up, and rules you only run by hand or from a Stream Deck button
+- Rules: new actions: switch OBS scene, show or hide an OBS source, and post in a Discord channel (paste a channel webhook link on the Rules tab; posts can't ping anyone)
+- Rules: Try it shows what a rule would do right now without doing it, Copy and Paste a rule let you share rules, and there are more examples to start from
 """.strip()
 GITHUB_REPO = "kodymcmonagle808-cmd/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
