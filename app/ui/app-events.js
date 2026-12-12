@@ -535,6 +535,28 @@ function bindEvents() {
       } catch (_) {}
     }
   });
+  let runsClearArmed = false;
+  let runsClearTimer = null;
+  $("runs-clear-btn").addEventListener("click", async () => {
+    const btn = $("runs-clear-btn");
+    clearTimeout(runsClearTimer);
+    if (!runsClearArmed) {
+      runsClearArmed = true;
+      btn.textContent = "Click again to clear";
+      runsClearTimer = setTimeout(() => {
+        runsClearArmed = false;
+        btn.textContent = "Clear runs";
+      }, 3000);
+      return;
+    }
+    runsClearArmed = false;
+    btn.textContent = "Clear runs";
+    if (deathData && deathData.key) {
+      try {
+        renderDeaths(await api().reset_runs(deathData.key));
+      } catch (_) {}
+    }
+  });
   let perfResetArmed = false;
   let perfResetTimer = null;
   $("perf-reset-btn").addEventListener("click", async () => {

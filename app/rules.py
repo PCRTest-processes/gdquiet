@@ -62,6 +62,24 @@ TRIGGERS: dict[str, tuple[str, str]] = {
     "game_closes": ("Geometry Dash closes", ""),
     "watching_on": ("Watching turns on", ""),
     "watching_off": ("Watching turns off", ""),
+    # 7.2.0
+    "deaths_without_best": ("I die this many times without a new best", "deaths"),
+    "attempts_reach": ("Attempts on this level reach", "attempts"),
+    "every_minutes": ("Every few minutes", "minutes"),
+    "heart_below": ("My heart rate drops below", "BPM"),
+    "ping_above": ("Ping goes above", "ms"),
+    "manual": ("Only by hand (Run now or a Stream Deck link)", ""),
+}
+
+# The number each kind of trigger takes: (lowest, highest).
+TRIGGER_RANGES: dict[str, tuple[float, float]] = {
+    "%": (0.0, 100.0),
+    "BPM": (0.0, 1000.0),
+    "FPS": (0.0, 1000.0),
+    "deaths": (1.0, 10000.0),
+    "attempts": (1.0, 1000000.0),
+    "minutes": (1.0, 1440.0),
+    "ms": (0.0, 10000.0),
 }
 
 # name: (label, kind) with kind "number", "text" or "yes/no"
@@ -115,6 +133,10 @@ VARIABLES: dict[str, tuple[str, str]] = {
     "pulsoid.connected": ("Pulsoid connected", "yes/no"),
     "update.available": ("A GD Quiet update is waiting", "yes/no"),
     "app.version": ("GD Quiet's version", "text"),
+    # 7.2.0
+    "level.deaths_since_best": ("Deaths on this level since your last new best (runs from the start)", "number"),
+    "level.runs_to_end": ("Runs to the end on this level, from 0 or a start position (Levels tab: Runs)", "number"),
+    "session.minutes": ("Minutes since GD Quiet opened", "number"),
 }
 
 # op: label (in code: the op itself; "is" and "is not" are read as == and !=)
@@ -149,8 +171,21 @@ ACTIONS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "sync_tracker": ("Sync my Tracker sheet", []),
     "sync_levels": ("Sync my levels", []),
     "wait": ("Wait", [("value", "number", "seconds")]),
+    # 7.2.0
+    "obs_scene": ("Switch OBS scene", [("scene", "text", "scene name, as in OBS")]),
+    "obs_source": ("Show or hide an OBS source", [("source", "text", "source name, in the current scene"),
+                                                 ("on", "on/off", "")]),
+    "discord_post": ("Post in a Discord channel (webhook)", [("text", "text", "message")]),
 }
 SOUNDS = ("best", "mute", "unmute")
+# Actions that need their text: (param, what the error says).
+_NEEDS_TEXT = {
+    "alert": ("text", "An alert needs a message."),
+    "app_volume": ("app", "Set an app's mute level needs the app's name."),
+    "obs_scene": ("scene", "Switch OBS scene needs the scene's name."),
+    "obs_source": ("source", "Show or hide an OBS source needs the source's name."),
+    "discord_post": ("text", "Post in Discord needs a message."),
+}
 
 
 def new_rule_id() -> str:
@@ -230,10 +265,8 @@ def clean_action(raw: Any) -> dict[str, Any]:
             if param == "app":
                 text = text.lower()[:80]
             out[param] = text
-    if kind == "alert" and not out.get("text"):
-        raise RuleError("An alert needs a message.")
-    if kind == "app_volume" and not out.get("app"):
-        raise RuleError("Set an app's mute level needs the app's name.")
+    if kind in _NEEDS_TEXT and not out.get(_NEEDS_TEXT[kind][0]):
+        raise RuleError(_NEEDS_TEXT[kind][1])
     return out
 
 
@@ -253,8 +286,8 @@ def clean_rule(raw: Any) -> dict[str, Any]:
     trigger: dict[str, Any] = {"event": event}
     unit = TRIGGERS[event][1]
     if unit:
-        hi = 100.0 if unit == "%" else 1000.0
-        trigger["value"] = _number(when.get("value"), f"{TRIGGERS[event][0]}", 0.0, hi)
+        lo, hi = TRIGGER_RANGES.get(unit, (0.0, 1000.0))
+        trigger["value"] = _number(when.get("value"), f"{TRIGGERS[event][0]}", lo, hi)
     conds: list[Any] = _part(raw, "if", list)
     if len(conds) > MAX_CONDITIONS:
         raise RuleError(f"A rule can have at most {MAX_CONDITIONS} conditions.")
@@ -486,7 +519,7 @@ def _parse_action(tokens: list[str], number: int) -> dict[str, Any]:
     needed = [p[0] for p in params if p[1] in ("number", "on/off") or (kind == "app_volume" and p[0] == "app")]
     if any(p not in raw for p in needed):
         example = {"mute_at": "mute_at 60", "wait": "wait 2", "watching": "watching on",
-                   "app_volume": 'app_volume "spotify.exe" 20'}.get(kind, kind)
+                   "app_volume": 'app_volume "spotify.exe" 20', "obs_source": 'obs_source "Webcam" off'}.get(kind, kind)
         raise RuleError(f"{kind} needs a value, like: {example}.", number)
     try:
         return clean_action(raw)
@@ -610,13 +643,27 @@ def rule_code(rule: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _unit_text(unit: str, value: Any) -> str:
+    if not unit:
+        return ""
+    if unit == "%":
+        return f" {show_value(value)}%"
+    if unit in ("deaths", "attempts"):
+        return f" ({show_value(value)})" if unit == "deaths" else f" {show_value(value)}"
+    return f" {show_value(value)} {unit}"
+
+
 def describe(rule: dict[str, Any]) -> str:
     """One line for the list: "When I die, if ..., then: alert, sound"."""
     when = rule.get("when") or {}
     label, unit = TRIGGERS.get(str(when.get("event")), ("?", ""))
-    text = f"When {label if label.startswith('I ') else label[0].lower() + label[1:]}"
-    if unit:
-        text += f" {show_value(when.get('value'))}{'%' if unit == '%' else ' ' + unit}"
+    event = str(when.get("event"))
+    if event == "every_minutes":
+        text = f"Every {show_value(when.get('value'))} min"
+    elif event == "manual":
+        text = "By hand"
+    else:
+        text = f"When {label if label.startswith('I ') else label[0].lower() + label[1:]}" + _unit_text(unit, when.get("value"))
     conds = rule.get("if") or []
     if conds:
         joined = (" or " if rule.get("match") == "any" else " and ").join(

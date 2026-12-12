@@ -923,7 +923,10 @@
             <div class="panel-group">
               <div class="panel-head-row">
                 <div class="panel-title">Your rules</div>
-                <button type="button" class="btn primary sm" id="rl-new">New rule</button>
+                <div class="rl-head-btns">
+                  <button type="button" class="btn ghost sm" id="rl-paste" title="Paste a rule someone shared (its code)">Paste a rule</button>
+                  <button type="button" class="btn primary sm" id="rl-new">New rule</button>
+                </div>
               </div>
               <div class="panel pad-rows">
                 <div class="togrow"><div><span>Run my rules</span><span class="sub-desc">Turn this off to stop every rule at once.</span></div>
@@ -947,8 +950,10 @@
                   <div class="sub-desc">One rule: <code>rule "name"</code>, <code>when ...</code>, an optional <code>if ...</code>, then <code>do</code> with one action per line, an optional <code>otherwise</code>, and <code>end</code>. Lines starting with # are notes.</div>
                 </div>
                 <div class="rl-error" id="rl-error" role="alert"></div>
+                <div class="rl-try" id="rl-try" hidden></div>
                 <div class="rl-editor-foot">
                   <button type="button" class="btn primary sm" id="rl-save">Save rule</button>
+                  <button type="button" class="btn ghost sm" id="rl-try-btn" title="See what the rule would do right now, without doing it">Try it</button>
                   <button type="button" class="btn ghost sm" id="rl-cancel">Cancel</button>
                 </div>
               </div>
@@ -967,11 +972,29 @@
               <div class="panel pad"><div class="rl-log" id="rl-log"></div></div>
             </div>
             <div class="panel-group">
+              <div class="panel-head-row">
+                <div class="panel-title">Discord channel</div>
+                <span class="okbadge off" id="rl-hook-badge"><span class="dot"></span><span id="rl-hook-badge-txt">Not set</span></span>
+              </div>
+              <div class="panel pad">
+                <p class="sub-desc rl-vars-note">For the <b>Post in a Discord channel</b> action. In Discord: the channel's settings &rsaquo; <b>Integrations</b> &rsaquo; <b>Webhooks</b> &rsaquo; <b>New Webhook</b> &rsaquo; <b>Copy Webhook URL</b>, then paste it here. Saved encrypted to your Windows account, and never put in a rule's code, so sharing a rule doesn't share it. Posts can't ping anyone.</p>
+                <div class="urlrow">
+                  <input class="inp" id="rl-hook" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/..." aria-label="Discord webhook link" />
+                  <button type="button" class="btn ghost sm" id="rl-hook-save">Save</button>
+                  <button type="button" class="btn ghost sm" id="rl-hook-test">Send a test</button>
+                  <button type="button" class="btn ghost sm" id="rl-hook-clear">Remove</button>
+                </div>
+                <div class="sub-desc rl-hook-msg" id="rl-hook-msg"></div>
+              </div>
+            </div>
+            <div class="panel-group">
               <div class="panel-title">Good to know</div>
               <div class="panel pad tk-note">
                 <p>"This attempt" actions (mute, unmute, mute at a %) last until the attempt ends or you leave the level. Then your normal settings take over again.</p>
                 <p>Rules only do what GD Quiet already does. None of them presses keys or sends anything to Geometry Dash, so they can't play for you (that's against Pointercrate's and AREDL's rules).</p>
                 <p>Rules started by muting, unmuting or watching run at most once a second each, and all rules together at most 20 times in 10 seconds, so two rules can't keep starting each other.</p>
+                <p><b>Copy</b> on a rule gives its code to share; <b>Paste a rule</b> adds one someone shared (check what it does before you save it). <b>Try it</b> shows what a rule would do right now without doing anything.</p>
+                <p>OBS actions use the WebSocket port and password on the OBS tab. Switching scenes or hiding a source changes what OBS shows from then on: it never edits a recording.</p>
               </div>
             </div>
           </div>
@@ -1113,6 +1136,30 @@
                 </div>
               </div>
             </div>
+
+            <div class="panel-group">
+              <div class="panel-head-row">
+                <div class="panel-title">Stream Deck &amp; chat bots</div>
+                <span class="okbadge off" id="deck-badge"><span class="dot"></span><span id="deck-badge-txt">Off</span></span>
+              </div>
+              <div class="panel pad-rows">
+                <div class="togrow">
+                  <div><span>Stream Deck links</span><span class="sub-desc">Links on this PC that pause watching, mute, save a clip or run a rule, and links that answer with a line of text for your chat (your best, attempts, runs). They only work on this PC, and only with the key in them. Off until you turn it on.</span></div>
+                  <button type="button" class="toggle" id="deck-toggle" aria-label="Stream Deck links"></button>
+                </div>
+                <div id="deck-body" hidden>
+                  <p class="cap-note deck-howto"><b>Stream Deck:</b> add a <b>Website</b> action, paste a link and turn on <b>GET request in background</b>. <b>Streamer.bot, Mix It Up or a chat bot:</b> have it fetch a text link and post what comes back in chat. A rule's own link is under <b>Copy link</b> on the Rules tab.</p>
+                  <div class="deck-sub">Buttons</div>
+                  <div class="deck-list" id="deck-actions"></div>
+                  <div class="deck-sub">Text for chat</div>
+                  <div class="deck-list" id="deck-texts"></div>
+                  <div class="deck-foot">
+                    <span class="sub-desc">Each link has your key in it: keep them off stream. New links makes the old ones stop working.</span>
+                    <button type="button" class="btn ghost sm" id="deck-new-btn">New links</button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="stack">
@@ -1244,6 +1291,28 @@
                   </div>
                 </div>
                 <p class="cap-note death-note">Only full runs count (from the start, not practice or start positions). Kept on this PC.</p>
+              </div>
+            </div>
+
+            <div class="panel-group">
+              <div class="panel-title">Runs</div>
+              <div class="panel pad">
+                <div class="death-empty" id="runs-empty">Play a level, from the start or from a start position: GD Quiet records where each run starts and ends here.</div>
+                <div id="runs-body" hidden>
+                  <div class="death-summary runs-top" id="runs-summary"></div>
+                  <div class="runs-sub">Best runs <span class="sub-desc">The furthest you got from each start</span></div>
+                  <div class="runs-chips" id="runs-best"></div>
+                  <div class="runs-sub">Runs to the end</div>
+                  <div class="runs-chips" id="runs-end"></div>
+                  <div class="runs-sub">How often you get past each part <span class="sub-desc">From your last 3,000 runs</span></div>
+                  <div class="hr-cbox runs-cbox" id="runs-sections"></div>
+                  <div class="runs-sub">Best % from 0, by day</div>
+                  <div class="hr-cbox runs-cbox" id="runs-days"></div>
+                  <div class="death-actions">
+                    <button type="button" class="btn ghost sm" id="runs-clear-btn">Clear runs</button>
+                  </div>
+                </div>
+                <p class="cap-note death-note">Counts runs from the start and from start positions or practice checkpoints. Kept on this PC.</p>
               </div>
             </div>
 

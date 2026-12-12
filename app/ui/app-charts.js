@@ -92,7 +92,8 @@ function chEmpty(box, text) {
 function chLine(box, o) {
   const all = o.series.flatMap((s) => s.points.filter((p) => p[1] !== null && p[1] !== undefined).map((p) => p[1]));
   if (!all.length) return chEmpty(box, o.empty);
-  const f = chFrame(box, { ...o, ymin: o.ymin !== undefined ? o.ymin : Math.min(...all) - 4, ymax: Math.max(...all) + 4 });
+  const f = chFrame(box, { ...o, ymin: o.ymin !== undefined ? o.ymin : Math.min(...all) - 4,
+    ymax: o.ymax !== undefined ? o.ymax : Math.max(...all) + 4 });
   (o.bands || []).forEach(([a, b]) => f.add("rect", { x: f.X(a), y: f.T, width: Math.max(1, f.X(b) - f.X(a)),
     height: f.H - f.T - f.B, fill: "rgba(236,111,105,.09)" }));
   o.series.forEach((s) => {

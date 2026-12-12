@@ -7,13 +7,19 @@ Events come from what GD Quiet already follows (runs, deaths, bests, levels,
 muting, watching) and from a small loop for the rest (heart rate, FPS, the game
 opening). A matching rule's actions run on their own thread, so a "wait" never
 holds anything up. Actions only use what GD Quiet already does: nothing is ever
-sent to Geometry Dash.
+sent to Geometry Dash. Two actions reach outside this PC's apps, and only when
+the player sets them up: a Discord webhook post (to the channel whose webhook
+link they saved here) and OBS requests (OBS on this PC).
 """
 
 from __future__ import annotations
 
+import json
+import re
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections import deque
 from typing import Any
 
@@ -29,6 +35,8 @@ from updater import APP_VERSION
 from window_audio import play_chime
 
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+# A Discord channel's webhook link (Discord: channel settings > Integrations > Webhooks).
+WEBHOOK_RE = re.compile(r"https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/api/webhooks/\d{5,25}/[A-Za-z0-9_-]{20,120}")
 
 
 class RulesMixin(AppPart):
@@ -43,6 +51,8 @@ class RulesMixin(AppPart):
     FPS_REARM_S = 10.0
     GAME_CHECK_S = 2.0
     GAME_IDLE_CHECK_S = 5.0
+    POST_GAP_S = 3.0              # Discord posts: at most one every this many seconds
+    POST_TIMEOUT_S = 8.0
 
     def _rules_init(self) -> None:
         """Called once from GDQuietWebApp.__init__ (before the watcher starts)."""
@@ -60,6 +70,12 @@ class RulesMixin(AppPart):
                                             "game": None, "game_checked": 0.0, "watching": None}
         self._rule_stop = threading.Event()
         self._rule_heart_cache: tuple[float, str, dict[str, Any]] = (0.0, "", {})
+        # Deaths since the last new best, per level (runs from the start): "I die N times without a new best".
+        self._rule_streak: dict[str, int] = {}
+        self._rule_opened_at = time.monotonic()
+        self._rule_post_at = -1e9
+        self._rule_post_lock = threading.Lock()
+        self._rule_edges.update({"heart_below": {}, "ping_above": {}, "ping_seen": None, "attempts": None, "every": {}})
 
     # ---- saved rules ----
 
@@ -142,6 +158,9 @@ class RulesMixin(AppPart):
             "memory.on": memory_on,
             "session.deaths": self._rule_session["deaths"],
             "session.attempts": self._rule_session["attempts"],
+            "session.minutes": int((time.monotonic() - self._rule_opened_at) // 60),
+            "level.deaths_since_best": self._rule_streak.get(key, 0) if key else None,
+            "level.runs_to_end": self._runs_to_end(key),
             "time.hour": now.tm_hour,
             "time.minute": now.tm_min,
             "time.weekday": WEEKDAYS[now.tm_wday],
@@ -149,6 +168,14 @@ class RulesMixin(AppPart):
         }
         values.update(extra or {})
         return values
+
+    def _runs_to_end(self, key: str) -> int | None:
+        if not key:
+            return None
+        try:
+            return self.run_stats.completions(key)
+        except Exception:
+            return None
 
     HEART_STATS_CACHE_S = 5.0
 
@@ -220,6 +247,8 @@ class RulesMixin(AppPart):
     def _rules_event(self, event: str, **params: Any) -> None:
         """Something happened: run the rules it starts. Never raises (it's called from
         the reading thread)."""
+        if event == "manual":
+            return   # "Only by hand" rules run from Run now or a Stream Deck link, never from an event
         try:
             matching = self._rules_using(event)
             if not matching:
@@ -227,12 +256,9 @@ class RulesMixin(AppPart):
             values = self._rule_values({"event.percent": params.get("percent")})
             for rule in matching:
                 value = (rule.get("when") or {}).get("value")
-                if event == "heart_above" and value is not None and params.get("crossed") is not None:
-                    if params["crossed"] != value:
-                        continue
-                if event == "fps_below" and value is not None and params.get("below") is not None:
-                    if params["below"] != value:
-                        continue
+                # Triggers with a number (heart rate, FPS, ping, counts): only the rules for the number crossed.
+                if params.get("match") is not None and value is not None and params["match"] != value:
+                    continue
                 self._rule_fire(rule, values)
         except Exception as exc:
             log().warning("Rules: %s failed: %s", event, exc)
@@ -359,7 +385,105 @@ class RulesMixin(AppPart):
         if kind == "wait":
             self._rule_stop.wait(max(0.0, min(R.MAX_WAIT_S, float(action.get("value") or 0.0))))
             return ""
+        if kind == "obs_scene":
+            return self.obs_clipper.command("scene", R.fill_in(str(action.get("scene") or ""), values))
+        if kind == "obs_source":
+            return self.obs_clipper.command("source", R.fill_in(str(action.get("source") or ""), values), bool(action.get("on")))
+        if kind == "discord_post":
+            return self._post_discord(R.fill_in(str(action.get("text") or ""), values))
         return ""
+
+    # ---- Discord webhook ----
+
+    def _post_discord(self, text: str) -> str:
+        url = self._secret("rules_webhook_enc")
+        if not url:
+            return "no Discord webhook set (Rules tab)"
+        text = text.strip()
+        if not text:
+            return "nothing to post"
+        with self._rule_post_lock:
+            now = time.monotonic()
+            if now - self._rule_post_at < self.POST_GAP_S:
+                return "Discord post skipped (one every few seconds)"
+            self._rule_post_at = now
+        # No pings: a rule can't @everyone or @someone, whatever its text says.
+        body = json.dumps({"content": text[:1900], "username": "GD Quiet", "allowed_mentions": {"parse": []}}).encode("utf-8")
+        request = urllib.request.Request(url, data=body, method="POST", headers={
+            "Content-Type": "application/json", "User-Agent": "GDQuiet (rules)"})
+        try:
+            with urllib.request.urlopen(request, timeout=self.POST_TIMEOUT_S) as response:
+                response.read(1024)
+            return "posted in Discord"
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403, 404):
+                return "Discord post failed: the webhook link doesn't work any more (deleted?)"
+            if exc.code == 429:
+                return "Discord post skipped: Discord asked to slow down"
+            return f"Discord post failed (HTTP {exc.code})"
+        except Exception:
+            return "Discord post failed: couldn't reach Discord"
+
+    def set_rules_webhook(self, url: Any) -> dict[str, Any]:
+        """The Discord webhook link rules post to (kept encrypted on this PC). Empty removes it."""
+        text = str(url or "").strip() if isinstance(url, str) else ""
+        if text and not WEBHOOK_RE.fullmatch(text):
+            return {**self.get_rules(), "error": "That isn't a Discord webhook link. In Discord: channel settings > "
+                                                 "Integrations > Webhooks > Copy Webhook URL."}
+        try:
+            self._set_secret("rules_webhook_enc", text)
+        except Exception:
+            return {**self.get_rules(), "error": "Couldn't save the webhook link."}
+        log().info("Rules: Discord webhook %s", "saved" if text else "removed")
+        return self.get_rules()
+
+    def test_rules_webhook(self) -> dict[str, Any]:
+        """The webhook's "Send a test" button: one plain message to that channel."""
+        result = self._post_discord("GD Quiet is connected: rules can post here.")
+        return {**self.get_rules(), "webhook_result": result}
+
+    # ---- trying a rule without doing anything ----
+
+    def test_rule(self, rule: Any) -> dict[str, Any]:
+        """The editor's "Try it": which part would run right now and what it would do,
+        without doing any of it (nothing is muted, posted, clipped or switched)."""
+        try:
+            clean = R.clean_rule(rule)
+        except R.RuleError as exc:
+            return {"error": str(exc)}
+        when = clean["when"]
+        extra: dict[str, Any] = {}
+        if when["event"] in ("died", "new_best", "percent_reaches", "level_complete"):
+            # What the event would bring: the % it happened at.
+            runs = self.runs
+            pct = 100.0 if when["event"] == "level_complete" else (
+                when.get("value") if when["event"] == "percent_reaches" else (runs.peak if getattr(runs, "_started", False) else None))
+            extra["event.percent"] = pct
+        values = self._rule_values(extra)
+        conditions = [{
+            "text": f"{c['var']} {R.OPS[c['op']]}" + ("" if c["op"] in ("isset", "isempty") else f" {R.show_value(c.get('value'))}"),
+            "now": R.show_value(values.get(c["var"])),
+            "true": R.condition_true(c, values),
+        } for c in clean["if"]]
+        branch = "do" if R.conditions_true(clean, values) else "else"
+        steps = [self._describe_action(a, values) for a in clean[branch]]
+        return {"branch": branch, "conditions": conditions, "steps": steps}
+
+    def _describe_action(self, action: dict[str, Any], values: dict[str, Any]) -> str:
+        kind = action["do"]
+        label = R.ACTIONS[kind][0]
+        bits = []
+        for param, ptype, _label in R.ACTIONS[kind][1]:
+            value = action.get(param)
+            if ptype == "on/off":
+                bits.append("on" if value else "off")
+            elif ptype == "number":
+                bits.append(R.show_value(value) + ("s" if kind == "wait" else "%"))
+            elif param in ("text", "scene", "source"):
+                bits.append(f'"{R.fill_in(str(value or ""), values)}"')
+            elif value:
+                bits.append(str(value))
+        return label + (": " + ", ".join(bits) if bits else "")
 
     # ---- the loop for heart rate, FPS, the game and watching ----
 
@@ -387,8 +511,27 @@ class RulesMixin(AppPart):
             for value in {float((r.get("when") or {}).get("value") or 0) for r in heart_rules}:
                 above = isinstance(bpm, (int, float)) and bpm > value
                 if above and not edges["heart_above"].get(value):
-                    self._rules_event("heart_above", crossed=value)
+                    self._rules_event("heart_above", match=value)
                 edges["heart_above"][value] = above
+
+        below_rules = self._rules_using("heart_below")
+        if below_rules:
+            try:
+                bpm = self.heart.live_bpm
+            except Exception:
+                bpm = None
+            for value in {float((r.get("when") or {}).get("value") or 0) for r in below_rules}:
+                if not isinstance(bpm, (int, float)):
+                    edges["heart_below"][value] = None   # no reading: coming back low isn't "dropping"
+                    continue
+                below = bpm < value
+                if below and edges["heart_below"].get(value) is False:
+                    self._rules_event("heart_below", match=value)
+                edges["heart_below"][value] = below
+
+        self._rules_tick_ping()
+        self._rules_tick_attempts()
+        self._rules_tick_every(now)
 
         fps_rules = self._rules_using("fps_below")
         if fps_rules:
@@ -407,7 +550,7 @@ class RulesMixin(AppPart):
                 fired = edges["fps_fired_at"].get(value, -1e9)
                 if now - since[value] >= self.FPS_BELOW_FOR_S and now - fired >= self.FPS_REARM_S:
                     edges["fps_fired_at"][value] = now
-                    self._rules_event("fps_below", below=value)
+                    self._rules_event("fps_below", match=value)
 
         # Checked always (the game.open variable), more often when a rule waits for it.
         game_rules = bool(self._rules_using("game_opens", "game_closes"))
@@ -422,6 +565,68 @@ class RulesMixin(AppPart):
             if game_rules and edges["game"] is not None and running is not None and running != edges["game"]:
                 self._rules_event("game_opens" if running else "game_closes")
             edges["game"] = running
+
+    def _rules_tick_ping(self) -> None:
+        """Ping goes above: each new ping (every 30 s, with ping measuring on) that's over the number
+        after one that wasn't."""
+        edges = self._rule_edges
+        rules = self._rules_using("ping_above")
+        if not rules:
+            return
+        with self.cfg_lock:
+            if not self.cfg.get("perf_ping_enabled", False):
+                return
+        try:
+            pings = list(self.perf.pings)
+        except Exception:
+            return
+        if not pings or pings[-1][0] == edges["ping_seen"]:
+            return
+        edges["ping_seen"], ms = pings[-1][0], pings[-1][1]
+        for value in {float((r.get("when") or {}).get("value") or 0) for r in rules}:
+            above = isinstance(ms, (int, float)) and ms > value
+            if above and edges["ping_above"].get(value) is False:
+                self._rules_event("ping_above", match=value)
+            edges["ping_above"][value] = above
+
+    def _rules_tick_attempts(self) -> None:
+        """Attempts on this level reach N: the level's count going from below N to N or more."""
+        edges = self._rule_edges
+        rules = self._rules_using("attempts_reach")
+        key = self._active_level_key
+        if not rules or not key:
+            edges["attempts"] = None
+            return
+        with self.cfg_lock:
+            profile = (self.cfg.get("level_profiles") or {}).get(key)
+            profile = dict(profile) if isinstance(profile, dict) else None
+        if profile is None:
+            edges["attempts"] = None
+            return
+        gd_att = profile.get("gd_attempts")
+        count = int(gd_att) if isinstance(gd_att, (int, float)) and gd_att > 0 else int(profile.get("attempts") or 0)
+        last = edges["attempts"]
+        edges["attempts"] = (key, count)
+        if last is None or last[0] != key or count <= last[1]:
+            return   # another level, the first look, or no new attempts
+        for value in {float((r.get("when") or {}).get("value") or 0) for r in rules}:
+            if last[1] < value <= count:
+                self._rules_event("attempts_reach", match=value)
+
+    def _rules_tick_every(self, now: float) -> None:
+        edges = self._rule_edges["every"]
+        rules = self._rules_using("every_minutes")
+        wanted = {float((r.get("when") or {}).get("value") or 0) for r in rules}
+        for value in list(edges):
+            if value not in wanted:
+                del edges[value]
+        for value in wanted:
+            if value < 1:
+                continue
+            started = edges.setdefault(value, now)   # counts from when the rule (or GD Quiet) started
+            if now - started >= value * 60.0:
+                edges[value] = now
+                self._rules_event("every_minutes", match=value)
 
     # ---- hooks (called from the reading flow) ----
 
@@ -438,11 +643,29 @@ class RulesMixin(AppPart):
             if event.get("type") == "run_end" and not event.get("completed"):
                 self._rule_session["deaths"] += 1
                 self._rules_event("died", percent=event.get("peak"))
+                self._rules_streak(event)
             elif event.get("type") == "complete":
                 self._rules_event("level_complete", percent=100.0)
+                if event.get("full") is not False and event.get("level"):
+                    self._rule_streak[str(event["level"])] = 0
         if new_attempt:
             self._rules_event("attempt_starts")
         self._rules_check_reached()
+
+    def _rules_streak(self, event: dict[str, Any]) -> None:
+        """Deaths since the last new best on this level, from runs that started at the beginning."""
+        key = str(event.get("level") or "")
+        if not key or event.get("full") is False:
+            return
+        if event.get("new_best"):
+            self._rule_streak[key] = 0
+            return
+        count = self._rule_streak.get(key, 0) + 1
+        self._rule_streak[key] = count
+        numbers = {float((r.get("when") or {}).get("value") or 0) for r in self._rules_using("deaths_without_best")}
+        for n in numbers:
+            if n >= 1 and count % int(n) == 0:
+                self._rules_event("deaths_without_best", percent=event.get("peak"), match=n)
 
     def _rules_check_reached(self) -> None:
         runs = self.runs
@@ -482,6 +705,9 @@ class RulesMixin(AppPart):
             "sounds": list(R.SOUNDS),
             "log": list(self._rule_log)[:20],
             "max_rules": R.MAX_RULES,
+            "webhook_set": bool(self._secret("rules_webhook_enc")),
+            # Stream Deck links (OBS tab): a rule's own link is this + "rule/<id>".
+            "deck_url": self._deck_base_url(),
         }
 
     def save_rule(self, rule: Any) -> dict[str, Any]:

@@ -5,7 +5,9 @@ Settings). GD Quiet connects to it on this PC only (127.0.0.1), logs in with
 the password shown there, and asks OBS to save its Replay Buffer: the last
 few seconds/minutes OBS keeps in memory become a video file, like pressing
 OBS's own "Save Replay" hotkey. Nothing else is sent, and only while the
-setting is on (it's off until turned on).
+setting is on (it's off until turned on). The only other requests are the
+ones a player's own rule asks for (Rules tab: switch scene, show or hide a
+source), sent when that rule runs.
 
 The WebSocket client is a small one written here (the protocol is simple and
 GD Quiet has no WebSocket library): one short connection per clip.
@@ -528,6 +530,31 @@ class ObsClipper:
             self._check(connected=True, auth=False)                # reached OBS, but the password is wrong or missing
         else:
             self._check(connected=False)
+
+    def command(self, kind: str, name: str, on: bool = True) -> str:
+        """A Rules action, on the caller's thread: "scene" switches OBS to scene `name`,
+        "source" shows (`on`) or hides source `name` in the scene OBS is showing.
+        Returns what happened, in words; never raises. Recordings are never touched."""
+        name = str(name or "").strip()[:200]
+        if not name:
+            return "no name given"
+        try:
+            with self._open() as obs:
+                self._check(connected=True, auth=True)
+                if kind == "scene":
+                    obs.request("SetCurrentProgramScene", {"sceneName": name})
+                    return f"OBS scene: {name}"
+                current = obs.request("GetCurrentProgramScene")
+                scene = str(current.get("currentProgramSceneName") or current.get("sceneName") or "")
+                try:
+                    item = obs.request("GetSceneItemId", {"sceneName": scene, "sourceName": name}).get("sceneItemId")
+                except ObsError:
+                    return f"OBS has no source named {name} in the scene {scene}"
+                obs.request("SetSceneItemEnabled", {"sceneName": scene, "sceneItemId": item, "sceneItemEnabled": bool(on)})
+                return f"OBS: {'showed' if on else 'hid'} {name}"
+        except ObsError as exc:
+            self._note_failure(str(exc))
+            return f"OBS: {exc}"
 
     @staticmethod
     def _replay_hint(message: str) -> str:

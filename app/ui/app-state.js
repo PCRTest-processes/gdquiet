@@ -222,6 +222,7 @@ function applyState(state) {
   renderMixer(state);
   renderClips(state);
   renderOverlay(state);
+  renderDeck(state);
 
   // Discord auto-deafen
   $("deafen-desc").textContent = `Automatically toggle Discord deafen past ${threshold}%, then undeafen on death, 100%, or exit.`;

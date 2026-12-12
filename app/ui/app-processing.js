@@ -186,15 +186,16 @@ function renderDeaths(d) {
   deathData = d;
   const sel = $("death-level");
   const levels = d.levels || [];
-  const sig = levels.map((l) => `${l.key}:${l.deaths}`).join("|");
+  const sig = levels.map((l) => `${l.key}:${l.deaths}:${l.name}`).join("|");
   if (sel.dataset.sig !== sig && document.activeElement !== sel) {
     sel.dataset.sig = sig;
     sel.innerHTML = levels
-      .map((l) => `<option value="${escapeHtml(l.key)}">${escapeHtml(l.name)} (${l.deaths})</option>`)
+      .map((l) => `<option value="${escapeHtml(l.key)}">${escapeHtml(l.name)}${l.deaths ? ` (${l.deaths})` : ""}</option>`)
       .join("");
   }
   if (document.activeElement !== sel && d.key) sel.value = d.key;
   sel.parentElement.hidden = !levels.length;
+  renderRuns(d.runs);
   const s = d.summary;
   $("death-empty").hidden = Boolean(s && s.total);
   $("death-body").hidden = !(s && s.total);
@@ -229,6 +230,95 @@ function renderDeaths(d) {
   const use = $("death-use-btn");
   use.hidden = !(d.saved_level && s.suggested !== null && s.suggested !== undefined);
   if (!use.hidden) use.textContent = `Use ${s.suggested}% for this level`;
+}
+
+// ---- Levels tab: runs by % range (run_stats.py) ----
+
+function runPct(v) {   // 40 -> "40", 62.5 -> "62.5"
+  return String(Math.round(Number(v) * 100) / 100);
+}
+
+function runChip(text, extra, cls) {
+  const c = document.createElement("span");
+  c.className = "runs-chip" + (cls ? " " + cls : "");
+  c.textContent = text;
+  if (extra) {
+    const x = document.createElement("span");
+    x.className = "x";
+    x.textContent = extra;
+    c.appendChild(x);
+  }
+  return c;
+}
+
+function runChips(box, chips, empty) {
+  box.textContent = "";
+  if (!chips.length) {
+    const n = document.createElement("span");
+    n.className = "runs-none";
+    n.textContent = empty;
+    box.appendChild(n);
+    return;
+  }
+  chips.forEach((c) => box.appendChild(c));
+}
+
+function renderRuns(r) {
+  const has = Boolean(r && (r.runs || r.completions));
+  $("runs-empty").hidden = has;
+  $("runs-body").hidden = !has;
+  if (!has) return;
+  const sig = JSON.stringify([r, $("runs-sections").clientWidth]);
+  if ($("runs-body").dataset.sig === sig) return;   // redrawing every 5 s would close a chart's tip
+  $("runs-body").dataset.sig = sig;
+
+  let text = `<b>${r.runs.toLocaleString()}</b> ${r.runs === 1 ? "run" : "runs"} recorded (${r.from_start.toLocaleString()} from the start).`;
+  if (r.best_from_0 !== null && r.best_from_0 !== undefined) text += ` Best from 0: <b>${escapeHtml(runPct(r.best_from_0))}%</b>.`;
+  if (r.hardest) {
+    text += ` Hardest part: <b>${r.hardest.from}-${r.hardest.to}%</b> (you get past it ${Math.round(r.hardest.rate * 100)}% of the time).`;
+  }
+  $("runs-summary").innerHTML = text;
+
+  runChips($("runs-best"), r.best_runs.map((b) => runChip(`${runPct(b.from)}-${runPct(b.to)}`, "", b.to >= 100 ? "end" : "")),
+    "None yet.");
+  runChips($("runs-end"), r.to_end.map((e) => runChip(`${e.from}-100`, `×${e.count}`, "end")),
+    "No runs to the end yet.");
+
+  const secs = r.sections;
+  const hard = r.hardest ? r.hardest.from : -1;
+  chBars($("runs-sections"), {
+    label: "How often you get past each part of the level", empty: "Not enough runs yet.", ymax: 100, height: 130,
+    yFmt: (v) => `${v}%`,
+    xTicks: [[0, "0%", "start"], [5, "25%"], [10, "50%"], [15, "75%"], [20, "100%", "end"]],
+    series: [{ name: "Got past", color: CH_MENU }],
+    rows: secs.map((s) => ({
+      values: [s.rate === null ? 0 : Math.max(1, s.rate * 100)],
+      colors: [s.from === hard ? CH_LEVEL : CH_MENU],
+      tip: s.rate === null
+        ? [`${s.from}-${s.to}%`, s.tries ? `Only ${s.tries} ${s.tries === 1 ? "try" : "tries"} so far` : "No tries yet"]
+        : [`${s.from}-${s.to}%`, `Got past ${s.passed} of ${s.tries} tries (${Math.round(s.rate * 100)}%)`],
+    })),
+  });
+
+  const days = r.days.filter((d) => d.best !== null);
+  const dayNum = (day) => {
+    const [y, m, dd] = day.split("-").map(Number);
+    return Math.round(new Date(y, m - 1, dd).getTime() / 86400000);
+  };
+  const pts = days.map((d) => [dayNum(d.day), d.best]);
+  const byNum = new Map(days.map((d) => [dayNum(d.day), d]));
+  const xmin = pts.length ? pts[0][0] : 0, xmax = pts.length ? Math.max(pts[pts.length - 1][0], xmin + 1) : 1;
+  chLine($("runs-days"), {
+    label: "Best % from 0 each day", empty: "No runs from the start yet.", height: 130, ymin: 0, ymax: 100, xmin, xmax, gap: 1.5,
+    yFmt: (v) => `${v}%`, valueFmt: (v) => `${runPct(v)}%`,
+    xTicks: days.length ? [[xmin, hrDayLabel(days[0].day), "start"], [xmax, hrDayLabel(days[days.length - 1].day), "end"]] : [],
+    xLabel: (x) => (byNum.has(x) ? hrDayLabel(byNum.get(x).day) : ""),
+    extra: (x) => {
+      const d = byNum.get(x);
+      return d ? [`${d.runs} ${d.runs === 1 ? "run" : "runs"}${d.completions ? `, ${d.completions} to the end` : ""}`] : [];
+    },
+    series: [{ name: "Best from 0", color: CH_MENU, points: pts }],
+  });
 }
 
 async function deathLoop() {

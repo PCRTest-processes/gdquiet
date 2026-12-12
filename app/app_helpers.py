@@ -166,7 +166,7 @@ RESET_KEEPS_KEYS = (
     "heart_online_id", "heart_online_key_enc", "google_refresh_enc", "pulsoid_token_enc",
     "obs_ws_password_enc", "heart_widget_url_enc", "heart_widget_host", "heart_ble_address", "heart_ble_name",
     "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
-    "stats_install_id",
+    "stats_install_id", "rules_webhook_enc", "deck_token",
 )
 
 # Keys Geometry Dash reacts to while you play: jump, move, restart, pause and the

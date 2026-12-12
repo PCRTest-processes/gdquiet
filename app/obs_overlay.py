@@ -5,7 +5,7 @@ import math
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from typing import Any, Callable
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 
 OVERLAY_HTML = """<!doctype html>
@@ -231,8 +231,17 @@ setInterval(refresh,500);
 """
 
 
+# What a Stream Deck link returns: (HTTP status, body, content type).
+DeckAnswer = tuple[int, bytes, str]
+
+
 class OverlayServer:
-    """Local-only HTTP server for the OBS browser-source status overlay."""
+    """Local-only HTTP server for the OBS browser-source status overlay, and the
+    Stream Deck / chat-bot links (/deck/<key>/...) when those are turned on.
+
+    `serve_overlay()` says whether the overlay page and its API are on (the server
+    can run for the links alone). `on_deck(key, parts)` answers a link: the key in
+    it and the rest of its path, split at "/"."""
 
     def __init__(
         self,
@@ -240,6 +249,8 @@ class OverlayServer:
         on_control: Callable[[dict[str, Any]], bool],
         host: str = "127.0.0.1",
         port: int = 8765,
+        serve_overlay: Callable[[], bool] | None = None,
+        on_deck: Callable[[str, list[str]], DeckAnswer] | None = None,
     ) -> None:
         if host not in {"127.0.0.1", "localhost"}:
             raise ValueError("The OBS overlay server must bind to loopback.")
@@ -247,6 +258,8 @@ class OverlayServer:
         self.port = int(port)
         self._get_status = get_status
         self._on_control = on_control
+        self._serve_overlay = serve_overlay or (lambda: True)
+        self._on_deck = on_deck
         self._server: ThreadingHTTPServer | None = None
         self._thread: Thread | None = None
 
@@ -292,11 +305,43 @@ class OverlayServer:
                 hostname = urlparse("//" + self.headers.get("Host", "")).hostname
                 return hostname in {"127.0.0.1", "localhost"}
 
+            def _foreign_origin(self) -> bool:
+                """A web page on another site asking (a browser sends its Origin): refused."""
+                origin = self.headers.get("Origin")
+                if not origin:
+                    return False
+                parsed = urlparse(origin)
+                return (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost"}
+                        or parsed.netloc.lower() != self.headers.get("Host", "").lower())
+
+            def _deck(self) -> bool:
+                """A Stream Deck or chat-bot link: True if this request was one (and is answered)."""
+                path = urlparse(self.path).path
+                if not path.startswith("/deck/"):
+                    return False
+                if owner._on_deck is None or self._foreign_origin():
+                    self._send_json(403, {"ok": False, "message": "Not allowed"})
+                    return True
+                parts = [unquote(p) for p in path[len("/deck/"):].split("/")]
+                key, rest = parts[0], [p for p in parts[1:] if p]
+                try:
+                    status, body, content_type = owner._on_deck(key, rest)
+                except Exception:
+                    self._send_json(500, {"ok": False, "message": "GD Quiet couldn't do that"})
+                    return True
+                self._send(status, body, content_type)
+                return True
+
             def do_GET(self) -> None:
                 if not self._is_local_host():
                     self._send_json(403, {"error": "Local requests only"})
                     return
+                if self._deck():
+                    return
                 path = urlparse(self.path).path   # "/?preview=1" is the page too
+                if not owner._serve_overlay():
+                    self._send_json(404, {"error": "The OBS overlay is off"})
+                    return
                 if path == "/":
                     self._send(200, OVERLAY_HTML.encode("utf-8"), "text/html; charset=utf-8")
                     return
@@ -309,7 +354,12 @@ class OverlayServer:
                 self._send_json(404, {"error": "Not found"})
 
             def do_POST(self) -> None:
-                if not self._is_local_host() or self.path != "/api/control":
+                if not self._is_local_host():
+                    self._send_json(403, {"error": "Local control endpoint only"})
+                    return
+                if self._deck():
+                    return
+                if self.path != "/api/control" or not owner._serve_overlay():
                     self._send_json(403, {"error": "Local control endpoint only"})
                     return
                 origin = self.headers.get("Origin")

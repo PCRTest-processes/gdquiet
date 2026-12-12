@@ -86,6 +86,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Rules tab: "when / if / do" rules the player makes (see rules.py). Off switch for all of them.
     "rules": [],
     "rules_enabled": True,
+    # The Discord channel webhook link the "Post in Discord" action uses, DPAPI (Rules tab).
+    "rules_webhook_enc": "",
+    # Stream Deck and chat-bot links (OBS tab, off until turned on): local links with a
+    # random key in them that pause watching, save a clip, run a rule or read your stats.
+    "deck_enabled": False,
+    "deck_token": "",
     "tracker_enabled": False,
     "google_refresh_enc": "",       # Google sign-in, encrypted to this Windows account (DPAPI)
     "tracker_sheet_id": "",

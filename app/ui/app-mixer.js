@@ -365,6 +365,7 @@ function mixBind() {
   stageBind();
   clipBind();
   ovBind();
+  deckBind();
 
   box.addEventListener(
     "wheel",

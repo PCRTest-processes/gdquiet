@@ -33,6 +33,7 @@ from heart_rate import CLIENT_ID as PULSOID_CLIENT_ID, KEYS_PAGE as PULSOID_KEYS
 from heart_rate import DeviceLogin, HeartRateMonitor, HeartRateStore, NotReady, PulsoidError, check_widget_url, scan_heart_monitors, validate_token
 from level_lookup import LevelLookup
 from perf_monitor import PerformanceMonitor
+from run_stats import RunStats
 from run_tracker import FULL_RUN_MAX_START, DeathStats, RunTracker
 import autostart
 import online_api
@@ -152,10 +153,12 @@ from app_levels import LevelsMixin
 from app_audio import AudioMixin
 from app_memory import MemoryMixin
 from app_rules import RulesMixin
+from app_deck import DeckMixin
 
 
 class GDQuietWebApp(
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
+    DeckMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -343,6 +346,9 @@ class GDQuietWebApp(
         self._rules_init()
         self.deaths = DeathStats(app_data_dir() / "deaths.json")
         self._deaths_saved_at = 0.0
+        # Runs by % range (Levels tab): every run with a known start, from 0 or a start position.
+        self.run_stats = RunStats(app_data_dir() / "runs.json")
+        self._runs_saved_at = 0.0
         self._last_menu_at = 0.0
         self._run_best_before = 0.0
         # Bests seen this session, per level: the saved profile only catches up every
@@ -362,6 +368,8 @@ class GDQuietWebApp(
         self.obs_overlay_server = OverlayServer(
             get_status=self._get_obs_overlay_status,
             on_control=self._queue_obs_overlay_control,
+            serve_overlay=self._overlay_on,
+            on_deck=self._deck_request,
         )
 
         self._closing = False
@@ -377,6 +385,8 @@ class GDQuietWebApp(
 
         if self.cfg.get("obs_overlay_enabled", False):
             self._start_obs_overlay(persist=False)
+        elif self.cfg.get("deck_enabled", False) and self.cfg.get("deck_token"):
+            self._sync_local_server()   # Stream Deck links on their own
 
         self._apply_watch_toggle_hotkey()
         self._refresh_windows()
@@ -694,7 +704,7 @@ class GDQuietWebApp(
     # level profiles were sent twice (here and as "levels"), 230 KB with 440 levels.
     PAGE_SKIPS_CFG = ("level_profiles", "recording_output_history", "routed_apps_history", "obs_ws_password_enc",
                       "pulsoid_token_enc", "heart_online_key_enc", "heart_widget_url_enc", "google_refresh_enc",
-                      "tracker_memory", "rules")   # (the Rules tab asks for its rules itself)
+                      "tracker_memory", "rules", "rules_webhook_enc", "deck_token")   # (the Rules tab asks for its rules itself)
 
     def get_state(self, want_preview: bool = True, slim: bool = False) -> dict[str, Any]:
         """Everything the page shows. `want_preview`: the Screen capture page (the only
@@ -702,6 +712,7 @@ class GDQuietWebApp(
         `slim` (the page's own refresh): settings it never reads are left out."""
         with self.cfg_lock:
             cfg_copy = dict(self.cfg)
+        overlay_running = self.obs_overlay_server.running and bool(cfg_copy.get("obs_overlay_enabled", False))
 
         deafened = self.discord_ctrl.deafened_by_us
         apps_muted = self.audio_ctrl.is_muted
@@ -921,14 +932,11 @@ class GDQuietWebApp(
             "obs_clips": self._obs_clip_state(cfg_copy),
             "overlay_style": clean_overlay_style(cfg_copy.get("overlay_style")),
             "obs": {
-                "running": self.obs_overlay_server.running,
+                "running": overlay_running,
                 "url": self.obs_overlay_server.url,
-                "status_text": (
-                    f"Running locally on {self.obs_overlay_server.url}"
-                    if self.obs_overlay_server.running
-                    else "Stopped"
-                ),
+                "status_text": f"Running locally on {self.obs_overlay_server.url}" if overlay_running else "Stopped",
             },
+            "deck": self._deck_state(),
             "test": {
                 "active": active_test,
                 "completed": completed_test,
@@ -975,7 +983,8 @@ class GDQuietWebApp(
     # them through their own actions, never as a plain setting.
     PAGE_NEVER_SETS = ("level_profiles", "rules", "recording_output_history", "routed_apps_history", "stats_install_id",
                        "heart_ble_address", "heart_ble_name", "heart_widget_host", "google_refresh_enc",
-                       "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync")
+                       "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
+                       "rules_webhook_enc", "deck_token")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
         self._clear_input_error()
@@ -1022,6 +1031,8 @@ class GDQuietWebApp(
             value = clean_overlay_style(value)
         if key == "obs_ws_password_enc":
             return self.get_state()   # only set_obs_password() stores it (encrypted)
+        if key == "deck_enabled":
+            return self.set_deck_enabled(value)   # (makes the links' key, starts the local server)
         if key in ("pulsoid_token_enc", "heart_online_id", "heart_online_key_enc", "heart_rate_accepted",
                    "heart_widget_url_enc", "heart_widget_host"):
             return self.get_state()   # only the Heart rate tab's own actions set these
@@ -1971,6 +1982,7 @@ class GDQuietWebApp(
         # remember the best the new run has to beat.
         for event in events:
             self._heart_attempt(event)
+            self._record_run(event)
             if event["type"] == "run_end":
                 self._on_run_end(event)
             elif event["type"] == "complete" and event.get("full") is False:
@@ -1999,12 +2011,29 @@ class GDQuietWebApp(
         values = [profile.get(k) for k in ("gd_best", "best_percent")]
         return max([float(v) for v in values if isinstance(v, (int, float))] or [0.0])
 
+    def _record_run(self, event: dict[str, Any]) -> None:
+        """Runs by % range: a death (or a completion) on a run whose start is known."""
+        key, start = event.get("level") or "", event.get("start")
+        if not key or start is None:
+            return
+        if event["type"] == "complete":
+            self.run_stats.add(key, self._active_level_name, start, 100.0, completed=True)
+        elif event["type"] == "run_end" and not event.get("completed"):   # a completed run was counted at 100%
+            self.run_stats.add(key, self._active_level_name, start, event.get("peak"))
+        else:
+            return
+        now = time.monotonic()
+        if now - self._runs_saved_at >= 20.0:
+            self._runs_saved_at = now
+            self.run_stats.save()
+
     def _on_run_end(self, event: dict[str, Any]) -> None:
         key, peak = event.get("level") or "", float(event.get("peak") or 0.0)
         if not key or event.get("full") is not True or event.get("completed"):
             return
         self.deaths.add(key, self._active_level_name, peak)
         beats = peak > self._run_best_before + 0.005
+        event["new_best"] = beats   # read by the rules ("I die N times without a new best")
         if beats:
             # Even a first best on a level: GD Quiet's own recording of it is kept, since
             # Pointercrate and AREDL take progress records and need the untouched file.
@@ -2045,8 +2074,14 @@ class GDQuietWebApp(
             self._alert = {"id": int(self._alert.get("id") or 0) + 1, "text": text}
 
     def get_deaths(self, key: str = "") -> dict[str, Any]:
-        """"Where you die" for one level (the one being played if none is given)."""
-        levels = self.deaths.levels()
+        """"Where you die" and "Runs" for one level (the one being played if none is given)."""
+        merged: dict[str, dict[str, Any]] = {}
+        for lv in self.deaths.levels():
+            merged[lv["key"]] = {"key": lv["key"], "name": lv["name"], "deaths": lv["deaths"], "runs": 0}
+        for lv in self.run_stats.levels():
+            row = merged.setdefault(lv["key"], {"key": lv["key"], "name": lv["name"], "deaths": 0, "runs": 0})
+            row["runs"] = lv["runs"]
+        levels = sorted(merged.values(), key=lambda r: str(r["name"]).casefold())
         chosen = key or self._active_level_key or (levels[0]["key"] if levels else "")
         summary = self.deaths.summary(chosen) if chosen else None
         with self.cfg_lock:
@@ -2055,6 +2090,7 @@ class GDQuietWebApp(
             "levels": levels,
             "key": chosen,
             "summary": summary,
+            "runs": self.run_stats.summary(chosen) if chosen else None,
             "saved_level": isinstance(profile, dict),
             "threshold": profile_threshold(profile) if isinstance(profile, dict) else None,
         }
@@ -2062,6 +2098,11 @@ class GDQuietWebApp(
     def reset_deaths(self, key: str) -> dict[str, Any]:
         self.deaths.reset(key)
         self.deaths.save()
+        return self.get_deaths(key)
+
+    def reset_runs(self, key: str) -> dict[str, Any]:
+        self.run_stats.reset(key)
+        self.run_stats.save()
         return self.get_deaths(key)
 
     # ---- Start with Windows ----
@@ -2600,6 +2641,10 @@ class GDQuietWebApp(
         except Exception:
             pass
         try:
+            self.run_stats.save()
+        except Exception:
+            pass
+        try:
             self.watcher.stop()
         except Exception:
             pass
@@ -2871,6 +2916,9 @@ class WebApi:
     def reset_deaths(self, key: str) -> dict[str, Any]:
         return self._app.reset_deaths(_text(key))
 
+    def reset_runs(self, key: str) -> dict[str, Any]:
+        return self._app.reset_runs(_text(key))
+
     def test_level_detection(self) -> dict[str, Any]:
         return self._app.test_level_detection()
 
@@ -3019,6 +3067,24 @@ class WebApi:
 
     def run_rule_now(self, rule_id: str) -> dict[str, Any]:
         return self._app.run_rule_now(_text(rule_id))
+
+    def set_deck_enabled(self, enabled: Any) -> dict[str, Any]:
+        return self._app.set_deck_enabled(enabled)
+
+    def new_deck_token(self) -> dict[str, Any]:
+        return self._app.new_deck_token()
+
+    def copy_deck_link(self, path: str) -> dict[str, Any]:
+        return self._app.copy_deck_link(_text(path))
+
+    def test_rule(self, rule: Any) -> dict[str, Any]:
+        return self._app.test_rule(rule)
+
+    def set_rules_webhook(self, url: str) -> dict[str, Any]:
+        return self._app.set_rules_webhook(_text(url))
+
+    def test_rules_webhook(self) -> dict[str, Any]:
+        return self._app.test_rules_webhook()
 
 
 def run_web_app() -> None:

@@ -263,3 +263,68 @@ function ovBind() {
   });
   window.addEventListener("resize", ovScale);
 }
+
+// ---- OBS tab: Stream Deck & chat-bot links (app_deck.py) ----
+function deckRows(box, items, base) {
+  const sig = JSON.stringify([items, base]);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.textContent = "";
+  items.forEach((it) => {
+    const row = document.createElement("div");
+    row.className = "deck-row";
+    const label = document.createElement("span");
+    label.className = "deck-label";
+    label.textContent = it.label;
+    const path = document.createElement("code");
+    path.className = "deck-path";
+    path.textContent = it.path;
+    path.title = base + it.path;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "btn ghost sm";
+    copy.textContent = "Copy link";
+    copy.setAttribute("aria-label", `Copy the link: ${it.label}`);
+    copy.addEventListener("click", () => mutate((a) => a.copy_deck_link(it.path)));
+    row.append(label, path, copy);
+    box.appendChild(row);
+  });
+}
+
+function renderDeck(state) {
+  const d = state.deck || {};
+  const on = Boolean(d.enabled);
+  const live = on && Boolean(d.url);
+  $("deck-toggle").classList.toggle("on", on);
+  $("deck-badge").classList.toggle("off", !live);
+  $("deck-badge-txt").textContent = live ? "On" : on ? "Not running" : "Off";
+  $("deck-body").hidden = !live;
+  if (!live) return;
+  deckRows($("deck-actions"), d.actions || [], d.url);
+  deckRows($("deck-texts"), d.texts || [], d.url);
+}
+
+let deckNewArmed = false;
+let deckNewTimer = null;
+function deckBind() {
+  $("deck-toggle").addEventListener("click", async () => {
+    await mutate((a) => a.set_deck_enabled(!$("deck-toggle").classList.contains("on")));
+    flashSaved();
+  });
+  $("deck-new-btn").addEventListener("click", async () => {
+    const btn = $("deck-new-btn");
+    clearTimeout(deckNewTimer);
+    if (!deckNewArmed) {
+      deckNewArmed = true;
+      btn.textContent = "Click again: old links stop";
+      deckNewTimer = setTimeout(() => {
+        deckNewArmed = false;
+        btn.textContent = "New links";
+      }, 3000);
+      return;
+    }
+    deckNewArmed = false;
+    btn.textContent = "New links";
+    await mutate((a) => a.new_deck_token());
+  });
+}

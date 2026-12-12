@@ -42,6 +42,59 @@ const RULE_EXAMPLES = [
       do: [{ do: "pause_music", app: "" }], else: [],
     },
   },
+  {
+    label: "Deafen past 80%",
+    rule: {
+      name: "Deafen past 80%", when: { event: "percent_reaches", value: 80 }, match: "all",
+      if: [{ var: "run.from_start", op: "==", value: true }],
+      do: [{ do: "deafen" }], else: [],
+    },
+  },
+  {
+    label: "Clip every new best",
+    rule: {
+      name: "Clip every new best", when: { event: "new_best" }, match: "all", if: [],
+      do: [{ do: "clip", text: "{level.name} {event.percent}% new best" }], else: [],
+    },
+  },
+  {
+    label: "Take a break",
+    rule: {
+      name: "Take a break", when: { event: "deaths_without_best", value: 50 }, match: "all", if: [],
+      do: [{ do: "sound", sound: "mute" }, { do: "alert", text: "{level.deaths_since_best} deaths without a new best: take a short break" }], else: [],
+    },
+  },
+  {
+    label: "Stretch every hour",
+    rule: {
+      name: "Stretch every hour", when: { event: "every_minutes", value: 60 }, match: "all",
+      if: [{ var: "game.open", op: "==", value: true }],
+      do: [{ do: "alert", text: "Another hour: stretch your hands" }], else: [],
+    },
+  },
+  {
+    label: "1,000 attempts",
+    rule: {
+      name: "1,000 attempts", when: { event: "attempts_reach", value: 1000 }, match: "all", if: [],
+      do: [{ do: "alert", text: "1,000 attempts on {level.name}!" }], else: [],
+    },
+  },
+  {
+    label: "Hide the webcam on demons",
+    rule: {
+      name: "Hide the webcam on demons", when: { event: "level_starts" }, match: "all",
+      if: [{ var: "level.difficulty", op: "contains", value: "demon" }],
+      do: [{ do: "obs_source", source: "Webcam", on: false }], else: [{ do: "obs_source", source: "Webcam", on: true }],
+    },
+  },
+  {
+    label: "Post wins in Discord",
+    rule: {
+      name: "Post wins in Discord", when: { event: "level_complete" }, match: "all",
+      if: [{ var: "run.from_start", op: "==", value: true }],
+      do: [{ do: "discord_post", text: "Beat {level.name} ({level.difficulty_name}) after {level.attempts} attempts!" }], else: [],
+    },
+  },
 ];
 
 async function rulesCall(fn) {
@@ -116,7 +169,7 @@ function renderRules(d) {
   rulesLast = d;
   if (d.error) rlError(d.error);
   const list = $("rl-list");
-  const sig = JSON.stringify([d.rules.map((r) => [r.id, r.name, r.enabled, r.summary]), ruleDeleteArmed]);
+  const sig = JSON.stringify([d.rules.map((r) => [r.id, r.name, r.enabled, r.summary, r.code]), ruleDeleteArmed, d.deck_url]);
   if (list.dataset.sig !== sig) {
     list.dataset.sig = sig;
     list.textContent = "";
@@ -133,6 +186,11 @@ function renderRules(d) {
       const btns = hrEl("div", undefined, "rl-card-btns");
       btns.appendChild(rlSmallBtn("Edit", `Edit ${r.name}`, () => rlEdit(r)));
       btns.appendChild(rlSmallBtn("Run now", `Run ${r.name} now`, () => rulesCall((a) => a.run_rule_now(r.id))));
+      btns.appendChild(rlSmallBtn("Copy", `Copy ${r.name}'s code to share it`, (e) => rlCopyText(e.currentTarget, r.code, "Copied")));
+      if (d.deck_url) {
+        btns.appendChild(rlSmallBtn("Copy link", `Copy a Stream Deck link that runs ${r.name}`,
+          (e) => rlCopyText(e.currentTarget, `${d.deck_url}rule/${r.id}`, "Link copied")));
+      }
       const armed = ruleDeleteArmed === r.id;
       btns.appendChild(rlSmallBtn(armed ? "Click again" : "Delete", `Delete ${r.name}`, () => rlDelete(r), armed ? "btn danger sm" : "btn ghost sm"));
       card.append(tog, text, btns);
@@ -170,6 +228,13 @@ function renderRules(d) {
     if (row && row.textContent !== (v.value || "-")) row.textContent = v.value || "-";
   });
 
+  const hookOn = Boolean(d.webhook_set);
+  $("rl-hook-badge").classList.toggle("off", !hookOn);
+  $("rl-hook-badge-txt").textContent = hookOn ? "Set" : "Not set";
+  $("rl-hook-test").disabled = !hookOn;
+  $("rl-hook-clear").disabled = !hookOn;
+  if (document.activeElement !== $("rl-hook")) $("rl-hook").placeholder = hookOn ? "Saved (paste a new link to change it)" : "https://discord.com/api/webhooks/...";
+
   const log = $("rl-log");
   const lsig = JSON.stringify(d.log);
   if (log.dataset.sig !== lsig) {
@@ -184,6 +249,16 @@ function renderRules(d) {
       log.appendChild(row);
     });
   }
+}
+
+async function rlCopyText(btn, text, done) {
+  let ok = false;
+  try {
+    ok = Boolean(api() && (await api().copy_text(text)));
+  } catch (_) {}
+  const before = btn.textContent;
+  btn.textContent = ok ? done : "Couldn't copy";
+  setTimeout(() => (btn.textContent = before), 1500);
 }
 
 function rlDelete(r) {
@@ -229,10 +304,25 @@ function rlEdit(rule) {
   delete ruleDraft.code;
   ruleMode = "blocks";
   rlError("");
+  rlTryClear();
   $("rl-editor-group").hidden = false;
   $("rl-editor-title").textContent = ruleDraft.id ? `Edit "${ruleDraft.name}"` : "New rule";
+  $("rl-code").placeholder = "";
   rlShowMode();
   $("rl-editor-group").scrollIntoView({ block: "nearest" });
+}
+
+// "Paste a rule": the editor in Code view, empty, for a rule someone shared.
+function rlPaste() {
+  rlEdit({ name: "My rule", enabled: true, when: { event: "died" }, match: "all", if: [], do: [], else: [] });
+  ruleMode = "code";
+  rlShowMode();
+  $("rl-editor-title").textContent = "Paste a rule";
+  const box = $("rl-code");
+  box.value = "";
+  box.placeholder = 'Paste the rule\'s code here, then Save rule. It starts with rule "..." and ends with end.';
+  box.focus();
+  ruleFocus = box;
 }
 
 function rlClose() {
@@ -240,6 +330,65 @@ function rlClose() {
   ruleFocus = null;
   $("rl-editor-group").hidden = true;
   rlError("");
+  rlTryClear();
+}
+
+function rlTryClear() {
+  $("rl-try").hidden = true;
+  $("rl-try").textContent = "";
+}
+
+// "Try it": what the rule would do right now, without doing it (app_rules.test_rule).
+async function rlTry() {
+  if (!ruleDraft || !api()) return;
+  rlError("");
+  if (ruleMode === "code" && !(await rlFromCode())) return;
+  let res;
+  try {
+    res = await api().test_rule(ruleDraft);
+  } catch (_) {
+    return;
+  }
+  if (!res) return;
+  if (res.error) return rlError(res.error);
+  const box = $("rl-try");
+  box.textContent = "";
+  box.hidden = false;
+  box.appendChild(hrEl("div", "Right now (nothing was done):", "rl-try-head"));
+  res.conditions.forEach((c) => {
+    const row = hrEl("div", undefined, "rl-try-cond " + (c.true ? "yes" : "no"));
+    row.appendChild(hrEl("span", c.true ? "✓" : "✗", "rl-try-mark"));
+    row.appendChild(hrEl("span", c.text));
+    row.appendChild(hrEl("span", `now: ${c.now || "-"}`, "sub-desc"));
+    box.appendChild(row);
+  });
+  const which = res.branch === "do" ? (res.conditions.length ? "The If is true, so Do would run:" : "Do would run:")
+    : "The If isn't true, so Otherwise would run:";
+  box.appendChild(hrEl("div", res.steps.length ? which : `${which.replace(/ would run:$/, "")} has nothing to do.`, "rl-try-which"));
+  if (res.steps.length) {
+    const list = document.createElement("ol");
+    list.className = "rl-try-steps";
+    res.steps.forEach((step) => list.appendChild(hrEl("li", step)));
+    box.appendChild(list);
+  }
+}
+
+// The Discord channel box (webhook link, kept encrypted by app_rules.set_rules_webhook).
+async function rlHook(fn, okText) {
+  const msg = $("rl-hook-msg");
+  msg.textContent = "";
+  let d;
+  try {
+    d = api() && (await fn(api()));
+  } catch (_) {
+    return;
+  }
+  if (!d) return;
+  const err = d.error;
+  delete d.error;
+  renderRules(d);
+  msg.textContent = err || d.webhook_result || okText || "";
+  msg.classList.toggle("bad", Boolean(err) || /failed|doesn't work|skipped/.test(d.webhook_result || ""));
 }
 
 function rlShowMode() {
@@ -405,6 +554,21 @@ function rulesBind() {
       do: [{ do: "alert", text: "Died at {event.percent}% on {level.name}" }], else: [] }));
   $("rl-cancel").addEventListener("click", rlClose);
   $("rl-save").addEventListener("click", rlSave);
+  $("rl-try-btn").addEventListener("click", rlTry);
+  $("rl-paste").addEventListener("click", rlPaste);
+  const saveHook = () => {
+    const box = $("rl-hook");
+    const url = box.value.trim();
+    if (!url) return;
+    box.value = "";
+    rlHook((a) => a.set_rules_webhook(url), "Saved.");
+  };
+  $("rl-hook-save").addEventListener("click", saveHook);
+  $("rl-hook").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") saveHook();
+  });
+  $("rl-hook-test").addEventListener("click", () => rlHook((a) => a.test_rules_webhook()));
+  $("rl-hook-clear").addEventListener("click", () => rlHook((a) => a.set_rules_webhook(""), "Removed."));
   $("rl-mode-blocks").addEventListener("click", async () => {
     if (ruleMode === "blocks" || !ruleDraft) return;
     rlError("");

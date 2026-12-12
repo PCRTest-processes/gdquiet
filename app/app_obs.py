@@ -250,21 +250,22 @@ class ObsMixin(AppPart):
         return True
 
     def _stop_obs_overlay(self, persist: bool = True) -> None:
-        self.obs_overlay_server.stop()
         if persist:
             with self.cfg_lock:
                 self.cfg["obs_overlay_enabled"] = False
             self._save_cfg()
+        if not self._deck_on():   # the Stream Deck links use the same server
+            self.obs_overlay_server.stop()
 
     def toggle_obs_overlay(self) -> dict[str, Any]:
-        if self.obs_overlay_server.running:
+        if self.obs_overlay_server.running and self._overlay_on():
             self._stop_obs_overlay(persist=True)
         else:
             self._start_obs_overlay(persist=True)
         return self.get_state()
 
     def preview_obs_overlay(self) -> dict[str, Any]:
-        if not self.obs_overlay_server.running and not self._start_obs_overlay(persist=True):
+        if not (self.obs_overlay_server.running and self._overlay_on()) and not self._start_obs_overlay(persist=True):
             return self.get_state()
         webbrowser.open(self.obs_overlay_server.url)
         return self.get_state()

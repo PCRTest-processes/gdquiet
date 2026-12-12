@@ -114,9 +114,15 @@ program only contacts other networked systems in these cases:
   IDs, thresholds, app selections and capture settings) to your own account so
   they can be shared between your PCs. Only you can access them. Sign out to
   stop syncing.
-- **OBS overlay and auto-clips (optional):** the overlay runs a web server on
-  your own PC only (`127.0.0.1`), and auto-clips talk to OBS on your PC only;
-  other computers cannot reach either.
+- **OBS overlay, auto-clips and Stream Deck links (optional):** the overlay
+  runs a web server on your own PC only (`127.0.0.1`), and auto-clips and the
+  Rules tab's OBS actions talk to OBS on your PC only; other computers cannot
+  reach either. Stream Deck links use the same server and only work with the
+  random key shown on the OBS tab.
+- **Discord posts from rules (optional):** only if you save a Discord webhook
+  link on the Rules tab and one of your rules uses "Post in a Discord channel",
+  that rule's message is sent to Discord, to the webhook's channel. Posts can't
+  ping anyone. Nothing else is sent.
 - **Server ping (optional):** only if you turn on "Ping Geometry Dash's server"
   on the Processing tab, it times a connection to `www.boomlings.com` (Geometry
   Dash's server) every 30 seconds. Nothing is sent.

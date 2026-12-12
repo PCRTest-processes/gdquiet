@@ -139,7 +139,12 @@ GD Quiet makes these network requests:
     GD Quiet's Supabase project, and loading your Discord avatar image.
   - The optional OBS overlay runs a web server on your own PC only
     (127.0.0.1); it is not reachable from other computers. Optional OBS
-    auto-clips talk to OBS on your own PC only.
+    auto-clips talk to OBS on your own PC only. The optional Stream Deck
+    links use the same server on your own PC, and only work with the random
+    key shown on the OBS tab.
+  - Only if you save a Discord webhook link on the Rules tab and a rule of
+    yours uses "Post in a Discord channel": that rule's message is sent to
+    Discord, to the channel the webhook belongs to. Nothing else is sent.
   - Only if you turn on "Ping Geometry Dash's server" on the Processing tab:
     every 30 seconds GD Quiet opens (and immediately closes) a connection to
     www.boomlings.com, Geometry Dash's server, to time it. Nothing is sent.
