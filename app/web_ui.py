@@ -2061,7 +2061,7 @@ class GDQuietWebApp(
 
     def _announce(self, text: str, sound: bool = False) -> None:
         with self.cfg_lock:
-            beep = sound and bool(self.cfg.get("alert_new_best_sound", True))
+            beep = sound and bool(self.cfg.get("alert_new_best_sound", False))
         log().info("Alert: %s", text)
         self._raise_alert(text)
         if beep:

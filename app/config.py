@@ -202,7 +202,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # start positions); only runs from the beginning mute.
     "mute_only_full_runs": True,
     # Run alerts: a sound on a new best, and pop-ups on the OBS overlay.
-    "alert_new_best_sound": True,
+    # The sound starts off (7.2.1): turn it on in Settings > "Sound on a new best".
+    "alert_new_best_sound": False,
+    "new_best_sound_off_once": False,   # the 7.2.1 switch-off was applied to this config
     "alert_overlay": True,
     "obs_overlay_enabled": False,
     "test_duration_s": 30.0,
@@ -249,6 +251,11 @@ def load_config() -> dict[str, Any]:
             hidden.append("tracker")
         data["hidden_tabs"] = hidden
         data["tracker_tab_hidden_once"] = True
+    # 7.2.1: the new-best sound is off by default. Saved settings still had it on
+    # (every setting is saved), so it's switched off once; turning it on sticks.
+    if not data.get("new_best_sound_off_once"):
+        data["alert_new_best_sound"] = False
+        data["new_best_sound_off_once"] = True
     return data
 
 

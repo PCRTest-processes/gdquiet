@@ -162,7 +162,7 @@ def _extract_exe_icon_png(exe_path: str) -> str | None:
 # Google, Pulsoid and OBS connections were silently dropped (Google's sign-in was
 # never even revoked).
 RESET_KEEPS_KEYS = (
-    "level_profiles", "rules", "tracker_tab_hidden_once", "recording_output_renamed",
+    "level_profiles", "rules", "tracker_tab_hidden_once", "new_best_sound_off_once", "recording_output_renamed",
     "heart_online_id", "heart_online_key_enc", "google_refresh_enc", "pulsoid_token_enc",
     "obs_ws_password_enc", "heart_widget_url_enc", "heart_widget_host", "heart_ble_address", "heart_ble_name",
     "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",

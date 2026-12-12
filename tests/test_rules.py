@@ -238,6 +238,13 @@ class TrackerTabTests(unittest.TestCase):
         shown_again["hidden_tabs"] = []
         self.assertEqual(self.load(shown_again)["hidden_tabs"], [])   # only once
 
+    def test_new_best_sound_starts_off_and_is_switched_off_once(self) -> None:
+        self.assertFalse(self.load(None)["alert_new_best_sound"])
+        self.assertFalse(self.load({"alert_new_best_sound": True})["alert_new_best_sound"])
+        turned_on = self.load({"alert_new_best_sound": True})
+        turned_on["alert_new_best_sound"] = True
+        self.assertTrue(self.load(turned_on)["alert_new_best_sound"])   # only once
+
 
 if __name__ == "__main__":
     unittest.main()
