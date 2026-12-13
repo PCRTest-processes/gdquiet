@@ -1147,6 +1147,8 @@ class PercentStateDebouncer:
         self.last_seen_at = 0.0
         self._low_streak = 0
         self._full_streak = 0
+        self._high_streak = 0   # readings in a row at or past the mute %
+        self.confirming = False  # past the mute %, waiting for the next reading to agree
         self._pending_jump = False
         self._reset_stall()
 
@@ -1156,6 +1158,8 @@ class PercentStateDebouncer:
         self.last_seen_at = 0.0
         self._low_streak = 0
         self._full_streak = 0
+        self._high_streak = 0
+        self.confirming = False
         self._pending_jump = False
         self._reset_stall()
 
@@ -1211,11 +1215,15 @@ class PercentStateDebouncer:
         unmute_on_death: bool = False,
         mute_until: float | None = None,
         unmute_on_pause: bool | None = None,
+        confirm_mute: bool = False,
     ) -> tuple[bool, bool]:
         """Returns (should_mute, is_playing). With `unmute_on_death`, a % that
         stops moving (you died) restores audio without waiting for the respawn.
-        `mute_until` ends the mute zone: from that % on, audio is back (like 100%)."""
+        `mute_until` ends the mute zone: from that % on, audio is back (like 100%).
+        With `confirm_mute` (the % read from the screen), muting waits for a second
+        reading at or past the mute %: one misread ("15.76" for 14.76) muted early."""
         ts = time.monotonic() if now is None else now
+        self.confirming = False
 
         if percent is None:
             # Keep _low_streak: after a death the % often reads on and off
@@ -1233,6 +1241,7 @@ class PercentStateDebouncer:
                 if gap >= effective_timeout:
                     self.is_muted = False
                     self.last_percent = None
+                    self._high_streak = 0
                     return False, False
                 return self.is_muted, True
             return False, False
@@ -1248,6 +1257,7 @@ class PercentStateDebouncer:
         )
         if percent < threshold or past_zone:
             self._pending_jump = False
+            self._high_streak = 0
 
         if past_zone:
             self._low_streak = 0
@@ -1294,8 +1304,17 @@ class PercentStateDebouncer:
             # almost always OCR dropping a decimal point (4.4% -> 44%), so wait
             # for the next frame to confirm before muting.
             self._pending_jump = True
+            self._high_streak = 1   # this reading counts as the first one past the mute %
+            self.confirming = confirm_mute
             return False, True
         self._pending_jump = False
+        if confirm_mute and not self.is_muted:
+            # Only mute once the % has really passed the mute %: a second reading has
+            # to agree (one more scan, well under a tenth of a second).
+            self._high_streak += 1
+            if self._high_streak < 2:
+                self.confirming = True
+                return False, True
         # percent >= threshold: mute immediately (1 frame).  The 2-frame guard
         # is only used for *un*muting to avoid false unmutes from OCR glitches.
         self.is_muted = True
@@ -1342,6 +1361,8 @@ class ScreenReading:
     stalled: bool = False
     # ...for longer than a respawn takes: a pause, not a death.
     paused: bool = False
+    # Past the mute %, waiting for the next reading to agree before muting.
+    confirming_mute: bool = False
 
 
 class ScreenTestSession:
@@ -1908,6 +1929,7 @@ class ScreenPercentWatcher:
     def _update_mute_state(
         self, pct: float | None, threshold: float, unmute_at_100: bool, left_level: bool,
         unmute_on_death: bool = False, mute_until: float | None = None, unmute_on_pause: bool | None = None,
+        confirm_mute: bool = False,
     ) -> tuple[bool, bool]:
         """(should_mute, is_playing) for this frame.
 
@@ -1920,7 +1942,7 @@ class ScreenPercentWatcher:
             return False, False
         return self._debouncer.update(
             pct, threshold=threshold, unmute_at_100=unmute_at_100, unmute_on_death=unmute_on_death,
-            mute_until=mute_until, unmute_on_pause=unmute_on_pause,
+            mute_until=mute_until, unmute_on_pause=unmute_on_pause, confirm_mute=confirm_mute,
         )
 
     # Mid-level, once the label has been read: the level can't change until you leave it
@@ -2291,7 +2313,7 @@ class ScreenPercentWatcher:
                             and bool(cfg.get("memory_instant_unmute", True))
                         ),
                         unmute_on_death=unmute_death, unmute_on_pause=unmute_pause,
-                        mute_until=zone_end,
+                        mute_until=zone_end, confirm_mute=True,   # read by OCR: a misread mustn't mute
                     )
                     consecutive_missed_reads = consecutive_missed_reads + 1 if pct is None else 0
 
@@ -2329,6 +2351,7 @@ class ScreenPercentWatcher:
                             level_label_raw=level_label_raw,
                             stalled=self._debouncer.stalled,
                             paused=self._debouncer.paused_at(),
+                            confirming_mute=self._debouncer.confirming,
                         )
                     )
                     base_wait = play_wait_s if is_playing else idle_wait_s

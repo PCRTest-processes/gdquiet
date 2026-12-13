@@ -3972,6 +3972,14 @@ class DeepReviewTests(unittest.TestCase):
                             [(35.0, False, {}), (35.0, False, {"stalled": True})])
         self.assertEqual(calls, [(False, 60.0, False)])
 
+    def test_a_step_holds_while_the_mute_is_being_confirmed(self) -> None:
+        # Just past the mute %, the screen path waits for a second reading: apps stay
+        # at the step's volume meanwhile (they jumped back to full for a moment).
+        calls = self._calls({"mute_stages": [{"at": 30, "volume": 60}]},
+                            [(35.0, False, {}), (50.3, False, {"confirming_mute": True}), (50.4, True, {})])
+        # Nothing in between: no (False, None), which put apps back to full volume.
+        self.assertEqual([c[:2] for c in calls], [(False, 60.0), (True, None)])
+
     def test_a_step_is_reapplied_for_sounds_that_start_during_it(self) -> None:
         import web_ui
 

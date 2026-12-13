@@ -1900,9 +1900,10 @@ class GDQuietWebApp(
             # The apply worker turns that into each app's own volume, so every
             # app fades toward its Audio mixer level.
             fade_volume = fade_volume_for_percent(reading.percent, threshold, fade_mode, 0.0)
-            if reading.percent is None and reading.is_playing:
-                # The % went unreadable for a moment mid-run: keep apps where they
-                # are instead of letting audio blip back up.
+            if (reading.percent is None and reading.is_playing) or reading.confirming_mute:
+                # The % went unreadable for a moment mid-run, or it's just past the mute %
+                # and the next reading has to agree first: keep apps where they are
+                # instead of letting audio blip back up.
                 stage_volume, fade_volume = self._current_stage, self._current_fade_volume
             if reading.stalled and (unmute_on_pause if reading.paused else unmute_on_death):
                 # Died or paused (the % stopped) before the mute %: audio comes back now, like it does past it.
