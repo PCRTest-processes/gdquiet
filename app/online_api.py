@@ -23,6 +23,7 @@ LATEST_URL = f"{API_BASE}/v1/releases/latest"
 REPORT_URL = f"{API_BASE}/v1/report"
 BUG_URL = f"{API_BASE}/v1/bug"   # "Report a bug": then PUT {BUG_URL}/<ref>/file/<n>, POST {BUG_URL}/<ref>/done
 STATS_URL = f"{API_BASE}/v1/stats"
+STATUS_URL = f"{API_BASE}/v1/status"   # known problems: parts flagged, and the status page's open incidents
 DOWNLOAD_PREFIX = f"{API_BASE}/dl/"
 TIMEOUT_S = 3.0
 # Some networks (schools, workplaces) block the helper. After it fails,

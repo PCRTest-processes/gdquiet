@@ -134,6 +134,9 @@ function applyState(state) {
     uBanner.classList.remove("show");
   }
 
+  renderLanguage(state);
+  renderKnownProblems(state.known_problems);
+  renderBackup(state.backup);
   renderAccount(state.account);
   renderLevelLabel(state);
   renderSidebarTabs(cfg);
@@ -526,18 +529,36 @@ function sideHidden(cfg) {
   return new Set(list.filter((p) => typeof p === "string" && !SIDE_ALWAYS.includes(p)));
 }
 
+// Settings > Sidebar > UI tabs: Ultimate adds the Practice and Goals tabs.
+const UI_TABS_EXTRA = ["practice", "goals"];
+
+function uiTabsUltimate(cfg) {
+  return (cfg || {}).ui_tabs === "ultimate";
+}
+
+function uiTabsBind() {
+  $("set-ui-tabs").addEventListener("change", async () => {
+    await mutate((a) => a.set_setting("ui_tabs", $("set-ui-tabs").value));
+    flashSaved();
+  });
+}
+
 function renderSidebarTabs(cfg) {
   const hidden = sideHidden(cfg);
+  const ultimate = uiTabsUltimate(cfg);
+  const sel = $("set-ui-tabs");
+  if (document.activeElement !== sel) sel.value = ultimate ? "ultimate" : "default";
   const buttons = [...document.querySelectorAll("nav button[data-page]")];
   buttons.forEach((b) => b.classList.toggle("user-hidden", hidden.has(b.dataset.page)));
   const current = buttons.find((b) => b.classList.contains("on"));
-  if (current && hidden.has(current.dataset.page)) showPage("overview");
+  if (current && (hidden.has(current.dataset.page) || current.hidden)) showPage("overview");
   const box = $("side-tabs");
-  const sig = JSON.stringify([...hidden].sort());
+  const sig = JSON.stringify([[...hidden].sort(), ultimate]);
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   box.textContent = "";
-  buttons.filter((b) => !SIDE_ALWAYS.includes(b.dataset.page)).forEach((b) => {
+  buttons.filter((b) => !SIDE_ALWAYS.includes(b.dataset.page)
+    && (ultimate || !UI_TABS_EXTRA.includes(b.dataset.page))).forEach((b) => {
     const page = b.dataset.page;
     const label = page === "apps" ? "Apps to mute" : (b.querySelector("span") || b).firstChild.textContent.trim();
     const row = document.createElement("div");
@@ -546,7 +567,7 @@ function renderSidebarTabs(cfg) {
     const name = document.createElement("span");
     name.textContent = label;
     text.appendChild(name);
-    if (page === "levels") {
+    if (page === "levels" || page === "practice" || page === "goals") {
       const note = document.createElement("span");
       note.className = "side-note";
       note.textContent = "Needs level detection on";
@@ -568,3 +589,39 @@ function renderSidebarTabs(cfg) {
     box.appendChild(row);
   });
 }
+
+// ---- Known problems: a note at the top when something is broken for everyone ----
+const INCIDENT_WORDS = { investigating: "Looking into it", identified: "Cause found, fix coming",
+  monitoring: "Fix out, checking it works", maintenance: "Maintenance" };
+
+function renderKnownProblems(kp) {
+  const banner = $("problem-banner");
+  const items = (kp && kp.items) || [];
+  const show = Boolean(kp && kp.show && items.length);
+  banner.classList.toggle("show", show);
+  if (!show) return;
+  const sig = JSON.stringify([items, kp.page]);
+  if (banner.dataset.sig === sig) return;
+  banner.dataset.sig = sig;
+  $("problem-banner-title").textContent = items.length > 1 ? "Known problems" : "Known problem";
+  banner.classList.toggle("minor", items.every((i) => i.status === "problems" || i.status === "monitoring"));
+  const list = $("problem-banner-list");
+  list.textContent = "";
+  items.forEach((i) => {
+    const li = document.createElement("li");
+    const name = document.createElement("b");
+    name.textContent = i.title;
+    li.appendChild(name);
+    let text = i.text;
+    if (!text && i.kind === "part") text = i.status === "down" ? "Not working right now." : "Has a problem right now.";
+    if (!text && i.kind === "incident") text = INCIDENT_WORDS[i.status] || "";
+    if (text) {
+      const rest = document.createElement("span");
+      rest.textContent = text;
+      li.append(document.createTextNode(": "), rest);
+    }
+    list.appendChild(li);
+  });
+  $("problem-banner-page").hidden = !kp.page;
+}
+

@@ -53,6 +53,8 @@ function bindEvents() {
   $("update-banner-later").addEventListener("click", async () => {
     await mutate((a) => a.dismiss_update_banner());
   });
+  $("problem-banner-hide").addEventListener("click", () => mutate((a) => a.dismiss_known_problems()));
+  $("problem-banner-page").addEventListener("click", () => api() && api().open_status_page());
   $("downgrade-banner-btn").addEventListener("click", async () => {
     await mutate((a) => a.downgrade_to_stable());
   });

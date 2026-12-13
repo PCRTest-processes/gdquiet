@@ -68,6 +68,8 @@ TRIGGERS: dict[str, tuple[str, str]] = {
     "every_minutes": ("Every few minutes", "minutes"),
     "heart_below": ("My heart rate drops below", "BPM"),
     "ping_above": ("Ping goes above", "ms"),
+    # 7.5.0
+    "goal_reached": ("I reach a goal", ""),
     "manual": ("Only by hand (Run now or a Stream Deck link)", ""),
 }
 

@@ -34,6 +34,8 @@ function showPage(page) {
   if (page === "apps" || page === "mixer") appsRefreshTimer = setTimeout(appsRefreshLoop, 1500);
 
   if (page === "levels") deathLoop();
+  if (page === "practice") practiceLoop();
+  if (page === "goals") goalsLoop();
   hidePerfTip();
 }
 
@@ -324,6 +326,11 @@ function renderLevelLabel(state) {
 
   // The Levels tab (and its settings) only exist while the beta setting is on.
   $("nav-levels").hidden = !on;
+  // Practice and Goals: only with Settings > Sidebar > UI tabs on Ultimate, and (runs are
+  // kept per level) with level detection on.
+  const extra = on && uiTabsUltimate(cfg);
+  $("nav-practice").hidden = !extra;
+  $("nav-goals").hidden = !extra;
   $("set-auto-add-row").hidden = !on;
   $("set-level-only-row").hidden = !on;
   $("set-demons-only-row").hidden = !on;

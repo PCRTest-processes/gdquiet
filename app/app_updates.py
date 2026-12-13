@@ -10,6 +10,7 @@ import time
 import webbrowser
 from typing import Any
 
+import online_api
 from app_helpers import AppPart
 from diagnostics import log
 from updater import (
@@ -38,6 +39,8 @@ class UpdatesMixin(AppPart):
         time.sleep(1.5)
         if not self._closing and self.cfg.get("auto_check_updates", True):
             self._check_updates_sync(silent=True)
+        if not self._closing:
+            self._check_known_problems()
         while not self._closing:
             for _ in range(300):
                 if self._closing:
@@ -45,6 +48,47 @@ class UpdatesMixin(AppPart):
                 time.sleep(1.0)
             if not self._updating and self.cfg.get("auto_check_updates", True):
                 self._check_updates_sync(silent=True)
+            self._check_known_problems()
+
+    # ---- Known problems (the status page) ----
+
+    KNOWN_PROBLEM_STATUSES = ("problems", "down")
+    INCIDENT_STATUSES = ("INVESTIGATING", "IDENTIFIED", "MONITORING", "MAINTENANCE")
+
+    def _check_known_problems(self) -> None:
+        """Asks GD Quiet's server what's broken right now (every 5 minutes, with the
+        update check). A failed ask keeps what was known: no note flickers away."""
+        with self.cfg_lock:
+            on = bool(self.cfg.get("known_problems_banner", True))
+        if not on:
+            self._known_problems = {"items": [], "page": "", "sig": ""}
+            return
+        if not online_api.allowed():
+            return
+        try:
+            data = online_api.get_json(online_api.STATUS_URL, f"GDQuiet/{APP_VERSION}", timeout_s=6.0)
+        except Exception:
+            return
+        self._known_problems = known_problems_from(data)
+
+    def _known_problems_state(self, cfg: dict[str, Any]) -> dict[str, Any]:
+        kp = self._known_problems
+        items = kp.get("items") or []
+        hidden = bool(items) and str(cfg.get("known_problems_hidden") or "") == kp.get("sig")
+        return {"items": items, "page": kp.get("page") or "", "show": bool(items) and not hidden
+                and bool(cfg.get("known_problems_banner", True))}
+
+    def dismiss_known_problems(self) -> dict[str, Any]:
+        """Hide the note until the problems change."""
+        with self.cfg_lock:
+            self.cfg["known_problems_hidden"] = self._known_problems.get("sig") or ""
+        self._save_cfg()
+        return self.get_state()
+
+    def open_status_page(self) -> None:
+        page = str(self._known_problems.get("page") or "")
+        if page.startswith("https://") and page.endswith(".instatus.com"):
+            webbrowser.open(page)
 
     def _refresh_latest_stable_locked(self) -> None:
         if not self._is_beta_build:
@@ -323,3 +367,37 @@ class UpdatesMixin(AppPart):
         self._footer_message = "Checking latest stable release..."
         threading.Thread(target=resolve_and_install, daemon=True).start()
         return self.get_state()
+
+
+def known_problems_from(data: Any) -> dict[str, Any]:
+    """The server's /v1/status answer as the note's rows.
+
+    A flagged part (with the developer's message for players) is one row each. The
+    status page's open incidents are shown only when nothing is flagged: each problem
+    is normally posted both ways, and the flag carries what to do for now."""
+    items: list[dict[str, str]] = []
+    page = ""
+    if isinstance(data, dict):
+        raw_page = data.get("page")
+        if isinstance(raw_page, str) and raw_page.startswith("https://") and raw_page.endswith(".instatus.com"):
+            page = raw_page
+        for f in data.get("flagged") or []:
+            if not isinstance(f, dict) or f.get("status") not in UpdatesMixin.KNOWN_PROBLEM_STATUSES:
+                continue
+            items.append({"kind": "part", "title": _clean(f.get("name"), 80), "status": str(f.get("status")),
+                          "text": _clean(f.get("message"), 300)})
+        if not items:
+            for i in data.get("incidents") or []:
+                if not isinstance(i, dict) or str(i.get("status") or "").upper() not in UpdatesMixin.INCIDENT_STATUSES:
+                    continue
+                items.append({"kind": "incident", "title": _clean(i.get("name"), 160),
+                              "status": str(i.get("status")).lower(), "text": ""})
+    items = [i for i in items if i["title"]][:4]
+    sig = "|".join(f"{i['title']}:{i['status']}:{i['text']}" for i in items)
+    return {"items": items, "page": page, "sig": sig}
+
+
+def _clean(value: Any, limit: int) -> str:
+    text = " ".join(str(value or "").split())
+    return text[:limit]
+

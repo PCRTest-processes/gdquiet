@@ -255,7 +255,7 @@ function hrLevels(h) {
   list.textContent = "";
   (detail.attempts || []).forEach((a) => {
     const row = hrEl("div", undefined, "hr-attempt");
-    row.appendChild(hrEl("span", new Date(a.ended * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })));
+    row.appendChild(hrEl("span", new Date(a.ended * 1000).toLocaleString(i18nLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })));
     const what = hrEl("span");
     what.appendChild(hrEl("b", a.completed ? "Completed" : `Died at ${hrNum(a.peak_pct, a.peak_pct % 1 ? 1 : 0)}%`));
     if (a.start_pct !== null && a.start_pct > 3) what.appendChild(document.createTextNode(` (from ${hrNum(a.start_pct)}%)`));
@@ -374,7 +374,7 @@ function hrCard(id, data, draw, table) {
 
 function hrDayLabel(day) {   // "2026-12-06" -> "Dec 6"
   const [y, m, d] = day.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return new Date(y, m - 1, d).toLocaleDateString(i18nLocale(), { month: "short", day: "numeric" });
 }
 
 function hrLast30Days(daily) {
@@ -406,7 +406,7 @@ function renderHeartHistory(hh) {
   // Heart rate over time: the line is red in levels and blue in menus.
   const span = HR_SPAN_S[hh.span] || 86400;
   const tl = hh.timeline || [];
-  const fmtAgo = (x) => new Date(Date.now() + x * 1000).toLocaleString(undefined,
+  const fmtAgo = (x) => new Date(Date.now() + x * 1000).toLocaleString(i18nLocale(),
     span > 86400 ? { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
   chLegend($("hrh-timeline-legend"), [[CH_LEVEL, "In a level"], [CH_MENU, "Menus"]]);
   hrCard("hrh-timeline", tl, (box) => {
@@ -490,7 +490,7 @@ function renderHeartLevel(hh, levels) {
       t.complete_bpm !== null && t.complete_bpm !== undefined ? `${hrNum(t.complete_bpm)} when you beat it` : ""],
   ]);
   const att = lv.attempts || [];
-  const when = (a) => new Date(a.ended * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const when = (a) => new Date(a.ended * 1000).toLocaleString(i18nLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   const result = (a) => (a.completed ? "Completed" : `Died at ${hrNum(a.peak_pct, a.peak_pct % 1 ? 1 : 0)}%`)
     + (a.start_pct !== null && a.start_pct > 3 ? ` (from ${hrNum(a.start_pct)}%)` : "");
   const n = att.length;
@@ -555,7 +555,8 @@ function heartHistoryBind() {
 
 // ---- One run: picked by best % or attempt number, its heart rate through the run ----
 
-let hrRun = { level: "", by: "pct", id: null, data: null, total: -1, asked: null };
+let hrRun = { level: "", by: "pct", id: null, data: null, total: -1, asked: null, pin: null };
+const CH_PIN = CH_MENU;   // the run kept on the graph to compare with
 
 const hrPct = (v) => (v === null || v === undefined ? "-" : `${hrNum(v, v % 1 ? 1 : 0)}%`);
 const hrClock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
@@ -564,7 +565,7 @@ const hrClock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60))
 function hrRunFollow(lv) {
   const total = (lv.totals || {}).attempts;
   if (hrRun.level !== lv.key) {
-    hrRun = { level: lv.key, by: hrRun.by, id: null, data: null, total, asked: null };
+    hrRun = { level: lv.key, by: hrRun.by, id: null, data: null, total, asked: null, pin: null };
     hrRunLoad();
   } else if (total !== hrRun.total) {
     hrRun.total = total;   // the same run stays up; its place in the list may move
@@ -604,7 +605,8 @@ function hrRunRender() {
   const note = $("hrr-note");
   if (!r) {
     $("hrr-pos").textContent = "";
-    $("hrr-prev").disabled = $("hrr-next").disabled = $("hrr-go").disabled = true;
+    $("hrr-prev").disabled = $("hrr-next").disabled = $("hrr-go").disabled = $("hrr-pin").disabled = true;
+    $("hrr-cmp").hidden = $("hrr-legend").hidden = true;
     note.hidden = true;
     $("hrr-tiles").textContent = "";
     $("hrr-table").textContent = "";
@@ -612,7 +614,7 @@ function hrRunRender() {
     chEmpty($("hrr-chart"), "No runs with heart rate on this level yet.");
     return;
   }
-  $("hrr-go").disabled = false;
+  $("hrr-go").disabled = $("hrr-pin").disabled = false;
   $("hrr-pos").textContent = `${r.position} of ${r.count}`;
   $("hrr-prev").disabled = r.position <= 1;
   $("hrr-next").disabled = r.position >= r.count;
@@ -633,7 +635,7 @@ function hrRunRender() {
   note.textContent = text;
   note.hidden = !text;
 
-  const when = new Date(r.started * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const when = new Date(r.started * 1000).toLocaleString(i18nLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   const fromStart = r.start_pct === null || r.start_pct <= 3;
   let peakAt = null, peakBpm = -1;
   r.points.forEach((p) => { if (p[1] > peakBpm) { peakBpm = p[1]; peakAt = p[2]; } });
@@ -647,39 +649,95 @@ function hrRunRender() {
     ["At the end", r.end_bpm, "BPM", r.completed ? "when you beat it" : "when you died"],
   ]);
 
-  // BPM through the run: by % when the % was read, else by time.
-  const withPct = r.points.filter((p) => p[2] !== null);
-  const pcts = withPct.map((p) => p[2]);
-  const usePct = withPct.length >= 2 && Math.max(...pcts) - Math.min(...pcts) >= 0.5;
-  const pts = usePct ? withPct.map((p) => [p[2], p[1]]) : r.points.map((p) => [p[0], p[1]]);
+  // The run kept to compare with (Compare), and how the two differ.
+  const pin = hrRun.pin && hrRun.pin.id !== r.id ? hrRun.pin : null;
+  $("hrr-pin").classList.toggle("on", Boolean(hrRun.pin) && hrRun.pin.id === r.id);
+  $("hrr-pin").textContent = hrRun.pin && hrRun.pin.id === r.id ? "Kept" : "Compare";
+  const cmp = $("hrr-cmp");
+  cmp.hidden = !hrRun.pin;
+  if (hrRun.pin) {
+    const p = hrRun.pin;
+    const txt = $("hrr-cmp-txt");
+    txt.textContent = "";
+    const head = document.createElement("b");
+    head.textContent = hrRunName(p);
+    txt.appendChild(head);
+    // Whole sentences, each in its own part (so each can be translated).
+    const said = [pin ? "is kept on the graph (blue)." : "is kept. Pick another run to compare it with."];
+    if (pin && r.avg_bpm !== null && p.avg_bpm !== null) {
+      const d = Math.round(r.avg_bpm - p.avg_bpm);
+      said.push(d === 0 ? "This run's average is the same." : d > 0 ? `This run's average is ${d} BPM higher.`
+        : `This run's average is ${-d} BPM lower.`);
+      if (r.max_bpm !== null && p.max_bpm !== null) said.push(`Peak ${r.max_bpm} vs ${p.max_bpm} BPM.`);
+    }
+    said.forEach((line) => {
+      const part = document.createElement("span");
+      part.textContent = line;
+      txt.append(" ", part);
+    });
+  }
+
+  // BPM through the run: by % when the % was read (for both runs when comparing), else by time.
+  const byPctOf = (run) => {
+    const w = run.points.filter((p) => p[2] !== null);
+    const ps = w.map((p) => p[2]);
+    return w.length >= 2 && Math.max(...ps) - Math.min(...ps) >= 0.5;
+  };
+  const usePct = byPctOf(r) && (!pin || byPctOf(pin));
+  const seriesOf = (run) => (usePct ? run.points.filter((p) => p[2] !== null).map((p) => [p[2], p[1]]) : run.points.map((p) => [p[0], p[1]]));
+  const pts = seriesOf(r);
+  const pinPts = pin ? seriesOf(pin) : [];
   const secAt = new Map();
-  (usePct ? withPct : r.points).forEach((p) => { const x = usePct ? p[2] : p[0]; if (!secAt.has(x)) secAt.set(x, p[0]); });
-  let lo = 0, hi = Math.max(1, ...r.points.map((p) => p[0]));
+  r.points.forEach((p) => { const x = usePct ? p[2] : p[0]; if (x !== null && !secAt.has(x)) secAt.set(x, p[0]); });
+  const xsAll = [...pts, ...pinPts].map((p) => p[0]);
+  let lo = 0, hi = Math.max(1, ...xsAll);
   if (usePct) {
-    lo = Math.floor(Math.min(...pcts));
-    hi = Math.max(lo + 1, Math.ceil(Math.max(...pcts)));
+    lo = Math.floor(Math.min(...xsAll));
+    hi = Math.max(lo + 1, Math.ceil(Math.max(...xsAll)));
   }
   const tick = (v) => (usePct ? `${Math.round(v)}%` : hrClock(v));
-  hrCard("hrr-chart", [r.id, pts, usePct], (box) => chLine(box, {
-    label: "Heart rate through this run", empty: "No readings in this run.",
+  const legend = $("hrr-legend");
+  legend.hidden = !pin;
+  if (pin) chLegend(legend, [[CH_LEVEL, hrRunName(r)], [CH_PIN, hrRunName(pin)]]);
+  const series = [{ name: pin ? "This run" : "Heart rate", color: CH_LEVEL, points: pts }];
+  if (pin) series.push({ name: "Kept run", color: CH_PIN, points: pinPts });
+  hrCard("hrr-chart", [r.id, pin ? pin.id : null, pts, pinPts, usePct], (box) => chLine(box, {
+    label: pin ? "Heart rate through two runs" : "Heart rate through this run", empty: "No readings in this run.",
     xmin: lo, xmax: hi, xTicks: [[lo, tick(lo), "start"], [(lo + hi) / 2, tick((lo + hi) / 2)], [hi, tick(hi), "end"]],
     valueFmt: (v) => `${v} BPM`,
-    xLabel: (x) => (usePct ? `${hrPct(x)} · ${hrClock(secAt.get(x) || 0)} in` : `${hrClock(x)} in`),
-    series: [{ name: "Heart rate", color: CH_LEVEL, points: pts }],
+    xLabel: (x) => (usePct ? (secAt.has(x) ? `${hrPct(x)} · ${hrClock(secAt.get(x))} in` : hrPct(x)) : `${hrClock(x)} in`),
+    series,
   }), () => {});
 
-  // The table: each 5% of the level this run went through (every reading without a %).
+  // The table: each 5% of the level this run went through (every reading without a %),
+  // with the kept run's numbers beside them when comparing.
   const table = $("hrr-table");
-  const sig = JSON.stringify([r.id, r.steps.length, r.points.length]);
+  const sig = JSON.stringify([r.id, r.steps.length, r.points.length, pin ? pin.id : null]);
   if (table.dataset.sig !== sig) {
     table.dataset.sig = sig;
-    if (r.steps.length) {
+    if (r.steps.length && pin) {
+      const other = new Map((pin.steps || []).map((x) => [x.from, x]));
+      const froms = [...new Set([...r.steps.map((x) => x.from), ...other.keys()])].sort((a, b) => a - b);
+      const mine = new Map(r.steps.map((x) => [x.from, x]));
+      chTable(table, ["Part of the level", "This run: average", "This run: peak", "Kept run: average", "Kept run: peak"],
+        froms.map((f) => {
+          const a = mine.get(f), b = other.get(f), x = a || b;
+          return [`${hrNum(x.from)}-${hrNum(x.to)}%`, a ? hrNum(a.avg) : null, a ? a.max : null, b ? hrNum(b.avg) : null, b ? b.max : null];
+        }), "No readings in this run.");
+    } else if (r.steps.length) {
       chTable(table, ["Part of the level", "Got there at", "Average BPM", "Peak BPM"],
         r.steps.map((s) => [`${hrNum(s.from)}-${hrNum(s.to)}%`, hrClock(s.at), hrNum(s.avg), s.max]), "No readings in this run.");
     } else {
       chTable(table, ["Time", "BPM"], r.points.map((p) => [hrClock(p[0]), p[1]]), "No readings in this run.");
     }
   }
+}
+
+// "Attempt 812 (67%)", "Earlier run (died at 45%)" or "Attempt 900 (completed)".
+function hrRunName(run) {
+  const how = run.completed ? "completed" : run.peak_pct === null ? "" : hrPct(run.peak_pct);
+  if (run.attempt !== null && run.attempt !== undefined) return how ? `Attempt ${run.attempt} (${how})` : `Attempt ${run.attempt}`;
+  return how ? `Earlier run (${how})` : "Earlier run";
 }
 
 function hrRunBind() {
@@ -696,6 +754,12 @@ function hrRunBind() {
   };
   $("hrr-go").addEventListener("click", go);
   $("hrr-value").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+  $("hrr-pin").addEventListener("click", () => {
+    if (!hrRun.data) return;
+    hrRun.pin = hrRun.pin && hrRun.pin.id === hrRun.data.id ? null : hrRun.data;
+    hrRunRender();
+  });
+  $("hrr-unpin").addEventListener("click", () => { hrRun.pin = null; hrRunRender(); });
   $("hrr-prev").addEventListener("click", () => hrRunLoad({ step: -1 }));
   $("hrr-next").addEventListener("click", () => hrRunLoad({ step: 1 }));
 }

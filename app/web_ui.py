@@ -154,11 +154,32 @@ from app_audio import AudioMixin
 from app_memory import MemoryMixin
 from app_rules import RulesMixin
 from app_deck import DeckMixin
+from app_backup import BackupMixin
+from app_practice import PracticeMixin
+from app_goals import GoalsMixin
+
+
+UI_LANGUAGES = ("", "en", "es", "pt")
+UI_TABS = ("default", "ultimate")
+_WINDOWS_LANGUAGE: list[str] = []
+
+
+def windows_language() -> str:
+    """Windows' display language as one of the page's languages ("en", "es", "pt"), or ""."""
+    if not _WINDOWS_LANGUAGE:
+        code = ""
+        try:
+            primary = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
+            code = {0x09: "en", 0x0A: "es", 0x16: "pt"}.get(primary, "")
+        except Exception:
+            pass
+        _WINDOWS_LANGUAGE.append(code)
+    return _WINDOWS_LANGUAGE[0]
 
 
 class GDQuietWebApp(
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
-    DeckMixin,
+    DeckMixin, BackupMixin, PracticeMixin, GoalsMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -276,6 +297,10 @@ class GDQuietWebApp(
         self._is_beta_build = is_prerelease_version(APP_VERSION)
         self._dismissed_update_version = ""
         self._dismissed_downgrade = False
+        # Known problems from GD Quiet's server (status flags and open incidents).
+        self._known_problems: dict[str, Any] = {"items": [], "page": "", "sig": ""}
+        # When GD Quiet started (the clock runs are saved with): "this session" on the Practice tab.
+        self._started_wall = time.time()
         self._update_btn_text = "Check for updates"
         self._footer_message = (
             "GD Quiet closed unexpectedly while it had you deafened on Discord. "
@@ -702,7 +727,7 @@ class GDQuietWebApp(
 
     # Settings the page never reads, left out of its 4-times-a-second refresh: all the
     # level profiles were sent twice (here and as "levels"), 230 KB with 440 levels.
-    PAGE_SKIPS_CFG = ("level_profiles", "recording_output_history", "routed_apps_history", "obs_ws_password_enc",
+    PAGE_SKIPS_CFG = ("level_profiles", "goals", "practice_sections", "recording_output_history", "routed_apps_history", "obs_ws_password_enc",
                       "pulsoid_token_enc", "heart_online_key_enc", "heart_widget_url_enc", "google_refresh_enc",
                       "tracker_memory", "rules", "rules_webhook_enc", "deck_token")   # (the Rules tab asks for its rules itself)
 
@@ -920,6 +945,9 @@ class GDQuietWebApp(
             ],
             "beta_updates_notice": self._beta_notice,
             "memory_reading": self._memory_reading_state(cfg_copy),
+            "known_problems": self._known_problems_state(cfg_copy),
+            "windows_language": windows_language(),
+            "backup": self._backup_state(),
             "pending_update": pending_upd,
             "show_update_banner": show_banner,
             "update_btn_text": self._update_btn_text,
@@ -1016,6 +1044,10 @@ class GDQuietWebApp(
                 self._footer_message = "That needs to be a number."
                 return self.get_state()
         if key == "memory_gd_version" and value not in GD_VERSIONS:
+            return self.get_state()
+        if key == "language" and value not in UI_LANGUAGES:
+            return self.get_state()
+        if key == "ui_tabs" and value not in UI_TABS:
             return self.get_state()
         if key == "audio_mode" and value not in ("mute", "duck"):
             return self.get_state()
@@ -2025,6 +2057,7 @@ class GDQuietWebApp(
             self.run_stats.add(key, self._active_level_name, start, event.get("peak"))
         else:
             return
+        self._goals_check(key)
         now = time.monotonic()
         if now - self._runs_saved_at >= 20.0:
             self._runs_saved_at = now
@@ -2777,6 +2810,48 @@ class WebApi:
 
     def dismiss_downgrade_banner(self) -> dict[str, Any]:
         return self._app.dismiss_downgrade_banner()
+
+    def dismiss_known_problems(self) -> dict[str, Any]:
+        return self._app.dismiss_known_problems()
+
+    def get_practice(self, level_key: str = "") -> dict[str, Any]:
+        return self._app.get_practice(level_key)
+
+    def add_practice_section(self, level_key: str, start: Any, end: Any, with_full: Any = False) -> dict[str, Any]:
+        return self._app.add_practice_section(level_key, start, end, with_full)
+
+    def remove_practice_section(self, section_id: str) -> dict[str, Any]:
+        return self._app.remove_practice_section(section_id)
+
+    def get_goals(self) -> dict[str, Any]:
+        return self._app.get_goals()
+
+    def add_goal(self, raw: Any) -> dict[str, Any]:
+        return self._app.add_goal(raw)
+
+    def remove_goal(self, goal_id: str) -> dict[str, Any]:
+        return self._app.remove_goal(goal_id)
+
+    def clear_done_goals(self) -> dict[str, Any]:
+        return self._app.clear_done_goals()
+
+    def export_backup(self) -> dict[str, Any]:
+        return self._app.export_backup()
+
+    def pick_backup_to_import(self) -> dict[str, Any]:
+        return self._app.pick_backup_to_import()
+
+    def confirm_backup_import(self) -> dict[str, Any]:
+        return self._app.confirm_backup_import()
+
+    def cancel_backup_import(self) -> dict[str, Any]:
+        return self._app.cancel_backup_import()
+
+    def get_backup_state(self) -> dict[str, Any]:
+        return self._app.get_backup_state()
+
+    def open_status_page(self) -> None:
+        self._app.open_status_page()
 
     def downgrade_to_stable(self) -> dict[str, Any]:
         return self._app.downgrade_to_stable()

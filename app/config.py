@@ -208,6 +208,21 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "alert_overlay": True,
     "obs_overlay_enabled": False,
     "test_duration_s": 30.0,
+    # Known problems: a note at the top when something in GD Quiet is broken for
+    # everyone (from GD Quiet's server, every 5 minutes). Hiding it lasts until the
+    # problems change.
+    # The page's language (Settings > Language): "" (not picked: English, with a one-time
+    # offer when Windows is in a language GD Quiet has), "en", "es" or "pt".
+    "language": "",
+    # Settings > Sidebar > UI tabs: "default" (the usual tabs) or "ultimate" (adds the
+    # Practice and Goals tabs).
+    "ui_tabs": "default",
+    # Practice tab: parts of levels you practice [{id, level, from, to, with_full, created}].
+    "practice_sections": [],
+    # Goals tab: see goals.py.
+    "goals": [],
+    "known_problems_banner": True,
+    "known_problems_hidden": "",
 }
 
 

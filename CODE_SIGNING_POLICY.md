@@ -44,6 +44,12 @@ program only contacts other networked systems in these cases:
   GitHub see your IP address. GD Quiet's update server doesn't store anything
   about these requests. Automatic checks can be turned off in Settings; updates
   then only install when you choose to.
+- **Known problems:** every 5 minutes while it's open, GD Quiet asks the same
+  Cloudflare service whether anything in GD Quiet is broken for everyone right
+  now (the parts flagged by the developer, and the open incidents on GD Quiet's
+  status page, which the service reads for it), to show a note at the top. The
+  request contains only the GD Quiet version. It can be turned off in Settings
+  ("Show known problems").
 - **Report a bug (Settings, only when you click "Send bug report"):** sends
   what you type (what went wrong, what happened, how to make it happen, how
   often, and, only if you fill it in, how to reach you), any screenshots you

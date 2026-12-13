@@ -94,6 +94,10 @@ GD Quiet makes these network requests:
     then only install when you choose "Install update". Before installing an
     update, GD Quiet verifies the file size and the SHA-256 checksum GitHub
     published for it.
+  - Known problems. Every 5 minutes while it's open, GD Quiet asks the same
+    server whether anything in GD Quiet is broken for everyone right now, to
+    show a note at the top. The request contains only the GD Quiet version.
+    You can turn this off in Settings ("Show known problems").
   - Only when you click "Send report": the report described in section 3,
     sent to GD Quiet's server on Cloudflare.
   - Only if you turn on "Share lag stats" (Settings, off by default): every

@@ -1,11 +1,19 @@
 // GD Quiet page script: Starts the page once pywebview is ready (loaded last).
 
+// The last language used, right away (before the app answers).
+i18nStart();
+
 window.addEventListener("pywebviewready", async () => {
   bindEvents();
+  languageBind();
+  uiTabsBind();
   heartBind();
   trackerBind();
   rulesBind();
   bugBind();
+  backupBind();
+  practiceBind();
+  goalsBind();
   try {
     if (api()) {
       applyState(await api().get_state(wantPreview(), true));

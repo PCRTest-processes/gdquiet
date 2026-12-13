@@ -9,7 +9,11 @@ apart). From those, per level:
 - runs to the end: completions from each start ("40-100 x3");
 - how often you get past each part of the level (5% at a time), from the
   most recent runs, so it follows how you play now;
-- your best % from 0 and how many runs, each day.
+- your best % from 0 and how many runs, each day;
+- practice sections (the Practice tab): how often runs that reach a chosen
+  part of the level get through it, in a row and by day.
+
+Each run is [start, end, time] (unix seconds; runs saved before 7.5.0 have no time).
 
 Kept on this PC (runs.json). Nothing is read from or sent to Geometry Dash.
 """
@@ -55,12 +59,26 @@ def show_pct(value: float) -> str:
     return f"{value:.2f}".rstrip("0").rstrip(".")
 
 
+def _tried(run: list[float], a: float) -> bool:
+    """The run was at `a`: it started there (or before) and got that far. A run that
+    starts just inside it and dies at once is a respawn, not a try at the part."""
+    start, end = run[0], run[1]
+    if start > a + SECTION_SLACK or end < a:
+        return False
+    return not (start > a and end < a + SECTION_SLACK)
+
+
+def _passed(run: list[float], b: float) -> bool:
+    return run[1] >= b or (b >= 100 and run[1] >= COMPLETE)
+
+
 class RunStats:
     """Runs per level by where they started and ended. Thread-safe."""
 
-    def __init__(self, path: Path, today: Callable[[], str] = _today) -> None:
+    def __init__(self, path: Path, today: Callable[[], str] = _today, clock: Callable[[], float] = time.time) -> None:
         self._path = Path(path)
         self._today = today
+        self._clock = clock
         self._lock = threading.Lock()
         self._dirty = False
         self._levels: dict[str, dict[str, Any]] = self._load()
@@ -92,7 +110,11 @@ class RunStats:
             if isinstance(r, list) and len(r) >= 2:
                 start, end = _pct(r[0]), _pct(r[1])
                 if start is not None and end is not None and end >= start:
-                    runs.append([start, end])
+                    t = r[2] if len(r) >= 3 else None
+                    if isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t) and t > 0:
+                        runs.append([start, end, int(t)])
+                    else:
+                        runs.append([start, end])
         ends: dict[str, int] = {}
         for k, v in (raw.get("ends") or {}).items() if isinstance(raw.get("ends"), dict) else []:
             if str(k).isdigit() and 0 <= int(k) <= 100 and isinstance(v, int) and not isinstance(v, bool) and v > 0:
@@ -144,7 +166,7 @@ class RunStats:
                 level = self._levels[key] = {"name": name or key, "runs": [], "ends": {}, "top": {}, "days": {}}
             if name:
                 level["name"] = name[:120]
-            level["runs"].append([s, e])
+            level["runs"].append([s, e, int(self._clock())])
             if len(level["runs"]) > MAX_RUNS:
                 del level["runs"][: len(level["runs"]) - MAX_RUNS]
             from_start = s <= FULL_START
@@ -219,13 +241,11 @@ class RunStats:
         for a in range(0, 100, SECTION):
             b = a + SECTION
             tries = passed = 0
-            for start, end in runs:
-                if start > a + SECTION_SLACK or end < a:
-                    continue   # started past this part, or died before it
-                if start > a and end < a + SECTION_SLACK:
-                    continue   # started just inside it and died at once: a respawn, not a try at the part
+            for run in runs:
+                if not _tried(run, a):
+                    continue
                 tries += 1
-                if end >= b or (b == 100 and end >= COMPLETE):
+                if _passed(run, b):
                     passed += 1
             out.append({"from": a, "to": b, "tries": tries, "passed": passed,
                         "rate": round(passed / tries, 3) if tries >= MIN_TRIES else None})
@@ -262,3 +282,75 @@ class RunStats:
         if ends:
             bits.append("to the end " + ", ".join(f"{e['from']}-100 x{e['count']}" for e in ends[:4]))
         return f"{label}: " + ("; ".join(bits) if bits else f"{s['runs']} runs recorded")
+
+    # ---- practice sections (Practice tab) ----
+
+    def runs_of(self, key: str) -> list[list[float]]:
+        with self._lock:
+            level = self._levels.get(key)
+            return [list(r) for r in level["runs"]] if level else []
+
+    def section(self, key: str, a: float, b: float, with_full: bool = False, since: float = 0.0,
+                day_of: Callable[[float], str] | None = None, after: float = 0.0) -> dict[str, Any]:
+        """How runs that reach `a` do getting to `b`, oldest to newest.
+
+        Runs from the start of the level count only with `with_full` (or when the
+        section starts at the beginning): practice is from start positions. With
+        `after`, only runs from then on (a goal counts from when it was set)."""
+        day_of = day_of or (lambda t: time.strftime("%Y-%m-%d", time.localtime(t)))
+        tries: list[tuple[bool, int | None]] = []
+        for run in self.runs_of(key):
+            if not with_full and a > FULL_START and run[0] <= FULL_START:
+                continue
+            if after and (len(run) < 3 or run[2] < after):
+                continue
+            if _tried(run, a):
+                tries.append((_passed(run, b), run[2] if len(run) >= 3 else None))
+        passed = sum(1 for ok, _t in tries if ok)
+        streak = 0
+        for ok, _t in reversed(tries):
+            if not ok:
+                break
+            streak += 1
+        best = run_len = 0
+        for ok, _t in tries:
+            run_len = run_len + 1 if ok else 0
+            best = max(best, run_len)
+        days: dict[str, list[int]] = {}
+        for ok, t in tries:
+            if t is None:
+                continue
+            row = days.setdefault(day_of(t), [0, 0])
+            row[0] += 1
+            row[1] += 1 if ok else 0
+        recent = tries[-20:]
+        session = [ok for ok, t in tries if t is not None and since and t >= since]
+        today = days.get(day_of(self._clock()), [0, 0])
+        return {
+            "tries": len(tries),
+            "passed": passed,
+            "rate": round(passed / len(tries), 3) if tries else None,
+            "recent_rate": round(sum(1 for ok, _t in recent if ok) / len(recent), 3) if len(recent) >= MIN_TRIES else None,
+            "streak": streak,
+            "best_streak": best,
+            "last": [ok for ok, _t in tries[-12:]],
+            "today": {"tries": today[0], "passed": today[1]},
+            "session": {"tries": len(session), "passed": sum(1 for ok in session if ok)},
+            "days": [{"day": d, "tries": v[0], "passed": v[1]} for d, v in sorted(days.items())][-60:],
+            "untimed": sum(1 for _ok, t in tries if t is None),
+        }
+
+    # ---- for goals ----
+
+    def best_from_0(self, key: str) -> float | None:
+        with self._lock:
+            level = self._levels.get(key)
+            top = level["top"].get("0") if level else None
+        return float(top) if isinstance(top, (int, float)) else None
+
+    def runs_on(self, day: str, key: str = "") -> int:
+        """Runs recorded on `day` ("2026-12-13"), on one level or all of them."""
+        with self._lock:
+            levels = [self._levels[key]] if key and key in self._levels else ([] if key else list(self._levels.values()))
+            return sum(int(lv["days"].get(day, [0, 0, 0])[1]) for lv in levels)
+

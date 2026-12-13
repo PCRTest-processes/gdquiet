@@ -530,6 +530,16 @@ class HeartRateStore:
                 self._db.close()
                 self._db = None
 
+    def backup_to(self, dest: Path) -> None:
+        """A consistent copy of everything (for Settings > Back up), while it's in use."""
+        with self._lock:
+            db = self._conn()
+            out = sqlite3.connect(str(dest))
+            try:
+                db.backup(out)
+            finally:
+                out.close()
+
     def add_sample(self, t: float, bpm: int, level: str, pct: float | None, playing: bool) -> None:
         with self._lock:
             db = self._conn()

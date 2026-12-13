@@ -19,7 +19,8 @@ import { HEART_PAGE_HTML } from "./heart_page.js";
 //   GET  /health               for status pages (Instatus): 200 when D1, R2 and the release list work, else 503
 //   GET  /health/<component>   one part of GD Quiet for its own Instatus monitor: 503 when its checks fail
 //                              or the developer has flagged it on /admin (a bug the server can't see)
-//   GET  /v1/status            the parts flagged right now, with their messages
+//   GET  /v1/status            the parts flagged right now, with their messages, and the status
+//                              page's open incidents (read from its public summary)
 //   GET/POST /v1/admin/status  read / set those flags (Bearer ADMIN_KEY)
 //   GET  /v1/admin/instatus    the Instatus page's components and open incidents      } Bearer ADMIN_KEY; passed on to
 //   POST /v1/admin/instatus/incident             post an incident                    } Instatus's API with the
@@ -951,11 +952,42 @@ async function componentHealth(id, env) {
               status === "down" ? 503 : 200, { "Cache-Control": "no-store" });
 }
 
+// The public status page. Its summary (open incidents) is read here, so players' PCs
+// only ever talk to GD Quiet's own server.
+export const STATUS_PAGE = "https://gd-quiet-status.instatus.com";
+const STATUS_SUMMARY_FRESH_MS = 60_000;
+let statusSummary = { at: 0, incidents: [] };
+
+export function openIncidents(summary) {
+  const list = summary && Array.isArray(summary.activeIncidents) ? summary.activeIncidents : [];
+  const maint = summary && Array.isArray(summary.activeMaintenances) ? summary.activeMaintenances : [];
+  const clean = (s, n) => String(s || "").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
+  const link = (u) => (typeof u === "string" && u.startsWith(STATUS_PAGE + "/") ? u : STATUS_PAGE);
+  return [
+    ...list.map((i) => ({ name: clean(i && i.name, 160), status: clean(i && i.status, 20).toUpperCase(),
+      impact: clean(i && i.impact, 30).toUpperCase(), url: link(i && i.url), started: clean(i && i.started, 40) })),
+    ...maint.map((i) => ({ name: clean(i && i.name, 160), status: "MAINTENANCE", impact: "UNDERMAINTENANCE",
+      url: link(i && i.url), started: clean(i && i.start, 40) })),
+  ].filter((i) => i.name && i.status !== "RESOLVED" && i.status !== "COMPLETED").slice(0, 5);
+}
+
+async function statusIncidents() {
+  if (Date.now() - statusSummary.at < STATUS_SUMMARY_FRESH_MS) return statusSummary.incidents;
+  try {
+    const resp = await fetch(`${STATUS_PAGE}/summary.json`, { headers: { "Accept": "application/json", "User-Agent": "GDQuiet-API" } });
+    if (!resp.ok) throw new Error(String(resp.status));
+    statusSummary = { at: Date.now(), incidents: openIncidents(await resp.json()) };
+  } catch (_) {
+    statusSummary.at = Date.now() - STATUS_SUMMARY_FRESH_MS / 2;   // try again in 30 s, keep the last answer
+  }
+  return statusSummary.incidents;
+}
+
 async function publicStatus(env) {
-  const flags = await readFlags(env);
+  const [flags, incidents] = await Promise.all([readFlags(env), statusIncidents()]);
   const flagged = COMPONENTS.filter(([id]) => flags[id] && flags[id].status !== "working")
     .map(([id, name]) => ({ component: id, name, status: flags[id].status, message: flags[id].message, updated_at: flags[id].updated_at }));
-  return json({ flagged }, 200, { "Cache-Control": "public, max-age=30" });
+  return json({ flagged, incidents, page: STATUS_PAGE }, 200, { "Cache-Control": "public, max-age=30" });
 }
 
 async function adminStatus(request, env) {

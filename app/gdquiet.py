@@ -67,6 +67,18 @@ def _check_imports() -> None:
     import web_ui  # noqa: F401
 
 
+def _apply_pending_backup() -> None:
+    """A backup imported in Settings is applied here, before any setting or stat is loaded."""
+    try:
+        import backup
+        from config import app_data_dir
+        from diagnostics import log
+
+        backup.apply_pending_restore(app_data_dir(), log=lambda m: log().info(m))
+    except Exception:
+        pass   # GD Quiet still starts, with the data it had
+
+
 def main() -> None:
     if "--self-check" in sys.argv:
         ocr = WinRtPercentOcr()
@@ -97,6 +109,8 @@ def main() -> None:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("gdquiet.desktop.app")
     except Exception:
         pass
+
+    _apply_pending_backup()
 
     from web_ui import run_web_app
 
