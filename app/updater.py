@@ -17,11 +17,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.4.0"
+APP_VERSION = "7.4.1"
 PATCH_NOTES = """
-- New: One run on the Heart rate tab. Pick a run on a level by how far it got (like your 67% run) or by its attempt number, and see your heart rate all the way through it in a graph and a table
-- The graph shows your BPM across the level, and the table shows each 5% with when you got there and your average and peak BPM
-- Heart-rate runs now keep their attempt number (Geometry Dash's own count with game memory on). Runs from before this update show as "Earlier run": find them by Best % or with the arrows
+- Muting only starts once you've really passed your mute %. Set to 15%, it won't mute at 14.76%, even if one screen reading comes out wrong
+- Fades and mute steps stay smooth right at your mute %, with no quick jump back to full volume
 """.strip()
 GITHUB_REPO = "kodymcmonagle808-cmd/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
