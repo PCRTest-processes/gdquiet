@@ -185,13 +185,61 @@ class HeartMixin(AppPart):
             return
         now = time.time()
         started = now - max(0.0, time.monotonic() - float(started_m))
+        number = self._heart_run_no if self._heart_run_level == key else None
         try:
             self.heart_store.add_attempt(
                 key, self._level_display_name(), started, now, event.get("start"),
                 float(event.get("peak") or self.runs.peak or 0.0), event.get("full"), event["type"] == "complete",
+                attempt=number,
             )
         except Exception as exc:
             log().warning("Heart rate: couldn't save an attempt: %s", exc)
+
+    _heart_run_no: int | None = None   # the attempt number of the run being played
+    _heart_run_level = ""
+
+    def _heart_note_new_run(self, key: str) -> None:
+        """A run just started: its attempt number, saved with its heart rate. Geometry Dash's
+        own count when game memory reads it, else GD Quiet's (which counts this run a moment
+        later). Never lower than the last run's + 1 on the same level (a read can lag)."""
+        if not key:
+            return
+        number: int | None = None
+        with self.cfg_lock:
+            use_memory = bool(self.cfg.get("memory_read_stats", True))
+            profile = (self.cfg.get("level_profiles") or {}).get(key)
+        watcher = getattr(self, "watcher", None)
+        info = getattr(watcher, "memory_level_info", None)
+        label = getattr(watcher, "memory_level_label", None)
+        live = getattr(info, "attempts", None)
+        if (use_memory and isinstance(live, int) and not isinstance(live, bool) and live > 0
+                and isinstance(label, str) and label == self._active_memory_label and key == self._active_memory_key):
+            number = live
+        elif isinstance(profile, dict):
+            pending = (self._stats_pending.get(key) or {}).get("attempts", 0)
+            number = int(profile.get("attempts") or 0) + int(pending or 0) + 1
+        previous = self._heart_run_no if self._heart_run_level == key else None
+        if previous is not None:
+            number = max(number or 0, previous + 1)
+        self._heart_run_no, self._heart_run_level = number, key
+
+    def get_heart_run(self, level_key: str, by: str = "pct", run_id: Any = None, value: Any = None,
+                      step: Any = 0) -> dict[str, Any]:
+        """The "One run" card: one attempt's heart rate, picked by attempt number or %."""
+        with self.cfg_lock:
+            if not self.cfg.get("heart_rate_accepted", False):
+                return {"ok": False}
+        num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else None  # noqa: E731
+        run_id = run_id if isinstance(run_id, int) and not isinstance(run_id, bool) else None
+        value = num(value)
+        if value is not None and not (0 <= value <= 10_000_000):
+            value = None
+        step = int(num(step) or 0)
+        try:
+            run = self.heart_store.run_view(level_key, by, run_id, value, max(-1000, min(1000, step)))
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": run is not None, "level": level_key, "run": run}
 
     def get_heart(self, level_key: str = "") -> dict[str, Any]:
         """Everything the Heart rate tab shows."""

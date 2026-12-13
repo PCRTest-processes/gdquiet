@@ -1993,6 +1993,8 @@ class GDQuietWebApp(
         if events or (self.runs.level, self.runs.start, self.runs._started) != was:
             self._run_best_before = self._best_to_beat(key)
         new_attempt = self.runs._started and (self.runs._started, self.runs.started_at, self.runs.level) != attempt_before
+        if new_attempt:
+            self._heart_note_new_run(self.runs.level)
         self._rules_on_runs(events, bool(new_attempt))
 
     def _level_display_name(self) -> str:
@@ -2969,6 +2971,10 @@ class WebApi:
 
     def get_heart_history(self, level_key: str = "", span: str = "24h") -> dict[str, Any]:
         return self._app.get_heart_history(_text(level_key), _text(span))
+
+    def get_heart_run(self, level_key: str, by: str = "pct", run_id: Any = None, value: Any = None,
+                      step: Any = 0) -> dict[str, Any]:
+        return self._app.get_heart_run(_text(level_key), _text(by), run_id, value, step)
 
     def heart_accept(self, accepted: bool) -> dict[str, Any]:
         return self._app.heart_accept(accepted)

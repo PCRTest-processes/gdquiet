@@ -832,6 +832,25 @@
             <div class="panel pad">
               <div class="hr-tiles hr-tiles6" id="hrl-tiles"></div>
               <div class="hr-cards">
+              <div class="hr-card wide hr-run" id="hrr-card">
+                <div class="hr-card-head"><div><span class="t">One run</span><span class="d">Pick a run by how far it got or by its attempt number, and see your heart rate all the way through it.</span></div></div>
+                <div class="hrr-pick">
+                  <div class="hr-spans" id="hrr-by" role="group" aria-label="Pick a run by">
+                    <button type="button" data-by="pct" class="on">Best %</button><button type="button" data-by="attempt">Attempt #</button>
+                  </div>
+                  <input class="inp hrr-value" id="hrr-value" type="number" min="0" max="100" step="any" placeholder="67" aria-label="Best %" />
+                  <button type="button" class="btn ghost sm" id="hrr-go">Show</button>
+                  <div class="hrr-step">
+                    <button type="button" class="btn ghost sm" id="hrr-prev" aria-label="Further run">&lsaquo;</button>
+                    <span class="hrr-pos" id="hrr-pos"></span>
+                    <button type="button" class="btn ghost sm" id="hrr-next" aria-label="Not as far">&rsaquo;</button>
+                  </div>
+                </div>
+                <p class="hrr-note" id="hrr-note" hidden></p>
+                <div class="hr-tiles hr-tiles6" id="hrr-tiles"></div>
+                <div class="hr-cbox" id="hrr-chart"></div>
+                <div class="hrr-table" id="hrr-table"></div>
+              </div>
               <div class="hr-card wide">
                 <div class="hr-card-head"><div><span class="t">Every attempt</span><span class="d">Average and peak BPM in each attempt, oldest first.</span></div><button type="button" class="ch-tbl" data-chart="hrl-trend" aria-pressed="false">Table</button></div>
                 <div class="hr-cbox" id="hrl-trend"></div>

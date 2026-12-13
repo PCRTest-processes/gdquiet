@@ -476,6 +476,7 @@ function renderHeartLevel(hh, levels) {
   const lv = hh.level;
   $("hrl-section").hidden = !lv;
   if (!lv) return;
+  hrRunFollow(lv);
   const info = (heartLast && (heartLast.levels || []).find((l) => l.key === lv.key)) || levels.find((l) => l.key === lv.key);
   $("hrl-title").textContent = info ? info.name : "Level";
   const t = lv.totals || {};
@@ -549,4 +550,152 @@ function heartHistoryBind() {
     heartHistoryTick();
   }));
   window.addEventListener("resize", () => { heartHistAsked = ""; });
+  hrRunBind();
+}
+
+// ---- One run: picked by best % or attempt number, its heart rate through the run ----
+
+let hrRun = { level: "", by: "pct", id: null, data: null, total: -1, asked: null };
+
+const hrPct = (v) => (v === null || v === undefined ? "-" : `${hrNum(v, v % 1 ? 1 : 0)}%`);
+const hrClock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+
+// The level shown below History changed, or got new runs: show its run (the furthest one at first).
+function hrRunFollow(lv) {
+  const total = (lv.totals || {}).attempts;
+  if (hrRun.level !== lv.key) {
+    hrRun = { level: lv.key, by: hrRun.by, id: null, data: null, total, asked: null };
+    hrRunLoad();
+  } else if (total !== hrRun.total) {
+    hrRun.total = total;   // the same run stays up; its place in the list may move
+    hrRunLoad();
+  } else {
+    hrRunRender();          // (a resize redraws the chart)
+  }
+}
+
+async function hrRunLoad(opts = {}) {
+  if (!hrRun.level || !api() || !api().get_heart_run) return;
+  const { level, by } = hrRun;
+  hrRun.asked = opts.value === undefined ? null : opts.value;
+  try {
+    const res = await api().get_heart_run(level, by, hrRun.id, opts.value === undefined ? null : opts.value, opts.step || 0);
+    if (level !== hrRun.level || by !== hrRun.by) return;   // changed while asking
+    hrRun.data = res && res.ok ? res.run : null;
+    hrRun.id = hrRun.data ? hrRun.data.id : null;
+  } catch (_) {
+    return;
+  }
+  hrRunRender();
+}
+
+function hrRunRender() {
+  const r = hrRun.data;
+  const byPct = hrRun.by === "pct";
+  document.querySelectorAll("#hrr-by button").forEach((b) => b.classList.toggle("on", b.dataset.by === hrRun.by));
+  const inp = $("hrr-value");
+  inp.max = byPct ? "100" : "";
+  inp.placeholder = byPct ? "67" : "1234";
+  inp.setAttribute("aria-label", byPct ? "Best %" : "Attempt number");
+  $("hrr-prev").setAttribute("aria-label", byPct ? "Further run" : "Earlier attempt");
+  $("hrr-next").setAttribute("aria-label", byPct ? "Not as far" : "Later attempt");
+  $("hrr-prev").title = $("hrr-prev").getAttribute("aria-label");
+  $("hrr-next").title = $("hrr-next").getAttribute("aria-label");
+  const note = $("hrr-note");
+  if (!r) {
+    $("hrr-pos").textContent = "";
+    $("hrr-prev").disabled = $("hrr-next").disabled = $("hrr-go").disabled = true;
+    note.hidden = true;
+    $("hrr-tiles").textContent = "";
+    $("hrr-table").textContent = "";
+    $("hrr-chart").dataset.sig = "";
+    chEmpty($("hrr-chart"), "No runs with heart rate on this level yet.");
+    return;
+  }
+  $("hrr-go").disabled = false;
+  $("hrr-pos").textContent = `${r.position} of ${r.count}`;
+  $("hrr-prev").disabled = r.position <= 1;
+  $("hrr-next").disabled = r.position >= r.count;
+
+  // What the picker found, and how attempt numbers work for older runs.
+  let text = "";
+  const n = r.numbered || {};
+  if (!byPct && !n.count) {
+    text = "Runs saved before this update don't have attempt numbers. Use the arrows, or pick by Best %.";
+  } else if (!byPct) {
+    text = `Attempts ${n.min} to ${n.max} have heart rate${n.count < r.count ? " (older runs have no number)" : ""}.`;
+    if (hrRun.asked !== null && r.attempt !== null && r.attempt !== hrRun.asked) {
+      text = `Attempt ${hrRun.asked} has no heart rate. This is the closest one, attempt ${r.attempt}. ` + text;
+    }
+  } else if (hrRun.asked !== null && Math.abs((r.peak_pct || 0) - hrRun.asked) >= 0.5) {
+    text = `No run got to ${hrPct(hrRun.asked)}. This is the closest one.`;
+  }
+  note.textContent = text;
+  note.hidden = !text;
+
+  const when = new Date(r.started * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const fromStart = r.start_pct === null || r.start_pct <= 3;
+  let peakAt = null, peakBpm = -1;
+  r.points.forEach((p) => { if (p[1] > peakBpm) { peakBpm = p[1]; peakAt = p[2]; } });
+  hrTiles("hrr-tiles", [
+    ["Attempt", r.attempt, "", r.attempt === null ? `Earlier run · ${when}` : when],
+    ["Reached", r.peak_pct === null ? null : hrNum(r.peak_pct, r.peak_pct % 1 ? 1 : 0), "%",
+      (r.completed ? "✓ Completed" : "Died") + (fromStart ? "" : ` · from ${hrPct(r.start_pct)}`)],
+    ["Length", hrClock(r.seconds), "", `${r.points.length} readings`],
+    ["Average", r.avg_bpm === null ? null : hrNum(r.avg_bpm), "BPM", r.min_bpm !== null ? `lowest ${r.min_bpm}` : ""],
+    ["Peak", r.max_bpm, "BPM", peakAt !== null ? `at ${hrPct(peakAt)}` : ""],
+    ["At the end", r.end_bpm, "BPM", r.completed ? "when you beat it" : "when you died"],
+  ]);
+
+  // BPM through the run: by % when the % was read, else by time.
+  const withPct = r.points.filter((p) => p[2] !== null);
+  const pcts = withPct.map((p) => p[2]);
+  const usePct = withPct.length >= 2 && Math.max(...pcts) - Math.min(...pcts) >= 0.5;
+  const pts = usePct ? withPct.map((p) => [p[2], p[1]]) : r.points.map((p) => [p[0], p[1]]);
+  const secAt = new Map();
+  (usePct ? withPct : r.points).forEach((p) => { const x = usePct ? p[2] : p[0]; if (!secAt.has(x)) secAt.set(x, p[0]); });
+  let lo = 0, hi = Math.max(1, ...r.points.map((p) => p[0]));
+  if (usePct) {
+    lo = Math.floor(Math.min(...pcts));
+    hi = Math.max(lo + 1, Math.ceil(Math.max(...pcts)));
+  }
+  const tick = (v) => (usePct ? `${Math.round(v)}%` : hrClock(v));
+  hrCard("hrr-chart", [r.id, pts, usePct], (box) => chLine(box, {
+    label: "Heart rate through this run", empty: "No readings in this run.",
+    xmin: lo, xmax: hi, xTicks: [[lo, tick(lo), "start"], [(lo + hi) / 2, tick((lo + hi) / 2)], [hi, tick(hi), "end"]],
+    valueFmt: (v) => `${v} BPM`,
+    xLabel: (x) => (usePct ? `${hrPct(x)} · ${hrClock(secAt.get(x) || 0)} in` : `${hrClock(x)} in`),
+    series: [{ name: "Heart rate", color: CH_LEVEL, points: pts }],
+  }), () => {});
+
+  // The table: each 5% of the level this run went through (every reading without a %).
+  const table = $("hrr-table");
+  const sig = JSON.stringify([r.id, r.steps.length, r.points.length]);
+  if (table.dataset.sig !== sig) {
+    table.dataset.sig = sig;
+    if (r.steps.length) {
+      chTable(table, ["Part of the level", "Got there at", "Average BPM", "Peak BPM"],
+        r.steps.map((s) => [`${hrNum(s.from)}-${hrNum(s.to)}%`, hrClock(s.at), hrNum(s.avg), s.max]), "No readings in this run.");
+    } else {
+      chTable(table, ["Time", "BPM"], r.points.map((p) => [hrClock(p[0]), p[1]]), "No readings in this run.");
+    }
+  }
+}
+
+function hrRunBind() {
+  document.querySelectorAll("#hrr-by button").forEach((b) => b.addEventListener("click", () => {
+    if (hrRun.by === b.dataset.by) return;
+    hrRun.by = b.dataset.by;   // the same run stays up: only the order of the arrows changes
+    $("hrr-value").value = "";
+    hrRunLoad();
+  }));
+  const go = () => {
+    const v = parseFloat($("hrr-value").value);
+    if (!Number.isFinite(v) || v < 0) return;
+    hrRunLoad({ value: hrRun.by === "pct" ? Math.min(100, v) : Math.round(v) });
+  };
+  $("hrr-go").addEventListener("click", go);
+  $("hrr-value").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+  $("hrr-prev").addEventListener("click", () => hrRunLoad({ step: -1 }));
+  $("hrr-next").addEventListener("click", () => hrRunLoad({ step: 1 }));
 }

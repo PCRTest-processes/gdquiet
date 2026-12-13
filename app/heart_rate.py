@@ -517,6 +517,10 @@ class HeartRateStore:
                 " full INTEGER, completed INTEGER NOT NULL, avg_bpm REAL, max_bpm INTEGER, end_bpm INTEGER, readings INTEGER)"
             )
             db.execute("CREATE INDEX IF NOT EXISTS attempts_level ON attempts (level, ended)")
+            # The level's attempt number (Geometry Dash's, or GD Quiet's count): runs saved
+            # before it was kept have none.
+            if "attempt" not in {row[1] for row in db.execute("PRAGMA table_info(attempts)")}:
+                db.execute("ALTER TABLE attempts ADD COLUMN attempt INTEGER")
             self._db = db
         return self._db
 
@@ -534,7 +538,7 @@ class HeartRateStore:
             db.commit()
 
     def add_attempt(self, level: str, name: str, started: float, ended: float, start_pct: float | None,
-                    peak_pct: float, full: bool | None, completed: bool) -> dict[str, Any] | None:
+                    peak_pct: float, full: bool | None, completed: bool, attempt: int | None = None) -> dict[str, Any] | None:
         """Summarize the readings during an attempt (from `started` to `ended`, unix
         seconds) and store it. None if there were no readings."""
         with self._lock:
@@ -546,10 +550,11 @@ class HeartRateStore:
                 return None
             end = db.execute("SELECT bpm FROM samples WHERE t <= ? ORDER BY t DESC LIMIT 1", (ended + 1.5,)).fetchone()
             values = (level, name or level, started, ended, start_pct, peak_pct, None if full is None else int(full),
-                      int(completed), round(float(row[0]), 1), int(row[1]), int(end[0]) if end else None, int(row[2]))
+                      int(completed), round(float(row[0]), 1), int(row[1]), int(end[0]) if end else None, int(row[2]),
+                      attempt if isinstance(attempt, int) and not isinstance(attempt, bool) and attempt > 0 else None)
             db.execute(
                 "INSERT INTO attempts (level, name, started, ended, start_pct, peak_pct, full, completed, avg_bpm,"
-                " max_bpm, end_bpm, readings) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", values,
+                " max_bpm, end_bpm, readings, attempt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", values,
             )
             db.commit()
         return {"avg_bpm": values[8], "max_bpm": values[9], "end_bpm": values[10], "readings": values[11]}
@@ -724,6 +729,80 @@ class HeartRateStore:
             "totals": {"attempts": t[0] or 0, "completions": int(t[1] or 0), "best_pct": t[2], "avg_bpm": r(t[3]),
                        "max_bpm": t[4], "death_bpm": r(t[5]), "complete_bpm": r(t[6]),
                        "minutes": round((t[7] or 0) / 60, 1)} if t else {},
+        }
+
+    # ---- one run (the "One run" card) ----
+
+    RUN_ORDERS = {
+        "attempt": "ended",                                      # oldest first: the order they were played
+        "pct": "completed DESC, peak_pct DESC, ended DESC",      # furthest first
+    }
+    RUN_STEP = 5.0   # the table's % steps
+
+    def run_view(self, level: str, by: str = "pct", run_id: int | None = None, value: float | None = None,
+                 step: int = 0) -> dict[str, Any] | None:
+        """One attempt at a level and its heart rate through the run. Picked by `value` (an
+        attempt number, or a % when by="pct": the closest one), else `run_id` moved `step`
+        places in that order, else the default (by %: the furthest run; by attempt: the latest)."""
+        by = by if by in self.RUN_ORDERS else "pct"
+        with self._lock:
+            db = self._conn()
+            ids = [r[0] for r in db.execute(
+                f"SELECT id FROM attempts WHERE level = ? ORDER BY {self.RUN_ORDERS[by]}, id", (level,))]
+            if not ids:
+                return None
+            numbered = db.execute(
+                "SELECT COUNT(attempt), MIN(attempt), MAX(attempt) FROM attempts WHERE level = ?", (level,)).fetchone()
+            rid = None
+            if value is not None and by == "attempt":
+                row = db.execute("SELECT id FROM attempts WHERE level = ? AND attempt IS NOT NULL"
+                                 " ORDER BY ABS(attempt - ?), ended DESC LIMIT 1", (level, value)).fetchone()
+                rid = row[0] if row else None
+            elif value is not None:
+                row = db.execute("SELECT id FROM attempts WHERE level = ?"
+                                 " ORDER BY ABS(CASE WHEN completed = 1 THEN 100 ELSE COALESCE(peak_pct, 0) END - ?),"
+                                 " (start_pct IS NULL OR start_pct <= 3) DESC, ended DESC LIMIT 1", (level, value)).fetchone()
+                rid = row[0] if row else None
+            if rid is None and run_id in ids:
+                rid = ids[max(0, min(len(ids) - 1, ids.index(run_id) + int(step)))]
+            if rid is None:
+                rid = ids[-1] if by == "attempt" else ids[0]
+            row = db.execute(
+                "SELECT id, attempt, started, ended, start_pct, peak_pct, completed, full, avg_bpm, max_bpm, end_bpm"
+                " FROM attempts WHERE id = ?", (rid,)).fetchone()
+            rows = db.execute("SELECT t, bpm, pct FROM samples WHERE t >= ? AND t <= ? ORDER BY t",
+                              (row[2], row[3] + 1.5)).fetchall()
+        rid, attempt, started, ended, start_pct, peak_pct, completed, full, avg_bpm, max_bpm, end_bpm = row
+        # Readings through the run: [seconds in, BPM, %]. It ends where the % falls back
+        # (a death is only noticed a moment after the respawn).
+        points: list[list[Any]] = []
+        peak: float | None = None
+        for t, bpm, pct in rows:
+            if pct is not None:
+                if peak is not None and pct < peak - 2.0:
+                    break
+                peak = pct if peak is None else max(peak, pct)
+            points.append([round(t - started, 1), int(bpm), None if pct is None else round(float(pct), 2)])
+        steps: dict[int, dict[str, Any]] = {}
+        last_step = int(99.9999 // self.RUN_STEP)
+        for sec, bpm, pct in points:
+            if pct is None:
+                continue
+            b = min(int(max(0.0, pct) // self.RUN_STEP), last_step)
+            s = steps.setdefault(b, {"from": b * self.RUN_STEP, "to": min(100.0, (b + 1) * self.RUN_STEP),
+                                     "at": sec, "bpms": []})
+            s["bpms"].append(bpm)
+        r = lambda v: round(v, 1) if isinstance(v, (int, float)) else None  # noqa: E731
+        return {
+            "id": rid, "attempt": attempt, "started": int(started), "seconds": round(max(0.0, ended - started), 1),
+            "start_pct": r(start_pct), "peak_pct": 100.0 if completed else r(peak_pct), "completed": bool(completed),
+            "full": None if full is None else bool(full), "avg_bpm": r(avg_bpm), "max_bpm": max_bpm, "end_bpm": end_bpm,
+            "min_bpm": min((p[1] for p in points), default=None),
+            "points": points,
+            "steps": [{"from": s["from"], "to": s["to"], "at": s["at"], "avg": r(sum(s["bpms"]) / len(s["bpms"])),
+                       "max": max(s["bpms"]), "readings": len(s["bpms"])} for _b, s in sorted(steps.items())],
+            "by": by, "position": ids.index(rid) + 1, "count": len(ids),
+            "numbered": {"count": numbered[0] or 0, "min": numbered[1], "max": numbered[2]},
         }
 
     def summary_for_upload(self) -> dict[str, Any]:
