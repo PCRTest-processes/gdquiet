@@ -17,11 +17,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.6.0"
+APP_VERSION = "7.7.0"
 PATCH_NOTES = """
-- With levels on, each level now has its own %. The slider on the Overview sets the % of the level you're playing, and gives that level a % and switches it on if it didn't have one
-- New on the Levels tab: "Use the overall % on every level", to mute every level at one % instead. It replaces "Only use each level's %"
-- Already using GD Quiet? Nothing changes for you: if you used one overall %, that switch is on for you. New installs start with each level's own %
+- New: categories on the Levels tab. Press + Category to make one (like "Straight fly challenges"), then pick it on a level, or press Select to tick several levels and move them at once
+- Each category is its own section you can fold away, and gets a filter chip. Rename or remove a category from its section (its levels stay)
+- Categories sync and back up with your levels, and rules can use them with "Level's category"
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
