@@ -17,10 +17,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.3.0"
+APP_VERSION = "7.3.1"
 PATCH_NOTES = """
-- New: Report a bug in Settings. Say what went wrong, add screenshots (pick them, drop them in, or press Win+Shift+S and then Ctrl+V), and send it straight to GD Quiet's developer
-- Bug reports include the diagnostics by default so problems are easier to fix. You can turn that off for any report, and "See what's sent" shows exactly what goes
+- Settings: Report a bug (with Share lag stats and Send crash reports) is now on the right side, so the page is easier to read
 """.strip()
 GITHUB_REPO = "kodymcmonagle808-cmd/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
