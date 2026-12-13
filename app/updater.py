@@ -17,14 +17,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.5.0"
+APP_VERSION = "7.5.1"
 PATCH_NOTES = """
-- New: Practice and Goals tabs. Turn them on in Settings > Sidebar > UI tabs: Ultimate. Practice shows how often you get through a part of a level (like 62% to 78%) and lists your hardest parts. Goals sets a % to reach, runs a day, or a part to pass several times in a row, with an alert when you reach one
-- New: Spanish and Portuguese (Brazil). Pick one in Settings > Language
-- New: Back up and move in Settings. Export your settings, levels, rules, goals, runs and heart-rate history to one file and import it on another PC
-- New: Compare two runs on the Heart rate tab. Press Compare in One run, then pick another run to see both on the graph and in the table
-- New: A note at the top when something in GD Quiet is broken for everyone, with what to do for now. You can turn it off in Settings
-- Runs are now saved with their time, for the Practice tab's charts. Runs from before this update still count in the totals
+- GD Quiet's GitHub page moved to github.com/PCRTest-processes/gdquiet. Updates and downloads work as before: nothing to do
+- Updates now come from the new address, even when GD Quiet's own download server can't be reached
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
