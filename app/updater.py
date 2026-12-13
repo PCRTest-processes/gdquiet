@@ -17,10 +17,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.5.1"
+APP_VERSION = "7.6.0"
 PATCH_NOTES = """
-- GD Quiet's GitHub page moved to github.com/PCRTest-processes/gdquiet. Updates and downloads work as before: nothing to do
-- Updates now come from the new address, even when GD Quiet's own download server can't be reached
+- With levels on, each level now has its own %. The slider on the Overview sets the % of the level you're playing, and gives that level a % and switches it on if it didn't have one
+- New on the Levels tab: "Use the overall % on every level", to mute every level at one % instead. It replaces "Only use each level's %"
+- Already using GD Quiet? Nothing changes for you: if you used one overall %, that switch is on for you. New installs start with each level's own %
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
