@@ -240,7 +240,7 @@ _CONFIG_KEYS = (
     "watch_enabled", "mute_at_percent", "audio_mode", "ducking_volume", "keep_audio_in_recordings", "fade_in_mode",
     "unmute_at_100", "unmute_on_death", "unmute_on_pause", "missing_timeout_s", "watch_mode", "target_process", "custom_region",
     "auto_deafen", "level_label_enabled", "level_label_region", "level_auto_add",
-    "level_only_mute", "obs_overlay_enabled", "auto_check_updates", "mute_until_percent",
+    "level_overall_mute", "obs_overlay_enabled", "auto_check_updates", "mute_until_percent",
     "memory_reading_accepted", "memory_gd_version", "level_demons_only", "mute_only_full_runs",
     "app_mute_volumes", "mute_stages", "pause_apps", "obs_clip_enabled", "obs_clip_rename", "obs_clip_folders",
     "obs_clip_trim", "obs_clip_long_attempts", "hide_game_audio", "obs_clip_on_best", "obs_clip_on_complete",

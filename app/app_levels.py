@@ -111,14 +111,43 @@ class LevelsMixin(AppPart):
             # A % you set yourself is your overall % too, once you're past this level.
             self._overall_settings["mute_at_percent"] = round(float(pct), 3)
 
+    def _own_level_pct_only(self, cfg: dict[str, Any] | None = None) -> bool:
+        """Level detection on and "Use the overall % on every level" off: only a level's
+        own % mutes, and the Overview slider sets the % of the level being played."""
+        cfg = self.cfg if cfg is None else cfg
+        return bool(cfg.get("level_label_enabled", False)) and not bool(cfg.get("level_overall_mute", False))
+
+    def _set_active_level_pct(self, pct: float) -> str:
+        """The Overview slider with each level's own %: set the % of the level being played
+        (adding it if it isn't saved) and switch it on. Returns a message if there's none.
+
+        Must be called with cfg_lock held.
+        """
+        key = self._active_level_key
+        if not key:
+            return "Play a level to set its %: with levels on, each level has its own %."
+        profiles = dict(self.cfg.get("level_profiles") or {})
+        profile = profiles.get(key)
+        if not isinstance(profile, dict):
+            name, level_id = split_level_id(self._active_level_name)
+            profile = new_auto_added_profile(name or self._active_level_name, level_id)
+            if self._active_level_difficulty:
+                profile["difficulty"] = self._active_level_difficulty
+        profile = {**profile, "mute_at_percent": round(float(pct), 3), "enabled": True}
+        profiles[key] = profile
+        self.cfg["level_profiles"] = profiles
+        self._apply_enabled_level(profile)
+        log().info("%s: %% set to %g from the Overview", self._active_level_name, pct)
+        return ""
+
     def _level_allows_mute(self) -> bool:
-        """With "Only use each level's %", muting needs a switched-on level with its
-        own % being played; the overall % is never used."""
+        """With each level's own % (the overall % not used on every level), muting needs a
+        switched-on level with its own % being played."""
         with self.cfg_lock:
             levels_on = bool(self.cfg.get("level_label_enabled", False))
             if levels_on and self.cfg.get("level_demons_only", False) and self._known_non_demon():
                 return False  # "Only mute on demons", and this level isn't one
-            if not (self.cfg.get("level_only_mute", False) and levels_on):
+            if not self._own_level_pct_only():
                 return True
             profile = (self.cfg.get("level_profiles") or {}).get(self._active_level_key)
         return isinstance(profile, dict) and profile_enabled(profile) and profile_threshold(profile) is not None

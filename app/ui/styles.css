@@ -1183,3 +1183,6 @@ nav button.user-hidden{display:none!important}
 /* Settings > Language */
 .setrow.langrow{grid-template-columns:minmax(0,1fr) 190px}
 .bk > .sub-desc{margin-top:0}
+
+/* The Overview slider with each level's own % and no level being played. */
+input[type="range"]:disabled{opacity:.35;cursor:not-allowed}

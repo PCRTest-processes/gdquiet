@@ -24,11 +24,17 @@ import online_api  # noqa: E402
 import window_audio  # noqa: E402
 
 
+# The settings tests start from: one overall % on every level, as settings saved
+# before 7.6.0 have it (the tests were written for that). Tests of each level's
+# own % turn it off.
+BASE_CONFIG = {**config.DEFAULT_CONFIG, "level_overall_mute": True}
+
+
 def make_app(cfg: dict | None = None):
     import web_ui
 
     stack = [
-        patch.object(web_ui, "load_config", return_value=cfg or dict(config.DEFAULT_CONFIG)),
+        patch.object(web_ui, "load_config", return_value=cfg or dict(BASE_CONFIG)),
         patch.object(web_ui, "save_config"),
         patch.object(web_ui, "list_mute_targets", return_value=[]),
         patch.object(web_ui, "list_open_window_processes", return_value=[]),
@@ -73,7 +79,7 @@ class LagTests(unittest.TestCase):
             self.assertEqual(search.call_count, calls + 1)
 
     def test_the_pages_refresh_leaves_out_the_level_profiles(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG)
+        cfg = dict(BASE_CONFIG)
         cfg["level_profiles"] = {"id:1": {"name": "A", "level_id": "1", "enabled": True, "mute_at_percent": 50.0}}
         web_ui, app, done = make_app(cfg)
         try:
@@ -157,7 +163,7 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn("Smith", report)
 
     def test_lookup_respects_stars_and_difficulty_off(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG)
+        cfg = dict(BASE_CONFIG)
         cfg["memory_read_difficulty"] = False
         _web_ui, app, done = make_app(cfg)
         try:
@@ -239,7 +245,7 @@ if __name__ == "__main__":
 
 class RoundTwoTests(unittest.TestCase):
     def test_levels_list_is_reused_until_the_levels_change(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG)
+        cfg = dict(BASE_CONFIG)
         cfg["level_profiles"] = {"id:1": {"name": "A", "level_id": "1", "enabled": True, "mute_at_percent": 50.0}}
         web_ui, app, done = make_app(cfg)
         try:
@@ -434,7 +440,7 @@ class CoveredGameTests(unittest.TestCase):
         import screen_reader as sr
 
         readings: list = []
-        cfg = dict(config.DEFAULT_CONFIG)
+        cfg = dict(BASE_CONFIG)
         cfg["level_label_enabled"] = False
         w = sr.ScreenPercentWatcher(get_settings=lambda: cfg, on_reading=readings.append)
 
@@ -465,7 +471,7 @@ class CoveredGameTests(unittest.TestCase):
 
 class InputErrorTests(unittest.TestCase):
     def test_an_input_error_goes_away_after_a_good_value(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG)
+        cfg = dict(BASE_CONFIG)
         cfg["level_profiles"] = {"id:1": {"name": "A", "level_id": "1", "enabled": True, "mute_at_percent": 50.0}}
         web_ui, app, done = make_app(cfg)
         try:
@@ -563,7 +569,7 @@ class MemoryStatsTests(unittest.TestCase):
     def test_a_lower_number_from_memory_doesnt_flip_back_and_forth(self) -> None:
         from types import SimpleNamespace
 
-        cfg = dict(config.DEFAULT_CONFIG)
+        cfg = dict(BASE_CONFIG)
         cfg["level_profiles"] = {"id:9": {"name": "ToE 2 StartPos", "level_id": "9", "gd_best": 12, "gd_attempts": 1858}}
         _web_ui, app, done = make_app(cfg)
         try:

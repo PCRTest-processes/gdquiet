@@ -928,6 +928,9 @@ class GDQuietWebApp(
                 "active_level": self._active_level_name,
                 "scan_status": self._level_scan_status_text(cfg_copy),
                 "mute_gate": self._level_mute_gate_text(cfg_copy),
+                # The Overview slider with each level's own %: the level it sets.
+                "own_pct_only": self._own_level_pct_only(cfg_copy),
+                "level_pct": self._active_level_pct(cfg_copy),
                 "test": self._level_test,
                 "find": self._label_find,
             },
@@ -998,8 +1001,15 @@ class GDQuietWebApp(
             self._footer_message = "That needs to be a number."
             return self.get_state()
         with self.cfg_lock:
-            self.cfg["mute_at_percent"] = clamped
-            self._sync_active_level_threshold(clamped)
+            if self._own_level_pct_only():
+                # Each level has its own %: this is the % of the level being played.
+                problem = self._set_active_level_pct(clamped)
+                if problem:
+                    self._footer_message = problem
+                    return self.get_state()
+            else:
+                self.cfg["mute_at_percent"] = clamped
+                self._sync_active_level_threshold(clamped)
             unmute_100 = bool(self.cfg.get("unmute_at_100", True))
         self._save_cfg()
         if clamped >= 99.95 and unmute_100:
@@ -1098,6 +1108,8 @@ class GDQuietWebApp(
             parsed = float(value)
             clamped = max(min_v, min(max_v, parsed))
             value = int(round(clamped)) if is_int else round(clamped, 3)
+        if key == "mute_at_percent":
+            return self.set_threshold(value)   # with each level's own %, it's the level's
         if key not in ("deafen_hotkey", "watch_toggle_hotkey"):
             log().info("Setting changed: %s = %r", key, value)
 
@@ -1107,8 +1119,6 @@ class GDQuietWebApp(
                 self.cfg["keep_audio_in_recordings_chosen"] = True
             if key == "recording_output_id" and value:
                 self._remember_recording_output(str(value))
-            if key == "mute_at_percent":
-                self._sync_active_level_threshold(float(value))
             turn_on_levels = (
                 key in ("memory_read_level_id", "memory_read_level_name") and bool(value)
                 and not self.cfg.get("level_label_enabled", False)
@@ -1800,12 +1810,19 @@ class GDQuietWebApp(
         if changed:
             self._save_cfg()
 
+    def _active_level_pct(self, cfg_copy: dict[str, Any]) -> float | None:
+        """The % of the level being played, if it's switched on and has one."""
+        profile = (cfg_copy.get("level_profiles") or {}).get(self._active_level_key)
+        if isinstance(profile, dict) and profile_enabled(profile):
+            return profile_threshold(profile)
+        return None
+
     def _level_mute_gate_text(self, cfg_copy: dict[str, Any]) -> str:
         if cfg_copy.get("level_label_enabled", False) and cfg_copy.get("level_demons_only", False):
             if self._known_non_demon():
                 name = DIFFICULTY_NAMES.get(str(self._active_difficulty()), "")
                 return f"Not muting: {self._active_level_name} is {name}, not a demon"
-        if not (cfg_copy.get("level_only_mute", False) and cfg_copy.get("level_label_enabled", False)):
+        if not self._own_level_pct_only(cfg_copy):
             return ""
         profile = (cfg_copy.get("level_profiles") or {}).get(self._active_level_key)
         if isinstance(profile, dict) and profile_enabled(profile):

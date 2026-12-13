@@ -109,7 +109,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "heart_online_key_enc": "",     # ...and the key to update or delete it (DPAPI)
     # Levels tab: list startpos copies under the level they're a copy of (off until turned on).
     "level_group_startpos": False,
-    "level_only_mute": False,
+    # Levels tab > "Use the overall % on every level". Off: with level detection on, only
+    # levels switched on with their own % mute, and the Overview slider sets the % of the
+    # level being played. On: every level mutes at the overall % unless it has its own.
+    # Replaced "level_only_mute" (the opposite) in 7.6.0; saved settings keep what they did.
+    "level_overall_mute": False,
     # Levels tab order: name, recent, best, attempts, difficulty or threshold
     # (favorites are always first).
     "levels_sort": "name",
@@ -228,6 +232,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
 
 def load_config() -> dict[str, Any]:
     data = dict(DEFAULT_CONFIG)
+    loaded: Any = None
     path = config_path()
     if path.is_file():
         try:
@@ -248,6 +253,12 @@ def load_config() -> dict[str, Any]:
     # reading the Eclipse level-name label.
     for legacy_key in _LEGACY_KEYS:
         data.pop(legacy_key, None)
+    # 7.6.0: "Only use each level's %" became "Use the overall % on every level" (its
+    # opposite, off for new installs). Settings saved before keep muting as they did.
+    if "level_only_mute" in data:
+        if isinstance(loaded, dict) and "level_overall_mute" not in loaded:
+            data["level_overall_mute"] = not bool(data.get("level_only_mute"))
+        data.pop("level_only_mute", None)
     # The default for "Keep audio in recordings" changed between releases
     # (on in 4.8.0, off in 4.8.1, on again from 4.8.2). Only a choice made in
     # the app sticks; everyone else follows the current default.

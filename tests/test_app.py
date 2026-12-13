@@ -27,6 +27,12 @@ import updater  # noqa: E402
 import window_audio  # noqa: E402
 
 
+# The settings tests start from: one overall % on every level, as settings saved
+# before 7.6.0 have it (the tests were written for that). Tests of each level's
+# own % turn it off.
+BASE_CONFIG = {**config.DEFAULT_CONFIG, "level_overall_mute": True}
+
+
 class FakeVolume:
     def __init__(self, muted: int = 0, volume: float = 1.0) -> None:
         self.muted = muted
@@ -66,7 +72,7 @@ def web_app(cfg: dict | None = None, **extra_patches):
     import web_ui
 
     with (
-        patch.object(web_ui, "load_config", return_value=dict(cfg or config.DEFAULT_CONFIG)),
+        patch.object(web_ui, "load_config", return_value=dict(cfg or BASE_CONFIG)),
         patch.object(web_ui, "save_config"),
         patch.object(web_ui, "list_mute_targets", return_value=[]),
         patch.object(web_ui, "list_open_window_processes", return_value=["geometrydash.exe"]),
@@ -196,7 +202,7 @@ class GDQuietTests(unittest.TestCase):
 
     def test_unmute_all_also_fixes_apps_an_earlier_run_left_muted(self) -> None:
         spotify = FakeSession("spotify.exe", 11, muted=1)
-        cfg = dict(config.DEFAULT_CONFIG, selected_apps=["spotify.exe"])
+        cfg = dict(BASE_CONFIG, selected_apps=["spotify.exe"])
         with web_app(cfg) as (app, api):
             with patch.object(window_audio.AudioUtilities, "GetAllSessions", return_value=[spotify]), \
                     patch.object(app, "_release_stuck_apps", return_value=[]):
@@ -258,7 +264,7 @@ class GDQuietTests(unittest.TestCase):
         self.assertIsNone(fade(None, 50.0, "slow"))
 
     def test_screen_reading_fades_before_threshold_then_applies_mute(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, fade_in_mode="slow", mute_at_percent=50.0, audio_mode="mute")
+        cfg = dict(BASE_CONFIG, fade_in_mode="slow", mute_at_percent=50.0, audio_mode="mute")
         with web_app(cfg) as (app, _api):
             requests: list[tuple[bool, float | None]] = []
             app._apply_mute_state = fake(lambda muted, **kw: requests.append((muted, kw.get("fade_volume"))))
@@ -372,13 +378,13 @@ class GDQuietTests(unittest.TestCase):
         self.assertEqual(color, common.COLORS["amber"])
 
     def test_default_config_excludes_supabase_keys(self) -> None:
-        self.assertNotIn("supabase_url", config.DEFAULT_CONFIG)
-        self.assertNotIn("supabase_anon_key", config.DEFAULT_CONFIG)
-        self.assertNotIn("session", config.DEFAULT_CONFIG)
+        self.assertNotIn("supabase_url", BASE_CONFIG)
+        self.assertNotIn("supabase_anon_key", BASE_CONFIG)
+        self.assertNotIn("session", BASE_CONFIG)
         self.assertTrue(config.DEFAULT_CONFIG["level_label_enabled"])  # out of beta: on by default
         self.assertTrue(config.DEFAULT_CONFIG["level_auto_add"])
         self.assertIsNone(config.DEFAULT_CONFIG["level_label_region"])
-        self.assertNotIn("level_detection_beta", config.DEFAULT_CONFIG)
+        self.assertNotIn("level_detection_beta", BASE_CONFIG)
 
     def test_load_config_drops_removed_level_guessing_keys(self) -> None:
         import json
@@ -801,7 +807,7 @@ class GDQuietTests(unittest.TestCase):
 
     def test_pass_percent_then_death_and_force_restore(self) -> None:
         hotkey = {"modifiers": ["ctrl", "shift"], "vk": ord("D"), "label": "Ctrl + Shift + D"}
-        cfg = dict(config.DEFAULT_CONFIG, auto_deafen=True, deafen_hotkey=hotkey)
+        cfg = dict(BASE_CONFIG, auto_deafen=True, deafen_hotkey=hotkey)
         with (
             patch("discord_hotkey.send_hotkey", return_value=True) as mock_hotkey,
             patch("window_audio.AudioUtilities.GetAllSessions", return_value=[]),
@@ -1291,7 +1297,7 @@ class GDQuietTests(unittest.TestCase):
             self.assertNotIn(preset_marker, js)
 
         with (
-            patch.object(web_ui, "load_config", return_value=dict(config.DEFAULT_CONFIG)),
+            patch.object(web_ui, "load_config", return_value=dict(BASE_CONFIG)),
             patch.object(web_ui, "save_config"),
             patch.object(web_ui, "list_mute_targets", return_value=[]),
             patch.object(web_ui, "list_open_window_processes", return_value=["geometrydash.exe"]),
@@ -1334,7 +1340,7 @@ class GDQuietTests(unittest.TestCase):
         import web_ui
 
         with (
-            patch.object(web_ui, "load_config", return_value=dict(config.DEFAULT_CONFIG, level_label_enabled=False, level_auto_add=False)),
+            patch.object(web_ui, "load_config", return_value=dict(BASE_CONFIG, level_label_enabled=False, level_auto_add=False)),
             patch.object(web_ui, "save_config"),
             patch.object(web_ui, "list_mute_targets", return_value=[]),
             patch.object(web_ui, "list_open_window_processes", return_value=["geometrydash.exe"]),
@@ -1502,7 +1508,7 @@ class GDQuietTests(unittest.TestCase):
         import web_ui
         from PIL import Image as PILImage
 
-        cfg = dict(config.DEFAULT_CONFIG)
+        cfg = dict(BASE_CONFIG)
         cfg["watch_enabled"] = False
         cfg["level_label_enabled"] = True
         with (
@@ -1598,7 +1604,7 @@ class GDQuietTests(unittest.TestCase):
     def test_web_ui_levels_with_same_name_are_kept_apart_by_id(self) -> None:
         import web_ui
 
-        cfg = dict(config.DEFAULT_CONFIG)
+        cfg = dict(BASE_CONFIG)
         cfg["level_label_enabled"] = True
         with (
             patch.object(web_ui, "load_config", return_value=cfg),
@@ -1653,7 +1659,7 @@ class GDQuietTests(unittest.TestCase):
     def test_web_ui_enabled_level_turns_watching_on_and_auto_add(self) -> None:
         import web_ui
 
-        cfg = dict(config.DEFAULT_CONFIG)
+        cfg = dict(BASE_CONFIG)
         cfg["level_label_enabled"] = True
         cfg["level_auto_add"] = False
         cfg["watch_enabled"] = False
@@ -1727,7 +1733,7 @@ class GDQuietTests(unittest.TestCase):
         self.assertEqual(profiles.apply_level_profile(cfg, {"mute_at_percent": "70"})["mute_at_percent"], 70.0)
 
     def test_leaving_a_level_pauses_watching_that_a_level_turned_on(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, watch_enabled=False)
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, watch_enabled=False)
         with web_app(cfg) as (app, api):
             api.add_level("clubstep startpos", 70, "111")
             api.add_level("Off level", 40, "222")
@@ -1760,7 +1766,7 @@ class GDQuietTests(unittest.TestCase):
             self.assertFalse(app.cfg["watch_enabled"])
 
     def test_manual_watching_is_never_auto_paused(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, watch_enabled=True)
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, watch_enabled=True)
         with web_app(cfg) as (app, api):
             api.add_level("A", 70, "111")
             # Watching was already on (user's choice): leaving levels never pauses it.
@@ -1778,7 +1784,7 @@ class GDQuietTests(unittest.TestCase):
             self.assertTrue(app.cfg["watch_enabled"])
 
     def test_per_level_app_picker(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, selected_apps=["chrome.exe"])
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, selected_apps=["chrome.exe"])
         with web_app(cfg) as (app, api):
             api.add_level("A", 70, "111")
             row = next(r for r in api.get_state()["levels"] if r["key"] == "id:111")
@@ -1903,7 +1909,7 @@ class GDQuietTests(unittest.TestCase):
             ocr.close()
 
     def test_overall_and_level_percent_stay_in_sync(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, mute_at_percent=5.0)
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, mute_at_percent=5.0)
         with web_app(cfg) as (app, api):
             api.add_level("Stereo Madness", 20, "1")
             api.add_level("Back On Track", 40, "2")
@@ -1927,7 +1933,7 @@ class GDQuietTests(unittest.TestCase):
             self.assertEqual(app.cfg["level_profiles"]["id:2"]["mute_at_percent"], 40.0)
 
     def test_setting_a_level_percent_switches_it_on_and_applies_it(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, level_auto_add=True, mute_at_percent=5.0, watch_enabled=False)
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, level_auto_add=True, mute_at_percent=5.0, watch_enabled=False)
         with web_app(cfg) as (app, api):
             # Auto-added: switched off, empty %.
             app._on_level_result("Back On Track (2)", "", None, "ok")
@@ -1947,7 +1953,7 @@ class GDQuietTests(unittest.TestCase):
             self.assertTrue(next(r for r in st["levels"] if r["key"] == "id:2")["enabled"])
 
     def test_only_mute_on_my_levels(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, level_only_mute=True, mute_at_percent=50.0)
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, level_overall_mute=False, mute_at_percent=50.0)
         with web_app(cfg) as (app, api):
             requests: list[bool] = []
             app._apply_mute_state = fake(lambda muted, **_kw: (requests.append(muted), setattr(app, "current_want_mute", muted)))
@@ -1980,11 +1986,77 @@ class GDQuietTests(unittest.TestCase):
             self.assertEqual(requests[-1], False)
             self.assertIn("has no % set", api.get_state()["level_label"]["mute_gate"])
 
-            # Setting off: normal % muting again.
-            api.set_setting("level_only_mute", False)
+            # "Use the overall % on every level": normal % muting again.
+            api.set_setting("level_overall_mute", True)
             app._on_screen_reading(reading(80.0, True))
             self.assertEqual(requests[-1], True)
             self.assertEqual(api.get_state()["level_label"]["mute_gate"], "")
+
+    def test_overview_slider_sets_the_level_being_played(self) -> None:
+        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, mute_at_percent=50.0)
+        self.assertFalse(cfg["level_overall_mute"])   # each level's own % unless turned on
+        with web_app(cfg) as (app, api):
+            requests: list[bool] = []
+            app._apply_mute_state = fake(lambda muted, **_kw: (requests.append(muted), setattr(app, "current_want_mute", muted)))
+
+            # No level yet: there's no level for the slider, and nothing changes.
+            st = api.set_threshold(30)
+            self.assertIn("Play a level", st["footer_message"])
+            self.assertEqual(st["cfg"]["mute_at_percent"], 50.0)
+            self.assertTrue(st["level_label"]["own_pct_only"])
+            self.assertIsNone(st["level_label"]["level_pct"])
+
+            # A level that isn't saved: the slider adds it, switched on at that %.
+            app._on_level_result("Stereo Madness (1)", "", None, "ok")
+            app._on_screen_reading(reading(80.0, True))
+            self.assertEqual(requests, [])                    # no % of its own yet
+            st = api.set_threshold(30)
+            level = st["cfg"]["level_profiles"]["id:1"]
+            self.assertEqual((level["name"], level["mute_at_percent"], level["enabled"]), ("Stereo Madness", 30.0, True))
+            self.assertEqual(st["level_label"]["level_pct"], 30.0)
+            self.assertEqual(st["cfg"]["mute_at_percent"], 30.0)
+            app._on_screen_reading(reading(80.0, True))
+            self.assertEqual(requests, [True])
+
+            # Moving it again changes that level, and so does the Settings field.
+            api.set_threshold(45)
+            self.assertEqual(app.cfg["level_profiles"]["id:1"]["mute_at_percent"], 45.0)
+            api.set_setting("mute_at_percent", 55)
+            self.assertEqual(app.cfg["level_profiles"]["id:1"]["mute_at_percent"], 55.0)
+
+            # A saved level that's switched off: the slider gives it the % and switches it on.
+            api.add_level("Off level", 20, "3")
+            api.set_level_enabled("id:3", False)
+            app._on_level_result("Off level (3)", "", None, "ok")
+            api.set_threshold(65)
+            self.assertEqual(app.cfg["level_profiles"]["id:3"]["mute_at_percent"], 65.0)
+            self.assertTrue(app.cfg["level_profiles"]["id:3"]["enabled"])
+            self.assertEqual(app.cfg["level_profiles"]["id:1"]["mute_at_percent"], 55.0)   # the other level kept
+
+    def test_overall_percent_on_every_level_moves_the_overall_percent(self) -> None:
+        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, level_overall_mute=True, mute_at_percent=50.0)
+        with web_app(cfg) as (app, api):
+            app._on_level_result("Stereo Madness (1)", "", None, "ok")   # not saved
+            st = api.set_threshold(30)
+            self.assertEqual(st["cfg"]["mute_at_percent"], 30.0)
+            self.assertIsNone(st["cfg"]["level_profiles"]["id:1"]["mute_at_percent"])   # auto-added, untouched
+            self.assertFalse(st["level_label"]["own_pct_only"])
+
+    def test_old_levels_only_setting_keeps_muting_as_before(self) -> None:
+        import json
+        import tempfile
+
+        for old, overall in ((False, True), (True, False)):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "config.json"
+                path.write_text(json.dumps({"level_only_mute": old}), encoding="utf-8")
+                with patch.object(config, "config_path", return_value=path):
+                    loaded = config.load_config()
+            self.assertEqual(loaded["level_overall_mute"], overall)
+            self.assertNotIn("level_only_mute", loaded)
+        with tempfile.TemporaryDirectory() as tmp:   # a new install: each level's own %
+            with patch.object(config, "config_path", return_value=Path(tmp) / "config.json"):
+                self.assertFalse(config.load_config()["level_overall_mute"])
 
     def test_gd_pause_menu_words_are_not_levels(self) -> None:
         for word in ("SFX", "Music", "Resume", "Practice"):
@@ -1992,7 +2064,7 @@ class GDQuietTests(unittest.TestCase):
         self.assertEqual(screen_reader.extract_level_name_from_label_text("Back On Track (2)"), "Back On Track (2)")
 
     def test_auto_add_only_adds_labels_with_a_level_id(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, level_auto_add=True)
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, level_auto_add=True)
         with web_app(cfg) as (app, api):
             for junk in ("samcookie", "SFX menu", "Cloudy"):
                 app._on_level_result(junk, "", None, "ok")
@@ -2017,7 +2089,7 @@ class GDQuietTests(unittest.TestCase):
         self.assertEqual(screen_reader.pick_level_name(lines[:2], 11.5, prefer_y=300), "samcookie")
 
     def test_plain_text_never_replaces_the_level_once_ids_are_used(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, level_only_mute=True, watch_enabled=False)
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, level_overall_mute=False, watch_enabled=False)
         with web_app(cfg) as (app, api):
             api.add_level("Stereo Madness", 5, "1")
             app._on_level_result("Stereo Madness (1)", "", None, "ok")
@@ -2034,7 +2106,7 @@ class GDQuietTests(unittest.TestCase):
             self.assertEqual(api.get_state()["level_label"]["active_level"], "Old Level")
 
     def test_synced_change_to_the_level_being_played_applies_now(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, mute_at_percent=50.0)
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, mute_at_percent=50.0)
         with web_app(cfg) as (app, _api):
             _api.add_level("Stereo Madness", 5, "1")
             app._on_level_result("Stereo Madness (1)", "", None, "ok")
@@ -2047,7 +2119,7 @@ class GDQuietTests(unittest.TestCase):
     def test_diagnostics_report_has_events_and_no_secrets(self) -> None:
         import diagnostics
 
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, mute_at_percent=10.0)
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, mute_at_percent=10.0)
         with web_app(cfg) as (app, api):
             api.add_level("Back On Track", 10, "2")
             app._on_level_result("Back On Track (2)", "Back On Track (2)", None, "ok")
@@ -2132,7 +2204,7 @@ class GDQuietTests(unittest.TestCase):
             self.assertFalse(st["level_label"]["find"]["ok"])
 
     def test_personal_best_and_attempts(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, level_auto_add=False)
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, level_auto_add=False)
         with web_app(cfg) as (app, api):
             app._apply_mute_state = lambda *_a, **_k: None
             api.add_level("Back On Track", 50, "2")
@@ -2258,7 +2330,7 @@ class GDQuietTests(unittest.TestCase):
         self.assertIn("id:94633051", merged)
 
     def test_lookalike_id_read_is_the_saved_level(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, level_auto_add=True)
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, level_auto_add=True)
         with web_app(cfg) as (app, api):
             app._on_level_result("clubstep startpos (94633050)", "", None, "ok")
             app._on_level_result("Stereo Madness (1)", "", None, "ok")
@@ -2271,7 +2343,7 @@ class GDQuietTests(unittest.TestCase):
         dup = {"name": "clubstep startpos", "level_id": "9463", "enabled": False, "mute_at_percent": None,
                "auto_added": True, "attempts": 2}
         real = {**dup, "level_id": "94633050", "attempts": 50}
-        cfg = dict(config.DEFAULT_CONFIG, level_profiles={"id:94633050": real, "id:9463": dup})
+        cfg = dict(BASE_CONFIG, level_profiles={"id:94633050": real, "id:9463": dup})
         with web_app(cfg) as (app, api):
             self.assertEqual(list(app.cfg["level_profiles"]), ["id:94633050"])
             self.assertEqual(app.cfg["level_profiles"]["id:94633050"]["attempts"], 52)
@@ -2439,7 +2511,7 @@ class GDQuietTests(unittest.TestCase):
         ctl.apply(["chrome.exe"], True, duck_to=20.0)  # ducking can't be routed: duck the apps
         self.assertEqual(calls, [("route", ["chrome.exe"]), ("apps", 20.0)])
 
-        cfg = dict(config.DEFAULT_CONFIG, keep_audio_in_recordings=True, keep_audio_in_recordings_chosen=True)
+        cfg = dict(BASE_CONFIG, keep_audio_in_recordings=True, keep_audio_in_recordings_chosen=True)
         with web_app(cfg) as (app, api):
             self.assertFalse(app.audio_ctrl.route_mode)      # no recording output chosen yet
             self.assertFalse(app.audio_ctrl.device_mode)     # never mutes the whole device (GD too)
@@ -2454,7 +2526,7 @@ class GDQuietTests(unittest.TestCase):
 
         outputs = [("MIXER", "Speakers (fifine SC3)", True), ("REALTEK", "Speakers (Realtek(R) Audio)", False),
                    ("HEADSET", "Headphones (C30)", False)]
-        cfg = dict(config.DEFAULT_CONFIG, keep_audio_in_recordings=True, recording_output_id="REALTEK")
+        cfg = dict(BASE_CONFIG, keep_audio_in_recordings=True, recording_output_id="REALTEK")
         with (
             web_app(cfg) as (app, api),
             patch("app_audio.list_output_devices", return_value=outputs),
@@ -2487,7 +2559,7 @@ class GDQuietTests(unittest.TestCase):
         import web_ui
 
         with (
-            patch.object(web_ui, "load_config", return_value=dict(config.DEFAULT_CONFIG)),
+            patch.object(web_ui, "load_config", return_value=dict(BASE_CONFIG)),
             patch.object(web_ui, "save_config"),
             patch.object(web_ui, "list_mute_targets", return_value=[]),
             patch.object(web_ui, "list_open_window_processes", return_value=["geometrydash.exe"]),
@@ -2513,7 +2585,7 @@ class GDQuietTests(unittest.TestCase):
     def test_web_ui_keeps_beta_updates_and_memory_reading_needs_the_warning_accepted(self) -> None:
         import web_ui
 
-        cfg = dict(config.DEFAULT_CONFIG)
+        cfg = dict(BASE_CONFIG)
         cfg["beta_updates"] = True
         cfg["level_label_enabled"] = False
         with (
@@ -2611,7 +2683,7 @@ class GDQuietTests(unittest.TestCase):
         with (
             patch.object(web_ui, "APP_VERSION", "4.4.0-beta.1"),
             patch("app_updates.APP_VERSION", "4.4.0-beta.1"),
-            patch.object(web_ui, "load_config", return_value=dict(config.DEFAULT_CONFIG, beta_updates=False)),
+            patch.object(web_ui, "load_config", return_value=dict(BASE_CONFIG, beta_updates=False)),
             patch.object(web_ui, "save_config"),
             patch.object(web_ui, "list_mute_targets", return_value=[]),
             patch.object(web_ui, "list_open_window_processes", return_value=["geometrydash.exe"]),
@@ -2806,7 +2878,7 @@ class RobustnessTests(unittest.TestCase):
 
     def test_reset_keeps_levels_and_stops_routing_to_the_old_output(self) -> None:
         cfg = dict(
-            config.DEFAULT_CONFIG,
+            BASE_CONFIG,
             mute_at_percent=70.0,
             level_profiles={"id:1": {"name": "Clubstep", "level_id": "1", "mute_at_percent": 60.0}},
             recording_output_id="REC",
@@ -2826,7 +2898,7 @@ class RobustnessTests(unittest.TestCase):
 
     def test_game_memory_levels_are_auto_added_like_screen_reading(self) -> None:
         cfg = dict(
-            config.DEFAULT_CONFIG,
+            BASE_CONFIG,
             level_auto_add=True,
             level_label_enabled=True,
             level_profiles={
@@ -2866,7 +2938,7 @@ class RobustnessTests(unittest.TestCase):
 
     def test_difficulty_is_shown_and_options_work(self) -> None:
         cfg = dict(
-            config.DEFAULT_CONFIG,
+            BASE_CONFIG,
             level_auto_add=True,
             level_label_enabled=True,
             level_profiles={"id:14": {"name": "Clubstep", "level_id": "14", "enabled": True, "mute_at_percent": 50.0}},
@@ -2915,7 +2987,7 @@ class RobustnessTests(unittest.TestCase):
         import memory_reader as mr
 
         cfg = dict(
-            config.DEFAULT_CONFIG,
+            BASE_CONFIG,
             level_label_enabled=True,
             # What GD Quiet had counted before: a practice run taken as a 100% best.
             level_profiles={"id:14": {"name": "Clubstep", "level_id": "14", "best_percent": 100.0, "attempts": 429}},
@@ -2950,7 +3022,7 @@ class RobustnessTests(unittest.TestCase):
 
     def test_screen_counted_best_ignores_start_positions_and_counts_quick_deaths(self) -> None:
         cfg = dict(
-            config.DEFAULT_CONFIG,
+            BASE_CONFIG,
             level_profiles={"id:7": {"name": "Jumper", "level_id": "7", "enabled": True, "mute_at_percent": 90.0}},
         )
         with web_app(cfg) as (app, _api):
@@ -3034,13 +3106,13 @@ class RobustnessTests(unittest.TestCase):
             self.assertEqual(st["cfg"]["deafen_hotkey"]["label"], "Ctrl+Shift+F12")
             self.assertEqual(st["hotkey_warnings"]["deafen"], "")
         # One saved before the check: shown as a warning.
-        with web_app(dict(config.DEFAULT_CONFIG, deafen_hotkey={"vk": 0x57, "modifiers": [], "label": "W"})) as (_a, api):
+        with web_app(dict(BASE_CONFIG, deafen_hotkey={"vk": 0x57, "modifiers": [], "label": "W"})) as (_a, api):
             self.assertIn("W is a Geometry Dash key", api.get_state()["hotkey_warnings"]["deafen"])
 
     def test_reset_level_stats_survives_sync(self) -> None:
         import level_sync
 
-        cfg = dict(config.DEFAULT_CONFIG, level_profiles={
+        cfg = dict(BASE_CONFIG, level_profiles={
             "id:14": {"name": "Clubstep", "level_id": "14", "best_percent": 100.0, "attempts": 429, "gd_best": 62}
         })
         with web_app(cfg) as (app, api):
@@ -3058,7 +3130,7 @@ class RobustnessTests(unittest.TestCase):
 
     def test_practice_runs_dont_mute_and_deaths_and_bests_are_tracked(self) -> None:
         cfg = dict(
-            config.DEFAULT_CONFIG,
+            BASE_CONFIG,
             mute_at_percent=50.0,
             level_profiles={"id:14": {"name": "Clubstep", "level_id": "14", "enabled": True,
                                       "mute_at_percent": 50.0, "best_percent": 40.0}},
@@ -3110,7 +3182,7 @@ class RobustnessTests(unittest.TestCase):
             set_auto.assert_called_once_with(True, Path("C:/GD Quiet/GDQuiet.exe"))
 
     def test_stuck_apps_check_uses_every_recording_output_and_the_mute_list(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, selected_apps=["spotify.exe"], recording_output_id="NEW",
+        cfg = dict(BASE_CONFIG, selected_apps=["spotify.exe"], recording_output_id="NEW",
                    recording_output_history=["OLD"], routed_apps_history=["chrome.exe"])
         with web_app(cfg) as (app, api):
             with patch.object(app.audio_ctrl.route, "release_stuck_apps", return_value=["spotify.exe"]) as rel:
@@ -3131,7 +3203,7 @@ class RobustnessTests(unittest.TestCase):
     def test_favorite_levels_last_played_and_sort_setting(self) -> None:
         import level_sync
 
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, level_profiles={
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, level_profiles={
             "id:14": {"name": "Clubstep", "level_id": "14", "enabled": True, "mute_at_percent": 55.0},
         })
         with web_app(cfg) as (app, api):
@@ -3149,7 +3221,7 @@ class RobustnessTests(unittest.TestCase):
 
     def test_game_memory_options(self) -> None:
         mem = screen_reader.memory_level_label
-        cfg = dict(config.DEFAULT_CONFIG, level_auto_add=True, level_label_enabled=True,
+        cfg = dict(BASE_CONFIG, level_auto_add=True, level_label_enabled=True,
                    memory_reading_accepted=True)
         with web_app(cfg) as (app, api):
             levels = lambda: app._snapshot_cfg()["level_profiles"]  # noqa: E731
@@ -3320,7 +3392,7 @@ class MuteZoneTests(unittest.TestCase):
         self.assertEqual(deb.update(51.0, 50.0, False, now=1.2, mute_until=30.0), (True, True))
 
     def test_zone_end_uses_the_level_then_the_overall_setting(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, mute_at_percent=40.0, mute_until_percent=90.0)
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, mute_at_percent=40.0, mute_until_percent=90.0)
         with web_app(cfg) as (app, api):
             self.assertEqual(app._mute_zone_end(app._snapshot_cfg()), 90.0)
             api.add_level("Clubstep", 40, "14")
@@ -3361,7 +3433,7 @@ class AudioMixerTests(unittest.TestCase):
     def test_levels_follow_the_default_unless_an_app_has_its_own(self) -> None:
         import web_ui
 
-        cfg = dict(config.DEFAULT_CONFIG, selected_apps=["spotify.exe", "chrome.exe", "discord.exe"],
+        cfg = dict(BASE_CONFIG, selected_apps=["spotify.exe", "chrome.exe", "discord.exe"],
                    app_mute_volumes={"chrome.exe": 35, "discord.exe": 100})
         # Mute is the default action: spotify is muted, chrome turned down, discord left alone.
         self.assertEqual(web_ui.mute_levels(cfg), {"spotify.exe": None, "chrome.exe": 35.0})
@@ -3374,7 +3446,7 @@ class AudioMixerTests(unittest.TestCase):
     def test_fade_heads_toward_each_apps_own_level(self) -> None:
         import web_ui
 
-        cfg = dict(config.DEFAULT_CONFIG, selected_apps=["spotify.exe", "chrome.exe"],
+        cfg = dict(BASE_CONFIG, selected_apps=["spotify.exe", "chrome.exe"],
                    app_mute_volumes={"chrome.exe": 40})
         self.assertEqual(web_ui.fade_levels(cfg, 100.0), {"spotify.exe": 100.0, "chrome.exe": 100.0})
         self.assertEqual(web_ui.fade_levels(cfg, 50.0), {"spotify.exe": 50.0, "chrome.exe": 70.0})
@@ -3413,7 +3485,7 @@ class AudioMixerTests(unittest.TestCase):
         apps_apply.assert_called_once_with({"chrome.exe": 30.0})
 
     def test_api_saves_levels_and_reapplies_while_muting(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, selected_apps=["spotify.exe"])
+        cfg = dict(BASE_CONFIG, selected_apps=["spotify.exe"])
         with web_app(cfg) as (app, api):
             st = api.set_app_mute_volume("Spotify.exe", 42.4)
             self.assertEqual(st["cfg"]["app_mute_volumes"], {"spotify.exe": 42})
@@ -3445,7 +3517,7 @@ class AudioMixerTests(unittest.TestCase):
             self.assertEqual(st["cfg"]["app_mute_volumes"], {})
 
     def test_preview_plays_the_levels_then_restores_without_deafening(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, selected_apps=["spotify.exe"], app_mute_volumes={"spotify.exe": 30})
+        cfg = dict(BASE_CONFIG, selected_apps=["spotify.exe"], app_mute_volumes={"spotify.exe": 30})
         with web_app(cfg) as (app, api):
             applied: list[dict] = []
             restored: list[bool] = []
@@ -3460,7 +3532,7 @@ class AudioMixerTests(unittest.TestCase):
             app.discord_ctrl.set_deafened = fake(lambda *a: None)
 
     def test_saved_levels_are_cleaned_when_loaded(self) -> None:
-        data = dict(config.DEFAULT_CONFIG, app_mute_volumes={"Spotify.exe": "55", "bad.exe": "x", "": 3,
+        data = dict(BASE_CONFIG, app_mute_volumes={"Spotify.exe": "55", "bad.exe": "x", "": 3,
                                                               "loud.exe": 250, "nan.exe": float("nan"), "b.exe": True})
         config.fix_setting_types(data)
         self.assertEqual(data["app_mute_volumes"], {"spotify.exe": 55, "loud.exe": 100})
@@ -3504,7 +3576,7 @@ class StagesLevelsClipsTests(unittest.TestCase):
     def test_stages_never_go_below_an_apps_own_level(self) -> None:
         import web_ui
 
-        cfg = dict(config.DEFAULT_CONFIG, selected_apps=["spotify.exe", "chrome.exe", "obs64.exe"],
+        cfg = dict(BASE_CONFIG, selected_apps=["spotify.exe", "chrome.exe", "obs64.exe"],
                    app_mute_volumes={"chrome.exe": 60, "obs64.exe": 100})
         levels = web_ui.pre_mute_levels(cfg, None, 40.0)
         self.assertEqual(levels, {"spotify.exe": 40.0, "chrome.exe": 60.0})   # obs64 untouched
@@ -3512,7 +3584,7 @@ class StagesLevelsClipsTests(unittest.TestCase):
         self.assertEqual(web_ui.pre_mute_levels(cfg, 20.0, 40.0)["spotify.exe"], 20.0)
 
     def test_screen_reading_steps_down_then_mutes(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, mute_at_percent=50.0, mute_stages=[{"at": 30, "volume": 60}])
+        cfg = dict(BASE_CONFIG, mute_at_percent=50.0, mute_stages=[{"at": 30, "volume": 60}])
         with web_app(cfg) as (app, _api):
             calls: list[tuple] = []
             app._apply_mute_state = fake(lambda muted, **kw: calls.append((muted, kw.get("stage_volume"))))
@@ -3530,7 +3602,7 @@ class StagesLevelsClipsTests(unittest.TestCase):
     def test_a_level_can_have_its_own_mixer_levels(self) -> None:
         import web_ui
 
-        cfg = dict(config.DEFAULT_CONFIG, selected_apps=["spotify.exe", "chrome.exe"], level_label_enabled=True,
+        cfg = dict(BASE_CONFIG, selected_apps=["spotify.exe", "chrome.exe"], level_label_enabled=True,
                    app_mute_volumes={"chrome.exe": 50},
                    level_profiles={"id:1": {"name": "Bloodbath", "level_id": "1", "enabled": True, "mute_at_percent": 40.0}})
         with web_app(cfg) as (app, api):
@@ -3553,7 +3625,7 @@ class StagesLevelsClipsTests(unittest.TestCase):
             self.assertNotIn("app_mute_volumes", st["cfg"]["level_profiles"]["id:1"])
 
     def test_level_mixer_levels_are_cleaned_when_loaded(self) -> None:
-        data = dict(config.DEFAULT_CONFIG, level_profiles={
+        data = dict(BASE_CONFIG, level_profiles={
             "a": {"name": "A", "app_mute_volumes": {"Spotify.exe": "40", "bad": "x"}},
             "b": {"name": "B", "app_mute_volumes": "nope"},
         })
@@ -3814,7 +3886,7 @@ class StartposGroupTests(unittest.TestCase):
     def test_group_under_api(self) -> None:
         import web_ui
 
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, level_group_startpos=True, level_profiles={
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, level_group_startpos=True, level_profiles={
             "id:1": {"name": "Bloodbath", "level_id": "1"},
             "id:2": {"name": "BB startpos", "level_id": "2"},
         })
@@ -3831,7 +3903,7 @@ class StartposGroupTests(unittest.TestCase):
     def test_levels_state_says_where_each_copy_goes(self) -> None:
         import web_ui
 
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, level_profiles={
+        cfg = dict(BASE_CONFIG, level_label_enabled=True, level_profiles={
             "id:1": {"name": "Bloodbath", "level_id": "1"},
             "id:2": {"name": "Bloodbath Startpos", "level_id": "2"},
         })
@@ -3877,7 +3949,7 @@ class PauseAndPlayingNowTests(unittest.TestCase):
         self.assertTrue(config.DEFAULT_CONFIG["unmute_on_pause"])
 
     def test_playing_now_only_while_in_the_level(self) -> None:
-        cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True,
+        cfg = dict(BASE_CONFIG, level_label_enabled=True,
                    level_profiles={"id:18": {"name": "Theory of Everything 2", "level_id": "18"}})
         with web_app(cfg) as (app, api):
             app._active_level_key = "id:18"
@@ -3943,7 +4015,7 @@ class DeepReviewTests(unittest.TestCase):
         self.addCleanup(tray.stop)
 
     def _calls(self, cfg_extra: dict, frames: list) -> list:
-        cfg = dict(config.DEFAULT_CONFIG, mute_at_percent=50.0, **cfg_extra)
+        cfg = dict(BASE_CONFIG, mute_at_percent=50.0, **cfg_extra)
         with web_app(cfg) as (app, _api):
             calls: list = []
 
@@ -3983,7 +4055,7 @@ class DeepReviewTests(unittest.TestCase):
     def test_a_step_is_reapplied_for_sounds_that_start_during_it(self) -> None:
         import web_ui
 
-        cfg = dict(config.DEFAULT_CONFIG, mute_at_percent=50.0, remute_interval_s=0.1,
+        cfg = dict(BASE_CONFIG, mute_at_percent=50.0, remute_interval_s=0.1,
                    mute_stages=[{"at": 30, "volume": 60}])
         with web_app(cfg) as (app, _api):
             calls: list = []
@@ -4008,7 +4080,7 @@ class DeepReviewTests(unittest.TestCase):
     def test_diagnostics_list_the_new_settings_but_not_the_obs_password(self) -> None:
         import diagnostics
 
-        cfg = dict(config.DEFAULT_CONFIG, mute_stages=[{"at": 30, "volume": 60}], obs_ws_password_enc="SECRETBLOB")
+        cfg = dict(BASE_CONFIG, mute_stages=[{"at": 30, "volume": 60}], obs_ws_password_enc="SECRETBLOB")
         text = diagnostics.build_report("9.9.9", cfg, {}, {})
         self.assertIn("mute_stages: [{'at': 30, 'volume': 60}]", text)
         self.assertNotIn("SECRETBLOB", text)
@@ -4025,7 +4097,7 @@ class BugFixTests(unittest.TestCase):
     def test_undeafen_is_not_lost_when_it_meets_a_reapply(self) -> None:
         # A re-apply (re-enforce tick, app list change) waiting at the same moment as
         # a death used to skip the undeafen, leaving Discord deafened.
-        with web_app(dict(config.DEFAULT_CONFIG, auto_deafen=True, deafen_hotkey={"vk": 0x7B, "label": "F12"})) as (app, _api):
+        with web_app(dict(BASE_CONFIG, auto_deafen=True, deafen_hotkey={"vk": 0x7B, "label": "F12"})) as (app, _api):
             calls: list[bool] = []
             app.discord_ctrl.set_deafened = fake(lambda want, *_a: calls.append(bool(want)))
             app.audio_ctrl.apply_levels = fake(lambda levels: None)
@@ -4079,7 +4151,7 @@ class DiagnosticsTests(unittest.TestCase):
 
         home = str(Path.home())
         diagnostics.log().info("Opened %s\\AppData\\Roaming\\GDQuiet\\config.json", home)
-        text = diagnostics.build_report("9.9.9", dict(config.DEFAULT_CONFIG), {"x": 1}, {"Audio": ["  hello"]})
+        text = diagnostics.build_report("9.9.9", dict(BASE_CONFIG), {"x": 1}, {"Audio": ["  hello"]})
         self.assertIn("Audio:\n  hello", text)
         self.assertNotIn(home, text)
         self.assertIn("%USERPROFILE%", text)

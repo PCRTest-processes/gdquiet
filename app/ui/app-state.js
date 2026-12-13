@@ -25,7 +25,10 @@ function applyState(state) {
   if (Date.now() - liveAt > 600) renderLivePct(reading.percent);
   $("watcher-sub").textContent = status.sub || "Waiting for a run";
 
-  $("watcher-thresh").textContent = `${audioMode === "duck" ? "Ducks at" : "Mutes past"} ${threshold}%`;
+  const ownLevel = state.level_label || {};
+  $("watcher-thresh").textContent = ownLevel.own_pct_only && typeof ownLevel.level_pct !== "number"
+    ? "No % for this level"
+    : `${audioMode === "duck" ? "Ducks at" : "Mutes past"} ${Math.round(ownLevel.own_pct_only ? ownLevel.level_pct : threshold)}%`;
 
   $("sidebar-watch-txt").textContent = cfg.watch_enabled ? "Pause watching" : "Resume watching";
   const whk = cfg.watch_toggle_hotkey;
@@ -144,17 +147,28 @@ function applyState(state) {
 
   // Overview
   $("ov-threshold-title").textContent = audioMode === "duck" ? "Duck threshold" : "Mute threshold";
-  const levelOnly = Boolean(cfg.level_only_mute && cfg.level_label_enabled);
-  const gateText = (state.level_label && state.level_label.mute_gate) || "";
-  $("ov-threshold-desc").textContent = levelOnly
-    ? "Only each level's own % is used (Levels tab). " + (gateText ? gateText + "." : "")
-    : audioMode === "duck"
-    ? "Lower selected app volume when your progress passes the threshold."
-    : "Mute selected apps when your progress passes the threshold.";
+  // With each level's own % (Levels tab), the slider is the % of the level being played.
+  const lvl = state.level_label || {};
+  const levelOnly = Boolean(lvl.own_pct_only);
+  const levelName = levelOnly ? lvl.active_level || "" : "";
+  const levelPct = levelOnly && typeof lvl.level_pct === "number" ? Math.round(lvl.level_pct) : null;
+  const shownPct = levelOnly ? levelPct ?? threshold : threshold;
+  $("ov-threshold-desc").textContent = !levelOnly
+    ? audioMode === "duck"
+      ? "Lower selected app volume when your progress passes the threshold."
+      : "Mute selected apps when your progress passes the threshold."
+    : !levelName
+    ? "Play a level to set its %. With levels on, each level has its own %."
+    : levelPct === null
+    ? `Not muting on ${levelName} yet: set its % here.`
+    : `The % for ${levelName}. Changing it changes this level's %.`;
+  $("ov-threshold").disabled = levelOnly && !levelName;
+  $("ov-pct-input").disabled = levelOnly && !levelName;
+  $("ov-apply-btn").disabled = levelOnly && !levelName;
   if (document.activeElement !== $("ov-pct-input") && !activeSlider) {
-    $("ov-pct-input").value = String(threshold);
+    $("ov-pct-input").value = levelOnly && !levelName ? "" : String(shownPct);
   }
-  setSliderFill($("ov-threshold"), threshold);
+  setSliderFill($("ov-threshold"), shownPct);
   $("ov-unmute100-tog").classList.toggle("on", Boolean(cfg.unmute_at_100));
 
   if (recordingTarget !== "watch") {

@@ -332,7 +332,6 @@ function renderLevelLabel(state) {
   $("nav-practice").hidden = !extra;
   $("nav-goals").hidden = !extra;
   $("set-auto-add-row").hidden = !on;
-  $("set-level-only-row").hidden = !on;
   $("set-demons-only-row").hidden = !on;
   $("set-diff-start-row").hidden = !on;
   $("set-online-lookup-row").hidden = !on;
