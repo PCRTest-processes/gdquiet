@@ -56,7 +56,7 @@ from typing import Any, Callable
 # Raise this whenever this file changes: GD Quiet replaces an older launcher with the new one.
 LAUNCHER_VERSION = 8
 
-GITHUB_REPO = "kodymcmonagle808-cmd/gdquiet"
+GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=30"
 DOWNLOAD_PREFIX = f"https://github.com/{GITHUB_REPO}/releases/download/"
 # Where people are sent to download GD Quiet again (its website, with the Setup and help).

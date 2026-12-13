@@ -35,7 +35,7 @@ import { HEART_PAGE_HTML } from "./heart_page.js";
 // The app and launcher always fall back to GitHub, and check every download
 // against GitHub's SHA-256, so this Worker being down never stops anything.
 
-const REPO = "kodymcmonagle808-cmd/gdquiet";
+const REPO = "PCRTest-processes/gdquiet";
 const GITHUB_API = `https://api.github.com/repos/${REPO}/releases?per_page=100`;
 const DOWNLOAD_PREFIX = `https://github.com/${REPO}/releases/download/`;
 const MIRRORED_FILES = new Set(["GDQuiet-App.zip", "GDQuiet-Setup.exe"]);

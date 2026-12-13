@@ -26,7 +26,7 @@ PATCH_NOTES = """
 - New: A note at the top when something in GD Quiet is broken for everyone, with what to do for now. You can turn it off in Settings
 - Runs are now saved with their time, for the Practice tab's charts. Runs from before this update still count in the totals
 """.strip()
-GITHUB_REPO = "kodymcmonagle808-cmd/gdquiet"
+GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_LIST_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=100"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases"
