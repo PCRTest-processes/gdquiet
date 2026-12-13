@@ -8,6 +8,9 @@ import { HEART_PAGE_HTML } from "./heart_page.js";
 //   GET  /v1/releases/latest   the newest stable release, same shape as GitHub's /releases/latest
 //   GET  /dl/<tag>/<file>      a release file from R2; the first request copies it from GitHub
 //   POST /v1/report            a lag/crash report the player chose to send (stored in D1)
+//   POST /v1/bug               "Report a bug" (Settings): the report, and a token to upload its screenshots with:
+//   PUT  /v1/bug/<id>/file/<n>   one screenshot (raw PNG/JPEG/WebP/GIF), streamed into R2
+//   POST /v1/bug/<id>/done       all sent: the developer is told (Discord webhook, BUG_WEBHOOK_URL)
 //   POST /v1/stats             opt-in lag stats ("Share lag stats" in Settings), stored in D1
 //   GET  /admin                the developer's dashboard (lag stats, reports): needs ADMIN_KEY
 //   GET  /v1/admin/summary     its data; GET /v1/admin/report/<id> one report  } Bearer ADMIN_KEY
@@ -90,6 +93,11 @@ async function route(request, env, ctx) {
   }
 
   if (path === "/v1/report" && method === "POST") return report(request, env);
+  if (path === "/v1/bug" && method === "POST") return bugReport(request, env);
+  m = path.match(/^\/v1\/bug\/([0-9a-f-]{36})\/file\/([0-9])$/);
+  if (m && method === "PUT") return bugFile(m[1], Number(m[2]), request, env);
+  m = path.match(/^\/v1\/bug\/([0-9a-f-]{36})\/done$/);
+  if (m && method === "POST") return bugDone(m[1], request, env, ctx);
   if (path === "/v1/stats" && method === "POST") return lagStats(request, env);
   if (path === "/v1/heart" && method === "POST") return heartSave(request, env);
   m = path.match(/^\/v1\/heart\/([0-9a-f]{20})$/);
@@ -99,11 +107,13 @@ async function route(request, env, ctx) {
 
   if (path === "/admin" && method === "GET") return new Response(DASHBOARD_HTML, {
     headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex",
-               "Content-Security-Policy": "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:" },
+               "Content-Security-Policy": "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:" },
   });
   if (path === "/v1/admin/summary" && method === "GET") return adminSummary(request, env);
   m = path.match(/^\/v1\/admin\/report\/([0-9a-f-]{8,36})$/);
   if (m && method === "GET") return adminReport(m[1], request, env);
+  m = path.match(/^\/v1\/admin\/report\/([0-9a-f-]{8,36})\/file\/([0-9])$/);
+  if (m && method === "GET") return adminReportFile(m[1], Number(m[2]), request, env);
   if (path === "/v1/admin/releases" && method === "POST") return pushReleases(request, env);
   m = path.match(/^\/v1\/admin\/file\/([0-9a-f]{64})$/);
   if (m && method === "PUT") return uploadFile(m[1], request, env);
@@ -406,6 +416,204 @@ async function report(request, env) {
   return json({ ok: true, id: id.slice(0, 8) });
 }
 
+// ---------------------------------------------------------------- bug reports ("Report a bug")
+//
+// Three steps, so a screenshot is never decoded here (a Worker has little CPU time):
+// the report as JSON, each screenshot's raw bytes streamed into R2, then "done".
+
+const BUG_MAX_BYTES = 260 * 1024;              // the JSON part: diagnostics (~180 KB) and the form
+const BUG_FILES_MAX = 4;
+const BUG_FILE_MAX_BYTES = 4 * 1024 * 1024;
+const BUG_UPLOAD_WINDOW_S = 3600;              // screenshots and "done" only within an hour of the report
+const BUG_NOTIFY_PER_HOUR = 30;                // Discord posts, all players together (the rest stay on /admin)
+const BUG_OFTEN = ["every time", "sometimes", "once"];
+const REPORT_KINDS = ["lag", "crash", "bug", "other"];
+const KIND_LABELS = { bug: "Something's broken", lag: "Lag or slowness", crash: "Crash or closing", other: "Other" };
+const IMAGE_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+const DISCORD_WEBHOOK = /^https:\/\/(?:canary\.|ptb\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/;
+
+/** What the first bytes say a file is ("" when it isn't one of the image kinds taken). */
+export function imageTypeOf(b) {
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+      b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
+  if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return "image/gif";
+  return "";
+}
+
+async function readJson(request, max) {
+  const length = Number(request.headers.get("Content-Length") || 0);
+  if (length > max) return [null, json({ error: "too big" }, 413)];
+  const raw = await request.text();
+  if (raw.length > max) return [null, json({ error: "too big" }, 413)];
+  let data;
+  try { data = JSON.parse(raw); } catch (_) { return [null, json({ error: "bad json" }, 400)]; }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return [null, json({ error: "bad json" }, 400)];
+  return [data, null];
+}
+
+async function bugReport(request, env) {
+  const [data, bad] = await readJson(request, BUG_MAX_BYTES);
+  if (bad) return bad;
+  const summary = clip(data.summary, 150).trim();
+  if (!summary) return json({ error: "say what went wrong" }, 400);
+  const kind = REPORT_KINDS.includes(data.kind) ? data.kind : "bug";
+  const details = clip(data.details, 3000).trim();
+  const steps = clip(data.steps, 2000).trim();
+  const often = BUG_OFTEN.includes(data.often) ? data.often : "";
+  const contact = clip(data.contact, 120).trim();
+  const diagnostics = clip(data.report, REPORT_MAX_BYTES);
+  const hasDiagnostics = Boolean(diagnostics.trim());
+  const files = Math.max(0, Math.min(BUG_FILES_MAX, Math.floor(Number(data.files) || 0)));
+
+  // The same limit as /v1/report (it counts both): a salted hash of the address, only to stop floods.
+  const ip = request.headers.get("CF-Connecting-IP") || "";
+  const sender = await sha256Hex(`${env.REPORT_SALT || "gdquiet"}|${ip}`);
+  const now = Math.floor(Date.now() / 1000);
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE sender = ? AND created_at > ?")
+    .bind(sender, now - 3600).first();
+  if (recent && recent.n >= REPORTS_PER_HOUR) return json({ error: "too many reports, try again later" }, 429);
+
+  const id = crypto.randomUUID();
+  const token = randomHex(24);
+  const note = [
+    summary,
+    details && `What happened: ${details}`,
+    steps && `Steps: ${steps}`,
+    often && `How often: ${often}`,
+    contact && `Contact: ${contact}`,
+  ].filter(Boolean).join("\n\n");
+  const meta = JSON.stringify({ summary, details, steps, often, contact, diagnostics: hasDiagnostics });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO reports (id, created_at, kind, app_version, note, report, country, sender) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(
+      id, now, kind, clip(data.app_version, 40), note,
+      hasDiagnostics ? diagnostics : "(The player chose not to attach diagnostics.)",
+      clip(request.cf && request.cf.country, 4), sender,
+    ),
+    env.DB.prepare("INSERT INTO bug_reports (report_id, created_at, token_hash, files, notified, meta) VALUES (?, ?, ?, ?, 0, ?)")
+      .bind(id, now, await sha256Hex(token), files, meta),
+  ]);
+  return json({ ok: true, id: id.slice(0, 8), ref: id, token, files });
+}
+
+/** The bug report this upload token was made for, if it's still within its hour. */
+async function bugWithToken(id, request, env) {
+  const given = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!/^[0-9a-f]{48}$/.test(given)) return null;
+  const row = await env.DB.prepare("SELECT * FROM bug_reports WHERE report_id = ?").bind(id).first();
+  if (!row || row.created_at < Math.floor(Date.now() / 1000) - BUG_UPLOAD_WINDOW_S) return null;
+  return (await sha256Hex(given)) === row.token_hash ? row : null;
+}
+
+async function bugFile(id, n, request, env) {
+  const row = await bugWithToken(id, request, env);
+  if (!row) return json({ error: "unauthorized" }, 401);
+  if (n >= row.files) return json({ error: "not expected" }, 400);
+  const declared = (request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+  if (!IMAGE_EXT[declared]) return json({ error: "not an image" }, 415);
+  const length = Number(request.headers.get("Content-Length") || 0);
+  if (!length || !request.body) return json({ error: "length required" }, 411);
+  if (length > BUG_FILE_MAX_BYTES) return json({ error: "too big" }, 413);
+  if (await env.DB.prepare("SELECT 1 FROM report_files WHERE report_id = ? AND n = ?").bind(id, n).first()) {
+    return json({ ok: true, stored: "already" });
+  }
+  const key = `reports/${id}/${n}`;
+  const fixed = new FixedLengthStream(length);
+  const piping = request.body.pipeTo(fixed.writable);
+  await env.FILES.put(key, fixed.readable, { httpMetadata: { contentType: declared } });
+  await piping;
+  // Only its first bytes are read back, to check it really is an image.
+  const head = await env.FILES.get(key, { range: { offset: 0, length: 12 } });
+  const actual = head ? imageTypeOf(new Uint8Array(await head.arrayBuffer())) : "";
+  if (!actual) {
+    await env.FILES.delete(key);
+    return json({ error: "not an image" }, 415);
+  }
+  await env.DB.prepare("INSERT OR REPLACE INTO report_files (report_id, n, type, bytes, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(id, n, actual, length, Math.floor(Date.now() / 1000)).run();
+  return json({ ok: true, stored: "new" });
+}
+
+async function bugDone(id, request, env, ctx) {
+  const row = await bugWithToken(id, request, env);
+  if (!row) return json({ error: "unauthorized" }, 401);
+  const { results } = await env.DB.prepare("SELECT n, type, bytes FROM report_files WHERE report_id = ? ORDER BY n").bind(id).all();
+  const files = results || [];
+  // Marked first, so a retried "done" never posts twice. notified: 1 told, 2 not told (no webhook, a flood, or it failed).
+  const marked = await env.DB.prepare("UPDATE bug_reports SET notified = 1 WHERE report_id = ? AND notified = 0").bind(id).run();
+  if (!marked.meta || marked.meta.changes !== 1) return json({ ok: true, files: files.length, notified: "already" });
+  const hour = Math.floor(Date.now() / 1000) - 3600;
+  const told = await env.DB.prepare("SELECT COUNT(*) AS n FROM bug_reports WHERE notified = 1 AND created_at > ?").bind(hour).first();
+  const webhook = String(env.BUG_WEBHOOK_URL || "").trim();
+  if (DISCORD_WEBHOOK.test(webhook) && (!told || told.n <= BUG_NOTIFY_PER_HOUR)) {
+    const origin = new URL(request.url).origin;
+    ctx.waitUntil(notifyDiscord(env, webhook, id, row, files, origin).catch(async () => {
+      await env.DB.prepare("UPDATE bug_reports SET notified = 2 WHERE report_id = ?").bind(id).run();
+    }));
+  } else {
+    await env.DB.prepare("UPDATE bug_reports SET notified = 2 WHERE report_id = ?").bind(id).run();
+  }
+  return json({ ok: true, files: files.length });
+}
+
+/** The Discord message for one bug report (the webhook is the developer's own channel). */
+export function discordBugPayload(meta, rep, short, fileCount, adminUrl, createdAt) {
+  const fields = [
+    { name: "Kind", value: KIND_LABELS[rep.kind] || "Other", inline: true },
+    { name: "Version", value: clip(rep.app_version, 40) || "?", inline: true },
+    { name: "How often", value: meta.often || "not said", inline: true },
+    { name: "Diagnostics", value: meta.diagnostics ? "attached" : "not attached", inline: true },
+    { name: "Screenshots", value: String(fileCount), inline: true },
+  ];
+  if (rep.country) fields.push({ name: "Country", value: clip(rep.country, 4), inline: true });
+  if (meta.steps) fields.push({ name: "Steps", value: clip(meta.steps, 1000) });
+  if (meta.contact) fields.push({ name: "Contact", value: clip(meta.contact, 200) });
+  const embed = {
+    title: clip(meta.summary, 250) || "Bug report",
+    url: adminUrl,
+    color: 0x2d7e8f,
+    fields,
+    footer: { text: `Report ${short}` },
+    timestamp: new Date(createdAt * 1000).toISOString(),
+  };
+  if (meta.details) embed.description = clip(meta.details, 3500);
+  // No pings, whatever the player typed (an "@everyone" in a note stays text).
+  return { username: "GD Quiet bug reports", allowed_mentions: { parse: [] }, embeds: [embed] };
+}
+
+async function notifyDiscord(env, webhook, id, row, files, origin) {
+  let meta = {};
+  try { meta = JSON.parse(row.meta) || {}; } catch (_) {}
+  const rep = (await env.DB.prepare("SELECT kind, app_version, country, report FROM reports WHERE id = ?").bind(id).first()) || {};
+  const short = id.slice(0, 8);
+  const payload = discordBugPayload(meta, rep, short, files.length, `${origin}/admin#report=${short}`, row.created_at);
+  const form = new FormData();
+  const attachments = [];
+  let budget = 9 * 1024 * 1024;   // under Discord's upload limit; any left out are still on /admin
+  for (const f of files) {
+    if (f.bytes > budget) continue;
+    const obj = await env.FILES.get(`reports/${id}/${f.n}`);
+    if (!obj) continue;
+    const name = `screenshot-${f.n + 1}.${IMAGE_EXT[f.type] || "png"}`;
+    form.append(`files[${attachments.length}]`, new Blob([await obj.arrayBuffer()], { type: f.type }), name);
+    attachments.push({ id: attachments.length, filename: name });
+    budget -= f.bytes;
+  }
+  if (attachments.length) payload.embeds[0].image = { url: `attachment://${attachments[0].filename}` };
+  if (meta.diagnostics && rep.report) {
+    const name = `diagnostics-${short}.txt`;
+    form.append(`files[${attachments.length}]`, new Blob([rep.report], { type: "text/plain; charset=utf-8" }), name);
+    attachments.push({ id: attachments.length, filename: name });
+  }
+  payload.attachments = attachments;
+  form.append("payload_json", JSON.stringify(payload));
+  const r = await fetch(webhook, { method: "POST", body: form });
+  if (!r.ok) throw new Error(`Discord said ${r.status}`);
+}
+
 // ---------------------------------------------------------------- lag stats
 
 const STATS_MAX_BYTES = 4096;
@@ -565,7 +773,9 @@ async function adminSummary(request, env) {
     q(`SELECT CASE WHEN cpu_cores <= 4 THEN '4 or fewer' WHEN cpu_cores <= 8 THEN '5-8' WHEN cpu_cores <= 16 THEN '9-16' ELSE '17+' END AS cores,
          COUNT(DISTINCT install) AS installs, AVG(cpu_pct) AS cpu, AVG(scan_ms_avg) AS scan
        FROM lag_stats WHERE created_at > ?1 AND cpu_cores IS NOT NULL GROUP BY cores ORDER BY MIN(cpu_cores)`, now - 30 * day),
-    q(`SELECT substr(id, 1, 8) AS id, created_at, kind, app_version, note, country FROM reports ORDER BY created_at DESC LIMIT 30`),
+    q(`SELECT substr(id, 1, 8) AS id, created_at, kind, app_version, note, country,
+         (SELECT COUNT(*) FROM report_files f WHERE f.report_id = reports.id) AS files
+       FROM reports ORDER BY created_at DESC LIMIT 30`),
   ]);
   return json({
     now, totals: totals.results[0] || {}, versions: versions.results, modes: modes.results,
@@ -579,7 +789,20 @@ async function adminReport(id, request, env) {
     .bind(`${id}%`).first();
   if (!row) return json({ error: "not found" }, 404);
   delete row.sender;
+  const { results } = await env.DB.prepare("SELECT n, type, bytes FROM report_files WHERE report_id = ? ORDER BY n").bind(row.id).all();
+  row.files = results || [];
   return json(row, 200, { "Cache-Control": "no-store" });
+}
+
+async function adminReportFile(id, n, request, env) {
+  if (!(await isAdmin(request, env))) return json({ error: "unauthorized" }, 401);
+  const row = await env.DB.prepare("SELECT id FROM reports WHERE id LIKE ?1 ORDER BY created_at DESC LIMIT 1").bind(`${id}%`).first();
+  const obj = row && await env.FILES.get(`reports/${row.id}/${n}`);
+  if (!obj) return json({ error: "not found" }, 404);
+  return new Response(obj.body, { headers: {
+    "Content-Type": (obj.httpMetadata && obj.httpMetadata.contentType) || "application/octet-stream",
+    "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+  } });
 }
 
 // ---------------------------------------------------------------- admin (release workflow)

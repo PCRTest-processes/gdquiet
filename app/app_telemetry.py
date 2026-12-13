@@ -1,9 +1,11 @@
-"""Reports, opt-in lag stats and opt-in crash reports.
+"""Reports ("Report a bug"), opt-in lag stats and opt-in crash reports.
 
 Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
 
 from __future__ import annotations
 
+import base64
+import binascii
 import math
 import os
 import platform
@@ -35,29 +37,13 @@ class TelemetryMixin(AppPart):
     REPORT_MAX_BYTES = 180 * 1024
 
     def send_report(self, kind: str, note: str) -> dict[str, Any]:
-        """"Send report" (Settings): the diagnostics text and the player's note, sent to
+        """The older one-line "Send report" (now Report a bug): the diagnostics text and the player's note, sent to
         GD Quiet's Cloudflare helper. Only ever sent from this button."""
         kind = kind if kind in self.REPORT_KINDS else "other"
         note = str(note or "").strip()[:2000]
         if not online_api.allowed():   # (a report is always tried, even while update checks skip the helper)
             return {"ok": False, "message": "Sending reports is turned off on this PC. Use Copy diagnostics instead."}
-        text = self.get_diagnostics()
-        # The log can name the Discord account ("Signed in as ..."): not needed to fix
-        # anything. The whole rest of the line goes ("J. Smith" kept "Smith." before).
-        text = re.sub(r"Signed in as [^\r\n]*", "Signed in as (name removed).", text)
-        text = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "(email removed)", text)
-        # Device names can hold a name too ("Headphones (Sam's AirPods)"): a sent
-        # report only needs to tell the outputs apart.
-        private: list[str] = []
-        try:
-            private += [name for _id, name, _d in list_output_devices()]
-        except Exception:
-            pass
-        with self.cfg_lock:
-            private.append(str(self.cfg.get("heart_ble_name") or ""))
-        for i, name in enumerate(sorted({n for n in private if len(n) >= 3}, key=len, reverse=True), start=1):
-            text = text.replace(name, f"(device {i})")
-        text = fit_report_for_json(text, self.REPORT_MAX_BYTES)
+        text = self._shareable_diagnostics()
         try:
             result = online_api.post_json(
                 online_api.REPORT_URL,
@@ -75,6 +61,120 @@ class TelemetryMixin(AppPart):
         report_id = str((result or {}).get("id") or "") if isinstance(result, dict) else ""
         log().info("Sent a %s report%s", kind, f" ({report_id})" if report_id else "")
         return {"ok": True, "message": f"Sent. Thanks! Report ID: {report_id}" if report_id else "Sent. Thanks!"}
+
+    def _shareable_diagnostics(self) -> str:
+        """Copy diagnostics' text as it's sent to the developer: no Discord name, emails or device names."""
+        text = self.get_diagnostics()
+        # The log can name the Discord account ("Signed in as ..."): not needed to fix
+        # anything. The whole rest of the line goes ("J. Smith" kept "Smith." before).
+        text = re.sub(r"Signed in as [^\r\n]*", "Signed in as (name removed).", text)
+        text = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "(email removed)", text)
+        # Device names can hold a name too ("Headphones (Sam's AirPods)"): a sent
+        # report only needs to tell the outputs apart.
+        private: list[str] = []
+        try:
+            private += [name for _id, name, _d in list_output_devices()]
+        except Exception:
+            pass
+        with self.cfg_lock:
+            private.append(str(self.cfg.get("heart_ble_name") or ""))
+        for i, name in enumerate(sorted({n for n in private if len(n) >= 3}, key=len, reverse=True), start=1):
+            text = text.replace(name, f"(device {i})")
+        return fit_report_for_json(text, self.REPORT_MAX_BYTES)
+
+    # ---- "Report a bug" (Settings) ----
+
+    BUG_OFTEN = ("every time", "sometimes", "once")
+    BUG_IMAGES_MAX = 4
+    BUG_IMAGE_MAX_BYTES = 4 * 1024 * 1024
+    _IMAGE_MAGIC = (
+        (b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"), (b"GIF8", "image/gif"),
+    )
+
+    @classmethod
+    def _bug_image(cls, item: Any) -> tuple[bytes, str] | None:
+        """One screenshot from the page (a data: URL) as bytes and its type, if it really is an image."""
+        if not isinstance(item, str):
+            return None
+        m = re.fullmatch(r"data:image/[\w.+-]+;base64,([A-Za-z0-9+/=\s]+)", item[: 8 * 1024 * 1024])
+        if not m:
+            return None
+        try:
+            data = base64.b64decode(m.group(1), validate=False)
+        except (binascii.Error, ValueError):
+            return None
+        if not data or len(data) > cls.BUG_IMAGE_MAX_BYTES:
+            return None
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            return data, "image/webp"
+        for magic, kind in cls._IMAGE_MAGIC:
+            if data.startswith(magic):
+                return data, kind
+        return None
+
+    def bug_report_diagnostics(self) -> str:
+        """"See what's sent" in Report a bug: exactly the diagnostics text that would go."""
+        return self._shareable_diagnostics()
+
+    def send_bug_report(self, form: Any) -> dict[str, Any]:
+        """"Report a bug" (Settings): what the player wrote, their screenshots and (unless they
+        turned it off) the diagnostics, to GD Quiet's Cloudflare helper, which tells the developer.
+        Only ever sent from its Send button."""
+        form = form if isinstance(form, dict) else {}
+
+        def field(name: str, limit: int) -> str:
+            value = form.get(name)
+            return value.strip()[:limit] if isinstance(value, str) else ""
+
+        summary = " ".join(field("summary", 150).split())
+        if len(summary) < 3:
+            return {"ok": False, "message": "Say what went wrong first (a few words is enough)."}
+        if not online_api.allowed():
+            return {"ok": False, "message": "Sending reports is turned off on this PC. Use Copy diagnostics instead."}
+        kind = form.get("kind") if form.get("kind") in self.REPORT_KINDS else "bug"
+        often = form.get("often") if form.get("often") in self.BUG_OFTEN else ""
+        raw_images = form.get("images") if isinstance(form.get("images"), list) else []
+        images = [img for img in (self._bug_image(i) for i in raw_images[: self.BUG_IMAGES_MAX]) if img]
+        skipped = min(len(raw_images), self.BUG_IMAGES_MAX) - len(images)
+        with_diagnostics = form.get("diagnostics") is not False   # on unless the player turned it off
+        report = self._shareable_diagnostics() if with_diagnostics else ""
+        ua = f"GDQuiet/{APP_VERSION}"
+        try:
+            result = online_api.post_json(online_api.BUG_URL, {
+                "kind": kind, "app_version": APP_VERSION, "summary": summary,
+                "details": field("details", 3000), "steps": field("steps", 2000), "often": often,
+                "contact": field("contact", 120), "report": report, "files": len(images),
+            }, ua, timeout_s=20.0)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                return {"ok": False, "message": "You've sent a few reports already. Try again in an hour."}
+            log().warning("Sending a bug report failed: HTTP %s", exc.code)
+            return {"ok": False, "message": f"Couldn't send the bug report (error {exc.code}). Try again in a bit."}
+        except Exception as exc:
+            log().warning("Sending a bug report failed: %s", exc)
+            return {"ok": False, "message": "Couldn't send the bug report. Check your internet and try again."}
+        result = result if isinstance(result, dict) else {}
+        ref, token = str(result.get("ref") or ""), str(result.get("token") or "")
+        report_id = str(result.get("id") or "")
+        uploaded = 0
+        if re.fullmatch(r"[0-9a-f-]{36}", ref) and re.fullmatch(r"[0-9a-f]{48}", token):
+            for n, (data, content_type) in enumerate(images):
+                try:
+                    online_api.put_bytes(f"{online_api.BUG_URL}/{ref}/file/{n}", data, content_type, token, ua)
+                    uploaded += 1
+                except Exception as exc:
+                    log().warning("A bug report screenshot didn't upload: %s", exc)
+            try:   # tells the developer (the report is saved either way)
+                online_api.post_with_token(f"{online_api.BUG_URL}/{ref}/done", token, ua)
+            except Exception as exc:
+                log().warning("Finishing a bug report failed: %s", exc)
+        log().info("Sent a bug report%s: %d screenshot%s, diagnostics %s", f" ({report_id})" if report_id else "",
+                   uploaded, "" if uploaded == 1 else "s", "on" if with_diagnostics else "off")
+        message = f"Sent. Thanks! Report ID: {report_id}" if report_id else "Sent. Thanks!"
+        missing = (len(images) - uploaded) + skipped
+        if missing:
+            message += f" ({missing} screenshot{'' if missing == 1 else 's'} couldn't be sent.)"
+        return {"ok": True, "message": message, "id": report_id}
 
     def get_diagnostics(self) -> str:
         """Text for the "Copy diagnostics" button: settings, state and recent events."""
@@ -289,7 +389,7 @@ class TelemetryMixin(AppPart):
                 on = bool(self.cfg.get("send_crash_reports", False))
             if not on:
                 self._footer_message = ("GD Quiet closed unexpectedly last time. To tell the developer, "
-                                        "use Send report in Settings (or turn on Send crash reports).")
+                                        "use Report a bug in Settings (or turn on Send crash reports).")
         while not self._closing:
             try:
                 self._send_crashes()

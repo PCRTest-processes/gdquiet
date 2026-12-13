@@ -123,24 +123,6 @@ function bindEvents() {
       setTimeout(() => (btn.textContent = "Copy diagnostics"), 2600);
     }
   });
-  $("send-report-btn").addEventListener("click", async () => {
-    const btn = $("send-report-btn");
-    const status = $("report-status");
-    if (!api() || !api().send_report) return;
-    btn.disabled = true;
-    status.classList.remove("ok");
-    status.textContent = "Sending...";
-    try {
-      const res = await api().send_report($("report-kind").value, $("report-note").value);
-      status.textContent = res.message || "";
-      status.classList.toggle("ok", Boolean(res.ok));
-      if (res.ok) $("report-note").value = "";
-    } catch (_) {
-      status.textContent = "Couldn't send the report. Use Copy diagnostics instead.";
-    } finally {
-      btn.disabled = false;
-    }
-  });
   $("lvl-dedupe-btn").addEventListener("click", async () => {
     await mutate((a) => a.clean_up_duplicate_levels());
     flashSaved();

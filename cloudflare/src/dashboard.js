@@ -42,6 +42,9 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
   button.ghost { background:transparent; border:1px solid var(--line); color:var(--body); }
   .row { display:flex; gap:8px; margin-top:10px; }
   .err { color:#ec6f69; margin-top:8px; min-height:20px; }
+  .shots { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 12px; }
+  .shots a { display:block; border:1px solid var(--line); border-radius:var(--r); background:#121316; }
+  .shots img { display:block; max-width:340px; max-height:220px; }
   pre { white-space:pre-wrap; word-break:break-word; background:#121316; border:1px solid var(--line); border-radius:var(--r); padding:12px;
         max-height:480px; overflow:auto; font:12px/1.5 Consolas, monospace; color:var(--body); }
   .bar { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
@@ -110,7 +113,7 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     </div>
     <div class="panel" style="margin-bottom:16px"><h2>Reports <span style="color:var(--muted);font-weight:400">(newest 30; click one to read it)</span></h2>
       <table id="t-reports"></table>
-      <div id="report-view" hidden style="margin-top:12px"><h2 id="report-title"></h2><pre id="report-text"></pre></div>
+      <div id="report-view" hidden style="margin-top:12px"><h2 id="report-title"></h2><div class="shots" id="report-shots"></div><pre id="report-text"></pre></div>
     </div>
   </div>
 </div>
@@ -317,12 +320,31 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     });
   }
 
+  // Screenshots need the key too, so they're fetched here and shown from blob: URLs.
+  let shotUrls = [];
+  async function showShots(id, files) {
+    shotUrls.forEach((u) => URL.revokeObjectURL(u)); shotUrls = [];
+    const box = $("report-shots"); box.textContent = "";
+    for (const f of files || []) {
+      try {
+        const r = await fetch("/v1/admin/report/" + encodeURIComponent(id) + "/file/" + f.n, { headers: { Authorization: "Bearer " + sessionStorage.getItem(KEY) } });
+        if (!r.ok) continue;
+        const url = URL.createObjectURL(await r.blob()); shotUrls.push(url);
+        const a = el("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; a.title = "Screenshot " + (f.n + 1) + " (open full size)";
+        const img = el("img"); img.src = url; img.alt = "Screenshot " + (f.n + 1); a.appendChild(img); box.appendChild(a);
+      } catch (_) {}
+    }
+  }
+
   async function openReport(row) {
     $("report-view").hidden = false; $("report-title").textContent = "Report " + row.id + " (loading...)"; $("report-text").textContent = "";
+    $("report-shots").textContent = "";
     try {
       const r = await api("/v1/admin/report/" + encodeURIComponent(row.id));
       $("report-title").textContent = "Report " + row.id + " · " + r.kind + " · " + r.app_version + " · " + when(r.created_at) + (r.country ? " · " + r.country : "");
       $("report-text").textContent = (r.note ? "Note: " + r.note + "\\n\\n" : "") + r.report;
+      showShots(row.id, r.files);
+      $("report-view").scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (e) { $("report-title").textContent = String(e.message || e); }
   }
 
@@ -340,8 +362,12 @@ export const DASHBOARD_HTML = `<!DOCTYPE html>
     table("t-modes", [["Source", (r) => r.mode], ["PCs", (r) => r.installs, true], ["CPU (% core)", (r) => fmt(r.cpu), true], ["Read ms", (r) => fmt(r.scan, 0), true]], d.modes);
     table("t-cores", [["Cores", (r) => r.cores], ["PCs", (r) => r.installs, true], ["CPU (% core)", (r) => fmt(r.cpu), true], ["Read ms", (r) => fmt(r.scan, 0), true]], d.cores);
     table("t-reports", [["When", (r) => when(r.created_at)], ["Kind", (r) => r.kind], ["Version", (r) => r.app_version],
-      ["Note", (r) => r.note || "", false, "note"], ["ID", (r) => r.id]], d.reports, openReport);
+      ["Note", (r) => r.note || "", false, "note"], ["Shots", (r) => r.files || "", true], ["ID", (r) => r.id]], d.reports, openReport);
+    // The Discord message for a bug report links here: /admin#report=<id>.
+    const linked = (location.hash.match(/^#report=([0-9a-f]{8})$/) || [])[1];
+    if (linked && linked !== openedFromLink) { openedFromLink = linked; openReport({ id: linked }); }
   }
+  let openedFromLink = "";
 
   async function show() {
     if (!sessionStorage.getItem(KEY)) { $("login").hidden = false; $("dash").hidden = true; return; }

@@ -44,15 +44,21 @@ program only contacts other networked systems in these cases:
   GitHub see your IP address. GD Quiet's update server doesn't store anything
   about these requests. Automatic checks can be turned off in Settings; updates
   then only install when you choose to.
-- **Report a problem (only when you click "Send report"):** sends the same
-  text as "Copy diagnostics" (GD Quiet's settings, your saved levels, Windows
-  version and recent events, with folder paths and your Discord name removed)
-  plus the note you type, to GD Quiet's developer through the same Cloudflare
-  service. It's stored with the kind of problem, the GD Quiet version, your
-  country (from Cloudflare) and a salted hash of your IP address, which is only
-  used to stop more than 5 reports an hour; the address itself isn't kept.
-  Only the developer can read reports. To have yours deleted, open an issue on
-  GitHub with the report ID the app showed you.
+- **Report a bug (Settings, only when you click "Send bug report"):** sends
+  what you type (what went wrong, what happened, how to make it happen, how
+  often, and, only if you fill it in, how to reach you), any screenshots you
+  add, and, unless you turn "Attach diagnostics" off, the same text as "Copy
+  diagnostics" (GD Quiet's settings, your saved levels, Windows version and
+  recent events, with folder paths, your Discord name, email addresses and
+  device names removed; "See what's sent" shows it first) to GD Quiet's
+  developer through the same Cloudflare service. Screenshots are sent as they
+  are, and kept in Cloudflare R2. It's stored with the kind of problem, the GD
+  Quiet version, your country (from Cloudflare) and a salted hash of your IP
+  address, which is only used to stop more than 5 reports an hour; the address
+  itself isn't kept. The developer is sent a copy in a private Discord channel
+  of their own so they see it quickly. Only the developer can read reports. To
+  have yours deleted, open an issue on GitHub with the report ID the app
+  showed you.
 - **Share lag stats (off until you turn it on, Settings):** every 5 minutes,
   anonymous numbers go to GD Quiet's developer through the same Cloudflare
   service: how long reading the screen or game memory took, GD Quiet's own CPU
@@ -67,8 +73,8 @@ program only contacts other networked systems in these cases:
   crashes, or hits an error nothing in it caught, it sends what crashed and where
   in GD Quiet's code (the traceback, with folder paths, names and email addresses
   taken out) and the GD Quiet, Windows and Python versions to GD Quiet's developer
-  through the same Cloudflare service. They're stored like a report from "Send
-  report" (kind "crash", with your country and a salted hash of your IP address),
+  through the same Cloudflare service. They're stored like a bug report
+  (kind "crash", with your country and a salted hash of your IP address),
   at most 5 each time GD Quiet runs. No settings, levels, log or screen. Turn it
   off to stop sending.
 - **Tracker (Google Sheets, off until you connect it in the Tracker tab):** when

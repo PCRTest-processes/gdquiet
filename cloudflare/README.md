@@ -8,14 +8,27 @@ GD Quiet's online helper, live at https://gdquiet-api.plugtopower.com
 | `GET /dl/<tag>/<file>` | `GDQuiet-App.zip` / `GDQuiet-Setup.exe` from R2 (redirects to GitHub if R2 doesn't have it yet) |
 | `GET /admin` | the developer dashboard: opt-in lag stats and reports (asks for `ADMIN_KEY`) |
 | `GET /health` | for Instatus: `200` when the database, R2 and the release list all work, else `503` |
-| `POST /v1/report` | "Send report" in the app's Settings; 5 an hour per address |
+| `POST /v1/report` | crash reports, and "Send report" in older versions; 5 an hour per address |
+| `POST /v1/bug`, `PUT /v1/bug/<id>/file/<n>`, `POST /v1/bug/<id>/done` | "Report a bug" in the app's Settings: the report (same 5-an-hour limit), up to 4 screenshots streamed into R2 with the token the first call gave, then "done", which posts it to Discord |
 | `POST /v1/admin/releases`, `PUT /v1/admin/file/<sha256>` | used by the release workflow (needs `PUBLISH_KEY`) |
 
 The app and launcher always fall back to GitHub and check every download
 against GitHub's SHA-256, so the Worker being down only makes things a little slower.
 
 Resources: D1 database `gdquiet` (reports), R2 bucket `gdquiet-files`.
-Secrets: `REPORT_SALT`, `ADMIN_KEY` (the dashboard's key), `PUBLISH_KEY` (the same value is the repo secret `GDQUIET_API_KEY`).
+Secrets: `REPORT_SALT`, `ADMIN_KEY` (the dashboard's key), `PUBLISH_KEY` (the same value is the repo secret `GDQUIET_API_KEY`),
+`BUG_WEBHOOK_URL` (optional: a Discord webhook; each bug report is posted there with its screenshots and diagnostics,
+and a link to it on `/admin`. Without it, bug reports are only on `/admin`).
+
+## Bug reports to Discord
+1. In your Discord server: a private channel → Edit Channel → Integrations → Webhooks → New Webhook → Copy Webhook URL.
+2. `npx wrangler secret put BUG_WEBHOOK_URL` and paste it.
+
+## After changing schema.sql
+```
+npx wrangler d1 execute gdquiet --remote --file schema.sql
+```
+(Every table is `CREATE TABLE IF NOT EXISTS`: safe to run again. Do it before deploying a Worker that uses a new table.)
 
 ## Deploy
 ```

@@ -2,7 +2,7 @@
 
 It serves cached release info (GitHub limits each internet address to 60
 requests an hour, and shared networks hit that), release downloads from
-Cloudflare R2, and lag/crash reports players choose to send. Everything that
+Cloudflare R2, and lag/crash/bug reports players choose to send. Everything that
 uses it falls back to GitHub, and downloads are still checked against
 GitHub's SHA-256, so the helper being down never breaks anything.
 """
@@ -21,6 +21,7 @@ API_BASE = "https://gdquiet-api.plugtopower.com"
 RELEASES_URL = f"{API_BASE}/v1/releases?per_page=30"
 LATEST_URL = f"{API_BASE}/v1/releases/latest"
 REPORT_URL = f"{API_BASE}/v1/report"
+BUG_URL = f"{API_BASE}/v1/bug"   # "Report a bug": then PUT {BUG_URL}/<ref>/file/<n>, POST {BUG_URL}/<ref>/done
 STATS_URL = f"{API_BASE}/v1/stats"
 DOWNLOAD_PREFIX = f"{API_BASE}/dl/"
 TIMEOUT_S = 3.0
@@ -72,6 +73,25 @@ def post_json(url: str, body: dict[str, Any], user_agent: str, timeout_s: float 
     req = urllib.request.Request(
         url, data=data, method="POST",
         headers={"Content-Type": "application/json", "User-Agent": user_agent},
+    )
+    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def put_bytes(url: str, data: bytes, content_type: str, token: str, user_agent: str, timeout_s: float = 60.0) -> Any:
+    """Uploads raw bytes (a bug report's screenshot) with the token its report was given."""
+    req = urllib.request.Request(
+        url, data=data, method="PUT",
+        headers={"Content-Type": content_type, "Authorization": f"Bearer {token}", "User-Agent": user_agent},
+    )
+    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def post_with_token(url: str, token: str, user_agent: str, timeout_s: float = 15.0) -> Any:
+    req = urllib.request.Request(
+        url, data=b"", method="POST",
+        headers={"Authorization": f"Bearer {token}", "User-Agent": user_agent},
     )
     with urllib.request.urlopen(req, timeout=timeout_s) as resp:
         return json.loads(resp.read().decode("utf-8"))

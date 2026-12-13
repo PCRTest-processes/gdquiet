@@ -3018,6 +3018,12 @@ class WebApi:
     def send_report(self, kind: str, note: str) -> dict[str, Any]:
         return self._app.send_report(kind, note)
 
+    def send_bug_report(self, form: Any) -> dict[str, Any]:
+        return self._app.send_bug_report(form)
+
+    def bug_report_diagnostics(self) -> str:
+        return self._app.bug_report_diagnostics()
+
     def discord_sign_in(self) -> dict[str, Any]:
         return self._app.discord_sign_in()
 

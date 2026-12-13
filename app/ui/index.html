@@ -1488,13 +1488,11 @@
               </div>
             </div>
             <div class="panel-group">
-              <div class="panel-title">Report a problem</div>
+              <div class="panel-title">Report a bug</div>
               <div class="panel pad">
-                <p class="report-desc">Sends the same text as Copy diagnostics (settings, levels and recent events, with folder paths and your Discord name taken out) plus your note to GD Quiet's developer. Nothing is sent until you click Send report.</p>
                 <div class="report-row">
-                  <div class="select-sm report-kind"><select class="inp" id="report-kind" aria-label="Kind of problem"><option value="lag">Lag</option><option value="crash">Crash</option><option value="bug">Bug</option><option value="other">Other</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
-                  <input class="inp report-note" id="report-note" maxlength="2000" placeholder="What happened? (optional)" aria-label="What happened" />
-                  <button type="button" class="btn sm" id="send-report-btn">Send report</button>
+                  <p class="report-desc">Something broken, lagging or not muting? Tell GD Quiet's developer what happened, add screenshots, and send the diagnostics with it so it can be fixed. Nothing is sent until you click Send.</p>
+                  <button type="button" class="btn primary sm" id="bug-open-btn">Report a bug</button>
                 </div>
                 <div class="report-status" id="report-status" role="status"></div>
               <div class="togrow report-share">
@@ -1593,6 +1591,49 @@
 <!-- Chart tooltip (Processing and Levels tabs): outside the pages so it shows on either. -->
 <div class="perf-tip" id="perf-tip" role="tooltip" hidden></div>
 
+<!-- Report a bug (Settings): a dialog over the page. -->
+<div class="modal-scrim" id="bug-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="bug-title">
+    <div class="modal-head">
+      <h2 id="bug-title">Report a bug</h2>
+      <button type="button" class="modal-x" id="bug-close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <label class="fld"><span class="fld-l">What went wrong?</span>
+        <input class="inp txt" id="bug-summary" maxlength="150" placeholder="For example: Spotify doesn't mute at 50%" autocomplete="off" /></label>
+      <div class="fld-row">
+        <label class="fld"><span class="fld-l">Kind</span>
+          <span class="select-sm"><select class="inp" id="bug-kind"><option value="bug">Something's broken</option><option value="lag">Lag or slowness</option><option value="crash">Crash or closing</option><option value="other">Other</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></span></label>
+        <label class="fld"><span class="fld-l">How often?</span>
+          <span class="select-sm"><select class="inp" id="bug-often"><option value="">Not sure</option><option value="every time">Every time</option><option value="sometimes">Sometimes</option><option value="once">Only once</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></span></label>
+      </div>
+      <label class="fld"><span class="fld-l">What happened? <i>optional</i></span>
+        <textarea class="inp txt" id="bug-details" maxlength="3000" rows="3" placeholder="What did you see, and what did you expect to happen instead?"></textarea></label>
+      <label class="fld"><span class="fld-l">How to make it happen <i>optional</i></span>
+        <textarea class="inp txt" id="bug-steps" maxlength="2000" rows="3" placeholder="1. Open a level&#10;2. Get past 50%&#10;3. ..."></textarea></label>
+      <div class="fld"><span class="fld-l">Screenshots <i>optional, up to 4</i></span>
+        <div class="bug-shots" id="bug-shots">
+          <button type="button" class="bug-add" id="bug-add"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg><span>Add</span></button>
+        </div>
+        <input type="file" id="bug-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
+        <span class="sub-desc">Add images, drop them here, or press Win+Shift+S and then Ctrl+V. They're sent as they are, so crop out anything private.</span>
+      </div>
+      <div class="togrow bug-diag">
+        <div><span>Attach diagnostics</span><span class="sub-desc">The same text as Copy diagnostics: GD Quiet's settings, your levels and recent events, with folder paths, your Discord name, emails and device names taken out. It makes bugs much easier to fix. <button type="button" class="link-btn" id="bug-preview-btn">See what's sent</button></span></div>
+        <button type="button" class="toggle on" id="bug-diag" role="switch" aria-checked="true" aria-label="Attach diagnostics"></button>
+      </div>
+      <pre class="bug-preview" id="bug-preview" hidden></pre>
+      <label class="fld"><span class="fld-l">How can the developer reach you? <i>optional</i></span>
+        <input class="inp txt" id="bug-contact" maxlength="120" placeholder="Discord username or email, only used to ask about this bug" autocomplete="off" /></label>
+    </div>
+    <div class="modal-foot">
+      <span class="report-status" id="bug-status" role="status"></span>
+      <button type="button" class="btn ghost sm" id="bug-cancel">Cancel</button>
+      <button type="button" class="btn primary sm" id="bug-send">Send bug report</button>
+    </div>
+  </div>
+</div>
+
 <!-- The page script, in parts that share one scope: keep this order (app-start.js last). -->
 <script src="app.js"></script>
 <script src="app-processing.js"></script>
@@ -1606,6 +1647,7 @@
 <script src="app-heart.js"></script>
 <script src="app-tracker.js"></script>
 <script src="app-rules.js"></script>
+<script src="app-bug.js"></script>
 <script src="app-start.js"></script>
 </body>
 </html>

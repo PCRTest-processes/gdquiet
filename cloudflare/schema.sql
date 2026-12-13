@@ -15,6 +15,28 @@ CREATE TABLE IF NOT EXISTS reports (
 CREATE INDEX IF NOT EXISTS reports_sender ON reports (sender, created_at);
 CREATE INDEX IF NOT EXISTS reports_created ON reports (created_at);
 
+-- "Report a bug" (Settings): the extra parts of a bug report. The report itself
+-- (note, diagnostics) is a row in `reports` with the same id. Screenshots go to R2
+-- (reports/<id>/<n>), uploaded one by one with a token made for this report only.
+CREATE TABLE IF NOT EXISTS bug_reports (
+  report_id   TEXT PRIMARY KEY,   -- reports.id
+  created_at  INTEGER NOT NULL,
+  token_hash  TEXT NOT NULL,      -- SHA-256 of the upload token the app was given
+  files       INTEGER NOT NULL,   -- how many screenshots the app said it would upload (0-4)
+  notified    INTEGER NOT NULL DEFAULT 0,   -- 1 once the developer was told (Discord)
+  meta        TEXT NOT NULL       -- JSON: summary, details, steps, often, contact, diagnostics
+);
+CREATE INDEX IF NOT EXISTS bug_reports_created ON bug_reports (created_at);
+
+CREATE TABLE IF NOT EXISTS report_files (
+  report_id   TEXT NOT NULL,      -- reports.id
+  n           INTEGER NOT NULL,   -- 0-3
+  type        TEXT NOT NULL,      -- image/png | image/jpeg | image/webp | image/gif
+  bytes       INTEGER NOT NULL,
+  created_at  INTEGER NOT NULL,
+  PRIMARY KEY (report_id, n)
+);
+
 -- The release list the app and launcher read (one row), pushed by the release
 -- workflows. GitHub rate-limits Cloudflare's addresses, so it's kept here.
 CREATE TABLE IF NOT EXISTS release_cache (
