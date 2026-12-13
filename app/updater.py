@@ -17,9 +17,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.2.1"
+APP_VERSION = "7.3.0"
 PATCH_NOTES = """
-- The sound on a new best (and on completing a level) is now off by default. Want it back? Turn on "Sound on a new best" in Settings
+- New: Report a bug in Settings. Say what went wrong, add screenshots (pick them, drop them in, or press Win+Shift+S and then Ctrl+V), and send it straight to GD Quiet's developer
+- Bug reports include the diagnostics by default so problems are easier to fix. You can turn that off for any report, and "See what's sent" shows exactly what goes
 """.strip()
 GITHUB_REPO = "kodymcmonagle808-cmd/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
