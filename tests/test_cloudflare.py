@@ -6,6 +6,8 @@ import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -321,6 +323,20 @@ class AppTests(unittest.TestCase):
                 app.cfg["online_level_lookup"] = False
             app._look_up_level_online("id:1", "10565740", None, None)
             self.assertEqual(req.call_count, 2)
+
+
+
+@unittest.skipUnless(shutil.which("node"), "Node.js isn't installed")
+class RenamedAccountTests(unittest.TestCase):
+    def test_each_launcher_gets_links_it_installs(self) -> None:
+        script = Path(__file__).resolve().parent / "worker_links.mjs"
+        out = subprocess.run(["node", "--no-warnings", str(script)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-4000:])
+        self.assertEqual(out.stdout.strip(), "ok")
+
+    def test_launcher_asks_for_new_links(self) -> None:
+        self.assertIn("links=2", launcher.API_RELEASES_URL)
+        self.assertTrue(launcher.DOWNLOAD_PREFIX.startswith("https://github.com/PCRTest-processes/"))
 
 
 if __name__ == "__main__":

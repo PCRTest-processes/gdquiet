@@ -66,7 +66,9 @@ DOWNLOAD_PAGE = "https://plugtopower.com/gdquiet"
 # zip must still match GitHub's SHA-256. Same address as app/online_api.py.
 API_BASE = "https://gdquiet-api.plugtopower.com"
 # The newest 30, only the fields read here (24 KB; the full list with notes is ~700 KB).
-API_RELEASES_URL = f"{API_BASE}/v1/releases?per_page=30&lite=1"
+# links=2: download links under the GitHub account's current name (older launchers get
+# links under its old name, which is all they install from).
+API_RELEASES_URL = f"{API_BASE}/v1/releases?per_page=30&lite=1&links=2"
 API_DOWNLOAD_PREFIX = f"{API_BASE}/dl/"
 API_TIMEOUT_S = 2.5
 # Some networks (schools, workplaces) block the helper: after it fails,

@@ -1,0 +1,51 @@
+// /v1/releases after the GitHub account was renamed, run under Node: launchers before
+// 7.5.1 only install links under the old name; newer ones ask with links=2.
+// Run by tests/test_cloudflare.py; prints "ok" or exits non-zero.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+
+const ROOT = new URL("../cloudflare/", import.meta.url);
+const worker = (await import(new URL("src/index.js", ROOT))).default;
+
+const sqlite = new DatabaseSync(":memory:");
+sqlite.exec(readFileSync(new URL("schema.sql", ROOT), "utf8"));
+function stmt(sql, args = []) {
+  return {
+    bind: (...a) => stmt(sql, a),
+    first: async () => sqlite.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: sqlite.prepare(sql).all(...args) }),
+    run: async () => ({ meta: { changes: sqlite.prepare(sql).run(...args).changes } }),
+  };
+}
+globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
+globalThis.fetch = async () => { throw new Error("no network in this test"); };
+
+const NEW = "https://github.com/PCRTest-processes/gdquiet/releases/download/";
+const OLD = "https://github.com/old-name/gdquiet/releases/download/";
+const asset = (tag, base) => ({ name: "GDQuiet-App.zip", size: 1, digest: "sha256:" + "a".repeat(64),
+  browser_download_url: `${base}${tag}/GDQuiet-App.zip` });
+const release = (tag, base) => ({ tag_name: tag, name: tag, body: "", draft: false, prerelease: false,
+  created_at: `2026-12-1${tag.slice(-1)}T00:00:00Z`, assets: [asset(tag, base)] });
+// One release synced before the rename, one after.
+sqlite.prepare("INSERT INTO release_cache (id, at, pushed, body) VALUES (1, ?, 1, ?)")
+  .run(Math.floor(Date.now() / 1000), JSON.stringify([release("v7.5.1", NEW), release("v7.5.0", OLD)]));
+
+async function links(env, query) {
+  const ctx = { waitUntil() {} };
+  const resp = await worker.fetch(new Request(`https://api.example/v1/releases?per_page=30&lite=1${query}`), env, ctx);
+  assert.equal(resp.status, 200);
+  return (await resp.json()).map((r) => r.assets[0].browser_download_url);
+}
+const DB = { prepare: (sql) => stmt(sql) };
+
+// Older launchers: every link in the old form.
+assert.deepEqual(await links({ DB, OLD_DOWNLOAD_PREFIX: OLD }, ""),
+  [`${OLD}v7.5.1/GDQuiet-App.zip`, `${OLD}v7.5.0/GDQuiet-App.zip`]);
+// Newer launchers: every link in the new form.
+assert.deepEqual(await links({ DB, OLD_DOWNLOAD_PREFIX: OLD }, "&links=2"),
+  [`${NEW}v7.5.1/GDQuiet-App.zip`, `${NEW}v7.5.0/GDQuiet-App.zip`]);
+// Without the secret (or a bad one): links as stored.
+assert.deepEqual(await links({ DB, OLD_DOWNLOAD_PREFIX: "https://evil.example/" }, ""),
+  [`${NEW}v7.5.1/GDQuiet-App.zip`, `${OLD}v7.5.0/GDQuiet-App.zip`]);
+console.log("ok");

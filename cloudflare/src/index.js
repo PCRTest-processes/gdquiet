@@ -3,7 +3,8 @@ import { HEART_PAGE_HTML } from "./heart_page.js";
 
 // GD Quiet's online helper (Cloudflare Worker).
 //
-//   GET  /v1/releases          GitHub's release list, cached (each asset gets a mirror_url);
+//   GET  /v1/releases          GitHub's release list, cached (each asset gets a mirror_url;
+//                              links=2: download links under the renamed account, see linksFor);
 //                              ?per_page=N keeps the newest N, ?lite=1 only what the launcher reads
 //   GET  /v1/releases/latest   the newest stable release, same shape as GitHub's /releases/latest
 //   GET  /dl/<tag>/<file>      a release file from R2; the first request copies it from GitHub
@@ -294,16 +295,39 @@ function liteRelease(r) {
   };
 }
 
+/** The GitHub account was renamed. Launchers before 7.5.1 only install files whose
+ *  link starts with the old account's address (it still redirects to the new one), so
+ *  they get links in that form; launchers that ask with links=2 get the new form.
+ *  The old address is a secret (OLD_DOWNLOAD_PREFIX), kept out of this public file. */
+function oldPrefix(env) {
+  const old = String((env && env.OLD_DOWNLOAD_PREFIX) || "");
+  return old.startsWith("https://github.com/") && old.endsWith("/releases/download/") ? old : "";
+}
+
+function linksFor(releases, env, newLinks) {
+  const old = oldPrefix(env);
+  if (!old) return releases;
+  const [from, to] = newLinks ? [old, DOWNLOAD_PREFIX] : [DOWNLOAD_PREFIX, old];
+  return releases.map((release) => ({
+    ...release,
+    assets: (release.assets || []).map((asset) => {
+      const link = String((asset && asset.browser_download_url) || "");
+      return link.startsWith(from) ? { ...asset, browser_download_url: to + link.slice(from.length) } : asset;
+    }),
+  }));
+}
+
 async function releasesResponse(url, env, ctx, latestOnly) {
   const cache = caches.default;
   // The query matters (per_page, lite): keep it, in a fixed order, in the cache key.
   const perPage = Math.max(1, Math.min(100, parseInt(url.searchParams.get("per_page") || "100", 10) || 100));
   const lite = url.searchParams.get("lite") === "1";
-  const cacheKey = new Request(`${url.origin}${url.pathname}?per_page=${perPage}&lite=${lite ? 1 : 0}`, { method: "GET" });
+  const newLinks = url.searchParams.get("links") === "2";
+  const cacheKey = new Request(`${url.origin}${url.pathname}?per_page=${perPage}&lite=${lite ? 1 : 0}&links=${newLinks ? 2 : 1}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
-  const releases = withMirrors(await releaseList(env, ctx), url.origin);
+  const releases = linksFor(withMirrors(await releaseList(env, ctx), url.origin), env, newLinks);
   let body;
   if (latestOnly) {
     body = latestStable(releases);
@@ -329,7 +353,8 @@ async function download(tag, name, env, ctx, method) {
 
   const github = String(asset.browser_download_url || "");
   const digest = String(asset.digest || "").toLowerCase();
-  if (!github.startsWith(DOWNLOAD_PREFIX) || !digest.startsWith("sha256:")) return Response.redirect(github || `https://github.com/${REPO}/releases`, 302);
+  const ours = github.startsWith(DOWNLOAD_PREFIX) || (oldPrefix(env) && github.startsWith(oldPrefix(env)));
+  if (!ours || !digest.startsWith("sha256:")) return Response.redirect(github || `https://github.com/${REPO}/releases`, 302);
 
   // Stored by content, so a rebuilt file (the permanent installer) never serves an old copy.
   const key = `assets/${digest.slice(7)}`;
