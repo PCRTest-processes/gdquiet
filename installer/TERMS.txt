@@ -191,8 +191,8 @@ included uninstaller, and optionally removing %APPDATA%\GDQuiet.
 
 9. SOURCE CODE & SUPPORT
 --------------------------------------------------------------------------------
-Official source code, issue tracker, and updates are hosted on the project's
-GitHub repository: https://github.com/kodymcmonagle808-cmd/gdquiet
+Official downloads, updates and links to the source code and issue tracker
+are at: https://plugtopower.com/gdquiet
 
 
 10. CODE SIGNING

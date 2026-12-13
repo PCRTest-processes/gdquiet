@@ -24,7 +24,7 @@ import level_lookup  # noqa: E402
 import online_api  # noqa: E402
 import updater  # noqa: E402
 
-GITHUB_DL = "https://github.com/kodymcmonagle808-cmd/gdquiet/releases/download/"
+GITHUB_DL = f"https://github.com/{updater.GITHUB_REPO}/releases/download/"
 
 
 class Resp(io.BytesIO):

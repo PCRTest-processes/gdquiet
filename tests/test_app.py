@@ -972,12 +972,12 @@ class GDQuietTests(unittest.TestCase):
         release_json = json.dumps(
             {
                 "tag_name": "v9.9.9",
-                "html_url": "https://github.com/kodymcmonagle808-cmd/gdquiet/releases/tag/v9.9.9",
+                "html_url": f"https://github.com/{updater.GITHUB_REPO}/releases/tag/v9.9.9",
                 "body": "Test release",
                 "assets": [
                     {
                         "name": "GDQuiet-Setup.exe",
-                        "browser_download_url": "https://github.com/kodymcmonagle808-cmd/gdquiet/releases/download/v9.9.9/GDQuiet-Setup.exe",
+                        "browser_download_url": f"https://github.com/{updater.GITHUB_REPO}/releases/download/v9.9.9/GDQuiet-Setup.exe",
                         "size": len(payload),
                         "digest": f"sha256:{sha}",
                     }
@@ -1005,7 +1005,7 @@ class GDQuietTests(unittest.TestCase):
 
         stable_release = {
             "tag_name": "v3.1.8",
-            "html_url": "https://github.com/kodymcmonagle808-cmd/gdquiet/releases/tag/v3.1.8",
+            "html_url": f"https://github.com/{updater.GITHUB_REPO}/releases/tag/v3.1.8",
             "body": "Stable",
             "assets": [],
             "draft": False,
@@ -1013,7 +1013,7 @@ class GDQuietTests(unittest.TestCase):
         }
         beta_release = {
             "tag_name": "v4.0.0-beta.1",
-            "html_url": "https://github.com/kodymcmonagle808-cmd/gdquiet/releases/tag/v4.0.0-beta.1",
+            "html_url": f"https://github.com/{updater.GITHUB_REPO}/releases/tag/v4.0.0-beta.1",
             "body": "Beta",
             "assets": json.loads(release_json)["assets"],
             "draft": False,
@@ -1283,7 +1283,6 @@ class GDQuietTests(unittest.TestCase):
             "@Jacob",
             "Extreme Demon Gacha",
             "GEODE PRE-BUILD",
-            "Kody McMonagle",
             "4 apps selected",
             "59% THRESHOLD",
             "v4.0.0",
@@ -1995,7 +1994,7 @@ class GDQuietTests(unittest.TestCase):
     def test_auto_add_only_adds_labels_with_a_level_id(self) -> None:
         cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, level_auto_add=True)
         with web_app(cfg) as (app, api):
-            for junk in ("kodycookie", "SFX menu", "Cloudy"):
+            for junk in ("samcookie", "SFX menu", "Cloudy"):
                 app._on_level_result(junk, "", None, "ok")
             self.assertEqual(api.get_state()["cfg"]["level_profiles"], {})
             # Still shown as detected, just not saved.
@@ -2011,11 +2010,11 @@ class GDQuietTests(unittest.TestCase):
         line = screen_reader.OcrLine
         lines = [
             line("FPS: 240", 11, 80, 20),
-            line("kodycookie", 11, 300, 20),  # closest to the box, but no ID
+            line("samcookie", 11, 300, 20),  # closest to the box, but no ID
             line("Back On Track (2)", 11, 200, 20),
         ]
         self.assertEqual(screen_reader.pick_level_name(lines, 11.5, prefer_y=300), "Back On Track (2)")
-        self.assertEqual(screen_reader.pick_level_name(lines[:2], 11.5, prefer_y=300), "kodycookie")
+        self.assertEqual(screen_reader.pick_level_name(lines[:2], 11.5, prefer_y=300), "samcookie")
 
     def test_plain_text_never_replaces_the_level_once_ids_are_used(self) -> None:
         cfg = dict(config.DEFAULT_CONFIG, level_label_enabled=True, level_only_mute=True, watch_enabled=False)
@@ -2024,7 +2023,7 @@ class GDQuietTests(unittest.TestCase):
             app._on_level_result("Stereo Madness (1)", "", None, "ok")
             self.assertTrue(app.cfg["watch_enabled"])
             # Menu text / username read between attempts: ignored entirely.
-            app._on_level_result("kodycookie", "", None, "ok")
+            app._on_level_result("samcookie", "", None, "ok")
             st = api.get_state()
             self.assertEqual(st["level_label"]["active_level"], "Stereo Madness (1)")
             self.assertTrue(st["cfg"]["watch_enabled"])
@@ -2056,7 +2055,7 @@ class GDQuietTests(unittest.TestCase):
                 "access_token": "SECRET-ACCESS",
                 "refresh_token": "SECRET-REFRESH",
                 "expires_at": 9e9,
-                "user": {"id": "u1", "user_metadata": {"name": "kody"}},
+                "user": {"id": "u1", "user_metadata": {"name": "sam"}},
             }
             report = api.get_diagnostics()
         self.assertIn("GD Quiet diagnostics", report)
@@ -2070,7 +2069,7 @@ class GDQuietTests(unittest.TestCase):
     def test_find_level_label_box_fits_the_label(self) -> None:
         line = screen_reader.OcrLine
         frames = [
-            [line("FPS: 240", 11, 80, 22, 90), line("kodycookie", 11, 400, 22, 110),
+            [line("FPS: 240", 11, 80, 22, 90), line("samcookie", 11, 400, 22, 110),
              line("Back On Track (2)", 11, 280, 22, 200)],
             [line("FPS: 240", 11, 80, 22, 90), line("Back On Track (2)", 11, 282, 22, 201)],
         ]
@@ -2570,12 +2569,12 @@ class GDQuietTests(unittest.TestCase):
 
         stable_payload = {
             "tag_name": "v4.3.2",
-            "html_url": "https://github.com/kodymcmonagle808-cmd/gdquiet/releases/tag/v4.3.2",
+            "html_url": f"https://github.com/{updater.GITHUB_REPO}/releases/tag/v4.3.2",
             "body": "Stable",
             "assets": [
                 {
                     "name": "GDQuiet-Setup.exe",
-                    "browser_download_url": "https://github.com/kodymcmonagle808-cmd/gdquiet/releases/download/v4.3.2/GDQuiet-Setup.exe",
+                    "browser_download_url": f"https://github.com/{updater.GITHUB_REPO}/releases/download/v4.3.2/GDQuiet-Setup.exe",
                     "size": 1024,
                 }
             ],

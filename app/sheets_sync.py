@@ -367,7 +367,7 @@ def find_columns(header: list[Any]) -> dict[str, int]:
 
 
 def a1_tab(tab: str) -> str:
-    """A tab name quoted for an A1 range: a ' inside is doubled ("Kody's levels")."""
+    """A tab name quoted for an A1 range: a ' inside is doubled ("Sam's levels")."""
     return "'" + str(tab).replace("'", "''") + "'"
 
 

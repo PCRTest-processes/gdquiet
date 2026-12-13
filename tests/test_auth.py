@@ -23,7 +23,7 @@ FAKE_URL = "https://example-project.supabase.co"
 FAKE_KEY = "sb_publishable_test"
 
 
-def fake_session(expires_in: float = 3600.0, name: str = "kody") -> dict:
+def fake_session(expires_in: float = 3600.0, name: str = "sam") -> dict:
     return {
         "access_token": "access-1",
         "refresh_token": "refresh-1",
@@ -33,7 +33,7 @@ def fake_session(expires_in: float = 3600.0, name: str = "kody") -> dict:
             "user_metadata": {
                 "name": f"{name}#0",
                 "full_name": name,
-                "custom_claims": {"global_name": "Kody"},
+                "custom_claims": {"global_name": "Sam"},
                 "avatar_url": "https://cdn.discordapp.com/avatars/1/a.png",
                 "provider_id": "1234",
             },
@@ -77,8 +77,8 @@ class AuthTests(unittest.TestCase):
 
     def test_user_from_session_prefers_discord_global_name(self) -> None:
         user = auth.user_from_session(fake_session())
-        self.assertEqual(user["display_name"], "Kody")
-        self.assertEqual(user["username"], "kody")
+        self.assertEqual(user["display_name"], "Sam")
+        self.assertEqual(user["username"], "sam")
         self.assertEqual(user["discord_id"], "1234")
         self.assertTrue(user["avatar_url"].startswith("https://cdn.discordapp.com/"))
 
@@ -121,8 +121,8 @@ class AuthTests(unittest.TestCase):
         expected = base64.urlsafe_b64encode(hashlib.sha256(exchanged["verifier"].encode()).digest()).rstrip(b"=").decode()
         self.assertEqual(challenge, expected)
         state = ctl.to_state()
-        self.assertEqual(state["user"]["display_name"], "Kody")
-        self.assertEqual(state["message"], "Signed in as Kody.")
+        self.assertEqual(state["user"]["display_name"], "Sam")
+        self.assertEqual(state["message"], "Signed in as Sam.")
 
         # Remembered across restarts.
         again = auth.DiscordAuth(self.session_path)

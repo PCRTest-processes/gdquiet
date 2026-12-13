@@ -19,8 +19,8 @@ GD Quiet is maintained by a single developer, who holds every role:
 
 | Role | Members |
 |---|---|
-| Committers and reviewers | [kodymcmonagle808-cmd](https://github.com/kodymcmonagle808-cmd) |
-| Approvers | [kodymcmonagle808-cmd](https://github.com/kodymcmonagle808-cmd) |
+| Committers and reviewers | GD Quiet's developer (this repository's owner) |
+| Approvers | GD Quiet's developer (this repository's owner) |
 
 If signing is set up, every signing request will be approved manually before
 the release is published. All team members use multi-factor authentication for

@@ -50,32 +50,32 @@ class PlanTests(unittest.TestCase):
     def test_a_new_level_goes_under_the_last_one(self) -> None:
         rows = [["Stereo Madness", 100, "-", 79, "Easy", "Finished", "-"], ["", "", "", "", "", "Not ready", "-"]]
         lv = level("id:1", "Bloodbath", best=42.5, sp_start=30, attempts=12, difficulty="extreme_demon")
-        plan = ss.plan_sync(THEIR_HEADER, rows, [lv], OPTS, {}, "Kody")
+        plan = ss.plan_sync(THEIR_HEADER, rows, [lv], OPTS, {}, "Sam")
         self.assertEqual(writes(plan), {"A3": "Bloodbath", "B3": 42.5, "C3": "30-100", "D3": 12, "E3": "Extreme 😈"})
         self.assertEqual(plan["added"], 1)
 
     def test_numbers_only_go_up_and_text_is_left_alone(self) -> None:
         rows = [["Bloodbath", 60, "https://youtu.be/x", 5000, "Extreme 😈"]]
         lv = level("id:1", "bloodbath", best=42.0, sp_start=10, attempts=50, gd_attempts=4000, difficulty="insane_demon")
-        plan = ss.plan_sync(THEIR_HEADER, rows, [lv], OPTS, {}, "Kody")
+        plan = ss.plan_sync(THEIR_HEADER, rows, [lv], OPTS, {}, "Sam")
         self.assertEqual(plan["data"], [])            # lower best, link in StartPOS, lower count, own difficulty
 
     def test_raises_best_and_startpos(self) -> None:
         rows = [["Bloodbath", 30, "40-100", "", ""]]
         lv = level("id:1", "Bloodbath", best=55.0, sp_start=25.0, difficulty="extreme_demon")
-        self.assertEqual(writes(ss.plan_sync(THEIR_HEADER, rows, [lv], OPTS, {}, "Kody")),
+        self.assertEqual(writes(ss.plan_sync(THEIR_HEADER, rows, [lv], OPTS, {}, "Sam")),
                          {"B2": 55, "C2": "25-100", "E2": "Extreme 😈"})
 
     def test_attempts_are_added_to_a_count_you_typed(self) -> None:
         rows = [["Clubstep", 100, "55-100", 2417, "Demon"]]
-        first = ss.plan_sync(THEIR_HEADER, rows, [level("id:2", "Clubstep", attempts=10)], OPTS, {}, "Kody")
+        first = ss.plan_sync(THEIR_HEADER, rows, [level("id:2", "Clubstep", attempts=10)], OPTS, {}, "Sam")
         self.assertEqual(first["data"], [])          # first time: GD Quiet starts counting from your number
-        again = ss.plan_sync(THEIR_HEADER, rows, [level("id:2", "Clubstep", attempts=25)], OPTS, first["memory"], "Kody")
+        again = ss.plan_sync(THEIR_HEADER, rows, [level("id:2", "Clubstep", attempts=25)], OPTS, first["memory"], "Sam")
         self.assertEqual(writes(again), {"D2": 2432})   # 15 new attempts
 
     def test_gd_s_own_count_wins_when_higher(self) -> None:
         rows = [["Clubstep", 100, "", 2417, "Demon"]]
-        plan = ss.plan_sync(THEIR_HEADER, rows, [level("id:2", "Clubstep", attempts=3, gd_attempts=2500)], OPTS, {}, "Kody")
+        plan = ss.plan_sync(THEIR_HEADER, rows, [level("id:2", "Clubstep", attempts=3, gd_attempts=2500)], OPTS, {}, "Sam")
         self.assertEqual(writes(plan), {"D2": 2500})
 
     def test_which_levels_get_a_row(self) -> None:
@@ -212,12 +212,12 @@ class SyncEndToEndTests(unittest.TestCase):
                     "id:99": {"name": "Bloodbath (99)", "level_id": "99", "best_percent": 12.0, "attempts": 30,
                               "difficulty": "extreme_demon"},
                 }
-                app.cfg.update(tracker_sheet_id="s" * 44, tracker_tab="Kody", tracker_enabled=True)
+                app.cfg.update(tracker_sheet_id="s" * 44, tracker_tab="Sam", tracker_enabled=True)
             g = FakeGoogle()
             msg = app._tracker_sync_now(g)
             got = {d["range"]: d["values"][0][0] for d in g.written}
-            self.assertEqual(got, {"'Kody'!A4": "Bloodbath", "'Kody'!B4": 12, "'Kody'!C4": "-", "'Kody'!D4": 30,
-                                   "'Kody'!E4": "Extreme 😈"})
+            self.assertEqual(got, {"'Sam'!A4": "Bloodbath", "'Sam'!B4": 12, "'Sam'!C4": "-", "'Sam'!D4": 30,
+                                   "'Sam'!E4": "Extreme 😈"})
             self.assertIn("added 1 level", msg)
             self.assertEqual(app.cfg["tracker_memory"]["id:14"], {"attempts": 5})
             g.written.clear()

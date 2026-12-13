@@ -311,7 +311,8 @@ async function releasesResponse(url, env, ctx, latestOnly) {
     body = releases.slice(0, perPage);   // GitHub's order: newest first
     if (lite) body = body.map(liteRelease);
   }
-  const resp = json(body, 200, { "Cache-Control": `public, max-age=${EDGE_CACHE_S}` });
+  // Public data: web pages may read it too (plugtopower.com/gdquiet shows the version from it).
+  const resp = json(body, 200, { "Cache-Control": `public, max-age=${EDGE_CACHE_S}`, "Access-Control-Allow-Origin": "*" });
   ctx.waitUntil(cache.put(cacheKey, resp.clone()));
   return resp;
 }
