@@ -312,6 +312,19 @@ let openGroups = new Set(); // levels whose startpos copies are shown
 try {
   openGroups = new Set(JSON.parse(localStorage.getItem("gdq-open-startpos") || "[]"));
 } catch (_) {}
+// Levels tab categories: sections you folded (by name, "" is "No category"), "Select"
+// mode and the levels ticked in it, the category being renamed, and a remove waiting
+// for its second click.
+let closedCats = new Set();
+try {
+  closedCats = new Set(JSON.parse(localStorage.getItem("gdq-closed-categories") || "[]"));
+} catch (_) {}
+let levelSelectMode = false;
+const pickedLevels = new Set();
+let renamingCat = null;
+let armedCatDelete = null;
+let armedCatTimer = null;
+let pendingCatKeys = null; // levels to put in the category being made ("New category...")
 let editingAppsKey = null; // level whose app picker is open
 let appsDraft = new Set(); // apps ticked in the open picker
 let armedDeleteKey = null;
@@ -484,17 +497,51 @@ const LEVEL_FILTERS = [
 ];
 let levelFilter = null; // set from settings on first render
 let savedLevelFilter = null; // the saved setting last seen (follows Reset to defaults)
+function levelCategories() {
+  return (latestState && latestState.level_categories) || [];
+}
+
+// The filters, then one per category (its name is yours: never translated).
+function levelFilterList() {
+  return LEVEL_FILTERS.concat(levelCategories().map((c) => ["cat:" + c, c, (l) => l.category === c, true]));
+}
+
 function renderLevelChips(allLevels) {
   const box = $("lvl-chips");
-  const sig = levelFilter + "|" + LEVEL_FILTERS.map(([id, , fn]) => allLevels.filter(fn).length).join(",");
+  const filters = levelFilterList();
+  const sig = levelFilter + "|" + filters.map(([id, , fn]) => id + ":" + allLevels.filter(fn).length).join(",");
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   box.hidden = allLevels.length === 0;
-  box.innerHTML = LEVEL_FILTERS.map(([id, label, fn]) => {
+  box.innerHTML = filters.map(([id, label, fn, own]) => {
     const n = allLevels.filter(fn).length;
     if (id !== "all" && id !== levelFilter && n === 0) return "";
-    return `<button type="button" class="lvl-chip${id === levelFilter ? " on" : ""}" data-level-filter="${id}" aria-pressed="${id === levelFilter}">${label}<span class="n">${n}</span></button>`;
+    const text = own ? `<span data-no-i18n>${escapeHtml(label)}</span>` : label;
+    return `<button type="button" class="lvl-chip${own ? " cat" : ""}${id === levelFilter ? " on" : ""}" data-level-filter="${escapeHtml(id)}" aria-pressed="${id === levelFilter}">${text}<span class="n">${n}</span></button>`;
   }).join("");
+}
+
+// "Move to" choices: no category, each category, or a new one.
+function categoryOptions(current) {
+  const own = levelCategories()
+    .map((c) => `<option value="${escapeHtml(c)}" data-no-i18n${c === current ? " selected" : ""}>${escapeHtml(c)}</option>`)
+    .join("");
+  return `<option value=""${current ? "" : " selected"}>No category</option>${own}<option value="__new__">New category...</option>`;
+}
+
+function renderLevelMoveBar() {
+  $("lvl-select-btn").classList.toggle("on", levelSelectMode);
+  $("lvl-move").hidden = !levelSelectMode;
+  if (!levelSelectMode) return;
+  $("lvl-move-n").textContent = `Selected: ${pickedLevels.size}`;
+  $("lvl-move-btn").disabled = pickedLevels.size === 0;
+  const sel = $("lvl-move-cat");
+  const sig = JSON.stringify(levelCategories());
+  if (sel.dataset.sig !== sig) {
+    const keep = sel.value;
+    sel.dataset.sig = sig;
+    sel.innerHTML = categoryOptions(keep);
+  }
 }
 
 function sortLevels(levels, how) {
@@ -516,7 +563,8 @@ function renderLevels(allLevels) {
   const savedFilter = (latestState && latestState.cfg && latestState.cfg.levels_filter) || "all";
   if (levelFilter === null || savedFilter !== savedLevelFilter) levelFilter = savedFilter;
   savedLevelFilter = savedFilter;
-  const chip = (LEVEL_FILTERS.find(([id]) => id === levelFilter) || LEVEL_FILTERS[0])[2];
+  const chip = (levelFilterList().find(([id]) => id === levelFilter) || LEVEL_FILTERS[0])[2];
+  renderLevelMoveBar();
   renderLevelChips(allLevels);
   const filtered = allLevels.filter(
     (l) => chip(l) && (!query || l.name.toLowerCase().includes(query) || String(l.level_id || "").includes(query))
@@ -545,20 +593,23 @@ function renderLevels(allLevels) {
   $("lvl-nomatch").hidden = !(allLevels.length > 0 && levels.length === 0);
   // Only rebuild when something changed, and never while the user is typing in a row.
   const targets = (latestState && latestState.targets) || [];
+  const cats = levelCategories();
   const sig =
     JSON.stringify(levels) +
     "|" + armedDeleteKey + "|" + armedResetKey + "|" + query + "|" + levelFilter + "|" + (sortSel.value || how) + "|" + editingAppsKey + "|" + [...appsDraft].sort().join(",") +
-    "|" + targets.map((t) => t.process_name).join(",") + "|" + [...openGroups].sort().join(",");
+    "|" + targets.map((t) => t.process_name).join(",") + "|" + [...openGroups].sort().join(",") +
+    "|" + JSON.stringify(cats) + "|" + [...closedCats].sort().join(",") + "|" + levelSelectMode + "|" + [...pickedLevels].sort().join(",") +
+    "|" + renamingCat + "|" + armedCatDelete;
   const typing =
-    document.activeElement && list.contains(document.activeElement) && document.activeElement.matches("input[data-level-threshold], input[data-level-until]");
+    document.activeElement && list.contains(document.activeElement) &&
+    document.activeElement.matches("input[data-level-threshold], input[data-level-until], input[data-cat-rename-inp]");
   if (sig === levelsSignature || typing) return;
   levelsSignature = sig;
   // Levels a startpos copy can go under: every level that isn't a copy itself.
   const parentChoices = allLevels
     .filter((p) => !p.startpos)
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-  list.innerHTML = rows
-    .map(({ l, child, count, open }) => {
+  const rowHtml = ({ l, child, count, open }) => {
       const key = escapeHtml(l.key);
       const group = count
         ? `<button type="button" class="lvl-group-btn${open ? " open" : ""}" data-level-group aria-expanded="${open}" title="${open ? "Hide" : "Show"} its startpos copies"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>${count} startpos</button>`
@@ -614,8 +665,14 @@ function renderLevels(allLevels) {
           : "";
       const face = l.difficulty ? faceImg(l.difficulty, "lvl-face", l.difficulty_name) : "";
       const fav = `<button type="button" class="lvl-fav${l.favorite ? " on" : ""}" data-level-fav aria-pressed="${l.favorite ? "true" : "false"}" title="${l.favorite ? "Remove from favorites" : "Favorite: keep at the top"}" aria-label="${l.favorite ? "Remove" : "Add"} ${escapeHtml(l.name)} ${l.favorite ? "from" : "to"} favorites"><svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" fill="none"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg></button>`;
+      const pick = levelSelectMode
+        ? `<input type="checkbox" class="lvl-pick" data-level-pick${pickedLevels.has(l.key) ? " checked" : ""} aria-label="Select ${escapeHtml(l.name)}" />`
+        : "";
+      const catPick = cats.length
+        ? `<label class="lvl-under lvl-cat-pick" title="The category this level is listed under"><span>Category</span><select data-level-cat aria-label="Category for ${escapeHtml(l.name)}">${categoryOptions(l.category || "")}</select></label>`
+        : "";
       return `<div class="lvl-row${l.enabled ? "" : " off"}${l.active ? " active" : ""}${l.favorite ? " fav" : ""}${child ? " child" : ""}${open ? " group-open" : ""}" data-key="${key}">
-          ${fav}${face}<div class="lvl-main">
+          ${pick}${fav}${face}<div class="lvl-main">
             <b title="${escapeHtml(l.name)}">${spTag}<span class="lvl-name">${escapeHtml(l.name)}</span>${group}</b>
             ${bits([
               l.active ? "<em>Playing now</em>" : "",
@@ -623,7 +680,7 @@ function renderLevels(allLevels) {
               idTxt,
               `<button type="button" class="lvl-apps-btn" data-level-apps title="Choose which apps this level mutes">${apps}</button>`,
             ])}
-            ${statsTxt}${groupPick}
+            ${statsTxt}${groupPick}${child ? "" : catPick}
           </div>
           <div class="lvl-zone" title="Mute from the first % until the second. 100 keeps it muted to the end; empty uses your overall setting.">
             <div class="val lvl-pct"><input class="inp" data-level-threshold value="${l.threshold === null || l.threshold === undefined ? "" : Number(l.threshold)}" placeholder="—" aria-label="Threshold for ${escapeHtml(l.name)}" /><span class="unit">%</span></div>
@@ -633,6 +690,39 @@ function renderLevels(allLevels) {
           <button type="button" class="toggle${l.enabled ? " on" : ""}" data-level-toggle aria-label="Use settings for ${escapeHtml(l.name)}"></button>
           <button type="button" class="lvl-del${armed ? " armed" : ""}" data-level-delete>${armed ? "Confirm" : "Remove"}</button>
         </div>${editingAppsKey === l.key ? renderAppsPicker(l, targets) : ""}`;
+  };
+
+  // With categories (and not one category's filter): a section per category, folded
+  // or open, then "No category". Startpos copies stay with their level.
+  if (!cats.length || levelFilter.startsWith("cat:")) {
+    list.innerHTML = rows.map(rowHtml).join("");
+    return;
+  }
+  const sections = new Map([...cats, ""].map((c) => [c, []]));
+  let section = "";
+  rows.forEach((r) => {
+    if (!r.child) section = sections.has(r.l.category || "") ? r.l.category || "" : "";
+    sections.get(section).push(r);
+  });
+  const allShown = levelFilter === "all" && !query;
+  list.innerHTML = [...sections.entries()]
+    .map(([name, items]) => {
+      if (!items.length && !(name && allShown)) return "";
+      const open = !closedCats.has(name) || Boolean(query) || items.some((r) => r.l.active);
+      const label = name ? `<span class="lvl-cat-name" data-no-i18n>${escapeHtml(name)}</span>` : `<span class="lvl-cat-name">No category</span>`;
+      let acts = "";
+      if (name && renamingCat === name) {
+        acts = `<input class="inp lvl-cat-rename" data-cat-rename-inp value="${escapeHtml(name)}" maxlength="40" aria-label="New name for ${escapeHtml(name)}" />`;
+      } else if (name) {
+        const armed = armedCatDelete === name;
+        acts = `<button type="button" class="lvl-cat-act" data-cat-rename>Rename</button><button type="button" class="lvl-cat-act${armed ? " armed" : ""}" data-cat-delete title="Its levels stay, with no category">${armed ? "Click again to remove" : "Remove"}</button>`;
+      }
+      if (levelSelectMode && items.length) acts += `<button type="button" class="lvl-cat-act" data-cat-pickall>Select all</button>`;
+      const counted = items.filter((r) => !r.child).length;   // levels, not their startpos copies
+      return `<div class="lvl-cat-head${open ? " open" : ""}" data-cat="${escapeHtml(name)}">
+          <button type="button" class="lvl-cat-toggle" data-cat-toggle aria-expanded="${open}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>${label}<span class="n">${counted}</span></button>
+          <span class="lvl-cat-acts">${acts}</span>
+        </div>${open ? items.map(rowHtml).join("") : ""}${open && !items.length ? '<div class="lvl-cat-empty">No levels here yet. Pick this category on a level, or use Select to move several.</div>' : ""}`;
     })
     .join("");
 }

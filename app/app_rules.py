@@ -29,6 +29,7 @@ import rules as R
 from app_helpers import AppPart
 from diagnostics import log
 from memory_reader import DIFFICULTY_NAMES
+from app_categories import level_category
 from obs_clips import CLIP_DELAY_S
 from screen_reader import split_level_id
 from updater import APP_VERSION
@@ -144,6 +145,7 @@ class RulesMixin(AppPart):
             "level.on": bool(profile is not None and profile.get("enabled")),
             "level.mute_at": (profile or {}).get("mute_at_percent") if profile is not None else None,
             "level.favorite": bool(profile is not None and profile.get("favorite")),
+            "level.category": level_category(profile),
             "run.start": runs.start if started else None,
             "run.from_start": bool(started and runs.full_run),
             "run.peak": runs.peak if started else None,

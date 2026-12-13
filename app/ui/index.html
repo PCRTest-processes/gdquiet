@@ -1286,7 +1286,7 @@
             <div class="panel-group">
               <div class="panel-title">Your levels</div>
               <div class="panel pad">
-                <p class="cap-note">When GD Quiet reads a level that's switched on, it turns watching on and uses that level's %. While you play it, the overall % and the level's % stay in sync, and typing a level's % switches it on. Add the level ID so levels with the same name stay separate: when an ID is shown, levels are matched by ID only. Levels that are switched off are recognised but change nothing.</p>
+                <p class="cap-note">When GD Quiet reads a level that's switched on, it turns watching on and uses that level's %. Typing a level's % switches it on, and while you play it, the slider on the Overview changes its %. Add the level ID so levels with the same name stay separate: when an ID is shown, levels are matched by ID only. Levels that are switched off are recognised but change nothing.</p>
                 <div class="lvl-sync" id="lvl-sync">
                   <span class="dot" id="lvl-sync-dot"></span>
                   <span id="lvl-sync-txt">Sign in with Discord to sync your levels between PCs.</span>
@@ -1316,6 +1316,20 @@
                     <input class="inp" id="lvl-search" type="search" placeholder="Search levels by name or ID" aria-label="Search levels" autocomplete="off" />
                   </div>
                   <div class="select-sm lvl-sort"><select class="inp" id="lvl-sort" aria-label="Sort levels"><option value="name">Name (A-Z)</option><option value="recent">Recently played</option><option value="best">Best %</option><option value="attempts">Most attempts</option><option value="difficulty">Hardest first</option><option value="threshold">Mute % (lowest first)</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
+                  <button type="button" class="btn ghost sm" id="lvl-cat-add-btn" title="Make a category, like Straight fly challenges">+ Category</button>
+                  <button type="button" class="btn ghost sm" id="lvl-select-btn" title="Tick several levels and move them to a category">Select</button>
+                </div>
+                <div class="lvl-cat-new" id="lvl-cat-new" hidden>
+                  <input class="inp" id="lvl-cat-new-name" maxlength="40" placeholder="Category name, like Straight fly challenges" aria-label="New category name" autocomplete="off" />
+                  <button type="button" class="btn primary sm" id="lvl-cat-new-ok">Add</button>
+                  <button type="button" class="btn ghost sm" id="lvl-cat-new-cancel">Cancel</button>
+                </div>
+                <div class="lvl-move" id="lvl-move" hidden>
+                  <span id="lvl-move-n"></span>
+                  <span class="lvl-move-to">Move to</span>
+                  <div class="select-sm"><select class="inp" id="lvl-move-cat" aria-label="Move the selected levels to"></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
+                  <button type="button" class="btn primary sm" id="lvl-move-btn">Move</button>
+                  <button type="button" class="btn ghost sm" id="lvl-move-done">Done</button>
                 </div>
                 <div class="lvl-chips" id="lvl-chips" role="group" aria-label="Show levels"></div>
                 <div class="lvl-list" id="lvl-list"></div>

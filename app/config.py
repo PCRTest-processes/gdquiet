@@ -117,7 +117,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Levels tab order: name, recent, best, attempts, difficulty or threshold
     # (favorites are always first).
     "levels_sort": "name",
-    "levels_filter": "all",
+    "levels_filter": "all",   # or "cat:<category>"
+    # Levels tab categories (like "Straight fly challenges"), in order. Each level's own
+    # is saved on it ("category"); see app_categories.py.
+    "level_categories": [],
     # Difficulty options (need level reading on the Game memory tab).
     # Only mute on demons: levels known not to be demons never mute.
     "level_demons_only": False,
@@ -400,6 +403,8 @@ def _fix_level(profile: dict[str, Any]) -> dict[str, Any]:
     for key in ("name", "level_id", "difficulty"):
         if key in fixed and fixed[key] is not None and not isinstance(fixed[key], (str, int)):
             del fixed[key]
+    if "category" in fixed and not isinstance(fixed["category"], str):
+        del fixed["category"]
     return fixed
 
 

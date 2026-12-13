@@ -1186,3 +1186,28 @@ nav button.user-hidden{display:none!important}
 
 /* The Overview slider with each level's own % and no level being played. */
 input[type="range"]:disabled{opacity:.35;cursor:not-allowed}
+
+/* Levels tab categories: the toolbar's form and "Move to" bar, and a section per category. */
+.lvl-cat-new,.lvl-move{display:flex;align-items:center;gap:6px;margin:0 0 8px}
+.lvl-cat-new .inp{flex:1;min-width:0}
+.lvl-move{padding:6px 8px;background:var(--sunken);border:1px solid var(--line2);border-radius:3px;font-size:12px;color:var(--muted)}
+.lvl-move #lvl-move-n{color:var(--ink);font-weight:600;margin-right:4px}
+.lvl-move .select-sm{flex:0 1 220px;min-width:0}
+.lvl-move #lvl-move-done{margin-left:auto}
+#lvl-select-btn.on{border-color:var(--accent-ink);color:var(--accent-ink)}
+.lvl-filter .btn{flex:none}
+.lvl-cat-head{display:flex;align-items:center;gap:8px;padding:9px 0 5px;border-top:1px solid var(--line2);margin-top:2px}
+.lvl-cat-toggle{display:flex;align-items:center;gap:6px;min-width:0;background:none;border:0;padding:0;color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer}
+.lvl-cat-toggle svg{width:12px;height:12px;flex:none;color:var(--faint);transition:transform .15s}
+.lvl-cat-head.open .lvl-cat-toggle svg{transform:rotate(90deg)}
+.lvl-cat-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lvl-cat-toggle .n{font-size:11px;font-weight:500;color:var(--faint)}
+.lvl-cat-acts{margin-left:auto;display:flex;align-items:center;gap:8px}
+.lvl-cat-act{background:none;border:0;padding:0;font-size:11px;color:var(--faint);cursor:pointer}
+.lvl-cat-act:hover{color:var(--ink)}
+.lvl-cat-act.armed{color:var(--red);font-weight:600}
+.lvl-cat-rename{height:22px;width:220px;font-size:12px}
+.lvl-cat-empty{padding:2px 0 8px 18px;font-size:11.5px;color:var(--faint)}
+.lvl-pick{flex:none;margin:0;accent-color:var(--accent)}
+.lvl-chip.cat{border-style:dashed}
+.lvl-chip.cat.on{border-style:solid}

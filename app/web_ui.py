@@ -157,6 +157,7 @@ from app_deck import DeckMixin
 from app_backup import BackupMixin
 from app_practice import PracticeMixin
 from app_goals import GoalsMixin
+from app_categories import LevelCategoriesMixin, categories_of, level_category
 
 
 UI_LANGUAGES = ("", "en", "es", "pt")
@@ -179,7 +180,7 @@ def windows_language() -> str:
 
 class GDQuietWebApp(
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
-    DeckMixin, BackupMixin, PracticeMixin, GoalsMixin,
+    DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -937,6 +938,7 @@ class GDQuietWebApp(
             "account": self.auth.to_state(),
             "level_sync": self.level_sync.to_state(),
             "levels": self._levels_state(cfg_copy),
+            "level_categories": categories_of(cfg_copy),
             "difficulties": [
                 {
                     "id": d,
@@ -1022,7 +1024,7 @@ class GDQuietWebApp(
     PAGE_NEVER_SETS = ("level_profiles", "rules", "recording_output_history", "routed_apps_history", "stats_install_id",
                        "heart_ble_address", "heart_ble_name", "heart_widget_host", "google_refresh_enc",
                        "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
-                       "rules_webhook_enc", "deck_token")
+                       "rules_webhook_enc", "deck_token", "level_categories")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
         self._clear_input_error()
@@ -1082,7 +1084,9 @@ class GDQuietWebApp(
             return self.get_state()
         if key == "levels_sort" and value not in ("name", "recent", "best", "attempts", "difficulty", "threshold"):
             return self.get_state()
-        if key == "levels_filter" and value not in ("all", "favorites", "demons", "on", "off", "zone"):
+        if key == "levels_filter" and value not in ("all", "favorites", "demons", "on", "off", "zone") and not (
+            isinstance(value, str) and value.startswith("cat:") and 4 < len(value) <= 44
+        ):
             return self.get_state()
         if key == "memory_reading_accepted":
             if value:
@@ -2989,6 +2993,19 @@ class WebApi:
 
     def reset_level_stats(self, key: str) -> dict[str, Any]:
         return self._app.reset_level_stats(_text(key))
+
+    def add_level_category(self, name: str) -> dict[str, Any]:
+        return self._app.add_level_category(_text(name))
+
+    def rename_level_category(self, old: str, new: str) -> dict[str, Any]:
+        return self._app.rename_level_category(_text(old), _text(new))
+
+    def remove_level_category(self, name: str) -> dict[str, Any]:
+        return self._app.remove_level_category(_text(name))
+
+    def set_level_category(self, keys: Any, name: str) -> dict[str, Any]:
+        keys = _text(keys) if isinstance(keys, str) else [_text(k) for k in keys or [] if isinstance(k, str)][:2000]
+        return self._app.set_level_category(keys, _text(name))
 
     def set_level_favorite(self, key: str, favorite: bool) -> dict[str, Any]:
         return self._app.set_level_favorite(_text(key), favorite)

@@ -100,6 +100,7 @@ VARIABLES: dict[str, tuple[str, str]] = {
     "level.on": ("Level is switched on", "yes/no"),
     "level.mute_at": ("Level's mute %", "number"),
     "level.favorite": ("Level is a favorite", "yes/no"),
+    "level.category": ("Level's category (Levels tab)", "text"),
     "run.start": ("Where this attempt started (%)", "number"),
     "run.from_start": ("This attempt started from 0", "yes/no"),
     "run.peak": ("Highest % this attempt", "number"),

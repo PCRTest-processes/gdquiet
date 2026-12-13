@@ -29,6 +29,7 @@ from profiles import (
     startpos_base,
     startpos_parents,
 )
+from app_categories import level_category
 from screen_reader import find_level_label_box, format_level_label, level_name_similarity, split_level_id
 
 
@@ -523,6 +524,7 @@ class LevelsMixin(AppPart):
                     "difficulty": str(profile.get("difficulty") or ""),
                     "difficulty_name": DIFFICULTY_NAMES.get(str(profile.get("difficulty") or ""), ""),
                     "favorite": bool(profile.get("favorite", False)),
+                    "category": level_category(profile),
                     "parent": parents.get(key, ""),
                     "parent_choice": str(profile.get("startpos_parent") or "")
                     if isinstance(profile.get("startpos_parent"), str) else "",

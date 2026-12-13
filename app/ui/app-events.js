@@ -187,9 +187,20 @@ function bindEvents() {
       }
       return;
     }
+    const head = e.target.closest(".lvl-cat-head");
+    if (head) {
+      levelCategoryClick(e, head.dataset.cat || "");
+      return;
+    }
     const row = e.target.closest(".lvl-row");
     if (!row) return;
     const key = row.dataset.key;
+    if (e.target.closest("[data-level-pick]")) {
+      if (e.target.checked) pickedLevels.add(key);
+      else pickedLevels.delete(key);
+      if (latestState) renderLevels(latestState.levels || []);
+      return;
+    }
     if (e.target.closest("[data-level-group]")) {
       if (openGroups.has(key)) openGroups.delete(key);
       else openGroups.add(key);
@@ -270,6 +281,20 @@ function bindEvents() {
       else appsDraft.delete(proc);
       return;
     }
+    if (e.target.matches("[data-level-cat]")) {
+      const row = e.target.closest(".lvl-row");
+      if (!row) return;
+      if (e.target.value === "__new__") {
+        openNewCategory([row.dataset.key]);
+        if (latestState) {
+          levelsSignature = "";
+          renderLevels(latestState.levels || []);   // the menu back to the level's category
+        }
+        return;
+      }
+      mutate((a) => a.set_level_category(row.dataset.key, e.target.value)).then(flashSaved);
+      return;
+    }
     if (e.target.matches("[data-level-parent]")) {
       const row = e.target.closest(".lvl-row");
       if (row) mutate((a) => a.set_level_parent(row.dataset.key, e.target.value)).then(flashSaved);
@@ -283,7 +308,23 @@ function bindEvents() {
   });
   levelList.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.matches("[data-level-threshold], [data-level-until]")) e.target.blur();
+    if (e.target.matches("[data-cat-rename-inp]")) {
+      if (e.key === "Enter") e.target.blur();
+      if (e.key === "Escape") {
+        renamingCat = null;
+        if (latestState) renderLevels(latestState.levels || []);
+      }
+    }
   });
+  levelList.addEventListener("focusout", (e) => {
+    if (!e.target.matches("[data-cat-rename-inp]") || renamingCat === null) return;
+    const old = renamingCat;
+    renamingCat = null;
+    const name = e.target.value.trim();
+    if (name && name !== old) mutate((a) => a.rename_level_category(old, name)).then(flashSaved);
+    else if (latestState) renderLevels(latestState.levels || []);
+  });
+  levelCategoriesBind();
   $("lvl-chips").addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-level-filter]");
     if (!btn) return;
@@ -719,4 +760,109 @@ function bindEvents() {
     },
     true
   );
+}
+
+// ---- Levels tab categories ----
+function rerenderLevels() {
+  if (latestState) renderLevels(latestState.levels || []);
+}
+
+function openNewCategory(keys) {
+  pendingCatKeys = keys;
+  $("lvl-cat-new").hidden = false;
+  $("lvl-cat-new-name").value = "";
+  $("lvl-cat-new-name").focus();
+}
+
+function closeNewCategory() {
+  pendingCatKeys = null;
+  $("lvl-cat-new").hidden = true;
+}
+
+async function saveNewCategory() {
+  const name = $("lvl-cat-new-name").value.trim();
+  if (!name) return;
+  const keys = pendingCatKeys;
+  closeNewCategory();
+  if (keys && keys.length) {
+    await mutate((a) => a.set_level_category(keys, name));
+    pickedLevels.clear();
+  } else {
+    await mutate((a) => a.add_level_category(name));
+  }
+  flashSaved();
+}
+
+function levelCategoryClick(e, name) {
+  if (e.target.closest("[data-cat-toggle]")) {
+    if (closedCats.has(name)) closedCats.delete(name);
+    else closedCats.add(name);
+    try {
+      localStorage.setItem("gdq-closed-categories", JSON.stringify([...closedCats]));
+    } catch (_) {}
+    rerenderLevels();
+  } else if (e.target.closest("[data-cat-rename]")) {
+    renamingCat = name;
+    rerenderLevels();
+    const inp = $("lvl-list").querySelector("[data-cat-rename-inp]");
+    if (inp) {
+      inp.focus();
+      inp.select();
+    }
+  } else if (e.target.closest("[data-cat-delete]")) {
+    clearTimeout(armedCatTimer);
+    if (armedCatDelete === name) {
+      armedCatDelete = null;
+      closedCats.delete(name);
+      mutate((a) => a.remove_level_category(name)).then(flashSaved);
+    } else {
+      armedCatDelete = name;
+      armedCatTimer = setTimeout(() => {
+        armedCatDelete = null;
+        rerenderLevels();
+      }, 3000);
+      rerenderLevels();
+    }
+  } else if (e.target.closest("[data-cat-pickall]")) {
+    ((latestState && latestState.levels) || []).forEach((l) => {
+      if ((l.category || "") === name) pickedLevels.add(l.key);
+    });
+    rerenderLevels();
+  }
+}
+
+function levelCategoriesBind() {
+  $("lvl-cat-add-btn").addEventListener("click", () => {
+    if ($("lvl-cat-new").hidden) openNewCategory(null);
+    else closeNewCategory();
+  });
+  $("lvl-cat-new-ok").addEventListener("click", saveNewCategory);
+  $("lvl-cat-new-cancel").addEventListener("click", closeNewCategory);
+  $("lvl-cat-new-name").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") saveNewCategory();
+    if (e.key === "Escape") closeNewCategory();
+  });
+  $("lvl-select-btn").addEventListener("click", () => {
+    levelSelectMode = !levelSelectMode;
+    pickedLevels.clear();
+    rerenderLevels();
+  });
+  $("lvl-move-done").addEventListener("click", () => {
+    levelSelectMode = false;
+    pickedLevels.clear();
+    rerenderLevels();
+  });
+  $("lvl-move-btn").addEventListener("click", async () => {
+    const keys = [...pickedLevels];
+    if (!keys.length) return;
+    const to = $("lvl-move-cat").value;
+    if (to === "__new__") {
+      openNewCategory(keys);
+      return;
+    }
+    await mutate((a) => a.set_level_category(keys, to));
+    pickedLevels.clear();
+    flashSaved();
+    rerenderLevels();
+  });
 }
