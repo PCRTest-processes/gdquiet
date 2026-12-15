@@ -533,7 +533,7 @@ function startRecording(target) {
     $("ov-hk-kbd").textContent = "Press a key or combo...";
   } else if (target === "deafen") {
     $("deafen-record-btn").textContent = "Press keys...";
-    $("deafen-hk-input").value = "Key or combo...";
+    $("deafen-hk-input").value = "Press one key...";
   } else if (target === "here") {
     $("ov-here-record").textContent = "Press keys...";
     $("ov-here-kbd").textContent = "Press a key or combo...";

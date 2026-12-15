@@ -1,4 +1,5 @@
-"""Hotkeys can be combos like Alt+F5 or Ctrl+Alt+F5 (v6.5.10)."""
+"""Hotkeys can be combos like Alt+F5 or Ctrl+Alt+F5 (v6.5.10), except the Discord hotkey:
+Discord won't take a combo for its keybind, so that one is a single key (7.8.2)."""
 
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ CTRL_ALT_F5 = {"vk": 0x74, "modifiers": ["ctrl", "alt"], "label": "Ctrl+Alt+F5"}
 
 
 class SavingCombosTests(unittest.TestCase):
-    def test_the_discord_hotkey_can_be_a_combo_of_up_to_four_keys(self) -> None:
+    def test_the_discord_hotkey_is_one_key_not_a_combo(self) -> None:
         with web_app() as (_app, api):
             for spec in (
                 {"vk": 0x74, "modifiers": ["alt"], "label": "Alt+F5"},
@@ -26,8 +27,20 @@ class SavingCombosTests(unittest.TestCase):
                 {"vk": 0x74, "modifiers": ["ctrl", "shift", "alt"], "label": "Ctrl+Shift+Alt+F5"},
             ):
                 st = api.set_deafen_hotkey(spec)
-                self.assertEqual(st["cfg"]["deafen_hotkey"], spec)
-                self.assertEqual(st["hotkey_warnings"]["deafen"], "")
+                self.assertIsNone(st["cfg"]["deafen_hotkey"])
+                self.assertIn("has to be one key on its own", st["footer_message"])
+            f8 = {"vk": 0x77, "modifiers": [], "label": "F8"}
+            st = api.set_deafen_hotkey(f8)
+            self.assertEqual(st["cfg"]["deafen_hotkey"], f8)
+            self.assertEqual(st["hotkey_warnings"]["deafen"], "")
+
+    def test_a_combo_saved_before_still_works_but_asks_for_one_key(self) -> None:
+        with web_app() as (app, api):
+            with app.cfg_lock:
+                app.cfg["deafen_hotkey"] = dict(CTRL_ALT_F5)
+            st = api.get_state()
+            self.assertEqual(st["cfg"]["deafen_hotkey"]["label"], "Ctrl+Alt+F5")
+            self.assertIn("has to be one key on its own", st["hotkey_warnings"]["deafen"])
 
     def test_the_watch_hotkey_can_be_a_combo(self) -> None:
         with web_app() as (_app, api):
@@ -50,12 +63,13 @@ class SavingCombosTests(unittest.TestCase):
             st = api.set_watch_hotkey({"vk": 0x20, "modifiers": ["shift"], "label": "Shift+Space"})
             self.assertIsNone(st["cfg"]["watch_toggle_hotkey"])
 
-    def test_a_game_key_is_refused_for_discord_even_in_a_combo(self) -> None:
-        """GD Quiet presses the Discord hotkey mid-run: the game gets D whatever is held with it."""
+    def test_a_game_key_is_refused_for_discord(self) -> None:
+        """GD Quiet presses the Discord hotkey mid-run: the game would get D too."""
         with web_app() as (_app, api):
-            st = api.set_deafen_hotkey({"vk": 0x44, "modifiers": ["ctrl", "alt"], "label": "Ctrl+Alt+D"})
+            st = api.set_deafen_hotkey({"vk": 0x44, "modifiers": [], "label": "D"})
             self.assertIsNone(st["cfg"]["deafen_hotkey"])
             self.assertIn("D is a Geometry Dash key", st["footer_message"])
+            self.assertIn("like F8", st["footer_message"])
 
 
 class PressingCombosTests(unittest.TestCase):
@@ -98,9 +112,11 @@ class PressingCombosTests(unittest.TestCase):
 class RecordingCombosTests(unittest.TestCase):
     UI = APP_DIR / "ui"
 
-    def test_the_app_says_combos_work_and_doesnt_suggest_a_refused_one(self) -> None:
+    def test_the_app_offers_combos_only_where_they_work(self) -> None:
         html = (self.UI / "index.html").read_text(encoding="utf-8")
-        self.assertIn("a combo like Ctrl+Alt+F5", html)
+        self.assertIn("a combo like Ctrl+Alt+F6", html)              # the watching hotkey
+        self.assertNotIn("Ctrl+Alt+F5", html)                        # (was the Discord hotkey's example)
+        self.assertIn("One key on its own, like F8", html)           # the Discord hotkey
         self.assertNotIn("Ctrl+Shift+D", html)   # D is a Geometry Dash key: GD Quiet refuses it
 
     def test_recorded_labels_read_like_ctrl_alt_f5(self) -> None:

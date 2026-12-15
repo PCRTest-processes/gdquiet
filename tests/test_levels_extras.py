@@ -146,9 +146,9 @@ class MuteFromHereTests(Base):
         self.assertNotIn("mute_until_percent", level)
 
     def test_other_hotkeys_cant_take_its_keys(self) -> None:
-        keys = {"vk": 0x7B, "modifiers": ["ctrl", "shift"], "label": "Ctrl+Shift+F12"}
+        keys = {"vk": 0x78, "modifiers": [], "label": "F9"}   # (one key: the Discord hotkey can't be a combo)
         self.api.set_mute_here_hotkey(keys)
-        self.assertEqual(self.app.cfg["mute_here_hotkey"]["vk"], 0x7B)
+        self.assertEqual(self.app.cfg["mute_here_hotkey"]["vk"], 0x78)
         self.api.set_deafen_hotkey(dict(keys))
         self.assertIsNone(self.app.cfg["deafen_hotkey"])
         self.api.set_watch_hotkey(dict(keys))

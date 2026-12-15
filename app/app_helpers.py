@@ -213,14 +213,17 @@ def hotkey_problem(spec: Any, purpose: str) -> str:
     """Why a hotkey can't be used ("" if it's fine). `purpose` is "deafen" or "watch"."""
     if not isinstance(spec, dict) or "vk" not in spec:
         return ""
+    mods = spec.get("modifiers")
+    mods = {str(m).lower() for m in mods} if isinstance(mods, list) else set()
+    if purpose == "deafen" and mods:
+        # Discord won't take a combo for its keybind, so one GD Quiet presses never matches.
+        return "The Discord hotkey has to be one key on its own, like F8: Discord won't take a combo with Ctrl, Shift or Alt."
     try:
         key = GD_GAME_KEYS.get(int(spec["vk"]))
     except (TypeError, ValueError):
         return ""
     if not key:
         return ""
-    mods = spec.get("modifiers")
-    mods = {str(m).lower() for m in mods} if isinstance(mods, list) else set()
     if purpose == "watch" and mods & {"ctrl", "alt"}:
         # Windows only takes that exact combo for GD Quiet: the plain key still reaches
         # the game. (The Discord hotkey is pressed for you mid-run, so the game would
@@ -229,7 +232,7 @@ def hotkey_problem(spec: Any, purpose: str) -> str:
     if purpose == "deafen":
         return (
             f"{key} is a Geometry Dash key. GD Quiet presses your Discord hotkey while you play, "
-            f"and the game would get it too (it could make you jump). Use something like Ctrl+Shift+F12, "
+            f"and the game would get it too (it could make you jump). Use a key the game doesn't use, like F8, "
             f"in Discord and here."
         )
     return (

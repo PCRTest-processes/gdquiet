@@ -3097,13 +3097,13 @@ class RobustnessTests(unittest.TestCase):
 
     def test_geometry_dash_keys_cant_be_gd_quiet_hotkeys(self) -> None:
         with web_app() as (app, api):
-            st = api.set_deafen_hotkey({"vk": 0x20, "modifiers": ["ctrl"], "label": "Ctrl+Space"})
+            st = api.set_deafen_hotkey({"vk": 0x20, "modifiers": [], "label": "Space"})
             self.assertIsNone(st["cfg"]["deafen_hotkey"])
             self.assertIn("Space is a Geometry Dash key", st["footer_message"])
             st = api.set_watch_hotkey({"vk": 0x26, "modifiers": [], "label": "Up"})
             self.assertIsNone(st["cfg"]["watch_toggle_hotkey"])
-            st = api.set_deafen_hotkey({"vk": 0x7B, "modifiers": ["ctrl", "shift"], "label": "Ctrl+Shift+F12"})
-            self.assertEqual(st["cfg"]["deafen_hotkey"]["label"], "Ctrl+Shift+F12")
+            st = api.set_deafen_hotkey({"vk": 0x7B, "modifiers": [], "label": "F12"})
+            self.assertEqual(st["cfg"]["deafen_hotkey"]["label"], "F12")
             self.assertEqual(st["hotkey_warnings"]["deafen"], "")
         # One saved before the check: shown as a warning.
         with web_app(dict(BASE_CONFIG, deafen_hotkey={"vk": 0x57, "modifiers": [], "label": "W"})) as (_a, api):
