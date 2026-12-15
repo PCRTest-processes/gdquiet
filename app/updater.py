@@ -18,14 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.9.0"
+APP_VERSION = "7.9.1"
 PATCH_NOTES = """
-- New look: the Overview now opens with your run: your live % in big numbers, the level, what's muted, and a bar showing where it mutes
-- The sidebar is thinner, and Pause watching and Unmute & undeafen all always show at the bottom (they used to be cut off). Discord sign-in moved to Settings
-- Levels: your levels come first. The explanation and switches are under "Level settings", the rows have headings, and Remove and Reset stats are in each level's menu (the three dots)
-- Settings save themselves when you press Enter or leave a box: no more Apply buttons
-- The 30-second reading test moved to Detection > Screen capture
-- GD Quiet's window opens a little bigger
+- GD Quiet looks like it did before 7.9.0 again. To use 7.9.0's new look (the live panel on the Overview, a thinner sidebar, settings that save themselves), pick New under Settings > Sidebar > UI style
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
