@@ -18,14 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.8.0"
+APP_VERSION = "7.8.1"
 PATCH_NOTES = """
-- New: sub-tabs in the sidebar. Some tabs now sit under others behind an arrow: Audio mixer under Apps to mute, Screen capture and Game memory under the new Detection tab, Practice and Goals under Levels (with Settings > Sidebar > UI tabs on Expanded), and Recording, Backup and Report a bug under Settings. Click an arrow to open them
-- New: categories on the Levels tab can have their own mute % and apps. Levels in a category use them when they don't have their own
-- New: a "Mute from here" hotkey (Overview). Press it while playing and the level mutes from the % you're at
-- New: Undo. Removed a level or a category, or moved levels, by mistake? Press Undo within 30 seconds
-- New: right-click Settings in the sidebar to turn on developer settings, for a Developer tab with GD Quiet's log and more
-- The UI tabs option "Ultimate" is now called "Expanded"
+- Fixed: if you skip some updates, the notes shown when you update could leave out versions. They now always cover every version since yours
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
