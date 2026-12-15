@@ -18,11 +18,15 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.7.0"
+APP_VERSION = "7.8.0"
 PATCH_NOTES = """
-- New: categories on the Levels tab. Press + Category to make one (like "Straight fly challenges"), then pick it on a level, or press Select to tick several levels and move them at once
-- Each category is its own section you can fold away, and gets a filter chip. Rename or remove a category from its section (its levels stay)
-- Categories sync and back up with your levels, and rules can use them with "Level's category"
+- New: sub-tabs in the sidebar. Some tabs now sit under others behind an arrow: Audio mixer under Apps to mute, Screen capture and Game memory under the new Detection tab, Practice and Goals under Levels, and Recording, Backup and Report a bug under Settings. Click an arrow to open them
+- New: categories on the Levels tab can have their own mute % and apps. Levels in a category use them when they don't have their own
+- New: a "Mute from here" hotkey (Overview). Press it while playing and the level mutes from the % you're at
+- New: Undo. Removed a level or a category, or moved levels, by mistake? Press Undo within 30 seconds
+- New: right-click Settings in the sidebar to turn on developer settings, for a Developer tab with GD Quiet's log and more
+- The UI tabs option "Ultimate" is now called "Expanded"
+- If you skip updates, you still see every version's notes when you update
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
