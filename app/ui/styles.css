@@ -41,20 +41,26 @@ button:disabled{opacity:.46;cursor:not-allowed}
 .tb-controls button.close:hover{background:#c42b1c;color:#fff}
 
 /* ---------- app shell ---------- */
-.app{display:grid;grid-template-columns:208px minmax(0,1fr);height:calc(100vh - 32px)}
+.app{display:grid;grid-template-columns:188px minmax(0,1fr);height:calc(100vh - 32px)}
 
 /* ---------- navigation rail ---------- */
-.sidebar{height:100%;display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:12px 9px 10px;background:var(--sidebar);border-right:1px solid var(--line);overflow-y:auto}
-nav{display:flex;flex-direction:column;gap:3px}
-nav button{position:relative;display:flex;align-items:center;gap:9px;height:35px;padding:0 11px;border-radius:2px;font-size:12.5px;color:var(--muted);text-align:left;width:100%;transition:background .1s ease,color .1s ease}
+.sidebar{height:100%;display:flex;flex-direction:column;gap:10px;padding:12px 9px 10px;background:var(--sidebar);border-right:1px solid var(--line);overflow:hidden}
+/* Only the tabs scroll: the status and Pause / Unmute & undeafen all always show. */
+.side-scroll{flex:1;min-height:0;overflow-y:auto;margin:0 -9px;padding:0 9px}
+.side-scroll::-webkit-scrollbar{width:5px}
+.side-scroll::-webkit-scrollbar-thumb{background:var(--line2);border-radius:3px}
+.side-scroll::-webkit-scrollbar-track{background:transparent}
+.side-scroll::-webkit-scrollbar-button{display:none}
+nav{display:flex;flex-direction:column;gap:2px}
+nav button{position:relative;display:flex;align-items:center;gap:8px;height:31px;padding:0 9px;border-radius:2px;font-size:12.5px;color:var(--muted);text-align:left;width:100%;transition:background .1s ease,color .1s ease}
 nav button:hover{background:rgba(255,255,255,.045);color:var(--ink)}
 nav button.on{background:rgba(255,255,255,.07);color:var(--ink);font-weight:500;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
 nav button.on::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:2px;border-radius:0;background:var(--accent-ink)}
 nav button svg{width:15px;height:15px;flex:none;opacity:.75}
 nav button.on svg{opacity:1;color:var(--accent-ink)}
-.badge{margin-left:auto;font-family:var(--mono);font-size:10.5px;font-variant-numeric:tabular-nums;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:2px;padding:1px 6px}
+.badge{margin-left:auto;font-family:var(--mono);font-size:10.5px;font-variant-numeric:tabular-nums;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:2px;padding:1px 4px}
 
-.sidebar-bottom{display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
+.sidebar-bottom{flex:none;display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
 .status-box{background:var(--sunken);border:1px solid var(--line);border-left:2px solid var(--green);border-radius:2px;padding:9px 10px;box-shadow:inset 0 1px 2px rgba(0,0,0,.22)}
 .status-box:has(.watcher-head.paused){border-left-color:var(--amber)}
 .status-box:has(.watcher-head.muted){border-left-color:var(--red)}
@@ -72,7 +78,7 @@ nav button.on svg{opacity:1;color:var(--accent-ink)}
 .watcher-thresh{font-size:11px;color:var(--faint);margin-top:2px}
 .sidebar-foot{display:flex;flex-direction:column;gap:6px}
 .ver{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--faint);padding:2px 2px 0;gap:6px}
-.ver span{font-family:var(--mono);font-size:10.5px}
+.ver > span{font-family:var(--mono);font-size:10.5px}
 .ver button{color:var(--muted);font-size:11px;text-align:right}
 .ver button:hover{color:var(--ink);text-decoration:underline}
 .ver button.has-update{color:var(--accent-ink);font-weight:600}
@@ -179,7 +185,7 @@ h1{font-size:16.5px;font-weight:600;margin:0;letter-spacing:-.01em}
 .stats>div{padding:8px 12px;border-right:1px solid var(--line)}
 .stats>div:last-child{border-right:0}
 .stats span{display:block;font-size:10.5px;color:var(--faint)}
-.stats b{display:block;font-family:var(--mono);font-size:13px;font-weight:600;margin-top:1px;font-variant-numeric:tabular-nums}
+.stats b{display:block;font-size:13px;font-weight:600;margin-top:1px;font-variant-numeric:tabular-nums}
 .test{padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) 216px;gap:14px}
 .chart{display:grid;grid-template-columns:32px minmax(0,1fr);gap:6px}
 .yaxis{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;height:172px;font-family:var(--mono);font-size:10px;color:var(--faint);font-variant-numeric:tabular-nums}
@@ -232,7 +238,7 @@ h1{font-size:16.5px;font-weight:600;margin:0;letter-spacing:-.01em}
 .tile.t-spotify{background:#193022;color:#4ea864}
 .app-title-line{display:flex;align-items:baseline;gap:6px;min-width:0}
 .app-name{font-size:12.5px;font-weight:500;color:var(--ink);white-space:nowrap}
-.app-exe{font-family:var(--mono);font-size:11px;color:var(--faint);white-space:nowrap}
+.app-exe{font-size:11px;color:var(--faint);white-space:nowrap}
 .app-win{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);white-space:nowrap}
 .pill.active{color:var(--green)}
@@ -284,7 +290,7 @@ h1{font-size:16.5px;font-weight:600;margin:0;letter-spacing:-.01em}
 .cols-cap{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;align-items:start}
 .target{display:flex;align-items:center;gap:8px}
 .select{position:relative;flex:1 1 auto;min-width:160px}
-.select select{width:100%;height:28px;appearance:none;padding:0 28px 0 9px;border-radius:2px;background:var(--sunken);border:1px solid var(--line2);font-family:var(--mono);font-size:12px}
+.select select{width:100%;height:28px;appearance:none;padding:0 28px 0 9px;border-radius:2px;background:var(--sunken);border:1px solid var(--line2);font-size:12px}
 .select select:focus{outline:none;border-color:var(--accent-ink)}
 .select svg{position:absolute;right:9px;top:50%;transform:translateY(-50%);width:12px;height:12px;color:var(--faint);pointer-events:none}
 .paused{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--amber);margin-top:8px}
@@ -322,6 +328,7 @@ h1{font-size:16.5px;font-weight:600;margin:0;letter-spacing:-.01em}
 .cols-even{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
 .setrow{display:grid;grid-template-columns:minmax(0,1fr) 108px 48px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .setrow .l{font-size:12.5px;color:var(--ink);line-height:1.35}
+.setrow:has(.apply-state){grid-template-columns:minmax(0,1fr) 108px 78px}
 .val{display:flex;align-items:center;gap:4px;justify-content:flex-end}
 .inp{width:100%;height:27px;border-radius:2px;background:var(--sunken);border:1px solid var(--line2);box-shadow:inset 0 1px 2px rgba(0,0,0,.22);font-size:12px;padding:0 7px;font-variant-numeric:tabular-nums;text-align:right}
 .inp:focus{outline:none;border-color:var(--accent-ink)}
@@ -331,6 +338,14 @@ h1{font-size:16.5px;font-weight:600;margin:0;letter-spacing:-.01em}
 .unit{font-size:10.5px;color:var(--faint);width:20px;flex:none}
 .apply{height:27px;border-radius:2px;background:var(--control);border:1px solid var(--line2);color:var(--muted);font-size:11px;padding:0 7px}
 .apply:hover{background:var(--control-hover);color:var(--ink)}
+/* Settings that save themselves: what the old Apply spot says (same width, so rows line up). */
+.apply-state{flex:none;width:78px;font-size:11px;line-height:1.2;color:var(--faint);text-align:left;white-space:nowrap;transition:opacity .3s ease}
+.apply-state:empty{opacity:0}
+.apply-state.edit{color:var(--muted)}
+.apply-state.edit::before{content:"↵ ";color:var(--accent-ink)}
+.apply-state.saved{color:var(--green)}
+.apply-state.saved::before{content:"✓ "}
+.apply-state.bad{color:var(--red)}
 .togrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink);line-height:1.35}
 .togrow .sub-desc{display:block;font-size:11px;color:var(--faint);margin-top:2px}
 .togrow:last-child,.setrow:last-child{border-bottom:0}
@@ -669,7 +684,7 @@ ol.steps code{font-family:var(--mono);font-size:11.5px;color:var(--accent-ink);b
 .ch.is-default .ch-head .tile{background:rgba(130,209,224,.12);color:var(--accent-ink);border:1px solid rgba(130,209,224,.28)}
 .ch-name{max-width:100%;font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
 .ch.is-default .ch-name{color:var(--accent-ink);letter-spacing:.06em;text-transform:uppercase;font-size:11px}
-.ch-exe{max-width:100%;margin-top:-3px;font-family:var(--mono);font-size:9.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-exe{max-width:100%;margin-top:-3px;font-size:10px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .ch-read{display:flex;flex-direction:column;align-items:center;margin:6px 0 8px;padding:5px 0 4px;background:#141518;border:1px solid #2a2d33;border-radius:2px;box-shadow:inset 0 1px 3px rgba(0,0,0,.45)}
 .ch-val{font-family:var(--mono);font-size:17px;font-weight:600;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
@@ -1224,18 +1239,19 @@ input[type="range"]:disabled{opacity:.35;cursor:not-allowed}
 .undo-toast .btn{flex:none}
 
 /* Developer settings: the right-click menu on Settings, and the Developer tab under it. */
-nav button.nav-sub{height:30px;padding-left:30px;font-size:12px}
+nav button.nav-sub{height:28px;padding-left:27px;font-size:12px}
 nav button.nav-sub svg{width:13px;height:13px}
 .nav-group{position:relative}
-.nav-group > button:not(.nav-caret){padding-right:34px}
+.nav-group > button:not(.nav-caret){padding-right:25px}
+nav button > span:not(.badge):not(.nav-live){white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 nav button.nav-folded{display:none}
-nav button.nav-sub.nav-orphan{height:35px;padding-left:11px;font-size:12.5px}
+nav button.nav-sub.nav-orphan{height:31px;padding-left:9px;font-size:12.5px}
 nav button.nav-sub.nav-orphan svg{width:15px;height:15px}
 nav button.has-on{color:var(--ink)}
 nav button.has-on svg{opacity:1}
 .page-narrow{max-width:760px}
 .report-btns{display:flex;gap:8px;flex:none}
-nav button.nav-caret{position:absolute;right:5px;top:6px;width:23px;height:23px;padding:0;justify-content:center;border-radius:2px;color:var(--faint)}
+nav button.nav-caret{position:absolute;right:2px;top:5px;width:21px;height:21px;padding:0;justify-content:center;border-radius:2px;color:var(--faint)}
 nav button.nav-caret:hover{background:rgba(255,255,255,.08);color:var(--ink)}
 nav button.nav-caret svg{width:12px;height:12px;opacity:1;transform:rotate(-90deg);transition:transform .12s ease}
 nav button.nav-caret.open svg{transform:none}
@@ -1253,3 +1269,60 @@ nav button.nav-caret.open svg{transform:none}
 .nav-note-x{flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:2px;color:var(--faint)}
 .nav-note-x:hover{background:rgba(255,255,255,.08);color:var(--ink)}
 .nav-note-x svg{width:11px;height:11px}
+.acct-panel{display:flex;flex-direction:column;gap:8px}
+.acct-panel .sub-desc{margin:0}
+.acct-panel .btn.discord.block{align-self:flex-start;width:auto;padding:0 14px}
+
+/* Overview > Now: the live %, the level and the mute zone, big. */
+.now{margin-bottom:16px;padding:14px 16px 10px;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--green);border-radius:3px}
+.now[data-state="paused"],.now[data-state="ducking"]{border-left-color:var(--amber)}
+.now[data-state="muted"]{border-left-color:var(--red)}
+.now[data-state="testing"]{border-left-color:var(--accent-ink)}
+.now-top{display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+.now-left{min-width:0}
+.now-state{font-size:12.5px}
+.now-pct{display:flex;align-items:baseline;gap:3px;margin-top:2px;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);line-height:1}
+#now-pct{font-size:44px;font-weight:600;letter-spacing:-1px}
+.now-unit{font-size:20px;color:var(--muted)}
+.now-right{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:12px;min-width:0;max-width:60%}
+.now-kv{display:contents}
+.now-kv span{color:var(--faint)}
+.now-kv b{font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now-bar{position:relative;height:10px;margin-top:14px;background:var(--sunken);border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.now-zone{position:absolute;top:0;bottom:0;background:rgba(224,82,82,.28);border-left:2px solid var(--red)}
+.now[data-state="ducking"] .now-zone{background:rgba(224,170,60,.25);border-left-color:var(--amber)}
+.now-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.08)}
+.now-mark{position:absolute;top:-1px;bottom:-1px;width:2px;margin-left:-1px;background:var(--ink)}
+.now-scale{display:flex;justify-content:space-between;margin-top:3px;font-family:var(--mono);font-size:10px;color:var(--faint)}
+
+/* Folds: Levels > Level settings, and panels that fold (the Eclipse label steps). */
+details > summary{list-style:none;cursor:pointer;user-select:none}
+details > summary::-webkit-details-marker{display:none}
+details > summary::before{content:"";display:inline-block;width:6px;height:6px;margin:0 8px 2px 1px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .12s ease;opacity:.7}
+details[open] > summary::before{transform:rotate(45deg)}
+.lvl-settings{margin:0 0 10px;border:1px solid var(--line);border-radius:2px;background:var(--sunken)}
+.lvl-settings > summary{padding:8px 10px;font-size:12.5px;color:var(--ink)}
+.lvl-settings > summary:hover{background:rgba(255,255,255,.03)}
+.lvl-settings[open] > summary{border-bottom:1px solid var(--line)}
+.lvl-settings > .lvl-how{margin:10px 10px 4px}
+.lvl-settings > .lvl-auto{margin:0 10px}
+.lvl-settings > .lvl-auto:first-of-type{border-top:0}
+details.fold > summary.panel-title:hover{color:var(--ink)}
+
+/* Levels: headings over the rows, and each row's ⋯ menu (Reset stats, Remove). */
+.lvl-cols{display:flex;align-items:center;gap:10px;padding:0 0 5px;font-size:11px;font-weight:600;color:var(--faint);white-space:nowrap}
+.lvl-cols-name{flex:1;min-width:0}
+.lvl-cols .lvl-pct{display:block;text-align:left;padding-left:2px}
+.lvl-cols .to{visibility:hidden}
+.lvl-cols-on{flex:none;width:36px;text-align:center}
+.lvl-cols-more{flex:none;width:26px}
+.lvl-more-wrap{position:relative;flex:none}
+.lvl-more{width:26px;height:24px;display:grid;place-items:center;border-radius:2px;color:var(--faint)}
+.lvl-more svg{width:14px;height:14px}
+.lvl-more:hover,.lvl-more.on{background:rgba(255,255,255,.07);color:var(--ink)}
+.lvl-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:20;min-width:170px;padding:4px;background:var(--surface);border:1px solid var(--line2);border-radius:4px;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.lvl-menu button{display:block;width:100%;text-align:left;padding:6px 9px;border-radius:2px;font-size:12px;color:var(--ink)}
+.lvl-menu button:hover{background:rgba(255,255,255,.07)}
+.lvl-menu button.danger{color:var(--red)}
+.lvl-menu button.armed{color:#fff;background:var(--red);font-weight:600}
+

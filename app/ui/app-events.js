@@ -8,6 +8,24 @@ function bindEvents() {
   $("win-max").addEventListener("click", () => api() && api().window_toggle_maximize());
   $("win-close").addEventListener("click", () => api() && api().window_close());
 
+  // Levels: a level's ⋯ menu closes on a click anywhere else, or Escape.
+  const closeLevelMenu = () => {
+    if (levelMenuKey === null) return;
+    levelMenuKey = null;
+    if (latestState) renderLevels(latestState.levels || []);
+  };
+  document.addEventListener("pointerdown", (e) => {
+    if (levelMenuKey !== null && !e.target.closest(".lvl-more-wrap")) closeLevelMenu();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeLevelMenu();
+  });
+
+  // Levels: once you open or close the Eclipse steps yourself, they stay that way.
+  $("lvl-setup").querySelector("summary").addEventListener("click", () => {
+    $("lvl-setup").dataset.touched = "1";
+  });
+
   // Sidebar nav & Overview quick links
   document.querySelectorAll("nav button[data-page]").forEach((btn) => {
     btn.addEventListener("click", () => showPage(btn.dataset.page));
@@ -240,6 +258,11 @@ function bindEvents() {
       if (latestState) renderLevels(latestState.levels || []);
       return;
     }
+    if (e.target.closest("[data-level-menu]")) {
+      levelMenuKey = levelMenuKey === key ? null : key;
+      if (latestState) renderLevels(latestState.levels || []);
+      return;
+    }
     if (e.target.closest("[data-level-fav]")) {
       const btn = e.target.closest("[data-level-fav]");
       const next = !btn.classList.contains("on");
@@ -257,6 +280,7 @@ function bindEvents() {
     } else if (e.target.closest("[data-level-reset]")) {
       if (armedResetKey === key) {
         armedResetKey = null;
+        levelMenuKey = null;
         clearTimeout(armedResetTimer);
         await mutate((a) => a.reset_level_stats(key));
         flashSaved();
@@ -272,6 +296,7 @@ function bindEvents() {
     } else if (e.target.closest("[data-level-delete]")) {
       if (armedDeleteKey === key) {
         armedDeleteKey = null;
+        levelMenuKey = null;
         clearTimeout(armedDeleteTimer);
         await mutate((a) => a.delete_level(key));
         flashSaved();
@@ -370,6 +395,12 @@ function bindEvents() {
       } ${val}%`;
     $("test-thresh-line").style.bottom = val + "%";
     $("test-thresh-lbl").textContent = `${val}% threshold`;
+    // Overview > Now: the zone follows the slider.
+    const zone = (latestState && latestState.mute_zone) || {};
+    const to = typeof zone.to === "number" && zone.to > val ? zone.to : 100;
+    $("now-zone").hidden = false;
+    $("now-zone").style.left = val + "%";
+    $("now-zone").style.width = (to - val) + "%";
   });
   $("ov-threshold").addEventListener("change", async (e) => {
     activeSlider = null;
@@ -519,23 +550,40 @@ function bindEvents() {
   });
 
   // Settings
-  document.querySelectorAll(".view button.apply[data-apply-key]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const key = btn.dataset.applyKey;
-      const inp = document.querySelector(`.view input[data-num-key="${key}"]`);
-      if (!inp) return;
-      const val = parseFloat(inp.value);
-      // Not a number: send it anyway, so GD Quiet says "That needs to be a number."
-      await mutate((a) => a.set_setting(key, Number.isNaN(val) ? inp.value : val));
-      if (!Number.isNaN(val)) flashSaved();
-    });
-  });
+  // Number settings save themselves: on Enter or when you leave the box. Where the
+  // Apply buttons were, it says what's happening: "Enter to save", "Saved", "Not a number".
   document.querySelectorAll(".view input[data-num-key]").forEach((inp) => {
-    inp.addEventListener("keydown", async (e) => {
-      if (e.key !== "Enter") return;
-      const val = parseFloat(inp.value);
-      await mutate((a) => a.set_setting(inp.dataset.numKey, Number.isNaN(val) ? inp.value : val));
-      if (!Number.isNaN(val)) flashSaved();
+    const key = inp.dataset.numKey;
+    const saved = () => {
+      const v = latestState && latestState.cfg ? latestState.cfg[key] : undefined;
+      return v === undefined || v === null ? "" : String(v);
+    };
+    inp.addEventListener("input", () => {
+      setApplyState(key, inp.value.trim() === saved() ? "" : "edit");
+    });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") inp.blur();
+      if (e.key === "Escape") {
+        inp.value = saved();
+        setApplyState(key, "");
+        inp.blur();
+      }
+    });
+    inp.addEventListener("change", async () => {
+      const raw = inp.value.trim();
+      if (raw === saved()) {
+        setApplyState(key, "");
+        return;
+      }
+      const val = parseFloat(raw);
+      // Not a number: send it anyway, so GD Quiet says "That needs to be a number."
+      await mutate((a) => a.set_setting(key, Number.isNaN(val) ? raw : val));
+      if (Number.isNaN(val)) {
+        setApplyState(key, "bad");
+      } else {
+        setApplyState(key, "saved");
+        flashSaved();
+      }
     });
   });
   document.querySelectorAll("button.toggle[data-bool-key]").forEach((tog) => {
@@ -704,20 +752,14 @@ function bindEvents() {
   $("recording-test-btn").addEventListener("click", async () => {
     await mutate((a) => a.run_recording_test());
   });
-  $("set-apply-audio-mode").addEventListener("click", async () => {
-    await mutate((a) => a.set_setting("audio_mode", $("set-audio-mode").value));
-    flashSaved();
-  });
   $("set-audio-mode").addEventListener("change", async (e) => {
     await mutate((a) => a.set_setting("audio_mode", e.target.value));
-    flashSaved();
-  });
-  $("set-apply-fade-mode").addEventListener("click", async () => {
-    await mutate((a) => a.set_setting("fade_in_mode", $("set-fade-mode").value));
+    setApplyState("audio_mode", "saved");
     flashSaved();
   });
   $("set-fade-mode").addEventListener("change", async (e) => {
     await mutate((a) => a.set_setting("fade_in_mode", e.target.value));
+    setApplyState("fade_in_mode", "saved");
     flashSaved();
   });
 

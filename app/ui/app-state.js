@@ -30,6 +30,8 @@ function applyState(state) {
     ? "No % for this level"
     : `${audioMode === "duck" ? "Ducks at" : "Mutes past"} ${Math.round(ownLevel.own_pct_only ? ownLevel.level_pct : threshold)}%`;
 
+  renderNow(state);
+
   $("sidebar-watch-txt").textContent = cfg.watch_enabled ? "Pause watching" : "Resume watching";
   const whk = cfg.watch_toggle_hotkey;
   const hkKbd = $("sidebar-hk-kbd");
@@ -554,6 +556,39 @@ const SIDE_ALWAYS = ["overview", "settings"];
 function sideHidden(cfg) {
   const list = Array.isArray(cfg.hidden_tabs) ? cfg.hidden_tabs : [];
   return new Set(list.filter((p) => typeof p === "string" && !SIDE_ALWAYS.includes(p)));
+}
+
+// ---- Overview > Now: the run as it happens (the live % is drawn by renderLivePct) ----
+function renderNow(state) {
+  const cfg = state.cfg || {};
+  const status = state.status || {};
+  const code = status.code || "watching";
+  const head = $("now-head");
+  const cls = "now-state watcher-head " + code;
+  if (head.className !== cls) head.className = cls;
+  $("now").dataset.state = code;
+  $("now-state").textContent = $("watcher-state-txt").textContent;
+  $("now-sub").textContent = status.sub || "Waiting for a run";
+  const label = state.level_label || {};
+  $("now-level").textContent = !cfg.level_label_enabled ? "Level detection off" : label.active_level || "None yet";
+  const zone = state.mute_zone;
+  const duck = cfg.audio_mode === "duck";
+  const zoneEl = $("now-zone");
+  if (!zone || typeof zone.from !== "number") {
+    $("now-zone-txt").textContent = "No % for this level";
+    zoneEl.hidden = true;
+  } else {
+    const from = Math.max(0, Math.min(100, zone.from));
+    const to = typeof zone.to === "number" ? Math.max(from, Math.min(100, zone.to)) : 100;
+    const a = Math.round(from);
+    const b = Math.round(to);
+    $("now-zone-txt").textContent = typeof zone.to === "number"
+      ? duck ? `Ducks ${a}% to ${b}%` : `Mutes ${a}% to ${b}%`
+      : duck ? `Ducks past ${a}%` : `Mutes past ${a}%`;
+    zoneEl.hidden = false;
+    zoneEl.style.left = from + "%";
+    zoneEl.style.width = (to - from) + "%";
+  }
 }
 
 // Settings > Sidebar > UI tabs: Expanded (saved as "ultimate", its old name) adds Practice

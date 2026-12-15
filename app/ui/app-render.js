@@ -335,6 +335,7 @@ let editingAppsKey = null; // level whose app picker is open
 let appsDraft = new Set(); // apps ticked in the open picker
 let armedDeleteKey = null;
 let armedResetKey = null;
+let levelMenuKey = null;   // the level whose ⋯ menu (Reset stats, Remove) is open
 let armedResetTimer = null;
 let armedDeleteTimer = null;
 
@@ -436,6 +437,10 @@ function renderLevelSync(state) {
   $("lvl-sync-txt").textContent = text;
   $("lvl-sync-dot").className = "dot " + dot;
   $("lvl-sync-btn").hidden = !signedIn;
+  $("lvl-sync-signin").hidden = signedIn || !account.configured;   // (the sign-in is on Settings)
+  // The Eclipse label steps: open until there are levels (then folded, unless you open them).
+  const setup = $("lvl-setup");
+  if (!setup.dataset.touched) setup.open = !(state.levels || []).length;
 }
 
 function renderLevelTest(test) {
@@ -596,6 +601,7 @@ function renderLevels(allLevels) {
     if (open) mine.forEach((c) => rows.push({ l: c, child: true, count: 0, open: false }));
   });
   $("lvl-empty").hidden = allLevels.length > 0;
+  $("lvl-cols").hidden = levels.length === 0;
   $("lvl-nomatch").hidden = !(allLevels.length > 0 && levels.length === 0);
   // Only rebuild when something changed, and never while the user is typing in a row.
   const targets = (latestState && latestState.targets) || [];
@@ -606,7 +612,7 @@ function renderLevels(allLevels) {
     "|" + targets.map((t) => t.process_name).join(",") + "|" + [...openGroups].sort().join(",") +
     "|" + JSON.stringify(cats) + "|" + [...closedCats].sort().join(",") + "|" + levelSelectMode + "|" + [...pickedLevels].sort().join(",") +
     "|" + renamingCat + "|" + armedCatDelete + "|" + JSON.stringify((latestState && latestState.level_category_settings) || {}) +
-    "|" + [...catSettingsOpen].sort().join(",");
+    "|" + [...catSettingsOpen].sort().join(",") + "|" + levelMenuKey;
   const typing =
     document.activeElement && list.contains(document.activeElement) &&
     document.activeElement.matches("input[data-level-threshold], input[data-level-until], input[data-cat-rename-inp], input[data-cat-threshold]");
@@ -669,9 +675,6 @@ function renderLevels(allLevels) {
                 `<span${l.stats_from_game ? ' title="From Geometry Dash"' : ""}>Best ${bestTxt(l.best)}</span>`,
                 l.attempts ? `${l.attempts} ${l.attempts === 1 ? "attempt" : "attempts"}` : "",
                 l.practice_best ? `Practice ${bestTxt(l.practice_best)}` : "",
-                `<button type="button" class="lvl-reset${armedResetKey === l.key ? " armed" : ""}" data-level-reset title="Clear this level's best % and attempts">${
-                    armedResetKey === l.key ? "Click again to reset" : "Reset stats"
-                  }</button>`,
               ],
               "lvl-stats",
             )
@@ -701,7 +704,13 @@ function renderLevels(allLevels) {
             <div class="val lvl-pct"><input class="inp" data-level-until value="${l.until === null || l.until === undefined ? "" : Number(l.until)}" placeholder="end" aria-label="Unmute again at, for ${escapeHtml(l.name)}" /><span class="unit">%</span></div>
           </div>
           <button type="button" class="toggle${l.enabled ? " on" : ""}" data-level-toggle aria-label="Use settings for ${escapeHtml(l.name)}"></button>
-          <button type="button" class="lvl-del${armed ? " armed" : ""}" data-level-delete>${armed ? "Confirm" : "Remove"}</button>
+          <div class="lvl-more-wrap">
+            <button type="button" class="lvl-more${levelMenuKey === l.key ? " on" : ""}" data-level-menu aria-haspopup="menu" aria-expanded="${levelMenuKey === l.key}" aria-label="More for ${escapeHtml(l.name)}" title="More"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></button>
+            ${levelMenuKey === l.key ? `<div class="lvl-menu" role="menu">
+              ${l.best || l.attempts || l.practice_best ? `<button type="button" role="menuitem" class="${armedResetKey === l.key ? "armed" : ""}" data-level-reset title="Clear this level's best % and attempts">${armedResetKey === l.key ? "Click again to reset" : "Reset stats"}</button>` : ""}
+              <button type="button" role="menuitem" class="danger${armed ? " armed" : ""}" data-level-delete>${armed ? "Click again to remove" : "Remove level"}</button>
+            </div>` : ""}
+          </div>
         </div>${editingAppsKey === l.key ? renderAppsPicker(l, targets) : ""}`;
   };
 

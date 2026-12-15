@@ -89,6 +89,18 @@ function renderNotesMarkdown(md) {
   return out.join("");
 }
 
+// Where a setting's Apply button was: "edit" (typed, not saved yet), "saved" (for a
+// moment), "bad" (not a number), or "" (nothing to say).
+const applyTimers = {};
+function setApplyState(key, kind) {
+  const el = document.querySelector(`.apply-state[data-state-for="${key}"]`);
+  if (!el) return;
+  clearTimeout(applyTimers[key]);
+  el.className = "apply-state" + (kind ? " " + kind : "");
+  el.textContent = kind === "edit" ? "Enter to save" : kind === "saved" ? "Saved" : kind === "bad" ? "Not a number" : "";
+  if (kind === "saved") applyTimers[key] = setTimeout(() => setApplyState(key, ""), 1800);
+}
+
 async function mutate(fn) {
   if (!api()) return null;
   mutationEpoch += 1;

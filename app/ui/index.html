@@ -27,6 +27,7 @@
 
 <div class="app">
   <aside class="sidebar">
+    <div class="side-scroll">
     <div class="nav-note" id="nav-note" role="status" hidden>
       <span>Some tabs moved under others, like Audio mixer under Apps to mute. Click an arrow to see them.</span>
       <button type="button" class="nav-note-x" id="nav-note-x" aria-label="Close">
@@ -137,20 +138,9 @@
         <span>Developer</span>
       </button>
     </nav>
+    </div>
 
     <div class="sidebar-bottom">
-      <div class="account" id="account">
-        <div class="acct-in" id="acct-in" hidden>
-          <span class="acct-avatar" id="acct-avatar-wrap"><img id="acct-avatar" alt="" /><span id="acct-initial"></span></span>
-          <div class="acct-name"><b id="acct-name"></b><span id="acct-handle"></span></div>
-          <button type="button" class="acct-signout" id="acct-signout-btn">Sign out</button>
-        </div>
-        <button type="button" class="btn discord block" id="acct-signin-btn">
-          <span id="acct-signin-txt">Sign in with Discord</span>
-        </button>
-        <div class="acct-msg" id="acct-msg" hidden></div>
-      </div>
-
       <div class="status-box">
         <div class="status-top">
           <span class="watcher-head" id="watcher-head"><span class="dot"></span><span id="watcher-state-txt">Watching</span></span>
@@ -222,6 +212,26 @@
         <div class="page-head">
           <h1>Overview</h1>
           <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+
+        <div class="now" id="now">
+          <div class="now-top">
+            <div class="now-left">
+              <div class="now-state watcher-head" id="now-head"><span class="dot"></span><span id="now-state">Watching</span></div>
+              <div class="now-pct"><span id="now-pct">--</span><span class="now-unit">%</span></div>
+            </div>
+            <div class="now-right">
+              <div class="now-kv"><span>Level</span><b id="now-level">None yet</b></div>
+              <div class="now-kv"><span>Right now</span><b id="now-sub">Clear</b></div>
+              <div class="now-kv"><span>Mute zone</span><b id="now-zone-txt">Mutes past 50%</b></div>
+            </div>
+          </div>
+          <div class="now-bar" aria-hidden="true">
+            <div class="now-zone" id="now-zone"></div>
+            <div class="now-fill" id="now-fill"></div>
+            <div class="now-mark" id="now-mark"></div>
+          </div>
+          <div class="now-scale" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
         </div>
 
         <div class="cols">
@@ -309,48 +319,6 @@
           </div>
         </div>
 
-        <div class="panel-group" style="margin-top:14px">
-          <div class="panel-head-row">
-            <div class="panel-title" id="test-title">30-second reading test</div>
-            <button type="button" class="btn primary sm" id="test-toggle-btn">Start 30s test</button>
-          </div>
-          <div class="panel">
-            <div class="test-progress-track">
-              <div class="test-progress-fill" id="test-progress-fill"></div>
-            </div>
-
-            <div class="stats">
-              <div><span>Status</span><b id="test-status">Ready to test</b></div>
-              <div><span>Live read</span><b id="test-live">--%</b></div>
-              <div><span>Peak</span><b id="test-peak">--%</b></div>
-              <div><span>Reads</span><b id="test-reads">0</b></div>
-              <div><span>Duration</span><b id="test-duration">30 seconds</b></div>
-            </div>
-
-            <div class="test">
-              <div>
-                <div class="chart">
-                  <div class="yaxis"><span>100%</span><span>50%</span><span>0%</span></div>
-                  <div class="plot" id="test-plot">
-                    <svg id="test-svg" viewBox="0 0 600 210" preserveAspectRatio="none"></svg>
-                    <div class="thresh" id="test-thresh-line"><span id="test-thresh-lbl">50% threshold</span></div>
-                    <div class="empty" id="test-empty">No test samples yet. Start a level and run the test to inspect percentage tracking.</div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="seen">
-                <h3>Read log</h3>
-                <p id="test-seen-empty">No readings yet.</p>
-                <ul class="seen-list" id="test-seen-list"></ul>
-              </div>
-            </div>
-
-            <div class="note" id="test-note">
-              <span id="test-note-txt">Open Geometry Dash with &ldquo;Show Percentage&rdquo; enabled, then click Start 30s test. Audio is not changed during tests.</span>
-            </div>
-          </div>
-        </div>
       </section>
 
       <!-- ==================== APPS TO MUTE ==================== -->
@@ -534,7 +502,7 @@
                         <b>Match the hotkey above</b>
                         <span class="step-badge warn" id="deafen-step3-badge">Needs hotkey</span>
                       </div>
-                      <p>Turn on auto-deafen, click Record, and press the exact same key combination.</p>
+                      <p>Turn on auto-deafen, click Record, and press the same key you set in Discord.</p>
                     </div>
                   </div>
                   <div class="step">
@@ -656,6 +624,48 @@
                 <span>Current region:</span> <strong id="cap-region-desc">Auto top 12%</strong>
               </div>
               <div class="foot-note" style="margin-top:8px">Borderless or Windowed mode in Geometry Dash gives the most consistent capture.</div>
+            </div>
+          </div>
+        </div>
+        <div class="panel-group" style="margin-top:14px">
+          <div class="panel-head-row">
+            <div class="panel-title" id="test-title">30-second reading test</div>
+            <button type="button" class="btn primary sm" id="test-toggle-btn">Start 30s test</button>
+          </div>
+          <div class="panel">
+            <div class="test-progress-track">
+              <div class="test-progress-fill" id="test-progress-fill"></div>
+            </div>
+
+            <div class="stats">
+              <div><span>Status</span><b id="test-status">Ready to test</b></div>
+              <div><span>Live read</span><b id="test-live">--%</b></div>
+              <div><span>Peak</span><b id="test-peak">--%</b></div>
+              <div><span>Reads</span><b id="test-reads">0</b></div>
+              <div><span>Duration</span><b id="test-duration">30 seconds</b></div>
+            </div>
+
+            <div class="test">
+              <div>
+                <div class="chart">
+                  <div class="yaxis"><span>100%</span><span>50%</span><span>0%</span></div>
+                  <div class="plot" id="test-plot">
+                    <svg id="test-svg" viewBox="0 0 600 210" preserveAspectRatio="none"></svg>
+                    <div class="thresh" id="test-thresh-line"><span id="test-thresh-lbl">50% threshold</span></div>
+                    <div class="empty" id="test-empty">No test samples yet. Start a level and run the test to inspect percentage tracking.</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="seen">
+                <h3>Read log</h3>
+                <p id="test-seen-empty">No readings yet.</p>
+                <ul class="seen-list" id="test-seen-list"></ul>
+              </div>
+            </div>
+
+            <div class="note" id="test-note">
+              <span id="test-note-txt">Open Geometry Dash with &ldquo;Show Percentage&rdquo; enabled, then click Start 30s test. Audio is not changed during tests.</span>
             </div>
           </div>
         </div>
@@ -1243,7 +1253,7 @@
                       <span class="beta-warn"><b>Needs:</b> OBS recording set up in <b>OBS › Settings › Output › Recording</b>: a <b>Recording Path</b> on a drive with room for a whole level's recording (a 6-hour level at normal quality is around 15-30 GB) and a format of MKV or Hybrid MP4 (so a crash doesn't lose the file). Clips are only cut when you leave the level (not straight away), and only while OBS stays open.</span></div>
                     <button type="button" class="toggle" data-bool-key="obs_clip_long_attempts" aria-label="Clip attempts from your recording"></button>
                   </div>
-                  <div class="setrow clip-row"><span class="l">OBS WebSocket port<span class="sub-desc">OBS: Tools &rsaquo; WebSocket Server Settings &rsaquo; Enable WebSocket server. The port is shown there (4455 unless you changed it).</span></span><div class="val"><input class="inp" data-num-key="obs_ws_port" inputmode="numeric" /></div><button type="button" class="apply" data-apply-key="obs_ws_port">Apply</button></div>
+                  <div class="setrow clip-row"><span class="l">OBS WebSocket port<span class="sub-desc">OBS: Tools &rsaquo; WebSocket Server Settings &rsaquo; Enable WebSocket server. The port is shown there (4455 unless you changed it).</span></span><div class="val"><input class="inp" data-num-key="obs_ws_port" inputmode="numeric" /></div><span class="apply-state" data-state-for="obs_ws_port" role="status"></span></div>
                   <div class="setrow clip-row"><span class="l">OBS WebSocket password<span class="sub-desc" id="clip-pass-desc">From Show Connect Info in the same window. Saved encrypted to your Windows account.</span></span><div class="val"><input class="inp clip-pass" id="clip-pass" type="password" autocomplete="off" placeholder="Not set" aria-label="OBS WebSocket password" /></div><button type="button" class="apply" id="clip-pass-btn">Save</button></div>
                   <div class="clip-test">
                     <div class="clip-test-text"><span id="clip-test-title">Also turn on OBS's Replay Buffer</span><span class="sub-desc" id="clip-test-desc">OBS: Settings &rsaquo; Output &rsaquo; Replay Buffer. Test connects to OBS and starts the Replay Buffer if it's off.</span><span class="sub-desc clip-status" id="clip-status"></span></div>
@@ -1348,30 +1358,34 @@
             <div class="panel-group">
               <div class="panel-title">Your levels</div>
               <div class="panel pad">
-                <p class="cap-note">When GD Quiet reads a level that's switched on, it turns watching on and uses that level's %. Typing a level's % switches it on, and while you play it, the slider on the Overview changes its %. Add the level ID so levels with the same name stay separate: when an ID is shown, levels are matched by ID only. Levels that are switched off are recognised but change nothing.</p>
                 <div class="lvl-sync" id="lvl-sync">
                   <span class="dot" id="lvl-sync-dot"></span>
                   <span id="lvl-sync-txt">Sign in with Discord to sync your levels between PCs.</span>
+                  <button type="button" class="link-btn" id="lvl-sync-signin" data-nav="settings">Sign in</button>
                   <button type="button" class="btn ghost sm" id="lvl-sync-btn" hidden>Sync now</button>
                 </div>
+                <details class="lvl-settings" id="lvl-settings">
+                  <summary>Level settings</summary>
+                  <p class="cap-note lvl-how">When GD Quiet reads a level that's switched on, it turns watching on and uses that level's %. Typing a level's % switches it on, and while you play it, the slider on the Overview changes its %. Add the level ID so levels with the same name stay separate: when an ID is shown, levels are matched by ID only. Levels that are switched off are recognised but change nothing.</p>
+                  <div class="togrow lvl-auto">
+                    <div><span>Auto-add levels</span><span class="sub-desc">When you play a level that isn't here yet, add it with its name and ID. Needs the <code>{levelName} ({levelID})</code> label, or level reading on the Game memory tab. New levels start switched off with no % until you set one.</span></div>
+                    <button type="button" class="toggle" data-bool-key="level_auto_add" aria-label="Auto-add levels"></button>
+                  </div>
+                  <div class="togrow lvl-auto">
+                    <div><span>Group startpos copies</span><span class="sub-desc">List copies like "Bloodbath Startpos" or "Bloodbath (SP)" under Bloodbath, with a button to show or hide them. They keep their own %, apps and stats.</span></div>
+                    <button type="button" class="toggle" data-bool-key="level_group_startpos" aria-label="Group startpos copies under their level"></button>
+                  </div>
+                  <div class="togrow lvl-auto">
+                    <div><span>Use the overall % on every level</span><span class="sub-desc">Off: only levels switched on with their own % are muted, and the slider on the Overview sets the % of the level you're playing. On: every level mutes at the overall %, unless it has its own.</span></div>
+                    <button type="button" class="toggle" data-bool-key="level_overall_mute" aria-label="Use the overall % on every level"></button>
+                  </div>
+                </details>
                 <form class="lvl-add" id="lvl-add-form" autocomplete="off">
                   <input class="inp lvl-add-name" id="lvl-add-name" type="text" maxlength="80" placeholder="Level name, e.g. clubstep startpos" aria-label="Level name" />
                   <input class="inp lvl-add-id" id="lvl-add-id" type="text" inputmode="numeric" maxlength="11" placeholder="Level ID" aria-label="Level ID" />
                   <div class="val lvl-add-pct"><input class="inp" id="lvl-add-threshold" type="text" inputmode="decimal" placeholder="50" aria-label="Threshold percent" /><span class="unit">%</span></div>
                   <button type="submit" class="btn primary sm">Add level</button>
                 </form>
-                <div class="togrow lvl-auto">
-                  <div><span>Auto-add levels</span><span class="sub-desc">When you play a level that isn't here yet, add it with its name and ID. Needs the <code>{levelName} ({levelID})</code> label, or level reading on the Game memory tab. New levels start switched off with no % until you set one.</span></div>
-                  <button type="button" class="toggle" data-bool-key="level_auto_add" aria-label="Auto-add levels"></button>
-                </div>
-                <div class="togrow lvl-auto">
-                  <div><span>Group startpos copies</span><span class="sub-desc">List copies like "Bloodbath Startpos" or "Bloodbath (SP)" under Bloodbath, with a button to show or hide them. They keep their own %, apps and stats.</span></div>
-                  <button type="button" class="toggle" data-bool-key="level_group_startpos" aria-label="Group startpos copies under their level"></button>
-                </div>
-                <div class="togrow lvl-auto">
-                  <div><span>Use the overall % on every level</span><span class="sub-desc">Off: only levels switched on with their own % are muted, and the slider on the Overview sets the % of the level you're playing. On: every level mutes at the overall %, unless it has its own.</span></div>
-                  <button type="button" class="toggle" data-bool-key="level_overall_mute" aria-label="Use the overall % on every level"></button>
-                </div>
                 <div class="lvl-filter">
                   <div class="lvl-search">
                     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
@@ -1394,6 +1408,12 @@
                   <button type="button" class="btn ghost sm" id="lvl-move-done">Done</button>
                 </div>
                 <div class="lvl-chips" id="lvl-chips" role="group" aria-label="Show levels"></div>
+                <div class="lvl-cols" id="lvl-cols" aria-hidden="true" hidden>
+                  <span class="lvl-cols-name">Level</span>
+                  <div class="lvl-zone"><span class="lvl-pct">Mute at</span><span class="to">to</span><span class="lvl-pct">Unmute at</span></div>
+                  <span class="lvl-cols-on">On</span>
+                  <span class="lvl-cols-more"></span>
+                </div>
                 <div class="lvl-list" id="lvl-list"></div>
                 <div class="lvl-tools"><button type="button" class="btn ghost sm" id="lvl-dedupe-btn" title="Merge levels that are OCR misreads of the same level ID">Clean up duplicates</button></div>
                 <div class="lvl-empty" id="lvl-nomatch" hidden>No levels match your search or filter.</div>
@@ -1467,8 +1487,8 @@
               </div>
             </div>
 
-            <div class="panel-group">
-              <div class="panel-title">Set up the Eclipse label</div>
+            <details class="panel-group fold" id="lvl-setup" open>
+              <summary class="panel-title">Set up the Eclipse label</summary>
               <div class="panel pad">
                 <ol class="steps">
                   <li>Install the <b>Eclipse</b> mod menu with <b>Geode</b>.</li>
@@ -1479,7 +1499,7 @@
                 </ol>
                 <div class="foot-note">The ID matters because many levels share a name (like startpos copies). With an ID in the label, GD Quiet matches the ID and ignores the name. <code>{levelName}</code> on its own still works. Levels are read even while muting is paused.</div>
               </div>
-            </div>
+            </details>
 
             <div class="panel-group">
               <div class="panel-title">Label box</div>
@@ -1618,6 +1638,23 @@
         <div class="cols-even">
           <div class="stack">
             <div class="panel-group">
+              <div class="panel-title">Discord account</div>
+              <div class="panel pad acct-panel">
+                <p class="sub-desc">Sign in to sync your levels between PCs.</p>
+            <div class="account" id="account">
+              <div class="acct-in" id="acct-in" hidden>
+                <span class="acct-avatar" id="acct-avatar-wrap"><img id="acct-avatar" alt="" /><span id="acct-initial"></span></span>
+                <div class="acct-name"><b id="acct-name"></b><span id="acct-handle"></span></div>
+                <button type="button" class="acct-signout" id="acct-signout-btn">Sign out</button>
+              </div>
+              <button type="button" class="btn discord block" id="acct-signin-btn">
+                <span id="acct-signin-txt">Sign in with Discord</span>
+              </button>
+              <div class="acct-msg" id="acct-msg" hidden></div>
+            </div>
+              </div>
+            </div>
+            <div class="panel-group">
               <div class="panel-title">Language</div>
               <div class="panel pad-rows">
                 <div class="setrow langrow"><span class="l">Language<span class="sub-desc">Spanish and Portuguese are new: a few parts may still be in English.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-language" aria-label="Language" data-no-i18n><option value="en">English</option><option value="es">Español</option><option value="pt">Português (Brasil)</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
@@ -1626,13 +1663,13 @@
             <div class="panel-group">
               <div class="panel-title">Trigger &amp; muting</div>
               <div class="panel pad-rows">
-                <div class="setrow"><span class="l">Audio action threshold</span><div class="val"><input class="inp" data-num-key="mute_at_percent" /><span class="unit">%</span></div><button type="button" class="apply" data-apply-key="mute_at_percent">Apply</button></div>
-                <div class="setrow" title="Mute zone: audio comes back once you reach this %. 0 keeps it muted to the end. Each level can set its own on the Levels tab."><span class="l">Unmute again at (0 = off)</span><div class="val"><input class="inp" data-num-key="mute_until_percent" /><span class="unit">%</span></div><button type="button" class="apply" data-apply-key="mute_until_percent">Apply</button></div>
-                <div class="setrow"><span class="l">Audio action</span><div class="val"><div class="select-sm"><select class="inp" id="set-audio-mode"><option value="mute">Mute</option><option value="duck">Duck</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><button type="button" class="apply" id="set-apply-audio-mode">Apply</button></div>
-                <div class="setrow"><span class="l">Fade before threshold</span><div class="val"><div class="select-sm"><select class="inp" id="set-fade-mode"><option value="off">Off</option><option value="slow">Slow (15%)</option><option value="fast">Fast (5%)</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><button type="button" class="apply" id="set-apply-fade-mode">Apply</button></div>
-                <div class="setrow"><span class="l">Ducked app volume<span class="sub-desc">Each app can have its own level on the <button type="button" class="link-btn" data-nav="mixer">Audio mixer</button> tab.</span></span><div class="val"><input class="inp" data-num-key="ducking_volume" /><span class="unit">%</span></div><button type="button" class="apply" data-apply-key="ducking_volume">Apply</button></div>
-                <div class="setrow"><span class="l">Restore delay after death / exit</span><div class="val"><input class="inp" data-num-key="missing_timeout_s" /><span class="unit">sec</span></div><button type="button" class="apply" data-apply-key="missing_timeout_s">Apply</button></div>
-                <div class="setrow"><span class="l">Re-enforce interval (new streams)</span><div class="val"><input class="inp" data-num-key="remute_interval_s" /><span class="unit">sec</span></div><button type="button" class="apply" data-apply-key="remute_interval_s">Apply</button></div>
+                <div class="setrow"><span class="l">Audio action threshold</span><div class="val"><input class="inp" data-num-key="mute_at_percent" /><span class="unit">%</span></div><span class="apply-state" data-state-for="mute_at_percent" role="status"></span></div>
+                <div class="setrow" title="Mute zone: audio comes back once you reach this %. 0 keeps it muted to the end. Each level can set its own on the Levels tab."><span class="l">Unmute again at (0 = off)</span><div class="val"><input class="inp" data-num-key="mute_until_percent" /><span class="unit">%</span></div><span class="apply-state" data-state-for="mute_until_percent" role="status"></span></div>
+                <div class="setrow"><span class="l">Audio action</span><div class="val"><div class="select-sm"><select class="inp" id="set-audio-mode"><option value="mute">Mute</option><option value="duck">Duck</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><span class="apply-state" data-state-for="audio_mode" role="status"></span></div>
+                <div class="setrow"><span class="l">Fade before threshold</span><div class="val"><div class="select-sm"><select class="inp" id="set-fade-mode"><option value="off">Off</option><option value="slow">Slow (15%)</option><option value="fast">Fast (5%)</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><span class="apply-state" data-state-for="fade_in_mode" role="status"></span></div>
+                <div class="setrow"><span class="l">Ducked app volume<span class="sub-desc">Each app can have its own level on the <button type="button" class="link-btn" data-nav="mixer">Audio mixer</button> tab.</span></span><div class="val"><input class="inp" data-num-key="ducking_volume" /><span class="unit">%</span></div><span class="apply-state" data-state-for="ducking_volume" role="status"></span></div>
+                <div class="setrow"><span class="l">Restore delay after death / exit</span><div class="val"><input class="inp" data-num-key="missing_timeout_s" /><span class="unit">sec</span></div><span class="apply-state" data-state-for="missing_timeout_s" role="status"></span></div>
+                <div class="setrow"><span class="l">Re-enforce interval (new streams)</span><div class="val"><input class="inp" data-num-key="remute_interval_s" /><span class="unit">sec</span></div><span class="apply-state" data-state-for="remute_interval_s" role="status"></span></div>
 
                 <div class="togrow"><span>Restore audio &amp; undeafen as soon as you die</span><button type="button" class="toggle" data-bool-key="unmute_on_death" aria-label="Restore audio and undeafen as soon as you die"></button></div>
                 <div class="togrow">
@@ -1661,7 +1698,7 @@
               <div class="panel-title">Discord &amp; levels</div>
               <div class="panel pad-rows">
                 <div class="togrow"><span>Enable Discord auto-deafen</span><button type="button" class="toggle" data-bool-key="auto_deafen" aria-label="Enable Discord auto-deafen"></button></div>
-                <div class="setrow"><span class="l">Discord hotkey toggle cooldown</span><div class="val"><input class="inp" data-num-key="discord_cooldown_ms" /><span class="unit">ms</span></div><button type="button" class="apply" data-apply-key="discord_cooldown_ms">Apply</button></div>
+                <div class="setrow"><span class="l">Discord hotkey toggle cooldown</span><div class="val"><input class="inp" data-num-key="discord_cooldown_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="discord_cooldown_ms" role="status"></span></div>
                 <div class="togrow">
                   <div><span>Per-level profiles from Eclipse label</span><span class="sub-desc">Reads the Eclipse {levelName} ({levelID}) label to load each level's settings. Adds a Levels tab to the sidebar.</span></div>
                   <button type="button" class="toggle" data-bool-key="level_label_enabled" aria-label="Read level name from Eclipse label"></button>
@@ -1759,10 +1796,10 @@
               <div class="panel-title">OCR &amp; screen capture</div>
               <div class="panel pad-rows">
                 <div class="togrow"><span>Enable screen percentage watching</span><button type="button" class="toggle" data-bool-key="watch_enabled" aria-label="Enable screen percentage watching"></button></div>
-                <div class="setrow"><span class="l">Scan interval while playing</span><div class="val"><input class="inp" data-num-key="scan_interval_playing_ms" /><span class="unit">ms</span></div><button type="button" class="apply" data-apply-key="scan_interval_playing_ms">Apply</button></div>
-                <div class="setrow"><span class="l">Scan interval in menus / idle</span><div class="val"><input class="inp" data-num-key="scan_interval_idle_ms" /><span class="unit">ms</span></div><button type="button" class="apply" data-apply-key="scan_interval_idle_ms">Apply</button></div>
-                <div class="setrow"><span class="l">Live preview refresh interval</span><div class="val"><input class="inp" data-num-key="preview_interval_ms" /><span class="unit">ms</span></div><button type="button" class="apply" data-apply-key="preview_interval_ms">Apply</button></div>
-                <div class="setrow"><span class="l">Screen test duration</span><div class="val"><input class="inp" data-num-key="test_duration_s" /><span class="unit">sec</span></div><button type="button" class="apply" data-apply-key="test_duration_s">Apply</button></div>
+                <div class="setrow"><span class="l">Scan interval while playing</span><div class="val"><input class="inp" data-num-key="scan_interval_playing_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="scan_interval_playing_ms" role="status"></span></div>
+                <div class="setrow"><span class="l">Scan interval in menus / idle</span><div class="val"><input class="inp" data-num-key="scan_interval_idle_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="scan_interval_idle_ms" role="status"></span></div>
+                <div class="setrow"><span class="l">Live preview refresh interval</span><div class="val"><input class="inp" data-num-key="preview_interval_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="preview_interval_ms" role="status"></span></div>
+                <div class="setrow"><span class="l">Screen test duration</span><div class="val"><input class="inp" data-num-key="test_duration_s" /><span class="unit">sec</span></div><span class="apply-state" data-state-for="test_duration_s" role="status"></span></div>
               </div>
             </div>
             <div class="panel-group">

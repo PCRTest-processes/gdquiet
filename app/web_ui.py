@@ -168,6 +168,27 @@ UI_TABS = ("default", "ultimate")
 _WINDOWS_LANGUAGE: list[str] = []
 
 
+WINDOW_SIZE = (1240, 810)   # GD Quiet's window when it opens (it was 1160 x 760)
+WINDOW_MIN = (920, 620)
+
+
+def window_size(work_area: tuple[int, int] | None = None) -> tuple[int, int]:
+    """The window's size when it opens: WINDOW_SIZE, made smaller on a screen it doesn't
+    fit (a 1366 x 768 laptop), never below WINDOW_MIN."""
+    if work_area is None:
+        try:
+            rect = wintypes.RECT()
+            ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0)   # SPI_GETWORKAREA
+            work_area = (rect.right - rect.left, rect.bottom - rect.top)
+        except Exception:
+            work_area = None
+    width, height = WINDOW_SIZE
+    if work_area and work_area[0] > 0 and work_area[1] > 0:
+        width = min(width, int(work_area[0] * 0.95))
+        height = min(height, int(work_area[1] * 0.95))
+    return max(width, WINDOW_MIN[0]), max(height, WINDOW_MIN[1])
+
+
 def windows_language() -> str:
     """Windows' display language as one of the page's languages ("en", "es", "pt"), or ""."""
     if not _WINDOWS_LANGUAGE:
@@ -556,6 +577,20 @@ class GDQuietWebApp(
             threshold = 50.0
         return end if end is not None and threshold < end < 100.0 else None
 
+    def _mute_zone_state(self, cfg: dict[str, Any]) -> dict[str, Any] | None:
+        """Overview's "Now" panel: where muting starts and (if it does) ends right now,
+        or None when nothing mutes (each level's own %, and this one has none)."""
+        cfg = dict(cfg)
+        if self._rule_threshold_override is not None:
+            cfg["mute_at_percent"] = self._rule_threshold_override
+        elif self._own_level_pct_only(cfg) and self._active_level_pct(cfg) is None:
+            return None
+        try:
+            start = float(cfg.get("mute_at_percent", 50.0))
+        except (TypeError, ValueError):
+            return None
+        return {"from": start, "to": self._mute_zone_end(cfg)}
+
     def _save_cfg(self) -> None:
         """Save the config. A failed write is logged, never raised: it's called
         from the watcher and sync threads too, and the settings stay in memory
@@ -929,6 +964,7 @@ class GDQuietWebApp(
                 "watch": hotkey_problem(cfg_copy.get("watch_toggle_hotkey"), "watch"),
             },
             "active_level_profile": active_profile,
+            "mute_zone": self._mute_zone_state(cfg_copy),
             "level_detection_status": level_det_status,
             "level_label": {
                 "region_description": level_region_desc,
@@ -3254,13 +3290,14 @@ def run_web_app() -> None:
     ui_index = _resource_path("ui/index.html")
     ico_path = _resource_path("assets/gdquiet.ico")
 
+    width, height = window_size()
     window = webview.create_window(
         GDQuietWebApp.STARTING_TITLE,   # "GD Quiet" once the page is ready (see attach_window)
         url=str(ui_index),
         js_api=api,
-        width=1160,
-        height=760,
-        min_size=(920, 620),
+        width=width,
+        height=height,
+        min_size=WINDOW_MIN,
         resizable=True,
         frameless=True,
         easy_drag=False,
