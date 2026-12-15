@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from functools import cmp_to_key
@@ -231,6 +232,33 @@ def combined_release_notes(
     return "\n\n".join(parts)
 
 
+def notes_from_helper(current_version: str, latest_version: str, include_prereleases: bool) -> str | None:
+    """The notes of every version after `current_version` up to `latest_version`, from the
+    helper, newest first under version headings ("" for just one version), or None."""
+    query = urllib.parse.urlencode(
+        {"since": current_version, "until": latest_version, "betas": "1" if include_prereleases else "0"}
+    )
+    data = _from_helper(f"{online_api.NOTES_URL}?{query}", current_version)
+    if not isinstance(data, list):
+        return None
+    parts = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        version = str(item.get("version") or "").strip()
+        if not _VERSION_RE.fullmatch("v" + version):
+            continue
+        notes = str(item.get("notes") or "").strip() or "- No notes for this version."
+        parts.append(f"### v{version}\n{notes}")
+    if not parts:
+        return None   # nothing kept there (yet): use the release list
+    # Only a list that reaches the newest version: if its notes aren't kept there yet (just
+    # released, or saving them failed), the release list has them all.
+    if parts[0].split("\n", 1)[0] != f"### v{str(latest_version).strip().lstrip('vV')}":
+        return None
+    return "\n\n".join(parts) if len(parts) > 1 else ""
+
+
 def _from_helper(url: str, current_version: str) -> Any:
     """Release info from GD Quiet's Cloudflare helper, or None to ask GitHub."""
     if not online_api.enabled():
@@ -265,6 +293,12 @@ def _notes_since(
     key = (current_version, latest_version, include_prereleases)
     if key in _combined_notes_cache:
         return _combined_notes_cache[key]
+    # Every version's notes are kept on GD Quiet's Cloudflare helper (release pages
+    # only carry their own since 7.8.0); the release list is the fallback.
+    helped = notes_from_helper(current_version, latest_version, include_prereleases)
+    if helped is not None:
+        _combined_notes_cache[key] = helped
+        return helped
     if releases is None:
         releases = _fetch_release_list(current_version, timeout_s)
         if releases is None:

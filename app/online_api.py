@@ -20,6 +20,7 @@ API_BASE = "https://gdquiet-api.plugtopower.com"
 # the whole list was ~350 KB each time). Enough to combine the notes of skipped versions.
 RELEASES_URL = f"{API_BASE}/v1/releases?per_page=30"
 LATEST_URL = f"{API_BASE}/v1/releases/latest"
+NOTES_URL = f"{API_BASE}/v1/notes"   # every version's own patch notes (?since=&until=&betas=1)
 REPORT_URL = f"{API_BASE}/v1/report"
 BUG_URL = f"{API_BASE}/v1/bug"   # "Report a bug": then PUT {BUG_URL}/<ref>/file/<n>, POST {BUG_URL}/<ref>/done
 STATS_URL = f"{API_BASE}/v1/stats"

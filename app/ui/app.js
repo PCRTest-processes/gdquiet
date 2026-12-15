@@ -4,7 +4,7 @@
 const api = () => (window.pywebview && window.pywebview.api ? window.pywebview.api : null);
 
 let latestState = null;
-let recordingTarget = null; // 'watch' | 'deafen' | null
+let recordingTarget = null; // 'watch' | 'deafen' | 'here' | null
 let resetArmed = false;
 let resetTimer = null;
 let pollTimer = null;

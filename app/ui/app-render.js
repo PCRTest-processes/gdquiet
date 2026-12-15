@@ -36,6 +36,11 @@ function showPage(page) {
   if (page === "levels") deathLoop();
   if (page === "practice") practiceLoop();
   if (page === "goals") goalsLoop();
+  navRender();
+  if (page === "dev") {
+    if (latestState) renderDev(latestState);
+    devLoop();
+  }
   hidePerfTip();
 }
 
@@ -325,6 +330,7 @@ let renamingCat = null;
 let armedCatDelete = null;
 let armedCatTimer = null;
 let pendingCatKeys = null; // levels to put in the category being made ("New category...")
+const catSettingsOpen = new Set(); // categories whose settings (% and apps) are shown
 let editingAppsKey = null; // level whose app picker is open
 let appsDraft = new Set(); // apps ticked in the open picker
 let armedDeleteKey = null;
@@ -339,9 +345,9 @@ function renderLevelLabel(state) {
 
   // The Levels tab (and its settings) only exist while the beta setting is on.
   $("nav-levels").hidden = !on;
-  // Practice and Goals: only with Settings > Sidebar > UI tabs on Ultimate, and (runs are
+  // Practice and Goals: only with Settings > Sidebar > UI tabs on Expanded, and (runs are
   // kept per level) with level detection on.
-  const extra = on && uiTabsUltimate(cfg);
+  const extra = on && uiTabsExpanded(cfg);
   $("nav-practice").hidden = !extra;
   $("nav-goals").hidden = !extra;
   $("set-auto-add-row").hidden = !on;
@@ -599,10 +605,11 @@ function renderLevels(allLevels) {
     "|" + armedDeleteKey + "|" + armedResetKey + "|" + query + "|" + levelFilter + "|" + (sortSel.value || how) + "|" + editingAppsKey + "|" + [...appsDraft].sort().join(",") +
     "|" + targets.map((t) => t.process_name).join(",") + "|" + [...openGroups].sort().join(",") +
     "|" + JSON.stringify(cats) + "|" + [...closedCats].sort().join(",") + "|" + levelSelectMode + "|" + [...pickedLevels].sort().join(",") +
-    "|" + renamingCat + "|" + armedCatDelete;
+    "|" + renamingCat + "|" + armedCatDelete + "|" + JSON.stringify((latestState && latestState.level_category_settings) || {}) +
+    "|" + [...catSettingsOpen].sort().join(",");
   const typing =
     document.activeElement && list.contains(document.activeElement) &&
-    document.activeElement.matches("input[data-level-threshold], input[data-level-until], input[data-cat-rename-inp]");
+    document.activeElement.matches("input[data-level-threshold], input[data-level-until], input[data-cat-rename-inp], input[data-cat-threshold]");
   if (sig === levelsSignature || typing) return;
   levelsSignature = sig;
   // Levels a startpos copy can go under: every level that isn't a copy itself.
@@ -630,7 +637,13 @@ function renderLevels(allLevels) {
             <option value="none"${choice === "none" ? " selected" : ""}>Nothing (on its own)</option>${opts}</select></label>`;
       }
       const armed = armedDeleteKey === l.key;
-      const apps = !l.has_apps ? "Current apps" : l.app_count === 1 ? "1 app" : `${l.app_count} apps`;
+      const apps = l.has_apps
+        ? l.app_count === 1 ? "1 app" : `${l.app_count} apps`
+        : l.cat_apps !== null && l.cat_apps !== undefined
+        ? l.cat_apps === 1 ? "1 app from its category" : `${l.cat_apps} apps from its category`
+        : "Current apps";
+      const catPct = l.cat_threshold !== null && l.cat_threshold !== undefined ? Number(l.cat_threshold) : null;
+      const catTitle = catPct === null ? "" : `${catPct}% from its category. Type a % to give it its own.`;
       // A line of details: each item stays in one piece, lines only break between
       // items, and the CSS hides the dot in front of whichever item starts a line.
       const bits = (items, cls = "") =>
@@ -683,7 +696,7 @@ function renderLevels(allLevels) {
             ${statsTxt}${groupPick}${child ? "" : catPick}
           </div>
           <div class="lvl-zone" title="Mute from the first % until the second. 100 keeps it muted to the end; empty uses your overall setting.">
-            <div class="val lvl-pct"><input class="inp" data-level-threshold value="${l.threshold === null || l.threshold === undefined ? "" : Number(l.threshold)}" placeholder="—" aria-label="Threshold for ${escapeHtml(l.name)}" /><span class="unit">%</span></div>
+            <div class="val lvl-pct"><input class="inp" data-level-threshold value="${l.threshold === null || l.threshold === undefined ? "" : Number(l.threshold)}" placeholder="${catPct === null ? "—" : catPct}"${catTitle ? ` title="${escapeHtml(catTitle)}"` : ""} aria-label="Threshold for ${escapeHtml(l.name)}" /><span class="unit">%</span></div>
             <span class="to">to</span>
             <div class="val lvl-pct"><input class="inp" data-level-until value="${l.until === null || l.until === undefined ? "" : Number(l.until)}" placeholder="end" aria-label="Unmute again at, for ${escapeHtml(l.name)}" /><span class="unit">%</span></div>
           </div>
@@ -715,14 +728,27 @@ function renderLevels(allLevels) {
         acts = `<input class="inp lvl-cat-rename" data-cat-rename-inp value="${escapeHtml(name)}" maxlength="40" aria-label="New name for ${escapeHtml(name)}" />`;
       } else if (name) {
         const armed = armedCatDelete === name;
-        acts = `<button type="button" class="lvl-cat-act" data-cat-rename>Rename</button><button type="button" class="lvl-cat-act${armed ? " armed" : ""}" data-cat-delete title="Its levels stay, with no category">${armed ? "Click again to remove" : "Remove"}</button>`;
+        acts = `<button type="button" class="lvl-cat-act${catSettingsOpen.has(name) ? " on" : ""}" data-cat-settings title="A % and apps for this category's levels">Settings</button><button type="button" class="lvl-cat-act" data-cat-rename>Rename</button><button type="button" class="lvl-cat-act${armed ? " armed" : ""}" data-cat-delete title="Its levels stay, with no category">${armed ? "Click again to remove" : "Remove"}</button>`;
+      }
+      let settings = "";
+      if (name && catSettingsOpen.has(name)) {
+        const set = ((latestState && latestState.level_category_settings) || {})[name] || {};
+        const pct = typeof set.mute_at_percent === "number" ? set.mute_at_percent : "";
+        const appList = Array.isArray(set.selected_apps) ? set.selected_apps : null;
+        const appsLabel = appList === null ? "Current apps" : appList.length === 1 ? "1 app" : `${appList.length} apps`;
+        const ckey = "cat:" + name;
+        settings = `<div class="lvl-cat-set" data-cat="${escapeHtml(name)}">
+            <span class="lvl-cat-set-l">Levels here with no % or apps of their own use:</span>
+            <span class="lvl-cat-set-f"><span>Mute at</span><span class="val lvl-pct"><input class="inp" data-cat-threshold value="${pct}" placeholder="—" aria-label="Mute % for ${escapeHtml(name)}" /><span class="unit">%</span></span></span>
+            <button type="button" class="lvl-apps-btn" data-cat-apps title="Choose which apps this category's levels mute">${appsLabel}</button>
+          </div>${editingAppsKey === ckey ? renderAppsPicker({ key: ckey, name, apps: appList || [] }, targets) : ""}`;
       }
       if (levelSelectMode && items.length) acts += `<button type="button" class="lvl-cat-act" data-cat-pickall>Select all</button>`;
       const counted = items.filter((r) => !r.child).length;   // levels, not their startpos copies
       return `<div class="lvl-cat-head${open ? " open" : ""}" data-cat="${escapeHtml(name)}">
           <button type="button" class="lvl-cat-toggle" data-cat-toggle aria-expanded="${open}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>${label}<span class="n">${counted}</span></button>
           <span class="lvl-cat-acts">${acts}</span>
-        </div>${open ? items.map(rowHtml).join("") : ""}${open && !items.length ? '<div class="lvl-cat-empty">No levels here yet. Pick this category on a level, or use Select to move several.</div>' : ""}`;
+        </div>${settings}${open ? items.map(rowHtml).join("") : ""}${open && !items.length ? '<div class="lvl-cat-empty">No levels here yet. Pick this category on a level, or use Select to move several.</div>' : ""}`;
     })
     .join("");
 }

@@ -46,6 +46,15 @@ CREATE TABLE IF NOT EXISTS release_cache (
   body    TEXT NOT NULL       -- JSON list of releases (trimmed to the fields used)
 );
 
+-- Every version's own patch notes, kept for good: GD Quiet shows the notes of every
+-- version someone skipped from here, so release pages only carry their own notes.
+CREATE TABLE IF NOT EXISTS release_notes (
+  tag          TEXT PRIMARY KEY,   -- "v7.7.0"
+  prerelease   INTEGER NOT NULL DEFAULT 0,
+  published_at TEXT,
+  notes        TEXT NOT NULL
+);
+
 -- Opt-in lag stats ("Share lag stats" in Settings, off by default): a summary
 -- every few minutes, so lag can be measured across PCs and versions.
 CREATE TABLE IF NOT EXISTS lag_stats (

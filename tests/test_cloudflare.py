@@ -334,9 +334,45 @@ class RenamedAccountTests(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-4000:])
         self.assertEqual(out.stdout.strip(), "ok")
 
+    def test_patch_notes_are_kept_on_the_helper(self) -> None:
+        script = Path(__file__).resolve().parent / "worker_notes.mjs"
+        out = subprocess.run(["node", "--no-warnings", str(script)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-4000:])
+        self.assertEqual(out.stdout.strip(), "ok")
+
     def test_launcher_asks_for_new_links(self) -> None:
         self.assertIn("links=2", launcher.API_RELEASES_URL)
         self.assertTrue(launcher.DOWNLOAD_PREFIX.startswith("https://github.com/PCRTest-processes/"))
+
+
+
+class HelperNotesTests(unittest.TestCase):
+    def test_skipped_versions_notes_come_from_the_helper(self) -> None:
+        seen = []
+        notes = [{"version": "7.7.0", "notes": "- Seven"}, {"version": "7.6.0", "notes": ""}, "junk"]
+
+        def fake(url, *_a, **_k):
+            seen.append(url)
+            return notes
+
+        with patch.object(online_api, "enabled", return_value=True), patch.object(online_api, "get_json", side_effect=fake):
+            text = updater.notes_from_helper("7.5.0", "7.7.0", False)
+        self.assertEqual(text, "### v7.7.0\n- Seven\n\n### v7.6.0\n- No notes for this version.")
+        self.assertIn("since=7.5.0", seen[0])
+        self.assertIn("until=7.7.0", seen[0])
+        self.assertIn("betas=0", seen[0])
+
+    def test_one_version_or_nothing_kept(self) -> None:
+        with patch.object(online_api, "enabled", return_value=True):
+            with patch.object(online_api, "get_json", return_value=[{"version": "7.7.0", "notes": "- Seven"}]):
+                self.assertEqual(updater.notes_from_helper("7.6.0", "7.7.0", False), "")
+            with patch.object(online_api, "get_json", return_value=[]):
+                self.assertIsNone(updater.notes_from_helper("7.6.0", "7.7.0", False))
+            with patch.object(online_api, "get_json", side_effect=OSError("down")):
+                self.assertIsNone(updater.notes_from_helper("7.6.0", "7.7.0", False))
+            # The newest version's notes not kept there yet: the release list has them all.
+            with patch.object(online_api, "get_json", return_value=[{"version": "7.7.0", "notes": "- Seven"}]):
+                self.assertIsNone(updater.notes_from_helper("7.6.0", "7.8.0", False))
 
 
 if __name__ == "__main__":

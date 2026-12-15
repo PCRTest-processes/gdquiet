@@ -24,6 +24,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "auto_deafen": False,
     "deafen_hotkey": None,
     "watch_toggle_hotkey": None,
+    # Overview > "Mute from here": pressed while playing, the level mutes from that %.
+    "mute_here_hotkey": None,
     "mute_at_percent": 50.0,
     # Mute zone: audio comes back once the % reaches this (0 = stay muted to the end).
     "mute_until_percent": 0.0,
@@ -121,6 +123,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Levels tab categories (like "Straight fly challenges"), in order. Each level's own
     # is saved on it ("category"); see app_categories.py.
     "level_categories": [],
+    # A category's own % and apps, used by its levels that have none of their own:
+    # {category: {"mute_at_percent": 0-100, "selected_apps": [...]}}.
+    "level_category_settings": {},
     # Difficulty options (need level reading on the Game memory tab).
     # Only mute on demons: levels known not to be demons never mute.
     "level_demons_only": False,
@@ -224,6 +229,15 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Settings > Sidebar > UI tabs: "default" (the usual tabs) or "ultimate" (adds the
     # Practice and Goals tabs).
     "ui_tabs": "default",
+    # Right-click Settings in the sidebar > Developer settings: adds the Developer tab
+    # under Settings (live readout, GD Quiet's log, the settings file).
+    "dev_settings": False,
+    # Developer tab: right-click > Inspect on GD Quiet's own page (WebView2's DevTools).
+    # Read when GD Quiet opens; only with dev_settings on.
+    "dev_inspect": False,
+    # 7.8.0: a one-time note in the sidebar that some tabs moved under others (sub-tabs).
+    # Only for settings saved before 7.8.0 (see load_config); off once closed.
+    "subtabs_note": False,
     # Practice tab: parts of levels you practice [{id, level, from, to, with_full, created}].
     "practice_sections": [],
     # Goals tab: see goals.py.
@@ -262,6 +276,9 @@ def load_config() -> dict[str, Any]:
         if isinstance(loaded, dict) and "level_overall_mute" not in loaded:
             data["level_overall_mute"] = not bool(data.get("level_only_mute"))
         data.pop("level_only_mute", None)
+    # 7.8.0: tabs moved under others. Someone updating is told once; a new install isn't.
+    if isinstance(loaded, dict) and "subtabs_note" not in loaded:
+        data["subtabs_note"] = True
     # The default for "Keep audio in recordings" changed between releases
     # (on in 4.8.0, off in 4.8.1, on again from 4.8.2). Only a choice made in
     # the app sticks; everyone else follows the current default.

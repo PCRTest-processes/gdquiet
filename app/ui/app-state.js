@@ -137,12 +137,15 @@ function applyState(state) {
     uBanner.classList.remove("show");
   }
 
+  renderUndo(state.undo);
   renderLanguage(state);
   renderKnownProblems(state.known_problems);
   renderBackup(state.backup);
   renderAccount(state.account);
   renderLevelLabel(state);
+  renderDev(state);
   renderSidebarTabs(cfg);
+  navRender();
   renderBetaNotice(state);
 
   // Overview
@@ -174,6 +177,12 @@ function applyState(state) {
   if (recordingTarget !== "watch") {
     $("ov-hk-kbd").textContent = whk && whk.label ? whk.label : "Not set";
   }
+  const hhk = cfg.mute_here_hotkey;
+  if (recordingTarget !== "here") {
+    $("ov-here-kbd").textContent = hhk && hhk.label ? hhk.label : "Not set";
+  }
+  $("ov-here-status").textContent = state.mute_here_hotkey_status || "Inactive";
+  $("ov-here-status").classList.toggle("ok", (state.mute_here_hotkey_status || "").toLowerCase().includes("active"));
   const hkStatusEl = $("ov-hk-status");
   hkStatusEl.textContent = state.watch_hotkey_status || "Inactive";
   hkStatusEl.classList.toggle("ok", (state.watch_hotkey_status || "").toLowerCase().includes("active"));
@@ -525,6 +534,9 @@ function startRecording(target) {
   } else if (target === "deafen") {
     $("deafen-record-btn").textContent = "Press keys...";
     $("deafen-hk-input").value = "Key or combo...";
+  } else if (target === "here") {
+    $("ov-here-record").textContent = "Press keys...";
+    $("ov-here-kbd").textContent = "Press a key or combo...";
   }
 }
 
@@ -532,6 +544,7 @@ function stopRecording(restore) {
   recordingTarget = null;
   $("ov-record-hk").textContent = "Record";
   $("deafen-record-btn").textContent = "Record";
+  $("ov-here-record").textContent = "Record";
   if (restore && latestState) applyState(latestState);
 }
 
@@ -543,10 +556,11 @@ function sideHidden(cfg) {
   return new Set(list.filter((p) => typeof p === "string" && !SIDE_ALWAYS.includes(p)));
 }
 
-// Settings > Sidebar > UI tabs: Ultimate adds the Practice and Goals tabs.
+// Settings > Sidebar > UI tabs: Expanded (saved as "ultimate", its old name) adds Practice
+// and Goals under Levels.
 const UI_TABS_EXTRA = ["practice", "goals"];
 
-function uiTabsUltimate(cfg) {
+function uiTabsExpanded(cfg) {
   return (cfg || {}).ui_tabs === "ultimate";
 }
 
@@ -559,20 +573,24 @@ function uiTabsBind() {
 
 function renderSidebarTabs(cfg) {
   const hidden = sideHidden(cfg);
-  const ultimate = uiTabsUltimate(cfg);
+  const expanded = uiTabsExpanded(cfg);
   const sel = $("set-ui-tabs");
-  if (document.activeElement !== sel) sel.value = ultimate ? "ultimate" : "default";
+  if (document.activeElement !== sel) sel.value = expanded ? "ultimate" : "default";
   const buttons = [...document.querySelectorAll("nav button[data-page]")];
   buttons.forEach((b) => b.classList.toggle("user-hidden", hidden.has(b.dataset.page)));
   const current = buttons.find((b) => b.classList.contains("on"));
-  if (current && (hidden.has(current.dataset.page) || current.hidden)) showPage("overview");
+  // (A sub-tab that's gone goes back to its tab, if that's there: Developer to Settings.)
+  if (current && (hidden.has(current.dataset.page) || current.hidden)) {
+    const parent = navButton(current.dataset.parent || "");
+    showPage(parent && !parent.hidden && !hidden.has(parent.dataset.page) ? parent.dataset.page : "overview");
+  }
   const box = $("side-tabs");
-  const sig = JSON.stringify([[...hidden].sort(), ultimate]);
+  const sig = JSON.stringify([[...hidden].sort(), expanded]);
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   box.textContent = "";
-  buttons.filter((b) => !SIDE_ALWAYS.includes(b.dataset.page)
-    && (ultimate || !UI_TABS_EXTRA.includes(b.dataset.page))).forEach((b) => {
+  buttons.filter((b) => !SIDE_ALWAYS.includes(b.dataset.page) && !NAV_SETTINGS_PARTS.includes(b.dataset.page)
+    && (expanded || !UI_TABS_EXTRA.includes(b.dataset.page))).forEach((b) => {
     const page = b.dataset.page;
     const label = page === "apps" ? "Apps to mute" : (b.querySelector("span") || b).firstChild.textContent.trim();
     const row = document.createElement("div");
@@ -639,3 +657,13 @@ function renderKnownProblems(kp) {
   $("problem-banner-page").hidden = !kp.page;
 }
 
+// "Undo" for removing a level or a category, or moving levels (for 30 seconds).
+function renderUndo(undo) {
+  const box = $("undo-toast");
+  box.hidden = !undo;
+  if (!undo) return;
+  if (box.dataset.id !== String(undo.id)) {
+    box.dataset.id = String(undo.id);
+    $("undo-text").textContent = undo.text;
+  }
+}

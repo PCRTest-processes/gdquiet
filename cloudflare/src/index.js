@@ -7,6 +7,8 @@ import { HEART_PAGE_HTML } from "./heart_page.js";
 //                              links=2: download links under the renamed account, see linksFor);
 //                              ?per_page=N keeps the newest N, ?lite=1 only what the launcher reads
 //   GET  /v1/releases/latest   the newest stable release, same shape as GitHub's /releases/latest
+//   GET  /v1/notes             every version's own patch notes, newest first (kept in D1 for good);
+//                              ?since=7.4.0 (after it) &until=7.7.0 (up to it) &betas=1
 //   GET  /dl/<tag>/<file>      a release file from R2; the first request copies it from GitHub
 //   POST /v1/report            a lag/crash report the player chose to send (stored in D1)
 //   POST /v1/bug               "Report a bug" (Settings): the report, and a token to upload its screenshots with:
@@ -81,6 +83,7 @@ async function route(request, env, ctx) {
   if (c && method === "POST") return instatusIncident(request, env, c[1]);
   if (path === "/v1/releases" && method === "GET") return releasesResponse(url, env, ctx, false);
   if (path === "/v1/releases/latest" && method === "GET") return releasesResponse(url, env, ctx, true);
+  if (path === "/v1/notes" && method === "GET") return notesResponse(url, env, ctx);
 
   let m = path.match(/^\/dl\/([^/]+)\/([^/]+)$/);
   if (m && (method === "GET" || method === "HEAD")) {
@@ -173,7 +176,69 @@ function newestFirst(releases) {
   return releases.slice().sort((a, b) => when(b) - when(a));
 }
 
+/** A release's own patch notes: its "What's New", without the install steps or the
+ *  "Earlier updates" list older releases carried. */
+function whatsNew(body) {
+  let text = String(body || "").replace(/\r\n/g, "\n");
+  const start = text.indexOf("### What's New");
+  if (start >= 0) text = text.slice(start + "### What's New".length);
+  for (const marker of ["\n---", "### Earlier updates", "### Install GD Quiet"]) {
+    const end = text.indexOf(marker);
+    if (end >= 0) text = text.slice(0, end);
+  }
+  return text.trim();
+}
+
+/** Keep each version's notes (one statement; rows are only written when they change). */
+async function saveReleaseNotes(env, releases) {
+  const rows = releases
+    .filter((r) => r && !r.draft && VERSION_TAG.test(String(r.tag_name || "")))
+    .map((r) => ({ tag: r.tag_name, pre: r.prerelease ? 1 : 0, at: r.published_at || r.created_at || null, notes: whatsNew(r.body).slice(0, 20000) }))
+    .filter((r) => r.notes);
+  if (!rows.length) return;
+  await env.DB.prepare(
+    `INSERT INTO release_notes (tag, prerelease, published_at, notes)
+     SELECT json_extract(value, '$.tag'), json_extract(value, '$.pre'), json_extract(value, '$.at'), json_extract(value, '$.notes')
+     FROM json_each(?) WHERE true
+     ON CONFLICT(tag) DO UPDATE SET prerelease = excluded.prerelease, published_at = excluded.published_at, notes = excluded.notes
+     WHERE release_notes.notes IS NOT excluded.notes OR release_notes.prerelease IS NOT excluded.prerelease`
+  ).bind(JSON.stringify(rows)).run();
+}
+
+async function notesResponse(url, env, ctx) {
+  const cache = caches.default;
+  const since = String(url.searchParams.get("since") || "").replace(/^[vV]/, "");
+  const until = String(url.searchParams.get("until") || "").replace(/^[vV]/, "");
+  const betas = url.searchParams.get("betas") === "1";
+  const ok = (v) => !v || /^\d+(\.\d+)*(-[0-9A-Za-z.-]+)?$/.test(v);
+  if (!ok(since) || !ok(until) || since.length > 30 || until.length > 30) return json({ error: "bad version" }, 400);
+  const cacheKey = new Request(`${url.origin}/v1/notes?since=${since}&until=${until}&betas=${betas ? 1 : 0}`, { method: "GET" });
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  let rows = [];
+  try {
+    rows = (await env.DB.prepare("SELECT tag, prerelease, published_at, notes FROM release_notes").all()).results || [];
+  } catch (_) {
+    rows = [];   // the table isn't there yet: no notes
+  }
+  const list = rows
+    .filter((r) => (betas || !r.prerelease)
+      && (!since || compareTags(r.tag, "v" + since) > 0)
+      && (!until || compareTags(r.tag, "v" + until) <= 0))
+    .sort((a, b) => compareTags(b.tag, a.tag))
+    .slice(0, 60)
+    .map((r) => ({ tag: r.tag, version: r.tag.replace(/^[vV]/, ""), prerelease: Boolean(r.prerelease), published_at: r.published_at, notes: r.notes }));
+  const resp = json(list, 200, { "Cache-Control": `public, max-age=${EDGE_CACHE_S}`, "Access-Control-Allow-Origin": "*" });
+  ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  return resp;
+}
+
 async function saveReleaseCache(env, releases, pushed) {
+  try {
+    await saveReleaseNotes(env, releases);
+  } catch (err) {
+    console.log("release notes not saved:", String(err && err.message || err));
+  }
   let list = releases.map(trimRelease);
   let body = JSON.stringify(list);
   if (body.length > MAX_RELEASE_ROW) {

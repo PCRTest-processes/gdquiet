@@ -1211,3 +1211,45 @@ input[type="range"]:disabled{opacity:.35;cursor:not-allowed}
 .lvl-pick{flex:none;margin:0;accent-color:var(--accent)}
 .lvl-chip.cat{border-style:dashed}
 .lvl-chip.cat.on{border-style:solid}
+.lvl-cat-act.on{color:var(--accent-ink)}
+.lvl-cat-set{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 6px 18px;padding:7px 10px;background:var(--sunken);border:1px solid var(--line2);border-radius:3px;font-size:11.5px;color:var(--muted)}
+.lvl-cat-set-l{flex:1 1 100%}
+.lvl-cat-set-f{display:flex;align-items:center;gap:6px}
+.lvl-cat-set .lvl-pct{width:72px}
+
+/* "Undo" after removing a level or category, or moving levels. */
+.undo-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;padding:8px 10px 8px 14px;background:var(--surface);border:1px solid var(--line2);border-radius:4px;box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:12.5px;color:var(--ink);max-width:min(560px,90vw)}
+.undo-toast[hidden]{display:none}
+.undo-toast #undo-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.undo-toast .btn{flex:none}
+
+/* Developer settings: the right-click menu on Settings, and the Developer tab under it. */
+nav button.nav-sub{height:30px;padding-left:30px;font-size:12px}
+nav button.nav-sub svg{width:13px;height:13px}
+.nav-group{position:relative}
+.nav-group > button:not(.nav-caret){padding-right:34px}
+nav button.nav-folded{display:none}
+nav button.nav-sub.nav-orphan{height:35px;padding-left:11px;font-size:12.5px}
+nav button.nav-sub.nav-orphan svg{width:15px;height:15px}
+nav button.has-on{color:var(--ink)}
+nav button.has-on svg{opacity:1}
+.page-narrow{max-width:760px}
+.report-btns{display:flex;gap:8px;flex:none}
+nav button.nav-caret{position:absolute;right:5px;top:6px;width:23px;height:23px;padding:0;justify-content:center;border-radius:2px;color:var(--faint)}
+nav button.nav-caret:hover{background:rgba(255,255,255,.08);color:var(--ink)}
+nav button.nav-caret svg{width:12px;height:12px;opacity:1;transform:rotate(-90deg);transition:transform .12s ease}
+nav button.nav-caret.open svg{transform:none}
+.ctx-menu{position:fixed;z-index:70;min-width:200px;padding:4px;background:var(--surface);border:1px solid var(--line2);border-radius:4px;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.ctx-menu button{display:block;width:100%;text-align:left;padding:7px 10px;border-radius:2px;font-size:12.5px;color:var(--ink)}
+.ctx-menu button:hover,.ctx-menu button:focus-visible{background:rgba(255,255,255,.07);outline:none}
+.dev-kvs{display:flex;flex-direction:column;gap:0}
+.dev-kv{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.dev-kv:last-child{border-bottom:0}
+.dev-kv b{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--ink);text-align:right;overflow-wrap:anywhere;min-width:0}
+.dev-pre{margin:0 0 10px;height:260px;overflow:auto;padding:8px 10px;background:var(--sunken);border:1px solid var(--line);border-radius:3px;font-family:var(--mono);font-size:10.5px;line-height:1.45;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.dev-note{margin:8px 0 0;color:var(--accent-ink)}
+.nav-note{display:flex;align-items:flex-start;gap:6px;margin:0 0 8px;padding:8px 6px 8px 10px;border:1px solid var(--line2);border-left:2px solid var(--accent-ink);border-radius:3px;background:rgba(255,255,255,.035);font-size:11.5px;line-height:1.4;color:var(--muted)}
+.nav-note span{flex:1;min-width:0}
+.nav-note-x{flex:none;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:2px;color:var(--faint)}
+.nav-note-x:hover{background:rgba(255,255,255,.08);color:var(--ink)}
+.nav-note-x svg{width:11px;height:11px}

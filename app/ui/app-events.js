@@ -172,18 +172,36 @@ function bindEvents() {
     const picker = e.target.closest(".lvl-apps");
     if (picker) {
       const key = picker.dataset.key;
+      // A category's apps picker has the key "cat:<name>".
+      const cat = key.startsWith("cat:") ? key.slice(4) : null;
       if (e.target.closest("[data-apps-save]")) {
         const apps = [...appsDraft];
         editingAppsKey = null;
-        await mutate((a) => a.set_level_apps(key, apps));
+        await mutate((a) => (cat !== null ? a.set_level_category_apps(cat, apps) : a.set_level_apps(key, apps)));
         flashSaved();
       } else if (e.target.closest("[data-apps-clear]")) {
         editingAppsKey = null;
-        await mutate((a) => a.set_level_apps(key, null));
+        await mutate((a) => (cat !== null ? a.set_level_category_apps(cat, null) : a.set_level_apps(key, null)));
         flashSaved();
       } else if (e.target.closest("[data-apps-cancel]")) {
         editingAppsKey = null;
         if (latestState) renderLevels(latestState.levels || []);
+      }
+      return;
+    }
+    const catSet = e.target.closest(".lvl-cat-set");
+    if (catSet) {
+      if (e.target.closest("[data-cat-apps]")) {
+        const name = catSet.dataset.cat || "";
+        const key = "cat:" + name;
+        if (editingAppsKey === key) {
+          editingAppsKey = null;
+        } else {
+          const set = ((latestState && latestState.level_category_settings) || {})[name] || {};
+          editingAppsKey = key;
+          appsDraft = new Set((set.selected_apps || []).map((a) => a.toLowerCase()));
+        }
+        rerenderLevels();
       }
       return;
     }
@@ -281,6 +299,11 @@ function bindEvents() {
       else appsDraft.delete(proc);
       return;
     }
+    if (e.target.matches("[data-cat-threshold]")) {
+      const set = e.target.closest(".lvl-cat-set");
+      if (set) mutate((a) => a.set_level_category_threshold(set.dataset.cat || "", e.target.value)).then(flashSaved);
+      return;
+    }
     if (e.target.matches("[data-level-cat]")) {
       const row = e.target.closest(".lvl-row");
       if (!row) return;
@@ -307,7 +330,7 @@ function bindEvents() {
     }
   });
   levelList.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && e.target.matches("[data-level-threshold], [data-level-until]")) e.target.blur();
+    if (e.key === "Enter" && e.target.matches("[data-level-threshold], [data-level-until], [data-cat-threshold]")) e.target.blur();
     if (e.target.matches("[data-cat-rename-inp]")) {
       if (e.key === "Enter") e.target.blur();
       if (e.key === "Escape") {
@@ -374,6 +397,15 @@ function bindEvents() {
   $("ov-record-hk").addEventListener("click", () => {
     if (recordingTarget === "watch") stopRecording(true);
     else startRecording("watch");
+  });
+  $("ov-here-record").addEventListener("click", () => {
+    if (recordingTarget === "here") stopRecording(true);
+    else startRecording("here");
+  });
+  $("ov-here-clear").addEventListener("click", async () => {
+    stopRecording(false);
+    await mutate((a) => a.clear_mute_here_hotkey());
+    flashSaved();
   });
   $("ov-clear-hk").addEventListener("click", async () => {
     stopRecording(false);
@@ -748,6 +780,8 @@ function bindEvents() {
         stopRecording(false);
         if (target === "watch") {
           await mutate((a) => a.set_watch_hotkey(spec));
+        } else if (target === "here") {
+          await mutate((a) => a.set_mute_here_hotkey(spec));
         } else {
           await mutate((a) => a.set_deafen_hotkey(spec));
         }
@@ -801,6 +835,10 @@ function levelCategoryClick(e, name) {
       localStorage.setItem("gdq-closed-categories", JSON.stringify([...closedCats]));
     } catch (_) {}
     rerenderLevels();
+  } else if (e.target.closest("[data-cat-settings]")) {
+    if (catSettingsOpen.has(name)) catSettingsOpen.delete(name);
+    else catSettingsOpen.add(name);
+    rerenderLevels();
   } else if (e.target.closest("[data-cat-rename]")) {
     renamingCat = name;
     rerenderLevels();
@@ -832,6 +870,12 @@ function levelCategoryClick(e, name) {
 }
 
 function levelCategoriesBind() {
+  $("undo-btn").addEventListener("click", async () => {
+    const id = $("undo-toast").dataset.id;
+    $("undo-toast").hidden = true;
+    await mutate((a) => a.undo_last(id));
+    flashSaved();
+  });
   $("lvl-cat-add-btn").addEventListener("click", () => {
     if ($("lvl-cat-new").hidden) openNewCategory(null);
     else closeNewCategory();

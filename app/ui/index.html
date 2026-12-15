@@ -27,17 +27,28 @@
 
 <div class="app">
   <aside class="sidebar">
+    <div class="nav-note" id="nav-note" role="status" hidden>
+      <span>Some tabs moved under others, like Audio mixer under Apps to mute. Click an arrow to see them.</span>
+      <button type="button" class="nav-note-x" id="nav-note-x" aria-label="Close">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>
+      </button>
+    </div>
     <nav>
       <button type="button" class="on" data-page="overview">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
         <span>Overview</span>
       </button>
-      <button type="button" data-page="apps">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2v3.6h2.4L8.5 13V3L4.9 6.2H2.5z"/><path d="M11.5 6l3 4M14.5 6l-3 4"/></svg>
-        <span id="nav-apps-label">Apps to mute</span>
-        <span class="badge" id="nav-apps-badge">0</span>
-      </button>
-      <button type="button" data-page="mixer" id="nav-mixer">
+      <div class="nav-group" data-group="apps">
+        <button type="button" data-page="apps">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2v3.6h2.4L8.5 13V3L4.9 6.2H2.5z"/><path d="M11.5 6l3 4M14.5 6l-3 4"/></svg>
+          <span id="nav-apps-label">Apps to mute</span>
+          <span class="badge" id="nav-apps-badge">0</span>
+        </button>
+        <button type="button" class="nav-caret" data-caret="apps" aria-label="More Apps to mute tabs" aria-expanded="false" hidden>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+        </button>
+      </div>
+      <button type="button" class="nav-sub" data-page="mixer" data-parent="apps" id="nav-mixer">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3.5 2.5v11M8 2.5v11M12.5 2.5v11"/><rect x="2" y="8.6" width="3" height="2.4" rx=".6" fill="currentColor"/><rect x="6.5" y="4.2" width="3" height="2.4" rx=".6" fill="currentColor"/><rect x="11" y="10.4" width="3" height="2.4" rx=".6" fill="currentColor"/></svg>
         <span>Audio mixer</span>
         <span class="nav-live" id="nav-mixer-live" hidden></span>
@@ -46,23 +57,37 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 9.5V8a5.5 5.5 0 0 1 11 0v1.5"/><rect x="1.8" y="9" width="2.4" height="4.2" rx="1"/><rect x="11.8" y="9" width="2.4" height="4.2" rx="1"/></svg>
         <span>Discord deafen</span>
       </button>
-      <button type="button" data-page="capture">
+      <div class="nav-group" data-group="detection">
+        <button type="button" id="nav-detection" data-open-group="detection">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4l3.6 3.6"/><path d="M5 7.5l1.3 1.2L9 5.8"/></svg>
+          <span>Detection</span>
+        </button>
+        <button type="button" class="nav-caret" data-caret="detection" aria-label="More Detection tabs" aria-expanded="false" hidden>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+        </button>
+      </div>
+      <button type="button" class="nav-sub" data-page="capture" data-parent="detection">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="1.8" y="2.5" width="12.4" height="8.5" rx="1"/><path d="M5.5 13.5h5M8 11v2.5"/></svg>
         <span>Screen capture</span>
       </button>
-      <button type="button" data-page="memory">
+      <button type="button" class="nav-sub" data-page="memory" data-parent="detection">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/><path d="M6 1.5v2M10 1.5v2M6 12.5v2M10 12.5v2M1.5 6h2M1.5 10h2M12.5 6h2M12.5 10h2"/></svg>
         <span>Game memory</span>
       </button>
-      <button type="button" data-page="levels" id="nav-levels" hidden>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 14V2.5"/><path d="M3.5 3h8.5l-1.8 2.8L12 8.5H3.5"/></svg>
-        <span>Levels</span>
-      </button>
-      <button type="button" data-page="practice" id="nav-practice" hidden>
+      <div class="nav-group" data-group="levels">
+        <button type="button" data-page="levels" id="nav-levels" hidden>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 14V2.5"/><path d="M3.5 3h8.5l-1.8 2.8L12 8.5H3.5"/></svg>
+          <span>Levels</span>
+        </button>
+        <button type="button" class="nav-caret" data-caret="levels" aria-label="More Levels tabs" aria-expanded="false" hidden>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+        </button>
+      </div>
+      <button type="button" class="nav-sub" data-page="practice" data-parent="levels" id="nav-practice" hidden>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="3"/><circle cx="8" cy="8" r=".6" fill="currentColor"/></svg>
         <span>Practice</span>
       </button>
-      <button type="button" data-page="goals" id="nav-goals" hidden>
+      <button type="button" class="nav-sub" data-page="goals" data-parent="levels" id="nav-goals" hidden>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5h6v3.2a3 3 0 0 1-6 0z"/><path d="M5 3.5H2.8a2 2 0 0 0 2.4 2.6M11 3.5h2.2a2 2 0 0 1-2.4 2.6"/><path d="M8 8.7v2.6M5.5 13.5h5M6.3 11.3h3.4v2.2H6.3z"/></svg>
         <span>Goals</span>
       </button>
@@ -86,9 +111,30 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="2.4" fill="currentColor" stroke="none"/></svg>
         <span>OBS</span>
       </button>
-      <button type="button" data-page="settings">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg>
-        <span>Settings</span>
+      <div class="nav-group" data-group="settings">
+        <button type="button" data-page="settings">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg>
+          <span>Settings</span>
+        </button>
+        <button type="button" class="nav-caret" data-caret="settings" aria-label="More Settings tabs" aria-expanded="false" hidden>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+        </button>
+      </div>
+      <button type="button" data-page="recording" data-parent="settings" class="nav-sub">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/></svg>
+        <span>Recording</span>
+      </button>
+      <button type="button" data-page="backup" data-parent="settings" class="nav-sub">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M2.5 11v2.5h11V11"/></svg>
+        <span>Backup</span>
+      </button>
+      <button type="button" data-page="report" data-parent="settings" class="nav-sub">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2l6 11H2z"/><path d="M8 6.5v3M8 11.3v.2"/></svg>
+        <span>Report a bug</span>
+      </button>
+      <button type="button" data-page="dev" id="nav-dev" class="nav-sub" data-parent="settings" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/></svg>
+        <span>Developer</span>
       </button>
     </nav>
 
@@ -220,6 +266,22 @@
                 <div class="inline-btns">
                   <button type="button" class="btn ghost sm" id="ov-record-hk" title="One key, or a combo like Ctrl+Alt+F6">Record</button>
                   <button type="button" class="btn ghost sm" id="ov-clear-hk">Clear</button>
+                </div>
+              </div>
+
+              <div class="prow">
+                <div>
+                  <div class="prow-l">Mute from here hotkey</div>
+                  <div class="prow-s">Press it while you play: the level mutes from the % you're at.</div>
+                  <div class="prow-s">
+                    <span class="hk-status" id="ov-here-status">Inactive</span>
+                    <span class="sep">&middot;</span>
+                    <kbd id="ov-here-kbd">Not set</kbd>
+                  </div>
+                </div>
+                <div class="inline-btns">
+                  <button type="button" class="btn ghost sm" id="ov-here-record" title="One key, or a combo like Ctrl+Alt+F7">Record</button>
+                  <button type="button" class="btn ghost sm" id="ov-here-clear">Clear</button>
                 </div>
               </div>
             </div>
@@ -1656,64 +1718,9 @@
                 <button type="button" class="btn ghost sm" data-nav="obs">Open OBS tab</button>
               </div>
             </div>
-            <div class="panel-group">
-              <div class="panel-title">Configuration file</div>
-              <div class="panel pad">
-                <div class="path-row">
-                  <div class="path" id="config-path-box"></div>
-                  <button type="button" class="btn ghost sm" id="open-config-btn">Open folder</button>
-                  <button type="button" class="btn ghost sm" id="copy-diag-btn">Copy diagnostics</button>
-                  <button type="button" class="btn danger sm" id="reset-defaults-btn">Reset to defaults</button>
-                </div>
-              </div>
-            </div>
-            <div class="panel-group">
-              <div class="panel-title">Back up and move</div>
-              <div class="panel pad bk">
-                <p class="sub-desc">Save your settings, levels, rules, goals, runs, deaths, FPS stats and heart-rate history in one file. Import it on another PC, or after reinstalling Windows. Sign-ins, passwords and audio devices stay on each PC.</p>
-                <div class="row-btns">
-                  <button type="button" class="btn primary sm" id="bk-export">Export backup</button>
-                  <button type="button" class="btn ghost sm" id="bk-import">Import backup</button>
-                </div>
-                <div class="bk-msg" id="bk-msg" role="status"></div>
-                <div class="bk-confirm" id="bk-confirm" hidden>
-                  <p class="bk-confirm-head" id="bk-confirm-head"></p>
-                  <ul class="bk-list" id="bk-confirm-list"></ul>
-                  <p class="sub-desc">Importing replaces this PC's settings, levels and stats with the backup's, and GD Quiet restarts to do it. What's here now is kept in a folder next to your settings, in case you want it back. If you're signed in with Discord, levels already in your account keep your account's version.</p>
-                  <div class="row-btns">
-                    <button type="button" class="btn danger sm" id="bk-confirm-btn">Import and restart</button>
-                    <button type="button" class="btn ghost sm" id="bk-cancel-btn">Cancel</button>
-                  </div>
-                </div>
-                <div class="bk-pending" id="bk-pending" hidden>
-                  <span>A backup will be imported the next time GD Quiet starts.</span>
-                  <button type="button" class="btn ghost sm" id="bk-undo-btn">Don't import it</button>
-                </div>
-              </div>
-            </div>
           </div>
 
           <div class="stack">
-            <div class="panel-group">
-              <div class="panel-title">Audio in recordings</div>
-              <div class="panel pad-rows">
-                <div class="togrow"><div><span>Keep audio in recordings</span><span class="sub-desc">When GD Quiet mutes, apps go quiet for you but OBS still records them. Geometry Dash is never muted (unless you turn on Hear Geometry Dash only in recordings, below). Follow the steps below to set it up.</span></div><button type="button" class="toggle" data-bool-key="keep_audio_in_recordings" aria-label="Keep audio in recordings"></button></div>
-                <div id="rec-steps">
-                  <div class="setrow recrow"><span class="l"><span class="step-n">1</span>Listening output<span class="sub-desc">Where you hear things: your mixer or headphones. Geometry Dash plays here and is never muted (unless Hear Geometry Dash only in recordings is on). Pick one and press Apply.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-listening-output" aria-label="Listening output"></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><button type="button" class="apply" id="set-apply-listening-output">Apply</button></div>
-                  <div class="setrow recrow"><span class="l"><span class="step-n">2</span>Recording output<span class="sub-desc">Pick an output you don't listen to, like Speakers (Realtek(R) Audio). When GD Quiet mutes, muted apps like YouTube move here instead of going silent. It's muted so you don't hear it, but OBS can still record it. Press Apply. Don't pick it as your speakers in Windows, Discord or games, or you'll hear nothing.</span><span class="sub-desc rec-live" id="recording-status"></span></span><div class="val"><div class="select-sm"><select class="inp" id="set-recording-output" aria-label="Recording output"><option value="">Choose...</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><button type="button" class="apply" id="set-apply-recording-output">Apply</button></div>
-                  <div class="setrow recrow"><span class="l"><span class="step-n">3</span>Name it "GD Quiet" <span class="opt-tag">optional</span><span class="sub-desc">Shows your recording output as "GD Quiet (Realtek(R) Audio)" in Windows and OBS, so it's easy to find. Restore name undoes it.</span></span><div class="val"><button type="button" class="apply" id="rec-restore-name-btn" hidden>Restore name</button></div><button type="button" class="apply" id="rec-name-btn">Rename</button></div>
-                  <div class="setrow recrow"><span class="l"><span class="step-n">4</span>Add it in OBS<span class="sub-desc">In OBS, add an <b>Audio Output Capture</b> source and set its device to your recording output (or "GD Quiet" if you renamed it). That's what puts muted apps in your recordings.</span></span><div class="val"></div><span></span></div>
-                  <div class="setrow recrow"><span class="l"><span class="step-n">5</span>Test it<span class="sub-desc">Play a YouTube video, then press Test. It checks that muted apps move and that OBS would still hear them.</span><span class="sub-desc rec-live" id="recording-test-msg"></span></span><div class="val"></div><button type="button" class="apply" id="recording-test-btn">Test</button></div>
-                  <div class="setrow recrow"><span class="l"><span class="step-n">?</span>Apps silent all the time?<span class="sub-desc">If music or other apps stay silent even when you're not muted (while a Discord screen share still hears them), Windows still has them on the recording output. GD Quiet checks for this every 30 seconds; this checks every app now.</span></span><div class="val"></div><button type="button" class="apply" id="release-stuck-btn">Move stuck apps back</button></div>
-                </div>
-                <div class="togrow beta-row" id="game-audio-row">
-                  <div><span>Hear Geometry Dash only in recordings <span class="beta-tag">Beta</span></span><span class="sub-desc">Geometry Dash plays on your recording output instead of your headphones: OBS still records its music and sounds, but you don't hear them. It's all of Geometry Dash's sound (Windows can't split music from sound effects). Off by default.</span>
-                    <span class="beta-warn"><b>Needs:</b> steps 1, 2 and 4 above done (a recording output, and an <b>Audio Output Capture</b> of it in OBS). The steps show up when this is on. It works with <b>Keep audio in recordings</b> off: then only Geometry Dash goes to OBS, and muted apps are still silenced completely. Check a test recording before a real run: if OBS isn't capturing the recording output, the game's sound won't be in your video. List rules (Pointercrate, AREDL) ask for audible clicks in the video and raw footage, so keep your clicks recorded too. <b>Discord screen share still hears Geometry Dash:</b> Discord takes the sound straight from the game, and anything that silences it there silences OBS too. To keep it out of your stream, turn off <b>Sound</b> (or <b>Share Audio</b>) in Discord's screen share settings before you go live.</span>
-                    <span class="sub-desc rec-live" id="game-audio-status"></span></div>
-                  <button type="button" class="toggle" data-bool-key="hide_game_audio" aria-label="Hear Geometry Dash only in recordings"></button>
-                </div>
-              </div>
-            </div>
 
             <div class="panel-group">
               <div class="panel-title">Where GD Quiet reads from</div>
@@ -1761,17 +1768,111 @@
             <div class="panel-group">
               <div class="panel-title">Sidebar</div>
               <div class="panel pad">
-                <div class="setrow langrow"><span class="l">UI tabs<span class="sub-desc">Ultimate adds the Practice and Goals tabs.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-ui-tabs" aria-label="UI tabs"><option value="default">Default</option><option value="ultimate">Ultimate</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="setrow langrow"><span class="l">UI tabs<span class="sub-desc">Expanded adds Practice and Goals under Levels.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-ui-tabs" aria-label="UI tabs"><option value="default">Default</option><option value="ultimate">Expanded</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
                 <p class="sub-desc side-desc">Pick which tabs show on the left. Hidden tabs keep working: their settings still apply. Overview and Settings always show.</p>
                 <div id="side-tabs"></div>
               </div>
             </div>
+          </div>
+        </div>
+
+
+      </section>
+      <section class="view" id="view-recording">
+        <div class="page-head">
+          <h1>Recording</h1>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Audio in recordings</div>
+              <div class="panel pad-rows">
+                <div class="togrow"><div><span>Keep audio in recordings</span><span class="sub-desc">When GD Quiet mutes, apps go quiet for you but OBS still records them. Geometry Dash is never muted (unless you turn on Hear Geometry Dash only in recordings, below). Follow the steps below to set it up.</span></div><button type="button" class="toggle" data-bool-key="keep_audio_in_recordings" aria-label="Keep audio in recordings"></button></div>
+                <div id="rec-steps">
+                  <div class="setrow recrow"><span class="l"><span class="step-n">1</span>Listening output<span class="sub-desc">Where you hear things: your mixer or headphones. Geometry Dash plays here and is never muted (unless Hear Geometry Dash only in recordings is on). Pick one and press Apply.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-listening-output" aria-label="Listening output"></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><button type="button" class="apply" id="set-apply-listening-output">Apply</button></div>
+                  <div class="setrow recrow"><span class="l"><span class="step-n">2</span>Recording output<span class="sub-desc">Pick an output you don't listen to, like Speakers (Realtek(R) Audio). When GD Quiet mutes, muted apps like YouTube move here instead of going silent. It's muted so you don't hear it, but OBS can still record it. Press Apply. Don't pick it as your speakers in Windows, Discord or games, or you'll hear nothing.</span><span class="sub-desc rec-live" id="recording-status"></span></span><div class="val"><div class="select-sm"><select class="inp" id="set-recording-output" aria-label="Recording output"><option value="">Choose...</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><button type="button" class="apply" id="set-apply-recording-output">Apply</button></div>
+                  <div class="setrow recrow"><span class="l"><span class="step-n">3</span>Name it "GD Quiet" <span class="opt-tag">optional</span><span class="sub-desc">Shows your recording output as "GD Quiet (Realtek(R) Audio)" in Windows and OBS, so it's easy to find. Restore name undoes it.</span></span><div class="val"><button type="button" class="apply" id="rec-restore-name-btn" hidden>Restore name</button></div><button type="button" class="apply" id="rec-name-btn">Rename</button></div>
+                  <div class="setrow recrow"><span class="l"><span class="step-n">4</span>Add it in OBS<span class="sub-desc">In OBS, add an <b>Audio Output Capture</b> source and set its device to your recording output (or "GD Quiet" if you renamed it). That's what puts muted apps in your recordings.</span></span><div class="val"></div><span></span></div>
+                  <div class="setrow recrow"><span class="l"><span class="step-n">5</span>Test it<span class="sub-desc">Play a YouTube video, then press Test. It checks that muted apps move and that OBS would still hear them.</span><span class="sub-desc rec-live" id="recording-test-msg"></span></span><div class="val"></div><button type="button" class="apply" id="recording-test-btn">Test</button></div>
+                  <div class="setrow recrow"><span class="l"><span class="step-n">?</span>Apps silent all the time?<span class="sub-desc">If music or other apps stay silent even when you're not muted (while a Discord screen share still hears them), Windows still has them on the recording output. GD Quiet checks for this every 30 seconds; this checks every app now.</span></span><div class="val"></div><button type="button" class="apply" id="release-stuck-btn">Move stuck apps back</button></div>
+                </div>
+                <div class="togrow beta-row" id="game-audio-row">
+                  <div><span>Hear Geometry Dash only in recordings <span class="beta-tag">Beta</span></span><span class="sub-desc">Geometry Dash plays on your recording output instead of your headphones: OBS still records its music and sounds, but you don't hear them. It's all of Geometry Dash's sound (Windows can't split music from sound effects). Off by default.</span>
+                    <span class="beta-warn"><b>Needs:</b> steps 1, 2 and 4 above done (a recording output, and an <b>Audio Output Capture</b> of it in OBS). The steps show up when this is on. It works with <b>Keep audio in recordings</b> off: then only Geometry Dash goes to OBS, and muted apps are still silenced completely. Check a test recording before a real run: if OBS isn't capturing the recording output, the game's sound won't be in your video. List rules (Pointercrate, AREDL) ask for audible clicks in the video and raw footage, so keep your clicks recorded too. <b>Discord screen share still hears Geometry Dash:</b> Discord takes the sound straight from the game, and anything that silences it there silences OBS too. To keep it out of your stream, turn off <b>Sound</b> (or <b>Share Audio</b>) in Discord's screen share settings before you go live.</span>
+                    <span class="sub-desc rec-live" id="game-audio-status"></span></div>
+                  <button type="button" class="toggle" data-bool-key="hide_game_audio" aria-label="Hear Geometry Dash only in recordings"></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="view" id="view-backup">
+        <div class="page-head">
+          <h1>Backup</h1>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+
+        <div class="cols-even">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Back up and move</div>
+              <div class="panel pad bk">
+                <p class="sub-desc">Save your settings, levels, rules, goals, runs, deaths, FPS stats and heart-rate history in one file. Import it on another PC, or after reinstalling Windows. Sign-ins, passwords and audio devices stay on each PC.</p>
+                <div class="row-btns">
+                  <button type="button" class="btn primary sm" id="bk-export">Export backup</button>
+                  <button type="button" class="btn ghost sm" id="bk-import">Import backup</button>
+                </div>
+                <div class="bk-msg" id="bk-msg" role="status"></div>
+                <div class="bk-confirm" id="bk-confirm" hidden>
+                  <p class="bk-confirm-head" id="bk-confirm-head"></p>
+                  <ul class="bk-list" id="bk-confirm-list"></ul>
+                  <p class="sub-desc">Importing replaces this PC's settings, levels and stats with the backup's, and GD Quiet restarts to do it. What's here now is kept in a folder next to your settings, in case you want it back. If you're signed in with Discord, levels already in your account keep your account's version.</p>
+                  <div class="row-btns">
+                    <button type="button" class="btn danger sm" id="bk-confirm-btn">Import and restart</button>
+                    <button type="button" class="btn ghost sm" id="bk-cancel-btn">Cancel</button>
+                  </div>
+                </div>
+                <div class="bk-pending" id="bk-pending" hidden>
+                  <span>A backup will be imported the next time GD Quiet starts.</span>
+                  <button type="button" class="btn ghost sm" id="bk-undo-btn">Don't import it</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Configuration file</div>
+              <div class="panel pad">
+                <div class="path-row">
+                  <div class="path" id="config-path-box"></div>
+                  <button type="button" class="btn ghost sm" id="open-config-btn">Open folder</button>
+                  <button type="button" class="btn danger sm" id="reset-defaults-btn">Reset to defaults</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="view" id="view-report">
+        <div class="page-head">
+          <h1>Report a bug</h1>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+
+        <div class="page-narrow">
+          <div class="stack">
             <div class="panel-group">
               <div class="panel-title">Report a bug</div>
               <div class="panel pad">
                 <div class="report-row">
                   <p class="report-desc">Something broken, lagging or not muting? Tell GD Quiet's developer what happened, add screenshots, and send the diagnostics with it so it can be fixed. Nothing is sent until you click Send.</p>
-                  <button type="button" class="btn primary sm" id="bug-open-btn">Report a bug</button>
+                  <div class="report-btns">
+                    <button type="button" class="btn primary sm" id="bug-open-btn">Report a bug</button>
+                    <button type="button" class="btn ghost sm" id="copy-diag-btn">Copy diagnostics</button>
+                  </div>
                 </div>
                 <div class="report-status" id="report-status" role="status"></div>
               <div class="togrow report-share">
@@ -1786,8 +1887,69 @@
             </div>
           </div>
         </div>
+      </section>
+      <section class="view" id="view-dev">
+        <div class="page-head">
+          <h1>Developer</h1>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
 
-
+        <div class="cols-even">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Live</div>
+              <div class="panel pad dev-kvs">
+                <div class="dev-kv"><span>Version</span><b id="dev-version" data-no-i18n></b></div>
+                <div class="dev-kv"><span>Status</span><b id="dev-status" data-no-i18n></b></div>
+                <div class="dev-kv"><span>Watching</span><b id="dev-watching"></b></div>
+                <div class="dev-kv"><span>Reading</span><b id="dev-pct"></b></div>
+                <div class="dev-kv"><span>What it sees</span><b id="dev-read"></b></div>
+                <div class="dev-kv"><span>Read time</span><b id="dev-scan" data-no-i18n></b></div>
+                <div class="dev-kv"><span>Raw read</span><b id="dev-raw" data-no-i18n></b></div>
+                <div class="dev-kv"><span>Level</span><b id="dev-level"></b></div>
+                <div class="dev-kv"><span>Apps muted now</span><b id="dev-muted" data-no-i18n></b></div>
+                <div class="dev-kv"><span>Discord deafened</span><b id="dev-deafened"></b></div>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">Page</div>
+              <div class="panel pad">
+                <div class="togrow">
+                  <div><span>Right-click Inspect</span><span class="sub-desc">Right-click anywhere on GD Quiet's page and pick Inspect to open its DevTools. Read when GD Quiet opens.</span></div>
+                  <button type="button" class="toggle" data-bool-key="dev_inspect" aria-label="Right-click Inspect"></button>
+                </div>
+                <p class="sub-desc dev-note" id="dev-inspect-note" hidden></p>
+                <div class="row-btns">
+                  <button type="button" class="btn ghost sm" id="dev-reload">Reload page</button>
+                  <button type="button" class="btn danger sm" id="dev-off">Turn off developer settings</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Log</div>
+              <div class="panel pad">
+                <pre class="dev-pre" id="dev-log" data-no-i18n></pre>
+                <div class="row-btns">
+                  <button type="button" class="btn ghost sm" id="dev-log-copy">Copy log</button>
+                  <button type="button" class="btn ghost sm" id="dev-log-open">Open log file</button>
+                </div>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">Settings file</div>
+              <div class="panel pad">
+                <p class="sub-desc">What GD Quiet has saved, as it holds it now. Sign-ins, keys and passwords are hidden.</p>
+                <pre class="dev-pre" id="dev-settings" data-no-i18n></pre>
+                <div class="row-btns">
+                  <button type="button" class="btn ghost sm" id="dev-settings-copy">Copy settings</button>
+                  <button type="button" class="btn ghost sm" id="dev-open-folder">Open folder</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -1840,6 +2002,8 @@
 </div>
 
 <!-- The page script, in parts that share one scope: keep this order (app-start.js last). -->
+<div class="ctx-menu" id="nav-ctx" role="menu" hidden><button type="button" role="menuitem" id="nav-ctx-dev">Turn on developer settings</button></div>
+<div class="undo-toast" id="undo-toast" role="status" hidden><span id="undo-text"></span><button type="button" class="btn sm" id="undo-btn">Undo</button></div>
 <script src="app.js"></script>
 <script src="app-processing.js"></script>
 <script src="app-mixer.js"></script>
@@ -1856,6 +2020,8 @@
 <script src="app-backup.js"></script>
 <script src="app-practice.js"></script>
 <script src="app-goals.js"></script>
+<script src="app-dev.js"></script>
+<script src="app-nav.js"></script>
 <script src="app-lang-es.js"></script>
 <script src="app-lang-pt.js"></script>
 <script src="app-i18n.js"></script>

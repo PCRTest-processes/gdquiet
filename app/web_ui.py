@@ -157,7 +157,10 @@ from app_deck import DeckMixin
 from app_backup import BackupMixin
 from app_practice import PracticeMixin
 from app_goals import GoalsMixin
-from app_categories import LevelCategoriesMixin, categories_of, level_category
+from app_mute_here import MuteHereMixin, mute_here_clash
+from app_undo import UndoMixin
+from app_dev import DevMixin, dev_inspect_on
+from app_categories import LevelCategoriesMixin, categories_of, category_settings, effective_profile, level_category
 
 
 UI_LANGUAGES = ("", "en", "es", "pt")
@@ -180,7 +183,8 @@ def windows_language() -> str:
 
 class GDQuietWebApp(
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
-    DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin,
+    DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
+    DevMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -415,6 +419,7 @@ class GDQuietWebApp(
             self._sync_local_server()   # Stream Deck links on their own
 
         self._apply_watch_toggle_hotkey()
+        self._apply_mute_here_hotkey()
         self._refresh_windows()
         self._refresh_target_windows()
 
@@ -534,7 +539,7 @@ class GDQuietWebApp(
         """
         end: float | None = None
         key = self._active_level_key
-        profile = (cfg.get("level_profiles") or {}).get(key) if key else None
+        profile = effective_profile(cfg, (cfg.get("level_profiles") or {}).get(key) if key else None)
         if isinstance(profile, dict) and profile_enabled(profile) and profile_threshold(profile) is not None:
             if profile_mutes_to_end(profile):
                 return None   # this level: muted to the end
@@ -916,6 +921,8 @@ class GDQuietWebApp(
             "capture_short": capture_short,
             "region_description": self._describe_region_mode(),
             "watch_hotkey_status": self._watch_hotkey_status,
+            "mute_here_hotkey_status": self._mute_here_status,
+            "undo": self._undo_state(),
             # Hotkeys saved before GD's keys were refused: shown as warnings.
             "hotkey_warnings": {
                 "deafen": hotkey_problem(cfg_copy.get("deafen_hotkey"), "deafen"),
@@ -939,6 +946,7 @@ class GDQuietWebApp(
             "level_sync": self.level_sync.to_state(),
             "levels": self._levels_state(cfg_copy),
             "level_categories": categories_of(cfg_copy),
+            "level_category_settings": {c: category_settings(cfg_copy, c) for c in categories_of(cfg_copy)},
             "difficulties": [
                 {
                     "id": d,
@@ -1024,7 +1032,8 @@ class GDQuietWebApp(
     PAGE_NEVER_SETS = ("level_profiles", "rules", "recording_output_history", "routed_apps_history", "stats_install_id",
                        "heart_ble_address", "heart_ble_name", "heart_widget_host", "google_refresh_enc",
                        "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
-                       "rules_webhook_enc", "deck_token", "level_categories")
+                       "rules_webhook_enc", "deck_token", "level_categories", "mute_here_hotkey",
+                       "level_category_settings")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
         self._clear_input_error()
@@ -1114,7 +1123,7 @@ class GDQuietWebApp(
             value = int(round(clamped)) if is_int else round(clamped, 3)
         if key == "mute_at_percent":
             return self.set_threshold(value)   # with each level's own %, it's the level's
-        if key not in ("deafen_hotkey", "watch_toggle_hotkey"):
+        if key not in ("deafen_hotkey", "watch_toggle_hotkey", "mute_here_hotkey"):
             log().info("Setting changed: %s = %r", key, value)
 
         with self.cfg_lock:
@@ -1274,7 +1283,8 @@ class GDQuietWebApp(
             self._watch_hotkey_status = status
 
     def set_watch_hotkey(self, spec: dict[str, Any]) -> dict[str, Any]:
-        problem = hotkey_problem(spec, "watch")
+        with self.cfg_lock:
+            problem = hotkey_problem(spec, "watch") or mute_here_clash(self.cfg, spec, "watch")
         if problem:
             self._footer_message = problem
             return self.get_state()
@@ -1292,10 +1302,13 @@ class GDQuietWebApp(
         return self.get_state()
 
     def set_deafen_hotkey(self, spec: dict[str, Any]) -> dict[str, Any]:
-        problem = hotkey_problem(spec, "deafen")
+        with self.cfg_lock:
+            clash = mute_here_clash(self.cfg, spec, "deafen")
+        problem = hotkey_problem(spec, "deafen") or clash
         if problem:
             self._footer_message = problem
-            log().info("Refused Discord hotkey %s: it's a Geometry Dash key", spec.get("label") if isinstance(spec, dict) else spec)
+            log().info("Refused Discord hotkey %s: %s", spec.get("label") if isinstance(spec, dict) else spec,
+                       "it's the Mute from here hotkey" if clash else "it's a Geometry Dash key")
             return self.get_state()
         with self.cfg_lock:
             self.cfg["deafen_hotkey"] = spec
@@ -1815,8 +1828,8 @@ class GDQuietWebApp(
             self._save_cfg()
 
     def _active_level_pct(self, cfg_copy: dict[str, Any]) -> float | None:
-        """The % of the level being played, if it's switched on and has one."""
-        profile = (cfg_copy.get("level_profiles") or {}).get(self._active_level_key)
+        """The % of the level being played (or its category's), if it's switched on and has one."""
+        profile = effective_profile(cfg_copy, (cfg_copy.get("level_profiles") or {}).get(self._active_level_key))
         if isinstance(profile, dict) and profile_enabled(profile):
             return profile_threshold(profile)
         return None
@@ -1828,7 +1841,7 @@ class GDQuietWebApp(
                 return f"Not muting: {self._active_level_name} is {name}, not a demon"
         if not self._own_level_pct_only(cfg_copy):
             return ""
-        profile = (cfg_copy.get("level_profiles") or {}).get(self._active_level_key)
+        profile = effective_profile(cfg_copy, (cfg_copy.get("level_profiles") or {}).get(self._active_level_key))
         if isinstance(profile, dict) and profile_enabled(profile):
             pct = profile_threshold(profile)
             if pct is None:
@@ -2662,6 +2675,7 @@ class GDQuietWebApp(
         self._stop_obs_overlay(persist=False)
         self._apply_window_preferences()
         self._apply_watch_toggle_hotkey()
+        self._apply_mute_here_hotkey()
         self._refresh_windows()
         self._refresh_target_windows()
         self._footer_message = "All settings reset to defaults. Your levels and connected accounts were kept."
@@ -2709,6 +2723,7 @@ class GDQuietWebApp(
             self.global_hotkey.stop()
         except Exception:
             pass
+        self._stop_mute_here_hotkey()
         try:
             self.obs_overlay_server.stop()
         except Exception:
@@ -2883,6 +2898,15 @@ class WebApi:
     def clear_watch_hotkey(self) -> dict[str, Any]:
         return self._app.clear_watch_hotkey()
 
+    def undo_last(self, undo_id: Any) -> dict[str, Any]:
+        return self._app.undo_last(undo_id)
+
+    def set_mute_here_hotkey(self, spec: dict[str, Any]) -> dict[str, Any]:
+        return self._app.set_mute_here_hotkey(spec)
+
+    def clear_mute_here_hotkey(self) -> dict[str, Any]:
+        return self._app.clear_mute_here_hotkey()
+
     def set_deafen_hotkey(self, spec: dict[str, Any]) -> dict[str, Any]:
         return self._app.set_deafen_hotkey(spec)
 
@@ -3006,6 +3030,13 @@ class WebApi:
     def set_level_category(self, keys: Any, name: str) -> dict[str, Any]:
         keys = _text(keys) if isinstance(keys, str) else [_text(k) for k in keys or [] if isinstance(k, str)][:2000]
         return self._app.set_level_category(keys, _text(name))
+
+    def set_level_category_threshold(self, name: str, pct: Any) -> dict[str, Any]:
+        return self._app.set_level_category_settings(_text(name), pct=_text(pct) if pct is not None else "", which="pct")
+
+    def set_level_category_apps(self, name: str, apps: Any) -> dict[str, Any]:
+        apps = [_text(a) for a in apps if isinstance(a, str)][:200] if isinstance(apps, list) else None
+        return self._app.set_level_category_settings(_text(name), apps=apps, which="apps")
 
     def set_level_favorite(self, key: str, favorite: bool) -> dict[str, Any]:
         return self._app.set_level_favorite(_text(key), favorite)
@@ -3164,6 +3195,14 @@ class WebApi:
     def open_config_folder(self) -> None:
         self._app.open_config_folder()
 
+    # ---- Developer tab ----
+
+    def get_dev_info(self) -> dict[str, Any]:
+        return self._app.get_dev_info()
+
+    def open_log_file(self) -> dict[str, Any]:
+        return self._app.open_log_file()
+
     def reset_defaults(self) -> dict[str, Any]:
         return self._app.reset_defaults()
 
@@ -3243,10 +3282,15 @@ def run_web_app() -> None:
         os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"{existing} {flags}".strip()
 
     storage = str(app_data_dir() / "webview")
+    # Developer tab > Inspect: right-click > Inspect on the page, without the DevTools
+    # window opening by itself at every start.
+    inspect = dev_inspect_on(app.cfg)
+    app._dev_inspect_at_start = inspect
+    webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False
     try:
         webview.start(
             gui="edgechromium",
-            debug=False,
+            debug=inspect,
             storage_path=storage,
             icon=str(ico_path) if ico_path.is_file() else None,
         )
