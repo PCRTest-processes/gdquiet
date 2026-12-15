@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.9.3"
+APP_VERSION = "7.9.4"
 PATCH_NOTES = """
-- Levels: hide categories you don't need to see with Hide on the category. Show them again from the line under your levels. Hidden levels still mute as usual, and search still finds them
+- The OBS overlay has a calmer new design: the level and its details on the left, a large % on the right, a thin bar showing where it mutes, and a slim strip that turns red while muted
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
