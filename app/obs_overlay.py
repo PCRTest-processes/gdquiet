@@ -353,7 +353,21 @@ class OverlayServer:
                     return
                 self._send_json(404, {"error": "Not found"})
 
+            def _read_body(self) -> bytes | None:
+                """The request's body, read before any answer: answering with it unread made
+                Windows reset the connection, so the other side got "connection aborted"
+                instead of the answer. None if it's too big for a control request."""
+                try:
+                    length = int(self.headers.get("Content-Length", "0") or 0)
+                except ValueError:
+                    return None
+                if length <= 0:
+                    return b""
+                data = self.rfile.read(min(length, 65536))
+                return data if length <= 2048 else None
+
             def do_POST(self) -> None:
+                body = self._read_body()
                 if not self._is_local_host():
                     self._send_json(403, {"error": "Local control endpoint only"})
                     return
@@ -373,10 +387,9 @@ class OverlayServer:
                         self._send_json(403, {"error": "Cross-origin controls are not allowed"})
                         return
                 try:
-                    length = int(self.headers.get("Content-Length", "0"))
-                    if length <= 0 or length > 2048:
+                    if not body:
                         raise ValueError("Invalid request size")
-                    payload = json.loads(self.rfile.read(length))
+                    payload = json.loads(body)
                     if not isinstance(payload, dict) or not owner._valid_control(payload):
                         raise ValueError("Invalid control request")
                 except (ValueError, json.JSONDecodeError):
