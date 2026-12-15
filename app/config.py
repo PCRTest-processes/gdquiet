@@ -229,6 +229,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Settings > Sidebar > UI tabs: "default" (the usual tabs) or "ultimate" (adds the
     # Practice and Goals tabs).
     "ui_tabs": "default",
+    # Settings > Sidebar > UI style: "classic" (the look from before 7.9.0) or "new"
+    # (7.9.0's: the Overview's Now panel, a thinner sidebar, settings that save themselves).
+    "ui_style": "classic",
     # Right-click Settings in the sidebar > Developer settings: adds the Developer tab
     # under Settings (live readout, GD Quiet's log, the settings file).
     "dev_settings": False,

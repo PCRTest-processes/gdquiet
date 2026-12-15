@@ -12,6 +12,8 @@ function applyState(state) {
   const threshold = Math.round(Number(cfg.mute_at_percent ?? 50));
   const nApps = (cfg.selected_apps || []).length;
 
+  renderUiStyle(cfg);
+
   // Sidebar
   $("app-version").textContent = "v" + (state.app_version || "");
   $("nav-apps-label").textContent = audioMode === "duck" ? "Apps to duck" : "Apps to mute";
@@ -604,6 +606,38 @@ function uiTabsBind() {
     await mutate((a) => a.set_setting("ui_tabs", $("set-ui-tabs").value));
     flashSaved();
   });
+  $("set-ui-style").addEventListener("change", async () => {
+    await mutate((a) => a.set_setting("ui_style", $("set-ui-style").value));
+    flashSaved();
+  });
+}
+
+// ---- Settings > Sidebar > UI style: Classic (the look from before 7.9.0, the default) or New ----
+function uiClassic(cfg) {
+  return ((cfg || (latestState && latestState.cfg) || {}).ui_style || "classic") !== "new";
+}
+
+let uiStyleShown = "";
+function renderUiStyle(cfg) {
+  const sel = $("set-ui-style");
+  const classic = uiClassic(cfg);
+  if (document.activeElement !== sel) sel.value = classic ? "classic" : "new";
+  const style = classic ? "classic" : "new";
+  if (uiStyleShown === style) return;
+  uiStyleShown = style;
+  document.body.classList.toggle("ui-classic", classic);
+  // Classic: Discord sign-in in the sidebar and the reading test on the Overview.
+  // New: sign-in on Settings, the test on Screen capture.
+  const acct = $("account");
+  if (classic) $("sidebar-bottom").prepend(acct);
+  else $("acct-slot").appendChild(acct);
+  $("set-account-group").hidden = classic;
+  (classic ? $("view-overview") : $("view-capture")).appendChild($("test-group"));
+  // Levels: Classic shows the settings and the Eclipse steps as they were (never folded).
+  $("lvl-settings").open = classic;
+  if (classic) $("lvl-setup").open = true;
+  delete $("lvl-setup").dataset.touched;
+  levelsSignature = "";   // redraw the level rows in this style
 }
 
 function renderSidebarTabs(cfg) {

@@ -165,6 +165,7 @@ from app_categories import LevelCategoriesMixin, categories_of, category_setting
 
 UI_LANGUAGES = ("", "en", "es", "pt")
 UI_TABS = ("default", "ultimate")
+UI_STYLES = ("classic", "new")
 _WINDOWS_LANGUAGE: list[str] = []
 
 
@@ -1105,6 +1106,8 @@ class GDQuietWebApp(
         if key == "language" and value not in UI_LANGUAGES:
             return self.get_state()
         if key == "ui_tabs" and value not in UI_TABS:
+            return self.get_state()
+        if key == "ui_style" and value not in UI_STYLES:
             return self.get_state()
         if key == "audio_mode" and value not in ("mute", "duck"):
             return self.get_state()

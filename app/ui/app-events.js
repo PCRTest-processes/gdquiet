@@ -562,7 +562,10 @@ function bindEvents() {
       setApplyState(key, inp.value.trim() === saved() ? "" : "edit");
     });
     inp.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") inp.blur();
+      if (e.key === "Enter") {
+        inp.dataset.enter = "1";
+        inp.blur();
+      }
       if (e.key === "Escape") {
         inp.value = saved();
         setApplyState(key, "");
@@ -570,6 +573,9 @@ function bindEvents() {
       }
     });
     inp.addEventListener("change", async () => {
+      const byEnter = inp.dataset.enter === "1";
+      delete inp.dataset.enter;
+      if (uiClassic() && !byEnter) return;   // Classic: Enter or Apply saves (as before 7.9.0)
       const raw = inp.value.trim();
       if (raw === saved()) {
         setApplyState(key, "");
@@ -751,6 +757,24 @@ function bindEvents() {
   });
   $("recording-test-btn").addEventListener("click", async () => {
     await mutate((a) => a.run_recording_test());
+  });
+  // Classic's Apply buttons (New hides them: its settings save themselves).
+  document.querySelectorAll(".view button.apply[data-apply-key]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const key = btn.dataset.applyKey;
+      const sel = { audio_mode: "set-audio-mode", fade_in_mode: "set-fade-mode" }[key];
+      if (sel) {
+        await mutate((a) => a.set_setting(key, $(sel).value));
+        flashSaved();
+        return;
+      }
+      const inp = document.querySelector(`.view input[data-num-key="${key}"]`);
+      if (!inp) return;
+      const val = parseFloat(inp.value);
+      // Not a number: send it anyway, so GD Quiet says "That needs to be a number."
+      await mutate((a) => a.set_setting(key, Number.isNaN(val) ? inp.value : val));
+      if (!Number.isNaN(val)) flashSaved();
+    });
   });
   $("set-audio-mode").addEventListener("change", async (e) => {
     await mutate((a) => a.set_setting("audio_mode", e.target.value));

@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark" />
 <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body class="ui-classic">
 <div class="titlebar">
   <div class="tb-drag pywebview-drag-region">
     <div class="tb-name"><img class="tb-icon" src="logo.png" alt="" /><b>GD Quiet</b></div>
@@ -140,7 +140,7 @@
     </nav>
     </div>
 
-    <div class="sidebar-bottom">
+    <div class="sidebar-bottom" id="sidebar-bottom">
       <div class="status-box">
         <div class="status-top">
           <span class="watcher-head" id="watcher-head"><span class="dot"></span><span id="watcher-state-txt">Watching</span></span>
@@ -627,7 +627,7 @@
             </div>
           </div>
         </div>
-        <div class="panel-group" style="margin-top:14px">
+        <div class="panel-group" id="test-group" style="margin-top:14px">
           <div class="panel-head-row">
             <div class="panel-title" id="test-title">30-second reading test</div>
             <button type="button" class="btn primary sm" id="test-toggle-btn">Start 30s test</button>
@@ -1253,7 +1253,7 @@
                       <span class="beta-warn"><b>Needs:</b> OBS recording set up in <b>OBS › Settings › Output › Recording</b>: a <b>Recording Path</b> on a drive with room for a whole level's recording (a 6-hour level at normal quality is around 15-30 GB) and a format of MKV or Hybrid MP4 (so a crash doesn't lose the file). Clips are only cut when you leave the level (not straight away), and only while OBS stays open.</span></div>
                     <button type="button" class="toggle" data-bool-key="obs_clip_long_attempts" aria-label="Clip attempts from your recording"></button>
                   </div>
-                  <div class="setrow clip-row"><span class="l">OBS WebSocket port<span class="sub-desc">OBS: Tools &rsaquo; WebSocket Server Settings &rsaquo; Enable WebSocket server. The port is shown there (4455 unless you changed it).</span></span><div class="val"><input class="inp" data-num-key="obs_ws_port" inputmode="numeric" /></div><span class="apply-state" data-state-for="obs_ws_port" role="status"></span></div>
+                  <div class="setrow clip-row"><span class="l">OBS WebSocket port<span class="sub-desc">OBS: Tools &rsaquo; WebSocket Server Settings &rsaquo; Enable WebSocket server. The port is shown there (4455 unless you changed it).</span></span><div class="val"><input class="inp" data-num-key="obs_ws_port" inputmode="numeric" /></div><button type="button" class="apply" data-apply-key="obs_ws_port">Apply</button><span class="apply-state" data-state-for="obs_ws_port" role="status"></span></div>
                   <div class="setrow clip-row"><span class="l">OBS WebSocket password<span class="sub-desc" id="clip-pass-desc">From Show Connect Info in the same window. Saved encrypted to your Windows account.</span></span><div class="val"><input class="inp clip-pass" id="clip-pass" type="password" autocomplete="off" placeholder="Not set" aria-label="OBS WebSocket password" /></div><button type="button" class="apply" id="clip-pass-btn">Save</button></div>
                   <div class="clip-test">
                     <div class="clip-test-text"><span id="clip-test-title">Also turn on OBS's Replay Buffer</span><span class="sub-desc" id="clip-test-desc">OBS: Settings &rsaquo; Output &rsaquo; Replay Buffer. Test connects to OBS and starts the Replay Buffer if it's off.</span><span class="sub-desc clip-status" id="clip-status"></span></div>
@@ -1637,9 +1637,9 @@
 
         <div class="cols-even">
           <div class="stack">
-            <div class="panel-group">
+            <div class="panel-group" id="set-account-group">
               <div class="panel-title">Discord account</div>
-              <div class="panel pad acct-panel">
+              <div class="panel pad acct-panel" id="acct-slot">
                 <p class="sub-desc">Sign in to sync your levels between PCs.</p>
             <div class="account" id="account">
               <div class="acct-in" id="acct-in" hidden>
@@ -1663,13 +1663,13 @@
             <div class="panel-group">
               <div class="panel-title">Trigger &amp; muting</div>
               <div class="panel pad-rows">
-                <div class="setrow"><span class="l">Audio action threshold</span><div class="val"><input class="inp" data-num-key="mute_at_percent" /><span class="unit">%</span></div><span class="apply-state" data-state-for="mute_at_percent" role="status"></span></div>
-                <div class="setrow" title="Mute zone: audio comes back once you reach this %. 0 keeps it muted to the end. Each level can set its own on the Levels tab."><span class="l">Unmute again at (0 = off)</span><div class="val"><input class="inp" data-num-key="mute_until_percent" /><span class="unit">%</span></div><span class="apply-state" data-state-for="mute_until_percent" role="status"></span></div>
-                <div class="setrow"><span class="l">Audio action</span><div class="val"><div class="select-sm"><select class="inp" id="set-audio-mode"><option value="mute">Mute</option><option value="duck">Duck</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><span class="apply-state" data-state-for="audio_mode" role="status"></span></div>
-                <div class="setrow"><span class="l">Fade before threshold</span><div class="val"><div class="select-sm"><select class="inp" id="set-fade-mode"><option value="off">Off</option><option value="slow">Slow (15%)</option><option value="fast">Fast (5%)</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><span class="apply-state" data-state-for="fade_in_mode" role="status"></span></div>
-                <div class="setrow"><span class="l">Ducked app volume<span class="sub-desc">Each app can have its own level on the <button type="button" class="link-btn" data-nav="mixer">Audio mixer</button> tab.</span></span><div class="val"><input class="inp" data-num-key="ducking_volume" /><span class="unit">%</span></div><span class="apply-state" data-state-for="ducking_volume" role="status"></span></div>
-                <div class="setrow"><span class="l">Restore delay after death / exit</span><div class="val"><input class="inp" data-num-key="missing_timeout_s" /><span class="unit">sec</span></div><span class="apply-state" data-state-for="missing_timeout_s" role="status"></span></div>
-                <div class="setrow"><span class="l">Re-enforce interval (new streams)</span><div class="val"><input class="inp" data-num-key="remute_interval_s" /><span class="unit">sec</span></div><span class="apply-state" data-state-for="remute_interval_s" role="status"></span></div>
+                <div class="setrow"><span class="l">Audio action threshold</span><div class="val"><input class="inp" data-num-key="mute_at_percent" /><span class="unit">%</span></div><button type="button" class="apply" data-apply-key="mute_at_percent">Apply</button><span class="apply-state" data-state-for="mute_at_percent" role="status"></span></div>
+                <div class="setrow" title="Mute zone: audio comes back once you reach this %. 0 keeps it muted to the end. Each level can set its own on the Levels tab."><span class="l">Unmute again at (0 = off)</span><div class="val"><input class="inp" data-num-key="mute_until_percent" /><span class="unit">%</span></div><button type="button" class="apply" data-apply-key="mute_until_percent">Apply</button><span class="apply-state" data-state-for="mute_until_percent" role="status"></span></div>
+                <div class="setrow"><span class="l">Audio action</span><div class="val"><div class="select-sm"><select class="inp" id="set-audio-mode"><option value="mute">Mute</option><option value="duck">Duck</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><button type="button" class="apply" data-apply-key="audio_mode">Apply</button><span class="apply-state" data-state-for="audio_mode" role="status"></span></div>
+                <div class="setrow"><span class="l">Fade before threshold</span><div class="val"><div class="select-sm"><select class="inp" id="set-fade-mode"><option value="off">Off</option><option value="slow">Slow (15%)</option><option value="fast">Fast (5%)</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><button type="button" class="apply" data-apply-key="fade_in_mode">Apply</button><span class="apply-state" data-state-for="fade_in_mode" role="status"></span></div>
+                <div class="setrow"><span class="l">Ducked app volume<span class="sub-desc">Each app can have its own level on the <button type="button" class="link-btn" data-nav="mixer">Audio mixer</button> tab.</span></span><div class="val"><input class="inp" data-num-key="ducking_volume" /><span class="unit">%</span></div><button type="button" class="apply" data-apply-key="ducking_volume">Apply</button><span class="apply-state" data-state-for="ducking_volume" role="status"></span></div>
+                <div class="setrow"><span class="l">Restore delay after death / exit</span><div class="val"><input class="inp" data-num-key="missing_timeout_s" /><span class="unit">sec</span></div><button type="button" class="apply" data-apply-key="missing_timeout_s">Apply</button><span class="apply-state" data-state-for="missing_timeout_s" role="status"></span></div>
+                <div class="setrow"><span class="l">Re-enforce interval (new streams)</span><div class="val"><input class="inp" data-num-key="remute_interval_s" /><span class="unit">sec</span></div><button type="button" class="apply" data-apply-key="remute_interval_s">Apply</button><span class="apply-state" data-state-for="remute_interval_s" role="status"></span></div>
 
                 <div class="togrow"><span>Restore audio &amp; undeafen as soon as you die</span><button type="button" class="toggle" data-bool-key="unmute_on_death" aria-label="Restore audio and undeafen as soon as you die"></button></div>
                 <div class="togrow">
@@ -1698,7 +1698,7 @@
               <div class="panel-title">Discord &amp; levels</div>
               <div class="panel pad-rows">
                 <div class="togrow"><span>Enable Discord auto-deafen</span><button type="button" class="toggle" data-bool-key="auto_deafen" aria-label="Enable Discord auto-deafen"></button></div>
-                <div class="setrow"><span class="l">Discord hotkey toggle cooldown</span><div class="val"><input class="inp" data-num-key="discord_cooldown_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="discord_cooldown_ms" role="status"></span></div>
+                <div class="setrow"><span class="l">Discord hotkey toggle cooldown</span><div class="val"><input class="inp" data-num-key="discord_cooldown_ms" /><span class="unit">ms</span></div><button type="button" class="apply" data-apply-key="discord_cooldown_ms">Apply</button><span class="apply-state" data-state-for="discord_cooldown_ms" role="status"></span></div>
                 <div class="togrow">
                   <div><span>Per-level profiles from Eclipse label</span><span class="sub-desc">Reads the Eclipse {levelName} ({levelID}) label to load each level's settings. Adds a Levels tab to the sidebar.</span></div>
                   <button type="button" class="toggle" data-bool-key="level_label_enabled" aria-label="Read level name from Eclipse label"></button>
@@ -1796,16 +1796,17 @@
               <div class="panel-title">OCR &amp; screen capture</div>
               <div class="panel pad-rows">
                 <div class="togrow"><span>Enable screen percentage watching</span><button type="button" class="toggle" data-bool-key="watch_enabled" aria-label="Enable screen percentage watching"></button></div>
-                <div class="setrow"><span class="l">Scan interval while playing</span><div class="val"><input class="inp" data-num-key="scan_interval_playing_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="scan_interval_playing_ms" role="status"></span></div>
-                <div class="setrow"><span class="l">Scan interval in menus / idle</span><div class="val"><input class="inp" data-num-key="scan_interval_idle_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="scan_interval_idle_ms" role="status"></span></div>
-                <div class="setrow"><span class="l">Live preview refresh interval</span><div class="val"><input class="inp" data-num-key="preview_interval_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="preview_interval_ms" role="status"></span></div>
-                <div class="setrow"><span class="l">Screen test duration</span><div class="val"><input class="inp" data-num-key="test_duration_s" /><span class="unit">sec</span></div><span class="apply-state" data-state-for="test_duration_s" role="status"></span></div>
+                <div class="setrow"><span class="l">Scan interval while playing</span><div class="val"><input class="inp" data-num-key="scan_interval_playing_ms" /><span class="unit">ms</span></div><button type="button" class="apply" data-apply-key="scan_interval_playing_ms">Apply</button><span class="apply-state" data-state-for="scan_interval_playing_ms" role="status"></span></div>
+                <div class="setrow"><span class="l">Scan interval in menus / idle</span><div class="val"><input class="inp" data-num-key="scan_interval_idle_ms" /><span class="unit">ms</span></div><button type="button" class="apply" data-apply-key="scan_interval_idle_ms">Apply</button><span class="apply-state" data-state-for="scan_interval_idle_ms" role="status"></span></div>
+                <div class="setrow"><span class="l">Live preview refresh interval</span><div class="val"><input class="inp" data-num-key="preview_interval_ms" /><span class="unit">ms</span></div><button type="button" class="apply" data-apply-key="preview_interval_ms">Apply</button><span class="apply-state" data-state-for="preview_interval_ms" role="status"></span></div>
+                <div class="setrow"><span class="l">Screen test duration</span><div class="val"><input class="inp" data-num-key="test_duration_s" /><span class="unit">sec</span></div><button type="button" class="apply" data-apply-key="test_duration_s">Apply</button><span class="apply-state" data-state-for="test_duration_s" role="status"></span></div>
               </div>
             </div>
             <div class="panel-group">
               <div class="panel-title">Sidebar</div>
               <div class="panel pad">
                 <div class="setrow langrow"><span class="l">UI tabs<span class="sub-desc">Expanded adds Practice and Goals under Levels.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-ui-tabs" aria-label="UI tabs"><option value="default">Default</option><option value="ultimate">Expanded</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="setrow langrow"><span class="l">UI style<span class="sub-desc">Classic is the look from before 7.9.0. New has a live panel on the Overview, a thinner sidebar and settings that save themselves.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-ui-style" aria-label="UI style"><option value="classic">Classic</option><option value="new">New</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
                 <p class="sub-desc side-desc">Pick which tabs show on the left. Hidden tabs keep working: their settings still apply. Overview and Settings always show.</p>
                 <div id="side-tabs"></div>
               </div>

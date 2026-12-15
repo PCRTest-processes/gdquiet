@@ -1326,3 +1326,30 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 .lvl-menu button.danger{color:var(--red)}
 .lvl-menu button.armed{color:#fff;background:var(--red);font-weight:600}
 
+/* ---------- Settings > Sidebar > UI style: Classic (the look from before 7.9.0) ----------
+   New is the look above; body.ui-classic puts back 7.8.2's. */
+body:not(.ui-classic) .setrow .apply{display:none}
+.ui-classic .apply-state{display:none}
+.ui-classic .setrow:has(.apply-state){grid-template-columns:minmax(0,1fr) 108px 48px}
+.ui-classic .app{grid-template-columns:208px minmax(0,1fr)}
+.ui-classic .sidebar{justify-content:space-between;gap:12px;overflow-x:hidden;overflow-y:auto}
+.ui-classic .side-scroll{flex:none;min-height:auto;overflow:visible}
+.ui-classic .sidebar-bottom{margin-top:auto}
+.ui-classic nav{gap:3px}
+.ui-classic nav button{gap:9px;height:35px;padding:0 11px}
+.ui-classic .badge{padding:1px 6px}
+.ui-classic nav button.nav-sub{height:30px;padding-left:30px}
+.ui-classic nav button.nav-sub.nav-orphan{height:35px;padding-left:11px}
+.ui-classic .nav-group > button:not(.nav-caret){padding-right:34px}
+.ui-classic nav button.nav-caret{right:5px;top:6px;width:23px;height:23px}
+.ui-classic .ver span,.ui-classic .stats b,.ui-classic .app-exe,.ui-classic .select select,.ui-classic .ch-exe{font-family:var(--mono)}
+.ui-classic .ch-exe{font-size:9.5px}
+.ui-classic .now,.ui-classic .lvl-cols{display:none}
+.ui-classic .lvl-settings{margin:0;border:0;background:none}
+.ui-classic .lvl-settings > summary{display:none}
+.ui-classic .lvl-settings > .lvl-how{margin:0 0 10px}
+.ui-classic .lvl-settings > .lvl-auto{margin:0}
+.ui-classic .lvl-settings > .lvl-auto:first-of-type{border-top:1px solid var(--line)}
+.ui-classic details.fold > summary{pointer-events:none;cursor:default}
+.ui-classic details.fold > summary::before{display:none}
+
