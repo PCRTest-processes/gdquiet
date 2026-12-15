@@ -326,6 +326,17 @@ let closedCats = new Set();
 try {
   closedCats = new Set(JSON.parse(localStorage.getItem("gdq-closed-categories") || "[]"));
 } catch (_) {}
+// Categories you hid (Hide on a category): not listed and no chip, until you show them
+// again from the line under the list. Search still finds their levels. Kept on this PC.
+let hiddenCats = new Set();
+try {
+  hiddenCats = new Set(JSON.parse(localStorage.getItem("gdq-hidden-categories") || "[]"));
+} catch (_) {}
+function saveHiddenCats() {
+  try {
+    localStorage.setItem("gdq-hidden-categories", JSON.stringify([...hiddenCats]));
+  } catch (_) {}
+}
 let levelSelectMode = false;
 const pickedLevels = new Set();
 let renamingCat = null;
@@ -516,7 +527,9 @@ function levelCategories() {
 
 // The filters, then one per category (its name is yours: never translated).
 function levelFilterList() {
-  return LEVEL_FILTERS.concat(levelCategories().map((c) => ["cat:" + c, c, (l) => l.category === c, true]));
+  return LEVEL_FILTERS.concat(levelCategories()
+    .filter((c) => !hiddenCats.has(c) || levelFilter === "cat:" + c)
+    .map((c) => ["cat:" + c, c, (l) => l.category === c, true]));
 }
 
 function renderLevelChips(allLevels) {
@@ -612,7 +625,7 @@ function renderLevels(allLevels) {
     JSON.stringify(levels) +
     "|" + armedDeleteKey + "|" + armedResetKey + "|" + query + "|" + levelFilter + "|" + (sortSel.value || how) + "|" + editingAppsKey + "|" + [...appsDraft].sort().join(",") +
     "|" + targets.map((t) => t.process_name).join(",") + "|" + [...openGroups].sort().join(",") +
-    "|" + JSON.stringify(cats) + "|" + [...closedCats].sort().join(",") + "|" + levelSelectMode + "|" + [...pickedLevels].sort().join(",") +
+    "|" + JSON.stringify(cats) + "|" + [...closedCats].sort().join(",") + "|" + [...hiddenCats].sort().join(",") + "|" + levelSelectMode + "|" + [...pickedLevels].sort().join(",") +
     "|" + renamingCat + "|" + armedCatDelete + "|" + JSON.stringify((latestState && latestState.level_category_settings) || {}) +
     "|" + [...catSettingsOpen].sort().join(",") + "|" + levelMenuKey;
   const typing =
@@ -716,6 +729,15 @@ function renderLevels(allLevels) {
         </div>${editingAppsKey === l.key ? renderAppsPicker(l, targets) : ""}`;
   };
 
+  // Hidden categories: a line under the list to show each one again.
+  const hiddenNow = cats.filter((c) => hiddenCats.has(c));
+  const hidBox = $("lvl-hidden-cats");
+  hidBox.hidden = !hiddenNow.length;
+  hidBox.innerHTML = hiddenNow.length
+    ? `<span>${hiddenNow.length === 1 ? "1 hidden category:" : `${hiddenNow.length} hidden categories:`}</span>` +
+      hiddenNow.map((c) => `<button type="button" class="lvl-chip cat" data-cat-unhide="${escapeHtml(c)}" title="Show it again"><span data-no-i18n>${escapeHtml(c)}</span><span class="n">Show</span></button>`).join("")
+    : "";
+
   // With categories (and not one category's filter): a section per category, folded
   // or open, then "No category". Startpos copies stay with their level.
   if (!cats.length || levelFilter.startsWith("cat:")) {
@@ -732,6 +754,7 @@ function renderLevels(allLevels) {
   list.innerHTML = [...sections.entries()]
     .map(([name, items]) => {
       if (!items.length && !(name && allShown)) return "";
+      if (name && hiddenCats.has(name) && !query) return "";   // hidden (search still finds its levels)
       const open = !closedCats.has(name) || Boolean(query) || items.some((r) => r.l.active);
       const label = name ? `<span class="lvl-cat-name" data-no-i18n>${escapeHtml(name)}</span>` : `<span class="lvl-cat-name">No category</span>`;
       let acts = "";
@@ -740,7 +763,7 @@ function renderLevels(allLevels) {
       } else if (name) {
         const armed = armedCatDelete === name;
         const at = cats.indexOf(name);
-        acts = `<button type="button" class="lvl-cat-act lvl-cat-move" data-cat-up title="Move up"${at <= 0 ? " disabled" : ""} aria-label="Move ${escapeHtml(name)} up"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg></button><button type="button" class="lvl-cat-act lvl-cat-move" data-cat-down title="Move down"${at >= cats.length - 1 ? " disabled" : ""} aria-label="Move ${escapeHtml(name)} down"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button><button type="button" class="lvl-cat-act${catSettingsOpen.has(name) ? " on" : ""}" data-cat-settings title="A % and apps for this category's levels">Settings</button><button type="button" class="lvl-cat-act" data-cat-rename>Rename</button><button type="button" class="lvl-cat-act${armed ? " armed" : ""}" data-cat-delete title="Its levels stay, with no category">${armed ? "Click again to remove" : "Remove"}</button>`;
+        acts = `<button type="button" class="lvl-cat-act" data-cat-hide title="Hide this category from the list (its levels still mute)">Hide</button><button type="button" class="lvl-cat-act lvl-cat-move" data-cat-up title="Move up"${at <= 0 ? " disabled" : ""} aria-label="Move ${escapeHtml(name)} up"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg></button><button type="button" class="lvl-cat-act lvl-cat-move" data-cat-down title="Move down"${at >= cats.length - 1 ? " disabled" : ""} aria-label="Move ${escapeHtml(name)} down"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button><button type="button" class="lvl-cat-act${catSettingsOpen.has(name) ? " on" : ""}" data-cat-settings title="A % and apps for this category's levels">Settings</button><button type="button" class="lvl-cat-act" data-cat-rename>Rename</button><button type="button" class="lvl-cat-act${armed ? " armed" : ""}" data-cat-delete title="Its levels stay, with no category">${armed ? "Click again to remove" : "Remove"}</button>`;
       }
       let settings = "";
       if (name && catSettingsOpen.has(name)) {

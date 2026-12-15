@@ -369,10 +369,23 @@ function bindEvents() {
     const old = renamingCat;
     renamingCat = null;
     const name = e.target.value.trim();
-    if (name && name !== old) mutate((a) => a.rename_level_category(old, name)).then(flashSaved);
+    if (name && name !== old) {
+      if (hiddenCats.delete(old)) {   // (still hidden under its new name)
+        hiddenCats.add(name);
+        saveHiddenCats();
+      }
+      mutate((a) => a.rename_level_category(old, name)).then(flashSaved);
+    }
     else if (latestState) renderLevels(latestState.levels || []);
   });
   levelCategoriesBind();
+  $("lvl-hidden-cats").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-cat-unhide]");
+    if (!btn) return;
+    hiddenCats.delete(btn.dataset.catUnhide);
+    saveHiddenCats();
+    rerenderLevels();
+  });
   $("lvl-chips").addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-level-filter]");
     if (!btn) return;
@@ -871,6 +884,14 @@ function levelCategoryClick(e, name) {
       localStorage.setItem("gdq-closed-categories", JSON.stringify([...closedCats]));
     } catch (_) {}
     rerenderLevels();
+  } else if (e.target.closest("[data-cat-hide]")) {
+    hiddenCats.add(name);
+    saveHiddenCats();
+    if (levelFilter === "cat:" + name) {
+      levelFilter = "all";
+      mutate((a) => a.set_setting("levels_filter", "all"));
+    }
+    rerenderLevels();
   } else if (e.target.closest("[data-cat-up]") || e.target.closest("[data-cat-down]")) {
     const step = e.target.closest("[data-cat-up]") ? -1 : 1;
     mutate((a) => a.move_level_category(name, step)).then(flashSaved);
@@ -891,6 +912,7 @@ function levelCategoryClick(e, name) {
     if (armedCatDelete === name) {
       armedCatDelete = null;
       closedCats.delete(name);
+      if (hiddenCats.delete(name)) saveHiddenCats();
       mutate((a) => a.remove_level_category(name)).then(flashSaved);
     } else {
       armedCatDelete = name;
