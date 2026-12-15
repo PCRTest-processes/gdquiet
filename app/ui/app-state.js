@@ -12,8 +12,6 @@ function applyState(state) {
   const threshold = Math.round(Number(cfg.mute_at_percent ?? 50));
   const nApps = (cfg.selected_apps || []).length;
 
-  renderUiStyle(cfg);
-
   // Sidebar
   $("app-version").textContent = "v" + (state.app_version || "");
   $("nav-apps-label").textContent = audioMode === "duck" ? "Apps to duck" : "Apps to mute";
@@ -32,7 +30,7 @@ function applyState(state) {
     ? "No % for this level"
     : `${audioMode === "duck" ? "Ducks at" : "Mutes past"} ${Math.round(ownLevel.own_pct_only ? ownLevel.level_pct : threshold)}%`;
 
-  renderNow(state);
+  renderOvLevel(state);
 
   $("sidebar-watch-txt").textContent = cfg.watch_enabled ? "Pause watching" : "Resume watching";
   const whk = cfg.watch_toggle_hotkey;
@@ -263,6 +261,14 @@ function applyState(state) {
     $("deafen-hk-warn").hidden = !hkWarn;
     $("deafen-hk-warn").textContent = hkWarn ? `${hkWarn} Record a new one.` : "";
   }
+
+  // Discord deafen > Right now (GD Quiet only knows about the deafen it pressed for you).
+  const dfn = Boolean(status.deafened_by_us);
+  $("dfn-now").classList.toggle("on", dfn);
+  $("dfn-now-head").textContent = dfn ? "Deafened" : "Not deafened";
+  $("dfn-now-sub").textContent = dfn
+    ? "GD Quiet deafened you. It undeafens you when the attempt ends."
+    : cfg.auto_deafen ? "GD Quiet deafens you past your mute %." : "Auto-deafen is off.";
 
   const dPill = $("deafen-status-pill");
   let dCls = "ready";
@@ -560,39 +566,6 @@ function sideHidden(cfg) {
   return new Set(list.filter((p) => typeof p === "string" && !SIDE_ALWAYS.includes(p)));
 }
 
-// ---- Overview > Now: the run as it happens (the live % is drawn by renderLivePct) ----
-function renderNow(state) {
-  const cfg = state.cfg || {};
-  const status = state.status || {};
-  const code = status.code || "watching";
-  const head = $("now-head");
-  const cls = "now-state watcher-head " + code;
-  if (head.className !== cls) head.className = cls;
-  $("now").dataset.state = code;
-  $("now-state").textContent = $("watcher-state-txt").textContent;
-  $("now-sub").textContent = status.sub || "Waiting for a run";
-  const label = state.level_label || {};
-  $("now-level").textContent = !cfg.level_label_enabled ? "Level detection off" : label.active_level || "None yet";
-  const zone = state.mute_zone;
-  const duck = cfg.audio_mode === "duck";
-  const zoneEl = $("now-zone");
-  if (!zone || typeof zone.from !== "number") {
-    $("now-zone-txt").textContent = "No % for this level";
-    zoneEl.hidden = true;
-  } else {
-    const from = Math.max(0, Math.min(100, zone.from));
-    const to = typeof zone.to === "number" ? Math.max(from, Math.min(100, zone.to)) : 100;
-    const a = Math.round(from);
-    const b = Math.round(to);
-    $("now-zone-txt").textContent = typeof zone.to === "number"
-      ? duck ? `Ducks ${a}% to ${b}%` : `Mutes ${a}% to ${b}%`
-      : duck ? `Ducks past ${a}%` : `Mutes past ${a}%`;
-    zoneEl.hidden = false;
-    zoneEl.style.left = from + "%";
-    zoneEl.style.width = (to - from) + "%";
-  }
-}
-
 // Settings > Sidebar > UI tabs: Expanded (saved as "ultimate", its old name) adds Practice
 // and Goals under Levels.
 const UI_TABS_EXTRA = ["practice", "goals"];
@@ -606,38 +579,6 @@ function uiTabsBind() {
     await mutate((a) => a.set_setting("ui_tabs", $("set-ui-tabs").value));
     flashSaved();
   });
-  $("set-ui-style").addEventListener("change", async () => {
-    await mutate((a) => a.set_setting("ui_style", $("set-ui-style").value));
-    flashSaved();
-  });
-}
-
-// ---- Settings > Sidebar > UI style: Classic (the look from before 7.9.0, the default) or New ----
-function uiClassic(cfg) {
-  return ((cfg || (latestState && latestState.cfg) || {}).ui_style || "classic") !== "new";
-}
-
-let uiStyleShown = "";
-function renderUiStyle(cfg) {
-  const sel = $("set-ui-style");
-  const classic = uiClassic(cfg);
-  if (document.activeElement !== sel) sel.value = classic ? "classic" : "new";
-  const style = classic ? "classic" : "new";
-  if (uiStyleShown === style) return;
-  uiStyleShown = style;
-  document.body.classList.toggle("ui-classic", classic);
-  // Classic: Discord sign-in in the sidebar and the reading test on the Overview.
-  // New: sign-in on Settings, the test on Screen capture.
-  const acct = $("account");
-  if (classic) $("sidebar-bottom").prepend(acct);
-  else $("acct-slot").appendChild(acct);
-  $("set-account-group").hidden = classic;
-  (classic ? $("view-overview") : $("view-capture")).appendChild($("test-group"));
-  // Levels: Classic shows the settings and the Eclipse steps as they were (never folded).
-  $("lvl-settings").open = classic;
-  if (classic) $("lvl-setup").open = true;
-  delete $("lvl-setup").dataset.touched;
-  levelsSignature = "";   // redraw the level rows in this style
 }
 
 function renderSidebarTabs(cfg) {

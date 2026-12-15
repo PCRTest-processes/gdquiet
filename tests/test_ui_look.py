@@ -1,6 +1,5 @@
-"""The 7.9.0 look ("New"): a pinned sidebar bottom, the Overview's "Now" panel, the Levels
-list first with headings and a ⋯ menu, Settings that save themselves, and the window size.
-And Settings > Sidebar > UI style: Classic (the look from before 7.9.0) is the default."""
+"""GD Quiet's look (7.9.2): a pinned sidebar bottom, the Levels list first with headings and
+a ⋯ menu, Settings that save themselves, the window size, and the 7.9.2 changes."""
 
 from __future__ import annotations
 
@@ -39,16 +38,13 @@ class LookTests(unittest.TestCase):
         side = HTML[HTML.index('<aside class="sidebar">'):HTML.index("</aside>")]
         self.assertLess(side.index('class="side-scroll"'), side.index("<nav>"))
         self.assertIn('id="sidebar-restore-btn"', side[side.index('class="sidebar-bottom"'):])
-        self.assertIn('id="acct-slot"', view("settings"))                   # New: sign-in on Settings
-        self.assertIn('$("sidebar-bottom").prepend(acct)', JS)              # Classic: in the sidebar
+        self.assertIn('id="acct-signin-btn"', view("settings"))             # (sign-in is on Settings)
         self.assertIn(".app{display:grid;grid-template-columns:188px", CSS)
 
     def test_overview_shows_the_run_and_the_test_is_on_screen_capture(self) -> None:
         overview = view("overview")
-        for part in ('id="now-pct"', 'id="now-level"', 'id="now-zone"', 'id="now-mark"'):
-            self.assertIn(part, overview)
-        self.assertIn('id="test-toggle-btn"', view("capture"))              # (Classic moves it to the Overview)
-        self.assertIn('(classic ? $("view-overview") : $("view-capture")).appendChild($("test-group"))', JS)
+        self.assertNotIn('id="test-toggle-btn"', overview)
+        self.assertIn('id="test-toggle-btn"', view("capture"))
 
     def test_levels_list_comes_first(self) -> None:
         levels = view("levels")
@@ -61,39 +57,56 @@ class LookTests(unittest.TestCase):
 
     def test_settings_save_themselves(self) -> None:
         self.assertEqual(len(re.findall(r'class="apply-state" data-state-for="', HTML)), 13)
-        self.assertEqual(len(re.findall(r'<button type="button" class="apply" data-apply-key="', HTML)), 13)
-        self.assertIn("body:not(.ui-classic) .setrow .apply{display:none}", CSS)   # New hides Apply
-        self.assertIn(".ui-classic .apply-state{display:none}", CSS)               # Classic shows it
+        self.assertNotIn('class="apply" data-apply-key=', HTML)
         self.assertIn('inp.addEventListener("change"', JS)
-        self.assertIn('inp.dataset.enter = "1";', JS)
+        self.assertIn('if (e.key === "Enter") inp.blur();', JS)
 
     def test_no_discord_combo_wording_left(self) -> None:
         self.assertNotIn("key combination", view("deafen"))
 
 
-class UiStyleTests(unittest.TestCase):
-    def test_classic_is_the_default_and_the_page_starts_in_it(self) -> None:
-        self.assertEqual(config.DEFAULT_CONFIG["ui_style"], "classic")
-        self.assertIn('<body class="ui-classic">', HTML)
-        self.assertIn(".ui-classic .app{grid-template-columns:208px", CSS)
-        self.assertIn(".ui-classic .now,.ui-classic .lvl-cols{display:none}", CSS)
+class MixTests(unittest.TestCase):
+    """7.9.2: one look (no Classic/New setting), the Overview's level details, the sidebar's
+    level card, Discord's "Right now", category order, level columns, the new overlay."""
 
-    def test_only_classic_or_new(self) -> None:
-        web, app, done = make_app(dict(config.DEFAULT_CONFIG))
+    def test_no_ui_style_setting(self) -> None:
+        self.assertNotIn("ui_style", config.DEFAULT_CONFIG)
+        self.assertIn("ui_style", config._LEGACY_KEYS)
+        self.assertNotIn("ui-classic", HTML + CSS + JS)
+
+    def test_overview_level_details_and_sidebar_card(self) -> None:
+        overview = view("overview")
+        for part in ('id="ovl-name"', 'id="ovl-best"', 'id="ovl-zone"', 'id="ovl-chart"'):
+            self.assertIn(part, overview)
+        self.assertNotIn('class="now"', overview)
+        side = HTML[HTML.index('<div class="side-scroll">'):HTML.index('id="sidebar-bottom"')]
+        self.assertIn('id="side-level"', side)
+        self.assertIn('if (box.scrollHeight > box.clientHeight + 1) card.classList.add("no-room");', JS)
+
+    def test_discord_says_if_you_are_deafened(self) -> None:
+        self.assertIn('id="dfn-now-head"', view("deafen"))
+
+    def test_categories_can_move(self) -> None:
+        web, app, done = make_app(dict(config.DEFAULT_CONFIG, level_categories=["A", "B", "C"]))
         try:
             api = web.WebApi(app)
-            api.set_setting("ui_style", "new")
-            self.assertEqual(app.cfg["ui_style"], "new")
-            api.set_setting("ui_style", "fancy")
-            self.assertEqual(app.cfg["ui_style"], "new")
-            api.set_setting("ui_style", "classic")
-            self.assertEqual(app.cfg["ui_style"], "classic")
+            self.assertEqual(api.move_level_category("c", -1)["level_categories"], ["A", "C", "B"])
+            self.assertEqual(api.move_level_category("A", -1)["level_categories"], ["A", "C", "B"])   # (already first)
+            self.assertEqual(api.move_level_category("A", 1)["level_categories"], ["C", "A", "B"])
         finally:
             done()
 
-    def test_classic_level_rows_keep_remove_on_the_row(self) -> None:
-        self.assertIn('${classic ? `<button type="button" class="lvl-del', JS)
-        self.assertIn('if (uiClassic() && !byEnter) return;', JS)
+    def test_rules_and_settings_keep_their_columns_level(self) -> None:
+        for page in ("rules", "settings"):
+            self.assertIn("data-balance", view(page))
+        self.assertIn("box.contains(document.activeElement)", JS)   # never while you type in one
+
+    def test_overlay_is_a_hud(self) -> None:
+        import obs_overlay
+        html = obs_overlay.OVERLAY_HTML
+        self.assertNotIn("GD QUIET", html)
+        for part in ('id="level-name"', 'id="zone"', 'id="percent"', 'id="state"', 'id="watch-button"'):
+            self.assertIn(part, html)
 
 
 if __name__ == "__main__":

@@ -116,6 +116,27 @@ class LevelCategoriesMixin(AppPart):
         log().info("Level category added: %s", name)
         return self.get_state()
 
+    def move_level_category(self, name: Any, step: Any) -> dict[str, Any]:
+        """Move a category one place up (`step` < 0) or down, so its section shows above or
+        below its neighbour on the Levels tab."""
+        self._clear_input_error()
+        with self.cfg_lock:
+            name = self._find_category(str(name or ""))
+            current = categories_of(self.cfg)
+            if not name:
+                return self.get_state()
+            i = next(k for k, c in enumerate(current) if _same(c, name))
+            try:
+                j = i + (-1 if float(step) < 0 else 1)
+            except (TypeError, ValueError):
+                return self.get_state()
+            if not 0 <= j < len(current):
+                return self.get_state()
+            current[i], current[j] = current[j], current[i]
+            self.cfg["level_categories"] = current
+        self._save_cfg()
+        return self.get_state()
+
     def rename_level_category(self, old: Any, new: Any) -> dict[str, Any]:
         self._clear_input_error()
         new = clean_category(new)

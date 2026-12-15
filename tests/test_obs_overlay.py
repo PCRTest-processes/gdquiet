@@ -46,7 +46,7 @@ class ObsOverlayTests(unittest.TestCase):
     def test_serves_overlay_and_live_status_on_loopback(self) -> None:
         with urlopen(self.url, timeout=2) as response:
             page = response.read().decode("utf-8")
-            self.assertIn("GD QUIET", page)
+            self.assertIn("<title>GD Quiet OBS Overlay</title>", page)
             self.assertIn("Pause watching", page)
             self.assertIn("Content-Security-Policy", response.headers)
 

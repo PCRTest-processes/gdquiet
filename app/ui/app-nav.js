@@ -71,6 +71,7 @@ function navBind() {
     });
   });
   $("nav-note-x").addEventListener("click", navNoteClose);
+  window.addEventListener("resize", sideLevelFit);
   $("nav-detection").addEventListener("click", () => {
     navNoteClose();
     const page = navDetectionPage();
@@ -106,4 +107,5 @@ function navRender() {
     caret.setAttribute("aria-expanded", String(open));
     parent.classList.toggle("has-on", inside);
   });
+  sideLevelFit();   // (opening a group can leave no room for the level card)
 }

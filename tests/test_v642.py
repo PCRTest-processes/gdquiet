@@ -146,7 +146,7 @@ class OverlayStyleTests(unittest.TestCase):
         server.start()
         try:
             with urllib.request.urlopen(server.url + "?preview=1", timeout=5) as resp:
-                self.assertIn(b"GD QUIET", resp.read())
+                self.assertIn(b"<title>GD Quiet OBS Overlay</title>", resp.read())
             with urllib.request.urlopen(server.url + "api/status", timeout=5) as resp:
                 self.assertEqual(json.loads(resp.read()), {"style": {}})
         finally:

@@ -1273,27 +1273,6 @@ nav button.nav-caret.open svg{transform:none}
 .acct-panel .sub-desc{margin:0}
 .acct-panel .btn.discord.block{align-self:flex-start;width:auto;padding:0 14px}
 
-/* Overview > Now: the live %, the level and the mute zone, big. */
-.now{margin-bottom:16px;padding:14px 16px 10px;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--green);border-radius:3px}
-.now[data-state="paused"],.now[data-state="ducking"]{border-left-color:var(--amber)}
-.now[data-state="muted"]{border-left-color:var(--red)}
-.now[data-state="testing"]{border-left-color:var(--accent-ink)}
-.now-top{display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
-.now-left{min-width:0}
-.now-state{font-size:12.5px}
-.now-pct{display:flex;align-items:baseline;gap:3px;margin-top:2px;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);line-height:1}
-#now-pct{font-size:44px;font-weight:600;letter-spacing:-1px}
-.now-unit{font-size:20px;color:var(--muted)}
-.now-right{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:12px;min-width:0;max-width:60%}
-.now-kv{display:contents}
-.now-kv span{color:var(--faint)}
-.now-kv b{font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.now-bar{position:relative;height:10px;margin-top:14px;background:var(--sunken);border:1px solid var(--line);border-radius:2px;overflow:hidden}
-.now-zone{position:absolute;top:0;bottom:0;background:rgba(224,82,82,.28);border-left:2px solid var(--red)}
-.now[data-state="ducking"] .now-zone{background:rgba(224,170,60,.25);border-left-color:var(--amber)}
-.now-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.08)}
-.now-mark{position:absolute;top:-1px;bottom:-1px;width:2px;margin-left:-1px;background:var(--ink)}
-.now-scale{display:flex;justify-content:space-between;margin-top:3px;font-family:var(--mono);font-size:10px;color:var(--faint)}
 
 /* Folds: Levels > Level settings, and panels that fold (the Eclipse label steps). */
 details > summary{list-style:none;cursor:pointer;user-select:none}
@@ -1326,30 +1305,43 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 .lvl-menu button.danger{color:var(--red)}
 .lvl-menu button.armed{color:#fff;background:var(--red);font-weight:600}
 
-/* ---------- Settings > Sidebar > UI style: Classic (the look from before 7.9.0) ----------
-   New is the look above; body.ui-classic puts back 7.8.2's. */
-body:not(.ui-classic) .setrow .apply{display:none}
-.ui-classic .apply-state{display:none}
-.ui-classic .setrow:has(.apply-state){grid-template-columns:minmax(0,1fr) 108px 48px}
-.ui-classic .app{grid-template-columns:208px minmax(0,1fr)}
-.ui-classic .sidebar{justify-content:space-between;gap:12px;overflow-x:hidden;overflow-y:auto}
-.ui-classic .side-scroll{flex:none;min-height:auto;overflow:visible}
-.ui-classic .sidebar-bottom{margin-top:auto}
-.ui-classic nav{gap:3px}
-.ui-classic nav button{gap:9px;height:35px;padding:0 11px}
-.ui-classic .badge{padding:1px 6px}
-.ui-classic nav button.nav-sub{height:30px;padding-left:30px}
-.ui-classic nav button.nav-sub.nav-orphan{height:35px;padding-left:11px}
-.ui-classic .nav-group > button:not(.nav-caret){padding-right:34px}
-.ui-classic nav button.nav-caret{right:5px;top:6px;width:23px;height:23px}
-.ui-classic .ver span,.ui-classic .stats b,.ui-classic .app-exe,.ui-classic .select select,.ui-classic .ch-exe{font-family:var(--mono)}
-.ui-classic .ch-exe{font-size:9.5px}
-.ui-classic .now,.ui-classic .lvl-cols{display:none}
-.ui-classic .lvl-settings{margin:0;border:0;background:none}
-.ui-classic .lvl-settings > summary{display:none}
-.ui-classic .lvl-settings > .lvl-how{margin:0 0 10px}
-.ui-classic .lvl-settings > .lvl-auto{margin:0}
-.ui-classic .lvl-settings > .lvl-auto:first-of-type{border-top:1px solid var(--line)}
-.ui-classic details.fold > summary{pointer-events:none;cursor:default}
-.ui-classic details.fold > summary::before{display:none}
+/* Overview: the level you're playing (or played last). */
+.ovl{padding:12px 14px}
+.ovl-empty{font-size:12px;color:var(--faint)}
+.ovl-head{display:flex;align-items:center;gap:10px}
+.ovl-face{width:30px;height:30px;object-fit:contain;flex:none}
+.ovl-name{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.ovl-name b{font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovl-name span{font-size:11.5px;color:var(--faint)}
+.ovl-when{flex:none;font-size:11.5px;color:var(--faint)}
+.ovl-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;margin-top:12px;background:var(--line);border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.ovl-stats div{background:var(--sunken);padding:8px 10px;min-width:0}
+.ovl-stats span{display:block;font-size:11px;color:var(--faint)}
+.ovl-stats b{display:block;margin-top:2px;font-size:13.5px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovl-die{margin-top:12px}
+.ovl-die-head{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:6px}
+.ovl-die-head span:last-child{color:var(--faint)}
+.ovl-chart{height:70px}
+
+/* Sidebar: the level card in the space under the tabs (hidden when the tabs need it). */
+.side-scroll{display:flex;flex-direction:column}
+.side-level{display:flex;flex-direction:column;align-items:stretch;gap:3px;margin-top:auto;margin-bottom:2px;padding:9px 10px;text-align:left;background:var(--sunken);border:1px solid var(--line);border-radius:3px;transition:border-color .1s ease}
+.side-level:hover{border-color:var(--line2)}
+.side-level.no-room{display:none}
+.side-level-k{font-size:10.5px;font-weight:600;color:var(--faint)}
+.side-level-name{font-size:12.5px;font-weight:600;color:var(--ink);line-height:1.3;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-bottom:2px}
+.side-level-row{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--faint)}
+.side-level-row b{font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* Discord deafen > Right now */
+.dfn-now{display:flex;align-items:center;gap:12px;padding:14px 16px}
+.dfn-dot{flex:none;width:12px;height:12px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(79,176,109,.18)}
+.dfn-now.on .dfn-dot{background:var(--red);box-shadow:0 0 0 3px rgba(217,98,93,.2)}
+.dfn-now-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dfn-now-txt b{font-size:15px;font-weight:600;color:var(--green)}
+.dfn-now.on .dfn-now-txt b{color:var(--red)}
+.dfn-now-txt span{font-size:11.5px;color:var(--faint)}
+.lvl-cat-move{display:inline-grid;place-items:center;width:22px;padding:0}
+.lvl-cat-move svg{width:12px;height:12px}
+.lvl-cat-move:disabled{opacity:.3;cursor:default}
 

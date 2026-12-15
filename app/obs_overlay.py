@@ -15,106 +15,94 @@ OVERLAY_HTML = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GD Quiet OBS Overlay</title>
 <style>
+/* A stream HUD, not an app window: the level, a big outlined %, a chunky bar with the
+   mute zone on it, and a plain tag for the state. Readable with no backing at all. */
 :root{
   color-scheme:dark;
-  --bg:#1a1b1e;
-  --bar:#141518;
-  --sunken:#121316;
-  --ctrl:#2a2d33;
-  --ctrl-hover:#343840;
-  --line:#2e3138;
-  --line2:#3b3f48;
-  --ink:#eceff4;
-  --muted:#a5abb8;
-  --faint:#767c8a;
-  --accent:#2d7e8f;
-  --accent-hover:#3591a4;
-  --accent-ink:#82d1e0;
-  --green:#4fb06d;
-  --amber:#d9a441;
-  --red:#d9625d;
-  --mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
-  font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  --ink:#ffffff;
+  --muted:#c9ced8;
+  --faint:#9aa1ae;
+  --red:#ff5c57;
+  --amber:#ffb340;
+  --font:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --heavy:"Segoe UI Black","Segoe UI Variable Display","Arial Black",sans-serif;
+  --outline:0 0 1px #000,0 0 2px #000,0 2px 0 rgba(0,0,0,.85),0 3px 6px rgba(0,0,0,.45);
+  font-family:var(--font);
 }
 *{box-sizing:border-box}
 body{margin:0;padding:12px;background:transparent;color:var(--ink)}
-.panel{max-width:520px;background:var(--bg);border:1px solid var(--line2);border-radius:2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 4px 16px rgba(0,0,0,.4);overflow:hidden}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;background:var(--bar);border-bottom:1px solid var(--line)}
-.brand{font-size:11.5px;font-weight:600;letter-spacing:.04em;color:var(--muted)}
-.state{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--green)}
-.dot{width:6px;height:6px;border-radius:50%;background:currentColor}
-.state.muted{color:var(--red)}
-.state.paused{color:var(--amber)}
-.body{padding:14px 14px 12px}
-.reading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:10px}
-.percent{font-family:var(--mono);font-size:40px;line-height:1;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
-.reading-label{font-size:12px;color:var(--faint);max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.meter{position:relative;height:7px;border-radius:1px;background:var(--sunken);border:1px solid var(--line);box-shadow:inset 0 1px 2px rgba(0,0,0,.35);overflow:visible}
-.fill{height:100%;width:0;background:var(--accent-ink);transition:width .16s linear}
+.panel{position:relative;max-width:536px;padding:12px 16px 14px;border-radius:6px;
+  --acc:#82d1e0;--bga:1;background:rgba(12,13,16,calc(.82 * var(--bga)))}
+.level{display:flex;align-items:baseline;gap:10px;min-width:0;text-shadow:var(--outline)}
+.level-name{font-size:17px;font-weight:700;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.level-meta{flex:none;font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap}
+.reading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:2px 0 8px}
+.percent{font-family:var(--heavy);font-size:54px;font-weight:900;line-height:.95;letter-spacing:-.01em;font-variant-numeric:tabular-nums;
+  color:var(--ink);text-shadow:0 0 2px #000,0 0 3px #000,0 3px 0 rgba(0,0,0,.9),0 5px 10px rgba(0,0,0,.5)}
+.side{display:flex;align-items:center;gap:10px;padding-bottom:6px}
+.state{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:4px 9px 3px;border-radius:4px;
+  background:rgba(255,255,255,.14);color:var(--ink);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25)}
+.state.clear{background:var(--acc);color:#0b0c0e}
+.state.muted{background:var(--red);color:#fff}
+.state.paused{background:var(--amber);color:#1a1205}
+.meter{position:relative;height:16px;border-radius:8px;background:rgba(0,0,0,.55);border:2px solid rgba(255,255,255,.9);
+  box-shadow:0 2px 0 rgba(0,0,0,.6);overflow:hidden}
+.zone{position:absolute;top:0;bottom:0;left:50%;right:0;
+  background:repeating-linear-gradient(-45deg,rgba(255,92,87,.28) 0 6px,rgba(255,92,87,.12) 6px 12px)}
+.fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--acc);border-radius:6px 0 0 6px;transition:width .16s linear}
 .panel.is-muted .fill{background:var(--red)}
-.thresh-tick{position:absolute;top:-2px;bottom:-2px;left:50%;width:2px;background:var(--ink);opacity:.75;transform:translateX(-1px);pointer-events:none}
-.details{display:flex;justify-content:space-between;gap:10px;margin-top:9px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-.details strong{color:var(--ink);font-weight:600}
-.controls{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--bar);border-top:1px solid var(--line)}
-button{border:1px solid var(--line2);border-radius:2px;height:26px;padding:0 10px;background:var(--ctrl);color:var(--ink);
-font:inherit;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap}
-button:hover{background:var(--ctrl-hover)}
-button.primary{background:var(--accent);border-color:#256674;box-shadow:inset 0 1px 0 rgba(255,255,255,.16);color:#fff}
-button.primary:hover{background:var(--accent-hover)}
-.threshold-label{white-space:nowrap;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-.threshold-label strong{color:var(--ink);font-weight:600}
-.threshold{-webkit-appearance:none;appearance:none;flex:1;min-width:90px;height:16px;background:transparent;cursor:pointer}
-.threshold::-webkit-slider-runnable-track{height:4px;border-radius:1px;background:var(--line2)}
-.threshold::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:14px;border-radius:2px;background:#eceff4;border:1px solid #2b2f38;margin-top:-5px}
-.toast{position:absolute;left:50%;top:44px;transform:translate(-50%,-6px);opacity:0;transition:opacity .2s ease,transform .2s ease;
-background:var(--accent);color:#fff;font-size:13px;font-weight:600;padding:7px 14px;border-radius:2px;box-shadow:0 4px 16px rgba(0,0,0,.45);white-space:nowrap;pointer-events:none}
-.toast.show{opacity:1;transform:translate(-50%,0)}
-.panel{position:relative}
-.error{display:none;padding:7px 12px;border-top:1px solid var(--line);background:#2b1b1c;color:#efb0ae;font-size:11.5px}
-/* Look chosen on GD Quiet's OBS tab */
-.panel{--acc:var(--accent-ink);--bga:1;background:rgba(26,27,30,var(--bga));border-color:rgba(59,63,72,calc(.4 + .6 * var(--bga)))}
-.top,.controls{background:rgba(20,21,24,var(--bga))}
-.fill{background:var(--acc)}
-.panel.is-muted .fill{background:var(--red)}
-.thresh-tick{background:var(--acc)}
-.state.clear{color:var(--acc)}
-.bpm{white-space:nowrap}
-.bpm-heart{color:#ec6f69;display:inline-block;animation:beat var(--beat,1s) ease-in-out infinite}
+.thresh-tick{position:absolute;top:0;bottom:0;left:50%;width:3px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+.details{display:flex;justify-content:space-between;gap:10px;margin-top:7px;font-size:12.5px;font-weight:600;color:var(--muted);
+  text-shadow:var(--outline);font-variant-numeric:tabular-nums}
+.details strong{color:var(--ink)}
+.bpm{white-space:nowrap;font-size:15px;font-weight:800;text-shadow:var(--outline)}
+.bpm-heart{color:var(--red);display:inline-block;margin-right:4px;animation:beat var(--beat,1s) ease-in-out infinite}
 @keyframes beat{0%,100%{transform:scale(1)}12%{transform:scale(1.25)}24%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.bpm-heart{animation:none}}
-.panel.compact{max-width:340px}
-.panel.compact .top{padding:5px 10px}
-.panel.compact .body{padding:9px 10px 9px}
-.panel.compact .percent{font-size:28px}
-.panel.compact .reading{margin-bottom:7px}
-.panel.compact .reading-label{max-width:200px;font-size:11.5px}
-.panel.compact .details{margin-top:6px;font-size:11px}
-.panel.compact .brand{font-size:10px}
+.controls{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.12)}
+button{border:0;border-radius:4px;height:26px;padding:0 11px;background:rgba(255,255,255,.14);color:var(--ink);
+  font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+button:hover{background:rgba(255,255,255,.22)}
+.threshold-label{white-space:nowrap;font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.threshold-label strong{color:var(--ink)}
+.threshold{-webkit-appearance:none;appearance:none;flex:1;min-width:90px;height:16px;background:transparent;cursor:pointer}
+.threshold::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(255,255,255,.3)}
+.threshold::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:#fff;margin-top:-4px}
+.toast{position:absolute;left:50%;top:-4px;transform:translate(-50%,-6px);opacity:0;transition:opacity .2s ease,transform .2s ease;
+  background:var(--acc);color:#0b0c0e;font-size:13px;font-weight:800;padding:6px 14px;border-radius:4px;white-space:nowrap;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.error{display:none;margin-top:8px;font-size:11.5px;font-weight:600;color:#ffb0ad;text-shadow:var(--outline)}
+/* Look chosen on GD Quiet's OBS tab */
+.panel.compact{max-width:336px;padding:8px 11px 10px}
+.panel.compact .level-name{font-size:13.5px}
+.panel.compact .level-meta{font-size:11px}
+.panel.compact .percent{font-size:34px}
+.panel.compact .meter{height:12px;border-width:2px}
+.panel.compact .state{font-size:10.5px;padding:3px 7px 2px}
+.panel.compact .details{font-size:11px;margin-top:5px}
+.panel.compact .bpm{font-size:12.5px}
 .hide-percent #percent,.hide-bar .meter,.hide-level #level-label,.hide-state #state,
-.hide-threshold .thresh-tick,.hide-threshold .details,.hide-controls .controls{display:none}
-.hide-percent.hide-level .reading{display:none}
+.hide-threshold .thresh-tick,.hide-threshold .zone,.hide-threshold .details,.hide-controls .controls{display:none}
+.hide-percent.hide-state .reading{display:none}
 </style>
 </head>
 <body>
 <main id="panel" class="panel">
-  <div class="top">
-    <div class="brand">GD QUIET</div>
-    <div id="state" class="state"><span class="dot"></span><span id="state-text">Connecting</span></div>
+  <div id="level-label" class="level"><span id="level-name" class="level-name">Geometry Dash</span><span id="level-meta" class="level-meta"></span></div>
+  <div class="reading">
+    <div id="percent" class="percent">--%</div>
+    <div class="side">
+      <span id="bpm" class="bpm" hidden><span class="bpm-heart">&#9829;</span><strong id="bpm-text">--</strong></span>
+      <div id="state" class="state"><span id="state-text">Connecting</span></div>
+    </div>
   </div>
-  <div class="body">
-    <div class="reading">
-      <div id="percent" class="percent">--%</div>
-      <div id="level-label" class="reading-label">Geometry Dash progress</div>
-    </div>
-    <div class="meter"><div id="fill" class="fill"></div><div id="thresh-tick" class="thresh-tick"></div></div>
-    <div class="details">
-      <span>Threshold: <strong id="threshold-text">--%</strong></span>
-      <span id="bpm" class="bpm" hidden><span class="bpm-heart">&#9829;</span> <strong id="bpm-text">--</strong> BPM</span>
-      <span id="watch-text">Connecting...</span>
-    </div>
+  <div class="meter"><div id="zone" class="zone"></div><div id="fill" class="fill"></div><div id="thresh-tick" class="thresh-tick"></div></div>
+  <div class="details">
+    <span>Mutes at <strong id="threshold-text">--%</strong></span>
+    <span id="watch-text">Connecting...</span>
   </div>
   <div class="controls">
-    <button id="watch-button" class="primary" type="button">Pause watching</button>
+    <button id="watch-button" type="button">Pause watching</button>
     <span class="threshold-label">Mute at <strong id="slider-value">--%</strong></span>
     <input id="threshold" class="threshold" type="range" min="0" max="100" step="1" value="50" aria-label="Mute threshold">
   </div>
@@ -173,12 +161,13 @@ async function refresh(){
     byId('fill').style.width=pct===null?'0%':`${pct}%`;
     const level=typeof data.level==='string'?data.level.trim():'';
     const best=Number.isFinite(data.best)&&data.best>0?data.best:null;
-    const bits=[level];
+    const bits=[];
     const ds=byId('panel').dataset;
     if(ds.difficulty!=='0'&&typeof data.difficulty==='string'&&data.difficulty)bits.push(data.difficulty);
     if(ds.best!=='0'&&best!==null){const b=Math.floor(best*100+1e-6)/100;bits.push(`best ${Number.isInteger(b)?b:b.toFixed(2)}%`);}  /* rounded down: 99.99 is not 100 */
     if(ds.attempts!=='0'&&Number.isFinite(data.attempts)&&data.attempts>0)bits.push(`${data.attempts} att`);
-    byId('level-label').textContent=level?bits.join(' · '):'Geometry Dash progress';
+    byId('level-name').textContent=level||'Geometry Dash';
+    byId('level-meta').textContent=level?bits.join(' · '):'';
     const alert=data.alert&&typeof data.alert==='object'?data.alert:null;
     if(alert&&Number.isFinite(alert.id)){
       if(lastAlert!==null&&alert.id!==lastAlert&&alert.text)showToast(String(alert.text));
@@ -189,6 +178,7 @@ async function refresh(){
     byId('bpm').hidden=bpm===null;
     if(bpm!==null){byId('bpm-text').textContent=String(bpm);byId('bpm').style.setProperty('--beat',`${(60/Math.max(30,bpm)).toFixed(2)}s`);}
     byId('thresh-tick').style.left=`${Math.max(0,Math.min(100,threshold))}%`;
+    byId('zone').style.left=`${Math.max(0,Math.min(100,threshold))}%`;
     byId('threshold-text').textContent=`${threshold.toFixed(0)}%`;
     if(document.activeElement!==byId('threshold')){
       byId('threshold').value=String(threshold);

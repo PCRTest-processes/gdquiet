@@ -184,7 +184,7 @@ function ovScale() {
   const frame = $("ov-frame");
   if (!stage || !frame) return;
   const compact = latestState && latestState.overlay_style && latestState.overlay_style.size === "compact";
-  const natural = compact ? 364 : 584;
+  const natural = compact ? 360 : 560;   // (the overlay page: 336 or 536 wide, plus 12 each side)
   const scale = Math.min(1, (stage.clientWidth - 16) / natural);
   frame.style.transform = `translate(8px, 8px) scale(${scale.toFixed(3)})`;
 }

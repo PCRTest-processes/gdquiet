@@ -10,16 +10,6 @@ function renderLivePct(pct) {
   const txt = pct !== null && pct !== undefined ? `${Number(pct).toFixed(2)} %` : "-- %";
   if ($("watcher-pct").textContent !== txt) $("watcher-pct").textContent = txt;
   if ($("cap-detected-pct").textContent !== txt) $("cap-detected-pct").textContent = txt;
-  // Overview > Now
-  const has = pct !== null && pct !== undefined && isFinite(Number(pct));
-  const big = has ? Number(pct).toFixed(1) : "--";
-  if ($("now-pct").textContent !== big) {
-    $("now-pct").textContent = big;
-    const at = has ? Math.max(0, Math.min(100, Number(pct))) + "%" : "0%";
-    $("now-fill").style.width = at;
-    $("now-mark").style.left = at;
-    $("now-mark").hidden = !has;
-  }
 }
 async function liveLoop() {
   try {
