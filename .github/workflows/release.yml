@@ -102,9 +102,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Extract patch notes
         shell: pwsh
+        # Written by Python in UTF-8: printing them went through Windows' old code page,
+        # which has no "⋯" (and other symbols), and failed the v7.9.0 build.
         run: |
-          $notes = python -c "import sys; sys.path.insert(0, 'app'); from updater import PATCH_NOTES; print(PATCH_NOTES)"
-          $notes | Out-File -FilePath dist/patch_notes.txt -Encoding utf8
+          python -c "import sys; sys.path.insert(0, 'app'); from updater import PATCH_NOTES; open('dist/patch_notes.txt', 'w', encoding='utf-8').write(PATCH_NOTES + '\n')"
 
       - uses: actions/upload-artifact@v7
         with:
