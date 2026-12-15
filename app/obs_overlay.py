@@ -15,72 +15,77 @@ OVERLAY_HTML = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GD Quiet OBS Overlay</title>
 <style>
-/* A stream HUD, not an app window: the level, a big outlined %, a chunky bar with the
-   mute zone on it, and a plain tag for the state. Readable with no backing at all. */
+/* In the spirit of the tools streamers already use (speedrun timers): the level and its
+   numbers on the left, a large light-weight % on the right, a slim strip in the state's
+   colour down the left edge, and a smooth bar along the bottom. Nothing bold. */
 :root{
   color-scheme:dark;
-  --ink:#ffffff;
-  --muted:#c9ced8;
-  --faint:#9aa1ae;
-  --red:#ff5c57;
-  --amber:#ffb340;
-  --font:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
-  --heavy:"Segoe UI Black","Segoe UI Variable Display","Arial Black",sans-serif;
-  --outline:0 0 1px #000,0 0 2px #000,0 2px 0 rgba(0,0,0,.85),0 3px 6px rgba(0,0,0,.45);
-  font-family:var(--font);
+  --ink:#f4f6f9;
+  --muted:#aeb4bf;
+  --faint:#858b97;
+  --red:#ee6a63;
+  --amber:#e9b24f;
+  font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
 }
 *{box-sizing:border-box}
-body{margin:0;padding:12px;background:transparent;color:var(--ink)}
-.panel{position:relative;max-width:536px;padding:12px 16px 14px;border-radius:6px;
-  --acc:#82d1e0;--bga:1;background:rgba(12,13,16,calc(.82 * var(--bga)))}
-.level{display:flex;align-items:baseline;gap:10px;min-width:0;text-shadow:var(--outline)}
-.level-name{font-size:17px;font-weight:700;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.level-meta{flex:none;font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap}
-.reading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:2px 0 8px}
-.percent{font-family:var(--heavy);font-size:54px;font-weight:900;line-height:.95;letter-spacing:-.01em;font-variant-numeric:tabular-nums;
-  color:var(--ink);text-shadow:0 0 2px #000,0 0 3px #000,0 3px 0 rgba(0,0,0,.9),0 5px 10px rgba(0,0,0,.5)}
-.side{display:flex;align-items:center;gap:10px;padding-bottom:6px}
-.state{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:4px 9px 3px;border-radius:4px;
-  background:rgba(255,255,255,.14);color:var(--ink);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25)}
-.state.clear{background:var(--acc);color:#0b0c0e}
-.state.muted{background:var(--red);color:#fff}
-.state.paused{background:var(--amber);color:#1a1205}
-.meter{position:relative;height:16px;border-radius:8px;background:rgba(0,0,0,.55);border:2px solid rgba(255,255,255,.9);
-  box-shadow:0 2px 0 rgba(0,0,0,.6);overflow:hidden}
-.zone{position:absolute;top:0;bottom:0;left:50%;right:0;
-  background:repeating-linear-gradient(-45deg,rgba(255,92,87,.28) 0 6px,rgba(255,92,87,.12) 6px 12px)}
-.fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--acc);border-radius:6px 0 0 6px;transition:width .16s linear}
-.panel.is-muted .fill{background:var(--red)}
-.thresh-tick{position:absolute;top:0;bottom:0;left:50%;width:3px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
-.details{display:flex;justify-content:space-between;gap:10px;margin-top:7px;font-size:12.5px;font-weight:600;color:var(--muted);
-  text-shadow:var(--outline);font-variant-numeric:tabular-nums}
-.details strong{color:var(--ink)}
-.bpm{white-space:nowrap;font-size:15px;font-weight:800;text-shadow:var(--outline)}
-.bpm-heart{color:var(--red);display:inline-block;margin-right:4px;animation:beat var(--beat,1s) ease-in-out infinite}
-@keyframes beat{0%,100%{transform:scale(1)}12%{transform:scale(1.25)}24%{transform:scale(1)}}
-@media (prefers-reduced-motion:reduce){.bpm-heart{animation:none}}
-.controls{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.12)}
-button{border:0;border-radius:4px;height:26px;padding:0 11px;background:rgba(255,255,255,.14);color:var(--ink);
-  font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
-button:hover{background:rgba(255,255,255,.22)}
-.threshold-label{white-space:nowrap;font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+body{margin:0;padding:12px;background:transparent;color:var(--ink);font-weight:400}
+strong,b{font-weight:400}
+.panel{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:18px;align-items:end;
+  max-width:536px;padding:12px 16px 0 19px;border-radius:6px;overflow:hidden;
+  --acc:#82d1e0;--bga:1;--edge:var(--acc);
+  background:linear-gradient(180deg,rgba(32,35,42,calc(.92 * var(--bga))),rgba(14,15,19,calc(.92 * var(--bga))));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,calc(.07 * var(--bga))),0 0 0 1px rgba(255,255,255,calc(.06 * var(--bga)));
+  text-shadow:0 1px 2px rgba(0,0,0,calc(.6 - .4 * var(--bga)))}
+.panel::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--edge);transition:background .2s ease}
+.panel.is-muted{--edge:var(--red)}
+.panel.is-paused{--edge:var(--amber)}
+.info{min-width:0;padding-bottom:12px}
+.level{display:flex;flex-direction:column;min-width:0}
+.level-name{font-size:17px;font-weight:500;letter-spacing:.005em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.level-meta{margin-top:2px;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.details{display:flex;gap:14px;margin-top:9px;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.details strong{color:var(--muted)}
+.reading{display:flex;flex-direction:column;align-items:flex-end;padding-bottom:11px}
+.percent{font-family:"Segoe UI Variable Display","Segoe UI Light","Segoe UI",sans-serif;font-size:50px;font-weight:300;line-height:1;
+  letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink);
+  background:linear-gradient(180deg,#ffffff 30%,#cfd6e0);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+.side{display:flex;align-items:baseline;gap:10px;margin-top:3px;font-size:12.5px;color:var(--muted)}
+.state.clear{color:var(--muted)}
+.state.muted{color:var(--red)}
+.state.paused{color:var(--amber)}
+.bpm{white-space:nowrap}
+.bpm-heart{display:none}
+.meter{grid-column:1 / -1;position:relative;height:4px;margin:0 -16px 0 -19px;background:rgba(255,255,255,.1)}
+.zone{position:absolute;top:0;bottom:0;left:50%;right:0;background:rgba(238,106,99,.25)}
+.fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,color-mix(in srgb,var(--acc) 70%,#000),var(--acc));transition:width .16s linear}
+.panel.is-muted .fill{background:linear-gradient(90deg,#a3433e,var(--red))}
+.thresh-tick{position:absolute;top:-1px;bottom:-1px;left:50%;width:2px;margin-left:-1px;background:#fff;opacity:.9}
+.controls{grid-column:1 / -1;display:flex;align-items:center;gap:10px;margin:0 -16px 0 -19px;padding:8px 16px 9px 19px;
+  background:rgba(0,0,0,calc(.25 * var(--bga)));text-shadow:none}
+button{border:1px solid rgba(255,255,255,.16);border-radius:4px;height:25px;padding:0 10px;background:rgba(255,255,255,.07);color:var(--ink);
+  font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+button:hover{background:rgba(255,255,255,.13)}
+.threshold-label{white-space:nowrap;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .threshold-label strong{color:var(--ink)}
 .threshold{-webkit-appearance:none;appearance:none;flex:1;min-width:90px;height:16px;background:transparent;cursor:pointer}
-.threshold::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(255,255,255,.3)}
-.threshold::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:#fff;margin-top:-4px}
-.toast{position:absolute;left:50%;top:-4px;transform:translate(-50%,-6px);opacity:0;transition:opacity .2s ease,transform .2s ease;
-  background:var(--acc);color:#0b0c0e;font-size:13px;font-weight:800;padding:6px 14px;border-radius:4px;white-space:nowrap;pointer-events:none}
-.toast.show{opacity:1;transform:translate(-50%,0)}
-.error{display:none;margin-top:8px;font-size:11.5px;font-weight:600;color:#ffb0ad;text-shadow:var(--outline)}
+.threshold::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:rgba(255,255,255,.22)}
+.threshold::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;background:#eceff3;margin-top:-4px}
+.toast{position:absolute;right:12px;top:10px;transform:translateY(-4px);opacity:0;transition:opacity .2s ease,transform .2s ease;
+  background:rgba(14,15,19,.92);border:1px solid rgba(255,255,255,.12);color:var(--ink);font-size:12.5px;padding:5px 10px;border-radius:4px;white-space:nowrap;pointer-events:none}
+.toast.show{opacity:1;transform:translateY(0)}
+.error{grid-column:1 / -1;display:none;padding:6px 0 8px;font-size:12px;color:#f3a5a2}
 /* Look chosen on GD Quiet's OBS tab */
-.panel.compact{max-width:336px;padding:8px 11px 10px}
+.panel.compact{max-width:336px;column-gap:12px;padding:8px 11px 0 13px}
 .panel.compact .level-name{font-size:13.5px}
 .panel.compact .level-meta{font-size:11px}
-.panel.compact .percent{font-size:34px}
-.panel.compact .meter{height:12px;border-width:2px}
-.panel.compact .state{font-size:10.5px;padding:3px 7px 2px}
-.panel.compact .details{font-size:11px;margin-top:5px}
-.panel.compact .bpm{font-size:12.5px}
+.panel.compact .details{margin-top:5px;font-size:11px}
+.panel.compact .info{padding-bottom:8px}
+.panel.compact .reading{padding-bottom:7px}
+.panel.compact .percent{font-size:32px}
+.panel.compact .side{font-size:11px;margin-top:2px}
+.panel.compact .meter{margin:0 -11px 0 -13px;height:3px}
+.panel.compact .controls{margin:0 -11px 0 -13px;padding:6px 11px 7px 13px}
 .hide-percent #percent,.hide-bar .meter,.hide-level #level-label,.hide-state #state,
 .hide-threshold .thresh-tick,.hide-threshold .zone,.hide-threshold .details,.hide-controls .controls{display:none}
 .hide-percent.hide-state .reading{display:none}
@@ -88,19 +93,21 @@ button:hover{background:rgba(255,255,255,.22)}
 </head>
 <body>
 <main id="panel" class="panel">
-  <div id="level-label" class="level"><span id="level-name" class="level-name">Geometry Dash</span><span id="level-meta" class="level-meta"></span></div>
+  <div class="info">
+    <div id="level-label" class="level"><span id="level-name" class="level-name">Geometry Dash</span><span id="level-meta" class="level-meta"></span></div>
+    <div class="details">
+      <span>Mutes at <strong id="threshold-text">--%</strong></span>
+      <span id="watch-text"></span>
+    </div>
+  </div>
   <div class="reading">
     <div id="percent" class="percent">--%</div>
     <div class="side">
-      <span id="bpm" class="bpm" hidden><span class="bpm-heart">&#9829;</span><strong id="bpm-text">--</strong></span>
       <div id="state" class="state"><span id="state-text">Connecting</span></div>
+      <span id="bpm" class="bpm" hidden><span class="bpm-heart"></span><span id="bpm-text">--</span> bpm</span>
     </div>
   </div>
   <div class="meter"><div id="zone" class="zone"></div><div id="fill" class="fill"></div><div id="thresh-tick" class="thresh-tick"></div></div>
-  <div class="details">
-    <span>Mutes at <strong id="threshold-text">--%</strong></span>
-    <span id="watch-text">Connecting...</span>
-  </div>
   <div class="controls">
     <button id="watch-button" type="button">Pause watching</button>
     <span class="threshold-label">Mute at <strong id="slider-value">--%</strong></span>
@@ -157,6 +164,7 @@ async function refresh(){
     threshold=Number(data.threshold)||0;
     const pct=Number.isFinite(data.percent)?Math.max(0,Math.min(100,data.percent)):null;
     byId('panel').classList.toggle('is-muted',Boolean(data.muted));
+    byId('panel').classList.toggle('is-paused',!data.muted&&!data.watching);
     byId('percent').textContent=pct===null?'--%':`${(Math.floor(pct*10+1e-6)/10).toFixed(1)}%`;  /* rounded down: 99.96 is not 100.0 */
     byId('fill').style.width=pct===null?'0%':`${pct}%`;
     const level=typeof data.level==='string'?data.level.trim():'';
@@ -165,7 +173,7 @@ async function refresh(){
     const ds=byId('panel').dataset;
     if(ds.difficulty!=='0'&&typeof data.difficulty==='string'&&data.difficulty)bits.push(data.difficulty);
     if(ds.best!=='0'&&best!==null){const b=Math.floor(best*100+1e-6)/100;bits.push(`best ${Number.isInteger(b)?b:b.toFixed(2)}%`);}  /* rounded down: 99.99 is not 100 */
-    if(ds.attempts!=='0'&&Number.isFinite(data.attempts)&&data.attempts>0)bits.push(`${data.attempts} att`);
+    if(ds.attempts!=='0'&&Number.isFinite(data.attempts)&&data.attempts>0)bits.push(`${data.attempts} attempts`);
     byId('level-name').textContent=level||'Geometry Dash';
     byId('level-meta').textContent=level?bits.join(' · '):'';
     const alert=data.alert&&typeof data.alert==='object'?data.alert:null;
@@ -185,7 +193,7 @@ async function refresh(){
       byId('slider-value').textContent=`${threshold.toFixed(0)}%`;
     }
     byId('watch-button').textContent=watching?'Pause watching':'Resume watching';
-    byId('watch-text').textContent=data.testing?'Screen test running':(watching?'Watching %':'Watching paused');
+    byId('watch-text').textContent=data.testing?'Screen test running':(watching?'':'Watching paused');
     const state=byId('state');
     state.className='state'+(data.muted?' muted':(!watching?' paused':' clear'));
     byId('state-text').textContent=data.muted?(typeof data.state_word==='string'&&data.state_word?data.state_word:'Muted'):(!watching?'Paused':'Clear');
