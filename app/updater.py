@@ -18,14 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.9.2"
+APP_VERSION = "7.9.3"
 PATCH_NOTES = """
-- One look for everyone: the new pages, with the Overview's controls at the top and the level you're playing (or played last) under them: your best, attempts, where it mutes and where you die
-- The sidebar shows that level in the space under the tabs
-- Discord deafen says whether GD Quiet has you deafened right now
-- Levels: move categories up and down with the arrows on each category
-- Rules and Settings keep their two columns level: panels move across so one side isn't much longer
-- The OBS overlay has a new look: the level, a big % and a bar showing where it mutes
+- Levels: hide categories you don't need to see with Hide on the category. Show them again from the line under your levels. Hidden levels still mute as usual, and search still finds them
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
