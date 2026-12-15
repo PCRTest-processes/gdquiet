@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.8.1"
+APP_VERSION = "7.8.2"
 PATCH_NOTES = """
-- Fixed: if you skip some updates, the notes shown when you update could leave out versions. They now always cover every version since yours
+- The Discord hotkey is now one key on its own, like F8: Discord won't take a combo with Ctrl, Shift or Alt. If yours is a combo, the Discord deafen tab asks you to record a single key
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
