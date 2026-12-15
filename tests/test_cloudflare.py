@@ -347,9 +347,15 @@ class RenamedAccountTests(unittest.TestCase):
 
 
 class HelperNotesTests(unittest.TestCase):
+    def ask(self, current: str, latest: str, answer) -> str | None:
+        get = {"side_effect": answer} if isinstance(answer, Exception) else {"return_value": answer}
+        with patch.object(online_api, "enabled", return_value=True), patch.object(online_api, "get_json", **get):
+            return updater.notes_from_helper(current, latest, False)
+
     def test_skipped_versions_notes_come_from_the_helper(self) -> None:
         seen = []
-        notes = [{"version": "7.7.0", "notes": "- Seven"}, {"version": "7.6.0", "notes": ""}, "junk"]
+        notes = [{"version": "7.7.0", "notes": "- Seven"}, {"version": "7.6.0", "notes": ""},
+                 {"version": "7.5.0", "notes": "- Five (the one you have)"}]
 
         def fake(url, *_a, **_k):
             seen.append(url)
@@ -358,22 +364,25 @@ class HelperNotesTests(unittest.TestCase):
         with patch.object(online_api, "enabled", return_value=True), patch.object(online_api, "get_json", side_effect=fake):
             text = updater.notes_from_helper("7.5.0", "7.7.0", False)
         self.assertEqual(text, "### v7.7.0\n- Seven\n\n### v7.6.0\n- No notes for this version.")
-        self.assertIn("since=7.5.0", seen[0])
-        self.assertIn("until=7.7.0", seen[0])
-        self.assertIn("betas=0", seen[0])
+        for part in ("since=7.5.0", "until=7.7.0", "betas=0", "with_since=1"):
+            self.assertIn(part, seen[0])
 
     def test_one_version_or_nothing_kept(self) -> None:
-        with patch.object(online_api, "enabled", return_value=True):
-            with patch.object(online_api, "get_json", return_value=[{"version": "7.7.0", "notes": "- Seven"}]):
-                self.assertEqual(updater.notes_from_helper("7.6.0", "7.7.0", False), "")
-            with patch.object(online_api, "get_json", return_value=[]):
-                self.assertIsNone(updater.notes_from_helper("7.6.0", "7.7.0", False))
-            with patch.object(online_api, "get_json", side_effect=OSError("down")):
-                self.assertIsNone(updater.notes_from_helper("7.6.0", "7.7.0", False))
-            # The newest version's notes not kept there yet: the release list has them all.
-            with patch.object(online_api, "get_json", return_value=[{"version": "7.7.0", "notes": "- Seven"}]):
-                self.assertIsNone(updater.notes_from_helper("7.6.0", "7.8.0", False))
+        both = [{"version": "7.7.0", "notes": "- Seven"}, {"version": "7.6.0", "notes": "- Six"}]
+        self.assertEqual(self.ask("7.6.0", "7.7.0", both), "")
+        self.assertIsNone(self.ask("7.6.0", "7.7.0", []))
+        self.assertIsNone(self.ask("7.6.0", "7.7.0", OSError("down")))
 
+    def test_only_a_list_with_no_version_missing(self) -> None:
+        seven = {"version": "7.7.0", "notes": "- Seven"}
+        # The newest version's notes not kept there yet: the release list has them all.
+        self.assertIsNone(self.ask("7.6.0", "7.8.0", [seven, {"version": "7.6.0", "notes": ""}]))
+        # Doesn't reach back to the version you have (older notes not kept there).
+        self.assertIsNone(self.ask("5.2.0", "7.7.0", [seven, {"version": "7.6.0", "notes": "- Six"}]))
+        # Junk, or as long as the helper ever sends (maybe cut short).
+        self.assertIsNone(self.ask("7.6.0", "7.7.0", [seven, "junk", {"version": "7.6.0", "notes": ""}]))
+        many = [{"version": f"7.{i}.0", "notes": ""} for i in range(updater.NOTES_MAX, 0, -1)]
+        self.assertIsNone(self.ask("7.1.0", f"7.{updater.NOTES_MAX}.0", many))
 
 if __name__ == "__main__":
     unittest.main()

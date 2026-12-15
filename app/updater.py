@@ -20,13 +20,12 @@ import online_api
 
 APP_VERSION = "7.8.0"
 PATCH_NOTES = """
-- New: sub-tabs in the sidebar. Some tabs now sit under others behind an arrow: Audio mixer under Apps to mute, Screen capture and Game memory under the new Detection tab, Practice and Goals under Levels, and Recording, Backup and Report a bug under Settings. Click an arrow to open them
+- New: sub-tabs in the sidebar. Some tabs now sit under others behind an arrow: Audio mixer under Apps to mute, Screen capture and Game memory under the new Detection tab, Practice and Goals under Levels (with Settings > Sidebar > UI tabs on Expanded), and Recording, Backup and Report a bug under Settings. Click an arrow to open them
 - New: categories on the Levels tab can have their own mute % and apps. Levels in a category use them when they don't have their own
 - New: a "Mute from here" hotkey (Overview). Press it while playing and the level mutes from the % you're at
 - New: Undo. Removed a level or a category, or moved levels, by mistake? Press Undo within 30 seconds
 - New: right-click Settings in the sidebar to turn on developer settings, for a Developer tab with GD Quiet's log and more
 - The UI tabs option "Ultimate" is now called "Expanded"
-- If you skip updates, you still see every version's notes when you update
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
@@ -236,30 +235,34 @@ def combined_release_notes(
     return "\n\n".join(parts)
 
 
+NOTES_MAX = 200   # the most versions the helper sends in one answer (/v1/notes)
+
+
 def notes_from_helper(current_version: str, latest_version: str, include_prereleases: bool) -> str | None:
     """The notes of every version after `current_version` up to `latest_version`, from the
-    helper, newest first under version headings ("" for just one version), or None."""
-    query = urllib.parse.urlencode(
-        {"since": current_version, "until": latest_version, "betas": "1" if include_prereleases else "0"}
-    )
+    helper, newest first under version headings ("" for just one version), or None (then
+    the release list is used): only a list that runs from the newest version all the way
+    back to the one you have is trusted, so no version is left out."""
+    query = urllib.parse.urlencode({
+        "since": current_version, "until": latest_version,
+        "betas": "1" if include_prereleases else "0", "with_since": "1",
+    })
     data = _from_helper(f"{online_api.NOTES_URL}?{query}", current_version)
-    if not isinstance(data, list):
-        return None
-    parts = []
+    if not isinstance(data, list) or not data or len(data) >= NOTES_MAX:
+        return None   # nothing kept there (yet), or maybe cut short
+    items = []
     for item in data:
         if not isinstance(item, dict):
-            continue
+            return None
         version = str(item.get("version") or "").strip()
         if not _VERSION_RE.fullmatch("v" + version):
-            continue
-        notes = str(item.get("notes") or "").strip() or "- No notes for this version."
-        parts.append(f"### v{version}\n{notes}")
-    if not parts:
-        return None   # nothing kept there (yet): use the release list
-    # Only a list that reaches the newest version: if its notes aren't kept there yet (just
-    # released, or saving them failed), the release list has them all.
-    if parts[0].split("\n", 1)[0] != f"### v{str(latest_version).strip().lstrip('vV')}":
+            return None
+        items.append((version, str(item.get("notes") or "").strip()))
+    norm = lambda v: str(v).strip().lstrip("vV")  # noqa: E731
+    # The version you have (with_since) at the end, the newest at the top.
+    if items[-1][0] != norm(current_version) or len(items) < 2 or items[0][0] != norm(latest_version):
         return None
+    parts = [f"### v{v}\n{notes or '- No notes for this version.'}" for v, notes in items[:-1]]
     return "\n\n".join(parts) if len(parts) > 1 else ""
 
 

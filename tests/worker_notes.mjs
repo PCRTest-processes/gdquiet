@@ -48,6 +48,8 @@ assert.equal(all[0].notes, "- Seven");                                          
 assert.deepEqual((await notes("?since=7.5.0&until=7.7.0")).map((n) => n.version), ["7.7.0", "7.6.0"]);
 assert.deepEqual((await notes("?since=7.6.0&betas=1")).map((n) => n.version), ["7.8.0-beta.1", "7.7.0"]);
 
+// with_since=1: the version you have too, at the end (so GD Quiet can tell none are missing).
+assert.deepEqual((await notes("?since=7.5.0&until=7.7.0&with_since=1")).map((n) => n.version), ["7.7.0", "7.6.0", "7.5.0"]);
 // Kept for good: a later list without the old versions doesn't remove their notes,
 // and pushing the same notes again writes nothing.
 await push([release("v7.7.0", "- Seven"), release("v7.9.0", "- Nine")]);
@@ -62,4 +64,9 @@ assert.equal((await notes("?since=7.8.0"))[0].notes, "- Nine, fixed");
 
 const bad = await worker.fetch(new Request("https://api.example/v1/notes?since=1;drop"), env, ctx);
 assert.equal(bad.status, 400);
+// A version with no notes is kept too (shown as "No notes for this version"), not left out.
+await push([release("v7.6.1", "")]);
+const empty = (await notes("?since=7.6.0&until=7.7.0")).find((n) => n.version === "7.6.1");
+assert.equal(empty && empty.notes, "");
+
 console.log("ok");

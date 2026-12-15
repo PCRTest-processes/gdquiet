@@ -193,8 +193,9 @@ function whatsNew(body) {
 async function saveReleaseNotes(env, releases) {
   const rows = releases
     .filter((r) => r && !r.draft && VERSION_TAG.test(String(r.tag_name || "")))
-    .map((r) => ({ tag: r.tag_name, pre: r.prerelease ? 1 : 0, at: r.published_at || r.created_at || null, notes: whatsNew(r.body).slice(0, 20000) }))
-    .filter((r) => r.notes);
+    // Versions with no notes too: GD Quiet shows "No notes for this version" for them,
+    // and a gap in the list would look like nothing was skipped.
+    .map((r) => ({ tag: r.tag_name, pre: r.prerelease ? 1 : 0, at: r.published_at || r.created_at || null, notes: whatsNew(r.body).slice(0, 20000) }));
   if (!rows.length) return;
   await env.DB.prepare(
     `INSERT INTO release_notes (tag, prerelease, published_at, notes)
@@ -205,14 +206,19 @@ async function saveReleaseNotes(env, releases) {
   ).bind(JSON.stringify(rows)).run();
 }
 
+const NOTES_MAX = 200;   // versions in one /v1/notes answer
+
 async function notesResponse(url, env, ctx) {
   const cache = caches.default;
   const since = String(url.searchParams.get("since") || "").replace(/^[vV]/, "");
   const until = String(url.searchParams.get("until") || "").replace(/^[vV]/, "");
   const betas = url.searchParams.get("betas") === "1";
+  // with_since=1: the `since` version itself too (last: it is the oldest), so GD Quiet
+  // can tell the list reaches back to the version it has (no versions missing).
+  const withSince = url.searchParams.get("with_since") === "1";
   const ok = (v) => !v || /^\d+(\.\d+)*(-[0-9A-Za-z.-]+)?$/.test(v);
   if (!ok(since) || !ok(until) || since.length > 30 || until.length > 30) return json({ error: "bad version" }, 400);
-  const cacheKey = new Request(`${url.origin}/v1/notes?since=${since}&until=${until}&betas=${betas ? 1 : 0}`, { method: "GET" });
+  const cacheKey = new Request(`${url.origin}/v1/notes?since=${since}&until=${until}&betas=${betas ? 1 : 0}&with_since=${withSince ? 1 : 0}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
   let rows = [];
@@ -221,12 +227,13 @@ async function notesResponse(url, env, ctx) {
   } catch (_) {
     rows = [];   // the table isn't there yet: no notes
   }
+  const isSince = (r) => withSince && since && compareTags(r.tag, "v" + since) === 0;
   const list = rows
-    .filter((r) => (betas || !r.prerelease)
+    .filter((r) => isSince(r) || ((betas || !r.prerelease)
       && (!since || compareTags(r.tag, "v" + since) > 0)
-      && (!until || compareTags(r.tag, "v" + until) <= 0))
+      && (!until || compareTags(r.tag, "v" + until) <= 0)))
     .sort((a, b) => compareTags(b.tag, a.tag))
-    .slice(0, 60)
+    .slice(0, NOTES_MAX)
     .map((r) => ({ tag: r.tag, version: r.tag.replace(/^[vV]/, ""), prerelease: Boolean(r.prerelease), published_at: r.published_at, notes: r.notes }));
   const resp = json(list, 200, { "Cache-Control": `public, max-age=${EDGE_CACHE_S}`, "Access-Control-Allow-Origin": "*" });
   ctx.waitUntil(cache.put(cacheKey, resp.clone()));
