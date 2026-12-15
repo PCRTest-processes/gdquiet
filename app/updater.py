@@ -18,9 +18,14 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.8.2"
+APP_VERSION = "7.9.0"
 PATCH_NOTES = """
-- The Discord hotkey is now one key on its own, like F8: Discord won't take a combo with Ctrl, Shift or Alt. If yours is a combo, the Discord deafen tab asks you to record a single key
+- New look: the Overview now opens with your run: your live % in big numbers, the level, what's muted, and a bar showing where it mutes
+- The sidebar is thinner, and Pause watching and Unmute & undeafen all always show at the bottom (they used to be cut off). Discord sign-in moved to Settings
+- Levels: your levels come first. The explanation and switches are under "Level settings", the rows have headings, and Remove and Reset stats are in a ⋯ menu
+- Settings save themselves when you press Enter or leave a box: no more Apply buttons
+- The 30-second reading test moved to Detection > Screen capture
+- GD Quiet's window opens a little bigger
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
