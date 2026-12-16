@@ -160,6 +160,7 @@ from app_goals import GoalsMixin
 from app_mute_here import MuteHereMixin, mute_here_clash
 from app_undo import UndoMixin
 from app_dev import DevMixin, dev_inspect_on
+from app_discord_app import DiscordAppMixin
 from app_categories import LevelCategoriesMixin, categories_of, category_settings, effective_profile, level_category
 
 
@@ -205,7 +206,7 @@ def windows_language() -> str:
 class GDQuietWebApp(
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
-    DevMixin,
+    DevMixin, DiscordAppMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -283,6 +284,7 @@ class GDQuietWebApp(
             marker_path=app_data_dir() / "discord_deafened.json",
         )
         # GD Quiet closed unexpectedly while it had you deafened: say so (see left_deafened).
+        self._setup_discord_app()   # (Discord deafen > Discord app: exact deafening)
         self._deafen_left_on = self.discord_ctrl.left_deafened()
         if self._deafen_left_on:
             log().info("GD Quiet closed while it had Discord deafened: told the player")
@@ -770,7 +772,8 @@ class GDQuietWebApp(
     # level profiles were sent twice (here and as "levels"), 230 KB with 440 levels.
     PAGE_SKIPS_CFG = ("level_profiles", "goals", "practice_sections", "recording_output_history", "routed_apps_history", "obs_ws_password_enc",
                       "pulsoid_token_enc", "heart_online_key_enc", "heart_widget_url_enc", "google_refresh_enc",
-                      "tracker_memory", "rules", "rules_webhook_enc", "deck_token")   # (the Rules tab asks for its rules itself)
+                      "tracker_memory", "rules", "rules_webhook_enc", "deck_token",
+                      "discord_app_secret_enc", "discord_app_tokens_enc")   # (the Rules tab asks for its rules itself)
 
     def get_state(self, want_preview: bool = True, slim: bool = False) -> dict[str, Any]:
         """Everything the page shows. `want_preview`: the Screen capture page (the only
@@ -965,6 +968,7 @@ class GDQuietWebApp(
             },
             "active_level_profile": active_profile,
             "mute_zone": self._mute_zone_state(cfg_copy),
+            "discord_app": self._discord_app_state(cfg_copy),
             "level_detection_status": level_det_status,
             "level_label": {
                 "region_description": level_region_desc,
@@ -1069,7 +1073,8 @@ class GDQuietWebApp(
                        "heart_ble_address", "heart_ble_name", "heart_widget_host", "google_refresh_enc",
                        "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
                        "rules_webhook_enc", "deck_token", "level_categories", "mute_here_hotkey",
-                       "level_category_settings")
+                       "level_category_settings", "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc",
+                       "discord_deafen_mode")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
         self._clear_input_error()
@@ -2636,7 +2641,7 @@ class GDQuietWebApp(
         return hidden
 
     # Links the page may open in the browser (Pulsoid's pages, the online copy).
-    OPEN_URL_PREFIXES = ("https://pulsoid.net/", f"{online_api.API_BASE}/heart/")
+    OPEN_URL_PREFIXES = ("https://pulsoid.net/", f"{online_api.API_BASE}/heart/", "https://discord.com/developers/applications")
 
     def open_url(self, url: str) -> bool:
         url = str(url or "")
@@ -3233,6 +3238,26 @@ class WebApi:
 
     def open_config_folder(self) -> None:
         self._app.open_config_folder()
+
+    # ---- Discord deafen > Discord app ----
+
+    def set_discord_deafen_mode(self, mode: str) -> dict[str, Any]:
+        return self._app.set_discord_deafen_mode(_text(mode))
+
+    def save_discord_app(self, client_id: str, secret: str) -> dict[str, Any]:
+        return self._app.save_discord_app(_text(client_id), _text(secret))
+
+    def connect_discord_app(self) -> dict[str, Any]:
+        return self._app.connect_discord_app()
+
+    def test_discord_app(self) -> dict[str, Any]:
+        return self._app.test_discord_app()
+
+    def forget_discord_app(self) -> dict[str, Any]:
+        return self._app.forget_discord_app()
+
+    def discord_app_clipboard(self) -> dict[str, str]:
+        return self._app.discord_app_clipboard()
 
     # ---- Developer tab ----
 

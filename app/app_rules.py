@@ -330,9 +330,10 @@ class RulesMixin(AppPart):
         if kind in ("deafen", "undeafen"):
             with self.cfg_lock:
                 hk = self.cfg.get("deafen_hotkey")
-            if not isinstance(hk, dict):
+            # (The Discord app, when it's set up, needs no hotkey: set_deafened uses it.)
+            if not isinstance(hk, dict) and self._discord_app_for_deafen() is None:
                 return "no Discord hotkey set (Discord deafen tab)"
-            self.discord_ctrl.set_deafened(kind == "deafen", hk, True)
+            self.discord_ctrl.set_deafened(kind == "deafen", hk if isinstance(hk, dict) else None, True)
             return "deafened" if kind == "deafen" else "undeafened"
         if kind == "pause_music":
             app = str(action.get("app") or "")

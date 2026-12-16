@@ -37,6 +37,7 @@ function showPage(page) {
   if (page === "practice") practiceLoop();
   if (page === "goals") goalsLoop();
   if (page === "overview") ovlLoop();
+  if (page === "deafen") dappFillLoop();
   if (page === "rules" || page === "settings") balanceShown();
   navRender();
   if (page === "dev") {

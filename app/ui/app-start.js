@@ -17,6 +17,7 @@ window.addEventListener("pywebviewready", async () => {
   devBind();
   navBind();
   balanceBind();
+  dappBind();
   try {
     if (api()) {
       applyState(await api().get_state(wantPreview(), true));

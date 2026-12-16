@@ -454,6 +454,51 @@
         <div class="cols-deafen">
           <div class="stack">
             <div class="panel-group">
+              <div class="panel-title">How GD Quiet deafens you</div>
+              <div class="panel">
+                <div class="prow">
+                  <div>
+                    <div class="prow-l">Deafen with</div>
+                    <div class="prow-s" id="dapp-mode-desc">The hotkey presses Discord's deafen key. A Discord app sets deafen on or off exactly, so it can't get out of step.</div>
+                  </div>
+                  <div class="seg" id="dapp-mode" role="group" aria-label="Deafen with">
+                    <button type="button" data-dapp-mode="hotkey">Hotkey</button>
+                    <button type="button" data-dapp-mode="app">Discord app (exact)</button>
+                  </div>
+                </div>
+                <div class="dapp" id="dapp-box" hidden>
+                  <div class="dapp-done" id="dapp-done" hidden>
+                    <span class="dfn-dot"></span>
+                    <div class="dapp-done-txt"><b id="dapp-done-head">Connected</b><span>GD Quiet deafens you past your % and puts you back after, exactly. The hotkey below is only used if Discord can't be reached.</span></div>
+                    <button type="button" class="btn ghost sm" id="dapp-test">Test</button>
+                    <button type="button" class="btn ghost sm" id="dapp-forget">Remove</button>
+                  </div>
+                  <ol class="dapp-steps" id="dapp-steps">
+                    <li>
+                      <div class="dapp-step-txt"><b>Make a Discord app</b><span>In the page that opens, click <b>New Application</b>, name it <b>GD Quiet</b>, tick the box and click <b>Create</b>. You'll need to be signed in to Discord there.</span></div>
+                      <button type="button" class="btn primary sm" id="dapp-portal">Open Discord Developer Portal</button>
+                    </li>
+                    <li>
+                      <div class="dapp-step-txt"><b>Add GD Quiet's address</b><span>In the menu on the left click <b>OAuth2</b>. Under <b>Redirects</b> click <b>Add Redirect</b>, paste this, then <b>Save Changes</b>.</span></div>
+                      <div class="dapp-copy"><code id="dapp-redirect" data-no-i18n>http://localhost</code><button type="button" class="btn ghost sm" id="dapp-copy-redirect">Copy</button></div>
+                    </li>
+                    <li>
+                      <div class="dapp-step-txt"><b>Copy the two keys</b><span>On the same OAuth2 page, copy the <b>Client ID</b>. Then click <b>Reset Secret</b> and copy the <b>Client Secret</b>. GD Quiet fills them in here as you copy them.</span></div>
+                      <div class="dapp-keys">
+                        <input class="inp" id="dapp-id" placeholder="Client ID" autocomplete="off" spellcheck="false" aria-label="Client ID" data-no-i18n />
+                        <input class="inp" id="dapp-secret" type="password" placeholder="Client Secret" autocomplete="off" spellcheck="false" aria-label="Client Secret" />
+                      </div>
+                    </li>
+                    <li>
+                      <div class="dapp-step-txt"><b>Connect</b><span>Discord asks if GD Quiet can control your voice: click <b>Authorize</b>. You only do this once.</span></div>
+                      <button type="button" class="btn primary sm" id="dapp-connect" disabled>Connect</button>
+                    </li>
+                  </ol>
+                  <div class="dapp-msg" id="dapp-msg" role="status" hidden></div>
+                </div>
+              </div>
+            </div>
+            <div class="panel-group">
               <div class="panel-title">Keybind &amp; state</div>
               <div class="panel">
                 <div class="prow">
@@ -2086,6 +2131,7 @@
 <script src="app-nav.js"></script>
 <script src="app-overview.js"></script>
 <script src="app-balance.js"></script>
+<script src="app-discord.js"></script>
 <script src="app-lang-es.js"></script>
 <script src="app-lang-pt.js"></script>
 <script src="app-i18n.js"></script>

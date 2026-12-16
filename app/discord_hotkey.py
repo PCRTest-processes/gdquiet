@@ -138,6 +138,17 @@ class DiscordDeafenController:
         self._active_hotkey: dict[str, Any] | None = None
         self._toggle_cooldown_s = float(toggle_cooldown_s)
         self._last_toggle_at = 0.0
+        # Discord-app mode (discord_rpc.py): returns the DiscordRpc to use, or None for
+        # the hotkey. The deafen GD Quiet made is undone the same way it was made.
+        self.app: Callable[[], Any] | None = None
+        self._via_app: Any = None        # the app that made our deafen (and its session)
+        self._app_session: int | None = None
+        self.on_app_error: Callable[[Exception], None] | None = None
+        self.on_app_ok: Callable[[], None] | None = None
+        # One deafen or undeafen at a time. Separate from _lock, which only guards the
+        # state: talking to Discord can take a moment, and deafened_by_us (the page, the
+        # overlay, rules) must never wait on it.
+        self._op_lock = threading.Lock()
 
     def _set_ours(self, deafened: bool) -> None:
         """Track (lock held) whether we deafened Discord, on disk too."""
@@ -186,34 +197,70 @@ class DiscordDeafenController:
             self._last_toggle_at = time.monotonic()
         return sent
 
-    def set_deafened(self, want_deaf: bool, hotkey: dict[str, Any] | None, enabled: bool) -> None:
+    def _app_now(self) -> Any:
+        try:
+            return self.app() if self.app is not None else None
+        except Exception:
+            return None
+
+    def _undo(self, hotkey: dict[str, Any] | None) -> None:
+        """Undo our deafen (_op_lock held), the same way it was made."""
         with self._lock:
-            if not enabled or not hotkey:
-                restore_hotkey = self._active_hotkey or hotkey
-                if self._deafened_by_us and restore_hotkey and self._send_with_cooldown(restore_hotkey):
-                    self._set_ours(False)
-                    self._active_hotkey = None
+            if not self._deafened_by_us:
                 return
-
-            if want_deaf and not self._deafened_by_us:
-                if self._send_with_cooldown(hotkey):
-                    self._set_ours(True)
-                    self._active_hotkey = {
-                        **hotkey,
-                        "modifiers": list(hotkey.get("modifiers", [])),
-                    }
-            elif not want_deaf and self._deafened_by_us:
-                restore_hotkey = self._active_hotkey or hotkey
-                if self._send_with_cooldown(restore_hotkey):
-                    self._set_ours(False)
-                    self._active_hotkey = None
-
-    def restore(self, hotkey: dict[str, Any] | None) -> None:
+            app, session = self._via_app, self._app_session
+        if app is not None:
+            try:
+                app.undeafen(session)
+                if self.on_app_ok:
+                    self.on_app_ok()
+            except Exception as exc:   # (letting go of Discord puts it back anyway)
+                if self.on_app_error:
+                    self.on_app_error(exc)
+            with self._lock:
+                self._via_app, self._app_session = None, None
+                self._deafened_by_us = False   # no marker for these: Discord undoes them itself
+            return
         with self._lock:
             restore_hotkey = self._active_hotkey or hotkey
-            if self._deafened_by_us and restore_hotkey and self._send_with_cooldown(restore_hotkey):
+            if restore_hotkey and self._send_with_cooldown(restore_hotkey):
                 self._set_ours(False)
                 self._active_hotkey = None
+
+    def set_deafened(self, want_deaf: bool, hotkey: dict[str, Any] | None, enabled: bool) -> None:
+        with self._op_lock:
+            app = self._app_now()
+            if not enabled or (not hotkey and app is None):
+                self._undo(hotkey)
+                return
+            with self._lock:
+                ours = self._deafened_by_us
+            if want_deaf and not ours:
+                if app is not None:
+                    try:
+                        session = app.deafen()   # (not under _lock: it talks to Discord)
+                        with self._lock:
+                            self._via_app, self._app_session = app, session
+                            self._deafened_by_us = True
+                        if self.on_app_ok:
+                            self.on_app_ok()
+                        return
+                    except Exception as exc:   # Discord closed, sign-in gone...: the hotkey instead
+                        if self.on_app_error:
+                            self.on_app_error(exc)
+                with self._lock:
+                    if hotkey and self._send_with_cooldown(hotkey):
+                        self._set_ours(True)
+                        self._active_hotkey = {
+                            **hotkey,
+                            "modifiers": list(hotkey.get("modifiers", [])),
+                        }
+            elif not want_deaf and ours:
+                self._undo(hotkey)
+
+    def restore(self, hotkey: dict[str, Any] | None) -> None:
+        with self._op_lock:
+            self._undo(hotkey)
 
 
 class GlobalHotkeyWatcher:

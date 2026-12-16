@@ -193,7 +193,12 @@ function applyState(state) {
   const dhk = cfg.deafen_hotkey;
   const deafenSetup = $("ov-setup-deafen");
   deafenSetup.classList.remove("ok", "warn");
-  if (cfg.auto_deafen && dhk && dhk.label) {
+  // The Discord app (signed in) deafens with no hotkey.
+  const dappReady = Boolean(state.discord_app && state.discord_app.mode === "app" && state.discord_app.signed_in);
+  if (cfg.auto_deafen && dappReady) {
+    deafenSetup.textContent = "Discord app · Ready";
+    deafenSetup.classList.add("ok");
+  } else if (cfg.auto_deafen && dhk && dhk.label) {
     deafenSetup.textContent = `${dhk.label} · Ready`;
     deafenSetup.classList.add("ok");
   } else if (cfg.auto_deafen) {
@@ -270,12 +275,17 @@ function applyState(state) {
     ? "GD Quiet deafened you. It undeafens you when the attempt ends."
     : cfg.auto_deafen ? "GD Quiet deafens you past your mute %." : "Auto-deafen is off.";
 
+  renderDiscordApp(state.discord_app || {});
+
   const dPill = $("deafen-status-pill");
   let dCls = "ready";
   let dTxt = "Disabled";
   if (status.deafened_by_us) {
     dCls = "ready bad";
     dTxt = "Deafened by GD Quiet";
+  } else if (cfg.auto_deafen && dappReady) {
+    dCls = "ready ok";
+    dTxt = "Ready (Discord app)";
   } else if (cfg.auto_deafen && dhk && dhk.label) {
     dCls = "ready ok";
     dTxt = "Auto-undeafen ready";
@@ -287,7 +297,10 @@ function applyState(state) {
   $("deafen-status-txt").textContent = dTxt;
 
   const step3 = $("deafen-step3-badge");
-  if (cfg.auto_deafen && dhk && dhk.label) {
+  if (cfg.auto_deafen && dappReady) {
+    step3.className = "step-badge ok";
+    step3.textContent = "Not needed: Discord app";
+  } else if (cfg.auto_deafen && dhk && dhk.label) {
     step3.className = "step-badge ok";
     step3.textContent = `Ready (${dhk.label})`;
   } else if (dhk && dhk.label) {

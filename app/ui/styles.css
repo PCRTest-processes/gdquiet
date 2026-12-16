@@ -1347,3 +1347,32 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 .lvl-hidden-cats{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);font-size:11.5px;color:var(--faint)}
 .lvl-hidden-cats .lvl-chip .n{color:var(--accent-ink)}
 
+/* Discord deafen > How GD Quiet deafens you: the Discord app's setup steps. */
+.seg button.on{background:var(--accent);color:#fff}
+.dapp{border-top:1px solid var(--line);padding:12px 14px 14px}
+.dapp-steps{list-style:none;counter-reset:dapp;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.dapp-steps li{counter-increment:dapp;display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 10px;align-items:start}
+.dapp-steps li::before{content:counter(dapp);grid-row:span 2;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;
+  background:var(--sunken);border:1px solid var(--line2);font-size:11px;font-weight:600;color:var(--accent-ink)}
+.dapp-steps li > :not(.dapp-step-txt){grid-column:2;justify-self:start}
+.dapp-step-txt{display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--ink)}
+.dapp-step-txt > b{font-weight:600}
+.dapp-step-txt span{font-size:11.5px;color:var(--faint);line-height:1.45}
+.dapp-step-txt span b{color:var(--muted);font-weight:600}
+.dapp-copy{display:flex;align-items:center;gap:8px}
+.dapp-copy code{font-family:var(--mono);font-size:12px;color:var(--accent-ink);background:var(--sunken);border:1px solid var(--line2);border-radius:2px;padding:4px 8px}
+.dapp-keys{display:flex;gap:8px;width:100%}
+.dapp-keys .inp{flex:1;min-width:0;height:28px;text-align:left;font-family:var(--mono);font-size:11.5px}
+.dapp-keys .inp.filled{border-color:var(--green)}
+.dapp-done{display:flex;align-items:center;gap:12px}
+.dapp-done .dfn-dot{background:var(--green)}
+.dapp-done-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.dapp-done-txt b{font-size:13.5px;font-weight:600;color:var(--green)}
+.dapp-done-txt span{font-size:11.5px;color:var(--faint);line-height:1.4}
+.dapp-msg{margin-top:10px;font-size:12px;line-height:1.4;padding:7px 10px;border-radius:2px;background:var(--sunken);border:1px solid var(--line)}
+.dapp-msg.bad{color:var(--red);border-color:rgba(217,98,93,.4)}
+.dapp-msg.wait{color:var(--accent-ink)}
+.dapp-msg.ok{color:var(--green)}
+
+#dapp-mode{flex:none}
+#dapp-mode button{white-space:nowrap}

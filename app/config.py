@@ -23,6 +23,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "selected_apps": [],
     "auto_deafen": False,
     "deafen_hotkey": None,
+    # Discord deafen: "hotkey" (press Discord's deafen key) or "app" (your own Discord app
+    # through Discord's local RPC: exact on/off). The app's Client ID, and its secret and
+    # sign-in encrypted to this Windows account (see app_discord_app.py).
+    "discord_deafen_mode": "hotkey",
+    "discord_app_id": "",
+    "discord_app_secret_enc": "",
+    "discord_app_tokens_enc": "",
     "watch_toggle_hotkey": None,
     # Overview > "Mute from here": pressed while playing, the level mutes from that %.
     "mute_here_hotkey": None,

@@ -54,6 +54,7 @@ THIS_PC_KEYS = (
     "google_refresh_enc", "heart_online_id", "heart_online_key_enc", "obs_ws_password_enc",
     "stats_install_id", "recording_output_id", "recording_output_renamed", "recording_output_history",
     "routed_apps_history", "start_with_windows", "heart_ble_address", "heart_ble_name",
+    "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc", "discord_deafen_mode",
 )
 
 
