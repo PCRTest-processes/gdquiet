@@ -18,11 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.9.7"
+APP_VERSION = "7.9.8"
 PATCH_NOTES = """
-- Fixed: with Discord deafen set to "Discord app (exact)", GD Quiet could freeze if Discord stopped responding. It now gives up after a few seconds and uses your hotkey instead
-- Fixed: with Best % and attempts set to "Counted by GD Quiet", levels could still show Geometry Dash's old numbers
-- Fixed: rules could see a wrong best % on a level (a practice run counted as your best)
+- The level card in the sidebar now fills the empty space under the tabs and shows more when there's room
+- Pick what it shows in Settings > Sidebar > Level card shows: your latest runs, this session, quick controls for the level (change its %, switch it on or off, Mute from here), your best over time, a goal's progress, or where you die
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
