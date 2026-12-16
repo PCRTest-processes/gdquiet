@@ -236,6 +236,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Settings > Sidebar > UI tabs: "default" (the usual tabs) or "ultimate" (adds the
     # Practice and Goals tabs).
     "ui_tabs": "default",
+    # Settings > Sidebar > Level card shows: what the sidebar's level card adds when
+    # there's room ("runs", "session", "controls", "days", "goal", "deaths" or "none").
+    "side_card_extra": "runs",
     # Right-click Settings in the sidebar > Developer settings: adds the Developer tab
     # under Settings (live readout, GD Quiet's log, the settings file).
     "dev_settings": False,

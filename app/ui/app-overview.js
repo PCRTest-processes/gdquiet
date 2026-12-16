@@ -4,7 +4,8 @@
 
 let ovlKey = "";
 let ovlTimer = null;
-let ovlDeaths = null;   // get_deaths() for ovlKey
+let ovlDeaths = null;   // get_deaths() for the level shown (Overview and the sidebar card)
+let sideTimer = null;
 
 function ovlPick(levels) {
   const playing = levels.find((l) => l.active);
@@ -19,20 +20,23 @@ function ovlPct(v) {   // 99.99 never reads as 100% (it isn't a completion)
 
 function renderOvLevel(state) {
   const cfg = state.cfg || {};
+  renderSideCardSetting(cfg);
   const levels = state.levels || [];
   const l = cfg.level_label_enabled ? ovlPick(levels) : null;
-  renderSideLevel(l);
   $("ovl-group").hidden = !cfg.level_label_enabled;
   $("ovl-empty").hidden = Boolean(l);
   $("ovl-body").hidden = !l;
   if (!l) {
     ovlKey = "";
+    renderSideLevel(null);
     return;
   }
+  renderSideLevel(l);
   if (ovlKey !== l.key) {
     ovlKey = l.key;
     ovlDeaths = null;
     ovlLoop();
+    sideLoop();
   }
   $("ovl-title").textContent = l.active ? "Playing now" : "Last played";
   $("ovl-name").textContent = l.name;
@@ -60,25 +64,185 @@ function levelZoneText(l) {
 }
 
 // ---- Sidebar: the same level in the space under the tabs (only when there's room) ----
+// Under its numbers, what you picked in Settings > Sidebar > Level card shows.
+let sideLevel = null;     // the level row shown
+let sideExtra = null;     // get_side_card() for it
+let sideExtraAt = 0;
+let sideKick = null;      // a fetch asked for soon (the data isn't there yet)
+const SIDE_TITLES = { runs: "Latest runs", session: "This session", controls: "Quick controls",
+  days: "Best over time", goal: "Goal progress", deaths: "Where you die" };
+const SIDE_GROWS = new Set(["runs", "days", "deaths"]);   // charts: they take the spare room
+
+function sideKind() {
+  const k = ((latestState && latestState.cfg) || {}).side_card_extra || "runs";
+  return SIDE_TITLES[k] ? k : "none";
+}
+
 function renderSideLevel(l) {
   const card = $("side-level");
   card.hidden = !l;
+  sideLevel = l;
   if (!l) return;
   $("side-level-k").textContent = l.active ? "Playing now" : "Last played";
   $("side-level-name").textContent = l.name;
   $("side-level-best").textContent = l.best ? ovlPct(l.best) : "—";
   $("side-level-mute").textContent = levelZoneText(l);
+  $("side-level-att").textContent = l.attempts ? String(l.attempts) : "—";
+  $("side-level-prac").textContent = l.practice_best ? ovlPct(l.practice_best) : "—";
+  renderSideExtra();
   sideLevelFit();
 }
 
+// The biggest card that fits under the tabs: with the extra part, then the extra rows,
+// then the short one, then none (the tabs need the room when groups are open).
+const SIDE_TIERS = ["full", "more", "base"];
 function sideLevelFit() {
   const card = $("side-level");
   if (card.hidden) return;
   card.classList.remove("no-room");
+  card.classList.toggle("grows", SIDE_GROWS.has(sideKind()));
   const box = card.parentElement;
-  if (box.scrollHeight > box.clientHeight + 1) card.classList.add("no-room");
+  for (const tier of SIDE_TIERS) {
+    card.dataset.tier = tier;
+    if (box.scrollHeight <= box.clientHeight + 1) return;
+  }
+  card.classList.add("no-room");
 }
 
+function sideBars(rows, marks) {
+  // rows: [{from, to, cls, tip}] in %, drawn as columns; marks: [{at, cls}]
+  return `<div class="side-chart">${rows.map((r) =>
+    `<span class="col${r.cls ? " " + r.cls : ""}" title="${escapeHtml(r.tip || "")}"><i style="bottom:${r.from}%;height:${Math.max(2, r.to - r.from)}%"></i></span>`).join("")}${
+    marks.map((m) => `<span class="mark ${m.cls || ""}" style="bottom:${Math.max(0, Math.min(100, m.at))}%"></span>`).join("")}</div>`;
+}
+
+function renderSideExtra() {
+  const kind = sideKind();
+  const box = $("side-extra");
+  const l = sideLevel;
+  const was = box.hidden;
+  box.hidden = kind === "none" || !l;
+  if (box.hidden) {
+    if (!was) sideLevelFit();
+    return;
+  }
+  $("side-extra-title").textContent = SIDE_TITLES[kind];
+  const d = sideExtra && sideExtra.key === l.key && sideExtra.kind === kind ? sideExtra : null;
+  let note = "";
+  let html = "";
+  if (kind === "controls") {
+    const pct = l.threshold !== null && l.threshold !== undefined ? l.threshold : l.cat_threshold;
+    html = `<div class="side-ctl">
+        <button type="button" class="side-btn" data-side="down" aria-label="Mute 1% earlier">−</button>
+        <b>${pct === null || pct === undefined ? "—" : Math.round(pct) + "%"}</b>
+        <button type="button" class="side-btn" data-side="up" aria-label="Mute 1% later">+</button>
+        <button type="button" class="toggle${l.enabled ? " on" : ""}" data-side="toggle" aria-label="Use this level's settings"></button>
+      </div>
+      <button type="button" class="side-btn wide" data-side="here" title="Press while you play: mutes from the % you're at">Mute from here</button>`;
+  } else if (!d) {
+    html = `<span class="side-wait">…</span>`;
+    // Not fetched yet (the first try can come before the card has its room): soon.
+    if (!sideKick) sideKick = setTimeout(() => { sideKick = null; sideLoop(); }, 300);
+  } else if (kind === "runs") {
+    const runs = d.runs || [];
+    if (!runs.length) html = `<span class="side-wait">No runs yet.</span>`;
+    else {
+      html = sideBars(runs.map(([a, b]) => ({ from: a, to: b, cls: b >= 99.95 ? "won" : "", tip: `${ovlPct(a)} → ${ovlPct(b)}` })),
+        [l.best ? { at: l.best, cls: "best" } : null].filter(Boolean));
+      note = `last ${runs.length}`;
+    }
+  } else if (kind === "session") {
+    const row = (k, v) => `<span class="side-level-row"><span>${k}</span><b>${v}</b></span>`;
+    html = d.tries
+      ? row("Tries", d.tries) + row("Best from 0", d.best_from_0 === null ? "—" : ovlPct(d.best_from_0))
+        + row("Furthest", d.furthest === null ? "—" : ovlPct(d.furthest)) + row("Playing for", d.minutes < 1 ? "<1 min" : `${d.minutes} min`)
+      : `<span class="side-wait">No tries since GD Quiet opened.</span>`;
+  } else if (kind === "days") {
+    const days = d.days || [];
+    if (!days.length) html = `<span class="side-wait">No days yet.</span>`;
+    else {
+      html = sideBars(days.map((x) => ({ from: 0, to: x.best, tip: `${hrDayLabel(x.day)}: ${ovlPct(x.best)}` })), []);
+      note = ovlPct(days[days.length - 1].best);
+    }
+  } else if (kind === "goal") {
+    const g = d.goal;
+    html = g
+      ? `<span class="side-goal-txt">${escapeHtml(g.text)}</span><span class="side-goal-bar${g.done ? " done" : ""}"><span style="width:${Math.round((g.fraction || 0) * 100)}%"></span></span>`
+      : `<span class="side-wait">No goal for this level. Make one on the Goals tab.</span>`;
+    if (g) note = g.done ? "Done" : `${Math.floor(g.value || 0)}/${Math.round(g.target || 0)}`;
+  } else if (kind === "deaths") {
+    const sm = d.summary;
+    if (!sm || !sm.total) html = `<span class="side-wait">No deaths recorded yet.</span>`;
+    else {
+      const max = Math.max(1, ...sm.groups);
+      html = `<div class="side-chart bins">${sm.groups.map((n) => `<span class="col" style="height:${n ? Math.max(4, (100 * n) / max) : 0}%"></span>`).join("")}${
+        d.threshold !== null && d.threshold !== undefined ? `<span class="vmark" style="left:${Math.max(0, Math.min(100, d.threshold))}%"></span>` : ""}</div>`;
+      note = sm.spots[0] ? `${sm.spots[0].from}-${sm.spots[0].to}%` : "";
+    }
+  }
+  $("side-extra-note").textContent = note;
+  const body = $("side-extra-body");
+  if (body.dataset.html !== html) {
+    body.dataset.html = html;
+    body.innerHTML = html;
+  }
+  if (was) sideLevelFit();
+}
+
+// Its data every few seconds (any tab): faster while you're playing it.
+async function sideLoop() {
+  clearTimeout(sideTimer);
+  const card = $("side-level");
+  const kind = sideKind();
+  const l = sideLevel;
+  if (l && kind !== "none" && kind !== "controls" && !card.hidden && !card.classList.contains("no-room")
+      && card.dataset.tier === "full" && !pageHidden() && api() && api().get_side_card) {
+    try {
+      const d = await api().get_side_card(l.key, kind);
+      if (d && sideLevel && d.key === sideLevel.key) {
+        sideExtra = d;
+        sideExtraAt = Date.now();
+        renderSideExtra();
+      }
+    } catch (_) {}
+  }
+  sideTimer = setTimeout(sideLoop, l && l.active ? 3000 : 8000);
+}
+
+function sideBind() {
+  const card = $("side-level");
+  card.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-side]");
+    if (!btn) {
+      showPage("levels");
+      return;
+    }
+    const l = sideLevel;
+    if (!l) return;
+    const what = btn.dataset.side;
+    if (what === "up" || what === "down") await mutate((a) => a.nudge_level_pct(l.key, what === "up" ? 1 : -1));
+    else if (what === "toggle") await mutate((a) => a.set_level_enabled(l.key, !l.enabled));
+    else if (what === "here") await mutate((a) => a.mute_from_here());
+    flashSaved();
+  });
+  card.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target === card) {
+      e.preventDefault();
+      showPage("levels");
+    }
+  });
+  $("set-side-card").addEventListener("change", async () => {
+    sideExtra = null;
+    await mutate((a) => a.set_setting("side_card_extra", $("set-side-card").value));
+    flashSaved();
+    sideLoop();
+  });
+}
+
+function renderSideCardSetting(cfg) {
+  const sel = $("set-side-card");
+  if (document.activeElement !== sel) sel.value = (cfg || {}).side_card_extra || "runs";
+}
 
 function renderOvDeaths() {
   const s = ovlDeaths && ovlDeaths.key === ovlKey ? ovlDeaths.summary : null;

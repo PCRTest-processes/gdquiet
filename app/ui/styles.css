@@ -1376,3 +1376,37 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 
 #dapp-mode{flex:none}
 #dapp-mode button{white-space:nowrap}
+
+/* Sidebar level card, bigger when there's room: extra rows, then what you picked in
+   Settings > Sidebar > Level card shows. Charts take all the spare room (no gap left). */
+.side-level{margin-top:10px;cursor:pointer}
+.side-level:focus-visible{outline:1px solid var(--accent-ink);outline-offset:1px}
+.side-level[data-tier="base"] .side-more,.side-level:not([data-tier="full"]) .side-extra{display:none}
+.side-level.grows[data-tier="full"]{flex:1 1 auto;min-height:0}
+.side-extra{display:flex;flex-direction:column;gap:5px;margin-top:5px;padding-top:7px;border-top:1px solid var(--line);cursor:default}
+.side-extra[hidden]{display:none}
+.side-level.grows[data-tier="full"] .side-extra:not([hidden]){flex:1 1 auto;min-height:70px}
+.side-extra-head{display:flex;justify-content:space-between;gap:6px;font-size:10.5px;color:var(--faint)}
+.side-extra-body{display:flex;flex-direction:column;gap:3px;min-height:0}
+.side-level.grows[data-tier="full"] .side-extra-body{flex:1 1 auto}
+.side-wait{font-size:11px;color:var(--faint);line-height:1.35}
+.side-chart{position:relative;display:flex;align-items:stretch;gap:1px;height:44px;border-bottom:1px solid var(--line2)}
+.side-level.grows[data-tier="full"] .side-chart{flex:1 1 auto;height:auto;min-height:44px}
+.side-chart .col{position:relative;flex:1;min-width:0}
+.side-chart .col i{position:absolute;left:0;right:0;background:#3591a4;border-radius:2px}
+.side-chart .col.won i{background:var(--green)}
+.side-chart.bins{align-items:flex-end}
+.side-chart.bins .col{background:#3591a4;border-radius:2px 2px 0 0}
+.side-chart .mark{position:absolute;left:0;right:0;height:0;border-top:1px dashed var(--amber)}
+.side-chart .vmark{position:absolute;top:-2px;bottom:-1px;width:0;border-left:1px dashed var(--muted)}
+.side-ctl{display:flex;align-items:center;gap:6px}
+.side-ctl b{min-width:34px;text-align:center;font-size:13px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.side-ctl .toggle{margin-left:auto}
+.side-btn{height:24px;min-width:24px;padding:0 6px;border:1px solid var(--line2);border-radius:3px;background:var(--control);color:var(--ink);font-size:12px}
+.side-btn:hover{background:var(--control-hover)}
+.side-btn.wide{width:100%;margin-top:3px}
+.side-goal-txt{font-size:11.5px;color:var(--muted);line-height:1.35}
+.side-goal-bar{display:block;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.side-goal-bar span{display:block;height:100%;background:var(--accent)}
+.side-goal-bar.done span{background:var(--green)}
+

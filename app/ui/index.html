@@ -138,12 +138,18 @@
         <span>Developer</span>
       </button>
     </nav>
-    <button type="button" class="side-level" id="side-level" data-nav="levels" hidden>
+    <div class="side-level" id="side-level" role="button" tabindex="0" title="Open Levels" hidden>
       <span class="side-level-k" id="side-level-k">Last played</span>
       <b class="side-level-name" id="side-level-name" data-no-i18n></b>
       <span class="side-level-row"><span>Best</span><b id="side-level-best">—</b></span>
       <span class="side-level-row"><span>Mutes</span><b id="side-level-mute">—</b></span>
-    </button>
+      <span class="side-level-row side-more"><span>Attempts</span><b id="side-level-att">—</b></span>
+      <span class="side-level-row side-more"><span>Practice best</span><b id="side-level-prac">—</b></span>
+      <div class="side-extra" id="side-extra" hidden>
+        <span class="side-extra-head"><span id="side-extra-title">Latest runs</span><span id="side-extra-note"></span></span>
+        <div class="side-extra-body" id="side-extra-body"></div>
+      </div>
+    </div>
     </div>
 
     <div class="sidebar-bottom" id="sidebar-bottom">
@@ -1876,6 +1882,7 @@
               <div class="panel-title">Sidebar</div>
               <div class="panel pad">
                 <div class="setrow langrow"><span class="l">UI tabs<span class="sub-desc">Expanded adds Practice and Goals under Levels.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-ui-tabs" aria-label="UI tabs"><option value="default">Default</option><option value="ultimate">Expanded</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="setrow langrow"><span class="l">Level card shows<span class="sub-desc">What the level card under the tabs adds when there's room.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-side-card" aria-label="Level card shows"><option value="runs">Latest runs</option><option value="session">This session</option><option value="controls">Quick controls</option><option value="days">Best over time</option><option value="goal">Goal progress</option><option value="deaths">Where you die</option><option value="none">Nothing more</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
                 <p class="sub-desc side-desc">Pick which tabs show on the left. Hidden tabs keep working: their settings still apply. Overview and Settings always show.</p>
                 <div id="side-tabs"></div>
               </div>

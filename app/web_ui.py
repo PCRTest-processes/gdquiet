@@ -161,6 +161,7 @@ from app_mute_here import MuteHereMixin, mute_here_clash
 from app_undo import UndoMixin
 from app_dev import DevMixin, dev_inspect_on
 from app_discord_app import DiscordAppMixin
+from app_sidecard import SIDE_CARD_KINDS, SideCardMixin
 from app_categories import LevelCategoriesMixin, categories_of, category_settings, effective_profile, level_category
 
 
@@ -206,7 +207,7 @@ def windows_language() -> str:
 class GDQuietWebApp(
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
-    DevMixin, DiscordAppMixin,
+    DevMixin, DiscordAppMixin, SideCardMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -1110,6 +1111,8 @@ class GDQuietWebApp(
         if key == "language" and value not in UI_LANGUAGES:
             return self.get_state()
         if key == "ui_tabs" and value not in UI_TABS:
+            return self.get_state()
+        if key == "side_card_extra" and value not in SIDE_CARD_KINDS:
             return self.get_state()
         if key == "audio_mode" and value not in ("mute", "duck"):
             return self.get_state()
@@ -3238,6 +3241,18 @@ class WebApi:
 
     def open_config_folder(self) -> None:
         self._app.open_config_folder()
+
+    # ---- Sidebar level card ----
+
+    def get_side_card(self, key: str, kind: str) -> dict[str, Any]:
+        return self._app.get_side_card(_text(key), _text(kind))
+
+    def nudge_level_pct(self, key: str, step: Any) -> dict[str, Any]:
+        return self._app.nudge_level_pct(_text(key), step)
+
+    def mute_from_here(self) -> dict[str, Any]:
+        self._app.mute_from_here()
+        return self._app.get_state()
 
     # ---- Discord deafen > Discord app ----
 

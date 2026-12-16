@@ -81,7 +81,9 @@ class MixTests(unittest.TestCase):
         self.assertNotIn('class="now"', overview)
         side = HTML[HTML.index('<div class="side-scroll">'):HTML.index('id="sidebar-bottom"')]
         self.assertIn('id="side-level"', side)
-        self.assertIn('if (box.scrollHeight > box.clientHeight + 1) card.classList.add("no-room");', JS)
+        self.assertIn('const SIDE_TIERS = ["full", "more", "base"];', JS)   # (biggest card that fits, then none)
+        self.assertIn('card.classList.add("no-room");', JS)
+        self.assertIn('id="side-extra"', HTML)
 
     def test_discord_says_if_you_are_deafened(self) -> None:
         self.assertIn('id="dfn-now-head"', view("deafen"))
