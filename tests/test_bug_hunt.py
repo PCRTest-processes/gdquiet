@@ -404,7 +404,7 @@ class WorkerSurvivalTests(unittest.TestCase):
             with patch.object(app.audio_ctrl, "apply_levels", side_effect=flaky), patch.object(
                 app.audio_ctrl, "restore"
             ) as restore, patch.object(app, "_mixer_profile", return_value=None), patch(
-                "web_ui.mute_levels", return_value={"spotify.exe": None}
+                "app_worker.mute_levels", return_value={"spotify.exe": None}
             ):
                 app._apply_mute_state(True)
                 deadline = time.monotonic() + 5

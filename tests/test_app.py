@@ -22,6 +22,7 @@ import common  # noqa: E402
 import config  # noqa: E402
 import discord_hotkey  # noqa: E402
 import profiles  # noqa: E402
+import app_screen  # noqa: E402
 import screen_reader  # noqa: E402
 import updater  # noqa: E402
 import window_audio  # noqa: E402
@@ -1539,7 +1540,7 @@ class GDQuietTests(unittest.TestCase):
 
                 img =PILImage.new("RGB", (271, 61), (20, 120, 40))
                 with patch.object(
-                    web_ui,
+                    app_screen,
                     "probe_level_label",
                     return_value=screen_reader.LevelLabelProbe("c!ubstep startpos", "c!ubstep startpos", img),
                 ):
@@ -1551,7 +1552,7 @@ class GDQuietTests(unittest.TestCase):
                 self.assertTrue(test["preview"].startswith("data:image/png;base64,"))
 
                 with patch.object(
-                    web_ui,
+                    app_screen,
                     "probe_level_label",
                     return_value=screen_reader.LevelLabelProbe(None, "", None, "Another window is covering Geometry Dash"),
                 ):
