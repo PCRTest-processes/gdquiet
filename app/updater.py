@@ -18,10 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.9.8"
+APP_VERSION = "7.9.9"
 PATCH_NOTES = """
-- The level card in the sidebar now fills the empty space under the tabs and shows more when there's room
-- Pick what it shows in Settings > Sidebar > Level card shows: your latest runs, this session, quick controls for the level (change its %, switch it on or off, Mute from here), your best over time, a goal's progress, or where you die
+- Fixed the level card in the sidebar sometimes disappearing after you maximized GD Quiet and made it smaller again
+- When there isn't room for the whole card, what you picked in Settings > Sidebar > Level card shows now stays on it as one line instead of disappearing
+- Behind the scenes: some of GD Quiet's biggest files were split into smaller ones, to make future fixes safer
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
