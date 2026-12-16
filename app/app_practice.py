@@ -52,6 +52,11 @@ class PracticeMixin(AppPart):
         for key, profile in profiles.items():
             if key not in rows and isinstance(profile, dict):
                 rows[key] = {"key": key, "name": split_level_id(str(profile.get("name") or key))[0] or key, "runs": 0}
+        # A level with parts always shows, even with no runs and no saved level left (it was
+        # removed): its parts couldn't be seen or removed, but still counted toward the limit.
+        for key in counts:
+            if key not in rows:
+                rows[key] = {"key": key, "name": key, "runs": 0}
         for key, row in rows.items():
             row["sections"] = counts.get(key, 0)
         return sorted(rows.values(), key=lambda r: (-(r["sections"] > 0), -(r["runs"] > 0), str(r["name"]).casefold()))

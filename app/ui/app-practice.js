@@ -1,17 +1,18 @@
 // GD Quiet page script: the Practice tab (parts of a level, how often you get through them).
 
 let prLevel = "";
+let prPicked = false;   // you picked a level: it stays; else it follows the level you're playing
 let prData = null;
 let prTimer = null;
-let prBusy = false;
 
 const prPct = (v) => `${Number(v).toFixed(2).replace(/\.?0+$/, "")}%`;
-const prRate = (r) => (r === null || r === undefined ? "-" : `${Math.round(r * 100)}`);
+// Never "100" unless every try got through (199 of 200 read as 100%).
+const prRate = (r) => (r === null || r === undefined ? "-" : `${r >= 1 ? 100 : Math.min(99, Math.round(r * 100))}`);
 
 async function practiceLoop() {
   clearTimeout(prTimer);
   if (!$("view-practice").classList.contains("on")) return;
-  if (!pageHidden() && !prBusy) await practiceLoad();
+  if (!pageHidden()) await practiceLoad();
   // Every 2 seconds while you play the level shown, else every 5.
   prTimer = setTimeout(practiceLoop, prData && prData.playing ? 2000 : 5000);
 }
@@ -20,7 +21,8 @@ async function practiceLoad() {
   if (!api() || !api().get_practice) return;
   try {
     const asked = prLevel;
-    const res = await api().get_practice(prLevel);
+    // Until you pick one, GD Quiet chooses: the level you're playing, else your last.
+    const res = await api().get_practice(prPicked ? prLevel : "");
     if (asked !== prLevel) return;
     renderPractice(res);
   } catch (_) {}
@@ -48,13 +50,22 @@ function renderPractice(d) {
   $("pr-add").querySelector("button[type=submit]").disabled = !prLevel;
   $("pr-empty").hidden = d.sections.length > 0;
 
+  // Rebuilt only when the numbers change, never for the live run (that's a class below):
+  // rebuilding every 2 seconds while you played made the cards flash and the page jump.
+  // And drawn in one go: the tiles and charts used to fill in a moment after the cards.
   const list = $("pr-list");
-  const listSig = JSON.stringify([d.sections, d.live, list.clientWidth]);
+  const listSig = JSON.stringify([d.sections, list.clientWidth]);
   if (list.dataset.sig !== listSig) {
     list.dataset.sig = listSig;
-    list.textContent = "";
-    d.sections.forEach((s) => list.appendChild(prCard(s, d)));
+    const made = d.sections.map((s) => prCard(s));
+    list.replaceChildren(...made.map((m) => m.card));
+    made.forEach((m) => m.fill());
   }
+  list.querySelectorAll(".pr-card").forEach((card) => {
+    const s = d.sections.find((x) => x.id === card.dataset.id);
+    const live = Boolean(s && d.live && d.live.start !== null && d.live.start <= s.from + 1 && d.live.peak >= s.from);
+    card.classList.toggle("live", live);
+  });
 
   const hard = $("pr-hard");
   const hardSig = JSON.stringify([d.hardest, d.sections.map((s) => [s.from, s.to])]);
@@ -96,10 +107,11 @@ function renderPractice(d) {
   }
 }
 
-function prCard(s, d) {
+// A part's card, and fill() to draw its tiles and chart once it's on the page.
+function prCard(s) {
   const card = document.createElement("div");
-  const inPart = d.live && d.live.start !== null && d.live.start <= s.from + 1 && d.live.peak >= s.from;
-  card.className = "pr-card" + (inPart ? " live" : "");
+  card.className = "pr-card";
+  card.dataset.id = s.id;
   const head = document.createElement("div");
   head.className = "pr-card-head";
   const title = document.createElement("b");
@@ -115,7 +127,9 @@ function prCard(s, d) {
   x.setAttribute("aria-label", "Stop following this part");
   x.addEventListener("click", async () => {
     if (!api()) return;
-    renderPractice(await api().remove_practice_section(s.id));
+    const res = await api().remove_practice_section(s.id);
+    if (res && res.ok) renderPractice(res);
+    else practiceLoad();   // (already gone: stay on this level)
   });
   head.append(title, sub, x);
   card.appendChild(head);
@@ -124,16 +138,17 @@ function prCard(s, d) {
   tiles.className = "hr-tiles pr-tiles";
   tiles.id = `pr-tiles-${s.id}`;
   card.appendChild(tiles);
-  // hrTiles fills a box by id: it has to be on the page first.
-  setTimeout(() => {
+  const fills = [() => {
+    // (hrTiles fills a box by id: the card has to be on the page first.)
     if (!document.getElementById(tiles.id)) return;
+    const lately = Math.min(20, s.tries);
     hrTiles(tiles.id, [
       ["Got through", s.tries ? prRate(s.rate) : null, "%", s.tries ? `${s.passed} of ${s.tries} tries` : "No tries yet"],
       ["In a row", s.streak, "", `best ${s.best_streak}`],
       ["This session", s.session.tries ? `${s.session.passed}/${s.session.tries}` : null, "", s.session.tries ? `${prRate(s.session.passed / s.session.tries)}%` : "No tries yet"],
-      ["Lately", s.recent_rate === null ? null : prRate(s.recent_rate), "%", "last 20 tries"],
+      ["Lately", s.recent_rate === null ? null : prRate(s.recent_rate), "%", lately === 1 ? "last try" : `last ${lately} tries`],
     ]);
-  });
+  }];
 
   if (s.last.length) {
     const last = document.createElement("div");
@@ -154,13 +169,16 @@ function prCard(s, d) {
     const box = document.createElement("div");
     box.className = "hr-cbox pr-chart";
     card.appendChild(box);
-    setTimeout(() => {
+    fills.push(() => {
       if (!box.isConnected) return;
       const days = s.days.slice(-30);
       chBars(box, {
         label: "Tries each day", empty: "No tries with a date yet.", height: 120,
         yFmt: (v) => `${v}`,
-        xTicks: days.length > 1 ? [[0.5, hrDayLabel(days[0].day), "start"], [days.length - 0.5, hrDayLabel(days[days.length - 1].day), "end"]] : [],
+        // (One day: its date under its bar; it had none.)
+        xTicks: days.length > 1
+          ? [[0.5, hrDayLabel(days[0].day), "start"], [days.length - 0.5, hrDayLabel(days[days.length - 1].day), "end"]]
+          : [[0.5, hrDayLabel(days[0].day), "middle"]],
         series: [{ color: CH_GOOD }, { color: CH_LEVEL }],
         rows: days.map((x) => ({ values: [x.passed, x.tries - x.passed],
           tip: [hrDayLabel(x.day), [CH_GOOD, `Got through: ${x.passed}`], [CH_LEVEL, `Died in it: ${x.tries - x.passed}`],
@@ -168,11 +186,12 @@ function prCard(s, d) {
       });
     });
   }
-  return card;
+  return { card, fill: () => fills.forEach((f) => f()) };
 }
 
 async function prAdd(from, to, withFull) {
   if (!api() || !prLevel) return;
+  prPicked = true;   // (adding a part to a level keeps you on it)
   const res = await api().add_practice_section(prLevel, from, to, withFull);
   const msg = $("pr-msg");
   if (res && res.ok) {
@@ -189,6 +208,7 @@ async function prAdd(from, to, withFull) {
 function practiceBind() {
   $("pr-level").addEventListener("change", () => {
     prLevel = $("pr-level").value;
+    prPicked = true;
     $("pr-msg").textContent = "";
     practiceLoad();
   });
