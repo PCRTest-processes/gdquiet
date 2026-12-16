@@ -18,10 +18,12 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.9.5"
+APP_VERSION = "7.9.6"
 PATCH_NOTES = """
-- New: Discord deafen can use your own Discord app instead of the hotkey. It turns deafen on and off exactly, so it can't get out of step, and puts you back how you were after a run. Pick "Discord app (exact)" on the Discord deafen tab: four guided steps, and GD Quiet fills in the keys as you copy them
-- The hotkey still works as before, and is used if Discord can't be reached
+- Fixed: the Practice tab flashed and jumped around every couple of seconds while you played
+- Fixed: Practice rates could show 100% when not every try got through
+- The Practice tab now follows the level you're playing until you pick one, and "Lately" says how many tries it's from
+- Fixed: a practice part could get stuck where you couldn't see or remove it
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
