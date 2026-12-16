@@ -512,9 +512,10 @@ class LevelsMixin(AppPart):
         # list until the levels (a new dict on every change), grouping or level changes.
         # (and the category settings, which fill in a level's % and apps).
         cat_settings = cfg_copy.get("level_category_settings")
+        use_game = bool(cfg_copy.get("memory_read_stats", True))   # (Settings > Best % and attempts)
         cached = getattr(self, "_levels_cache", None)
         if (cached is not None and cached[0] is profiles and cached[1] == grouping and cached[2] == playing
-                and cached[4] is cat_settings):
+                and cached[4] is cat_settings and cached[5] == use_game):
             return cached[3]
         parents = startpos_parents(profiles) if grouping else {}
         rows = []
@@ -532,7 +533,7 @@ class LevelsMixin(AppPart):
                     "app_count": len(profile.get("selected_apps") or []),
                     "apps": list(profile.get("selected_apps") or []),
                     "has_apps": isinstance(profile.get("selected_apps"), list),
-                    **self._level_stats_for_display(profile),
+                    **self._level_stats_for_display(profile, use_game),
                     "active": key == playing,
                     "stars": profile.get("stars") if isinstance(profile.get("stars"), int) else None,
                     "difficulty": str(profile.get("difficulty") or ""),
@@ -556,21 +557,23 @@ class LevelsMixin(AppPart):
                 }
             )
         rows.sort(key=lambda r: r["name"].casefold())
-        self._levels_cache = (profiles, grouping, playing, rows, cat_settings)
+        self._levels_cache = (profiles, grouping, playing, rows, cat_settings, use_game)
         return rows
 
     @staticmethod
-    def _level_stats_for_display(profile: dict[str, Any]) -> dict[str, Any]:
-        """Best % and attempts for the Levels tab: Geometry Dash's own numbers when
-        they've been read from memory, else what GD Quiet counted from the screen."""
-        gd_best, gd_attempts = profile.get("gd_best"), profile.get("gd_attempts")
-        from_game = isinstance(gd_best, (int, float)) or isinstance(gd_attempts, int)
-        practice = profile.get("gd_practice_best")
+    def _level_stats_for_display(profile: dict[str, Any], use_game: bool = True) -> dict[str, Any]:
+        """Best % and attempts (Levels tab, Overview, sidebar), as Settings > Best % and
+        attempts says. Geometry Dash's own numbers win when they've been read: GD Quiet's
+        count can be wrong (a practice run counted as a 100% best). With "Counted by GD
+        Quiet", only GD Quiet's: old numbers from the game kept showing after switching."""
+        gd_best = profile.get("gd_best") if use_game and isinstance(profile.get("gd_best"), (int, float)) else None
+        gd_attempts = profile.get("gd_attempts") if use_game and isinstance(profile.get("gd_attempts"), int) else None
+        practice = profile.get("gd_practice_best") if use_game else None
         return {
-            "best": float(gd_best if isinstance(gd_best, (int, float)) else (profile.get("best_percent") or 0.0)),
-            "attempts": int(gd_attempts if isinstance(gd_attempts, int) else (profile.get("attempts") or 0)),
+            "best": float(gd_best if gd_best is not None else (profile.get("best_percent") or 0.0)),
+            "attempts": int(gd_attempts if gd_attempts is not None else (profile.get("attempts") or 0)),
             "practice_best": float(practice) if isinstance(practice, (int, float)) else None,
-            "stats_from_game": from_game,
+            "stats_from_game": gd_best is not None or gd_attempts is not None,
         }
 
     def add_level(self, name: str, threshold: Any = None, level_id: Any = None) -> dict[str, Any]:

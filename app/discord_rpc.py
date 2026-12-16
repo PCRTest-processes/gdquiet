@@ -16,6 +16,7 @@ your voice settings are never held while you're not in a run.
 
 from __future__ import annotations
 
+import ctypes
 import json
 import re
 import struct
@@ -59,8 +60,32 @@ class NeedsApproval(RpcError):
     """No sign-in Discord accepts: the player has to press Connect (and Authorize) again."""
 
 
-def _timed(fn: Callable[[], Any], timeout: float, on_timeout: Callable[[], None]) -> Any:
-    """Run `fn` with a time limit (a pipe read can hang if Discord does)."""
+def _cancel_io(thread: threading.Thread) -> None:
+    """Stop a read or write the thread is stuck in (Discord stopped answering). Closing
+    the pipe from another thread doesn't: on Windows that waits for the stuck read too,
+    so GD Quiet froze. CancelSynchronousIo makes the read fail at once."""
+    try:
+        k32 = ctypes.windll.kernel32
+        handle = k32.OpenThread(0x0001, False, thread.native_id)   # THREAD_TERMINATE (what it needs)
+    except Exception:
+        return
+    if not handle:
+        return
+    try:
+        for _ in range(40):   # (it may be between two reads: keep at it until it's done)
+            k32.CancelSynchronousIo(handle)
+            thread.join(0.05)
+            if not thread.is_alive():
+                break
+    finally:
+        k32.CloseHandle(handle)
+
+
+def _timed(fn: Callable[[], Any], timeout: float, on_timeout: Callable[[], None],
+           flag: dict[str, Any] | None = None) -> Any:
+    """Run `fn` with a time limit (a pipe read can hang if Discord does). On a timeout,
+    `flag["cancelled"]` is set first (so `fn` stops at its next step), then its stuck read
+    is stopped, then `on_timeout` runs."""
     box: dict[str, Any] = {}
 
     def run() -> None:
@@ -73,6 +98,9 @@ def _timed(fn: Callable[[], Any], timeout: float, on_timeout: Callable[[], None]
     t.start()
     t.join(timeout)
     if t.is_alive():
+        if flag is not None:
+            flag["cancelled"] = True
+        _cancel_io(t)   # before on_timeout, or closing the pipe there would hang too
         on_timeout()
         raise RpcError("Discord didn't answer in time.")
     if "error" in box:
@@ -98,7 +126,10 @@ class Pipe:
 
     def send(self, op: int, payload: dict[str, Any]) -> None:
         data = json.dumps(payload).encode("utf-8")
-        self._f.write(struct.pack("<II", op, len(data)) + data)
+        try:
+            self._f.write(struct.pack("<II", op, len(data)) + data)
+        except (OSError, ValueError) as exc:   # Discord quit (or the pipe was closed)
+            raise RpcError("Discord closed the connection.") from exc
 
     def recv(self) -> tuple[int, dict[str, Any]]:
         op, length = struct.unpack("<II", self._read(8))
@@ -112,7 +143,10 @@ class Pipe:
     def _read(self, n: int) -> bytes:
         buf = b""
         while len(buf) < n:
-            chunk = self._f.read(n - len(buf))
+            try:
+                chunk = self._f.read(n - len(buf))
+            except (OSError, ValueError) as exc:   # Discord quit, or the read was cancelled
+                raise RpcError("Discord closed the connection.") from exc
             if not chunk:
                 raise RpcError("Discord closed the connection.")
             buf += chunk
@@ -328,13 +362,16 @@ class DiscordRpc:
                 self._pipe, self._prior_deaf = pipe, prior
 
         def cancel() -> None:
-            # Too slow: whatever it gets to later is undone (closing puts Discord back).
-            box["cancelled"] = True
+            # Too slow: whatever it got to is undone (closing puts Discord back), even if it
+            # finished just as time ran out.
             pipe = box["pipe"]
+            with self._lock:
+                if pipe is not None and self._pipe is pipe:
+                    self._pipe, self._prior_deaf = None, None
             if pipe is not None:
                 pipe.close()
 
-        _timed(run, CALL_TIMEOUT_S, cancel)
+        _timed(run, CALL_TIMEOUT_S, cancel, flag=box)
         return session
 
     def undeafen(self, session: int | None = None) -> None:

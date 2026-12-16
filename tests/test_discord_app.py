@@ -352,5 +352,96 @@ class SetupTests(unittest.TestCase):
         self.assertEqual((self.app.cfg["discord_deafen_mode"], self.app.cfg["discord_app_id"], self.app.cfg["discord_app_tokens_enc"]), ("hotkey", "", ""))
 
 
+
+class RealPipeTests(unittest.TestCase):
+    """discord_rpc on a real Windows named pipe, against a stand-in Discord: the pipe's own
+    errors and a Discord that stops answering (closing the pipe alone froze GD Quiet)."""
+
+    def serve(self, name: str, mode: str) -> threading.Thread:
+        import ctypes
+        import json as _json
+        import struct
+        from ctypes import wintypes
+
+        k32 = ctypes.windll.kernel32
+        k32.CreateNamedPipeW.restype = wintypes.HANDLE
+        handle = k32.CreateNamedPipeW(rf"\\.\pipe\{name}", 3, 0, 1, 65536, 65536, 0, None)
+
+        def read(n: int) -> bytes:
+            buf, got, out = ctypes.create_string_buffer(n), wintypes.DWORD(), b""
+            while len(out) < n:
+                if not k32.ReadFile(handle, buf, n - len(out), ctypes.byref(got), None) or not got.value:
+                    raise EOFError
+                out += buf.raw[:got.value]
+            return out
+
+        def write(op: int, payload: dict) -> None:
+            data = _json.dumps(payload).encode()
+            msg = struct.pack("<II", op, len(data)) + data
+            k32.WriteFile(handle, msg, len(msg), ctypes.byref(wintypes.DWORD()), None)
+
+        def run() -> None:
+            k32.ConnectNamedPipe(handle, None)
+            deaf = False
+            try:
+                while True:
+                    op, n = struct.unpack("<II", read(8))
+                    p = _json.loads(read(n))
+                    if op == rpc.OP_HANDSHAKE:
+                        write(rpc.OP_FRAME, {"cmd": "DISPATCH", "evt": "READY", "data": {}})
+                        continue
+                    cmd = p["cmd"]
+                    if mode == "hang" and cmd == "GET_VOICE_SETTINGS":
+                        time.sleep(3)
+                        continue
+                    if mode == "drop" and cmd == "SET_VOICE_SETTINGS" and p["args"].get("deaf") is False:
+                        break   # Discord quits mid-run
+                    data: dict = {}
+                    if cmd == "GET_VOICE_SETTINGS":
+                        data = {"deaf": deaf}
+                    if cmd == "SET_VOICE_SETTINGS":
+                        deaf = bool(p["args"]["deaf"])
+                        data = {"deaf": deaf}
+                    write(rpc.OP_FRAME, {"cmd": cmd, "nonce": p["nonce"], "data": data})
+            except EOFError:
+                pass
+            finally:
+                k32.DisconnectNamedPipe(handle)
+                k32.CloseHandle(handle)
+
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        return t
+
+    def client(self, name: str) -> rpc.DiscordRpc:
+        creds = lambda: (APP_ID, SECRET, {"access_token": "t", "expires_at": time.time() + 9999})  # noqa: E731
+        return rpc.DiscordRpc(creds, lambda t: None,
+                              opener=lambda: rpc.Pipe(open(rf"\\.\pipe\{name}", "r+b", buffering=0)))
+
+    def stuck(self) -> int:
+        return sum(1 for th in threading.enumerate() if th.name == "discord-rpc" and th.is_alive())
+
+    def test_deafen_and_undeafen(self) -> None:
+        self.serve("gdq-test-ok", "ok")
+        c = self.client("gdq-test-ok")
+        c.undeafen(c.deafen())
+
+    def test_discord_quitting_mid_run_is_handled(self) -> None:
+        self.serve("gdq-test-drop", "drop")
+        c = self.client("gdq-test-drop")
+        c.undeafen(c.deafen())   # (no raw OSError: Discord's own revert covers it)
+
+    def test_a_silent_discord_cant_freeze_gd_quiet(self) -> None:
+        self.serve("gdq-test-hang", "hang")
+        c = self.client("gdq-test-hang")
+        t0 = time.monotonic()
+        with patch.object(rpc, "CALL_TIMEOUT_S", 0.5):
+            with self.assertRaisesRegex(rpc.RpcError, "in time"):
+                c.deafen()
+        self.assertLess(time.monotonic() - t0, 3)
+        time.sleep(0.3)
+        self.assertEqual(self.stuck(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

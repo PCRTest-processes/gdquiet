@@ -94,6 +94,7 @@ class RulesMixin(AppPart):
     def _rule_values(self, extra: dict[str, Any] | None = None) -> dict[str, Any]:
         with self.cfg_lock:
             cfg = {k: self.cfg.get(k) for k in ("watch_enabled", "memory_reading_accepted", "memory_read_percent")}
+            cfg["memory_read_stats"] = self.cfg.get("memory_read_stats", True)
             key = self._active_level_key
             profile = (self.cfg.get("level_profiles") or {}).get(key) if key else None
             profile = dict(profile) if isinstance(profile, dict) else None
@@ -108,9 +109,14 @@ class RulesMixin(AppPart):
         difficulty = (profile or {}).get("difficulty") or self._active_level_difficulty or ""
         best = attempts = stars = None
         if profile is not None:
-            bests = [v for v in (profile.get("gd_best"), profile.get("best_percent")) if isinstance(v, (int, float))]
-            best = max(bests) if bests else None
-            gd_att = profile.get("gd_attempts")
+            # As Settings > Best % and attempts says (the same as the Levels tab).
+            # Geometry Dash's best wins when it's been read (GD Quiet's count can be wrong:
+            # it took the higher of the two, so a practice run counted as 100% won).
+            use_game = bool(cfg.get("memory_read_stats", True))
+            gd_best = profile.get("gd_best") if use_game else None
+            own = profile.get("best_percent")
+            best = gd_best if isinstance(gd_best, (int, float)) else (own if isinstance(own, (int, float)) else None)
+            gd_att = profile.get("gd_attempts") if use_game else None
             attempts = int(gd_att) if isinstance(gd_att, (int, float)) and gd_att > 0 else int(profile.get("attempts") or 0)
             stars = profile.get("stars") if isinstance(profile.get("stars"), (int, float)) else None
         try:
