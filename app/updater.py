@@ -18,12 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.9.6"
+APP_VERSION = "7.9.7"
 PATCH_NOTES = """
-- Fixed: the Practice tab flashed and jumped around every couple of seconds while you played
-- Fixed: Practice rates could show 100% when not every try got through
-- The Practice tab now follows the level you're playing until you pick one, and "Lately" says how many tries it's from
-- Fixed: a practice part could get stuck where you couldn't see or remove it
+- Fixed: with Discord deafen set to "Discord app (exact)", GD Quiet could freeze if Discord stopped responding. It now gives up after a few seconds and uses your hotkey instead
+- Fixed: with Best % and attempts set to "Counted by GD Quiet", levels could still show Geometry Dash's old numbers
+- Fixed: rules could see a wrong best % on a level (a practice run counted as your best)
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
