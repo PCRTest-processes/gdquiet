@@ -18,9 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.9.4"
+APP_VERSION = "7.9.5"
 PATCH_NOTES = """
-- The OBS overlay has a calmer new design: the level and its details on the left, a large % on the right, a thin bar showing where it mutes, and a slim strip that turns red while muted
+- New: Discord deafen can use your own Discord app instead of the hotkey. It turns deafen on and off exactly, so it can't get out of step, and puts you back how you were after a run. Pick "Discord app (exact)" on the Discord deafen tab: four guided steps, and GD Quiet fills in the keys as you copy them
+- The hotkey still works as before, and is used if Discord can't be reached
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
