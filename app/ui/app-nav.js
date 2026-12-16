@@ -71,7 +71,7 @@ function navBind() {
     });
   });
   $("nav-note-x").addEventListener("click", navNoteClose);
-  window.addEventListener("resize", sideLevelFit);
+  window.addEventListener("resize", sideFitSoon);
   $("nav-detection").addEventListener("click", () => {
     navNoteClose();
     const page = navDetectionPage();

@@ -1381,7 +1381,12 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
    Settings > Sidebar > Level card shows. Charts take all the spare room (no gap left). */
 .side-level{margin-top:10px;cursor:pointer}
 .side-level:focus-visible{outline:1px solid var(--accent-ink);outline-offset:1px}
-.side-level[data-tier="base"] .side-more,.side-level:not([data-tier="full"]) .side-extra{display:none}
+.side-level[data-tier="short"] .side-more,.side-level[data-tier="base"] .side-more,.side-level[data-tier="base"] .side-extra{display:none}
+/* Shorter card: your pick as one row (no title or chart) */
+.side-extra-line{display:none}
+.side-level:not([data-tier="full"]) .side-extra-head,.side-level:not([data-tier="full"]) .side-extra-body{display:none}
+.side-level[data-tier="line"] .side-extra-line,.side-level[data-tier="short"] .side-extra-line{display:flex;flex-direction:column}
+.side-level:not([data-tier="full"]) .side-extra{margin-top:0;padding-top:0;border-top:0;gap:0}
 .side-level.grows[data-tier="full"]{flex:1 1 auto;min-height:0}
 .side-extra{display:flex;flex-direction:column;gap:5px;margin-top:5px;padding-top:7px;border-top:1px solid var(--line);cursor:default}
 .side-extra[hidden]{display:none}
@@ -1402,6 +1407,7 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 .side-ctl{display:flex;align-items:center;gap:6px}
 .side-ctl b{min-width:34px;text-align:center;font-size:13px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 .side-ctl .toggle{margin-left:auto}
+.side-ctl-k{margin-right:auto;font-size:11.5px;color:var(--faint)}
 .side-btn{height:24px;min-width:24px;padding:0 6px;border:1px solid var(--line2);border-radius:3px;background:var(--control);color:var(--ink);font-size:12px}
 .side-btn:hover{background:var(--control-hover)}
 .side-btn.wide{width:100%;margin-top:3px}

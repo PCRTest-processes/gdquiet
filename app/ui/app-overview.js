@@ -93,9 +93,11 @@ function renderSideLevel(l) {
   sideLevelFit();
 }
 
-// The biggest card that fits under the tabs: with the extra part, then the extra rows,
-// then the short one, then none (the tabs need the room when groups are open).
-const SIDE_TIERS = ["full", "more", "base"];
+// The biggest card that fits under the tabs: with the extra part, then all rows with your
+// pick as one line, then the short rows with that line, then the short rows only, then
+// none (the tabs need the room when groups are open).
+const SIDE_TIERS = ["full", "line", "short", "base"];
+let sideFitTimer = null;
 function sideLevelFit() {
   const card = $("side-level");
   if (card.hidden) return;
@@ -107,6 +109,15 @@ function sideLevelFit() {
     if (box.scrollHeight <= box.clientHeight + 1) return;
   }
   card.classList.add("no-room");
+}
+
+// Now, next frame, and once a maximize or restore has settled: the window can report
+// its new size in steps, and a fit done mid-way left the card hidden.
+function sideFitSoon() {
+  sideLevelFit();
+  requestAnimationFrame(sideLevelFit);
+  clearTimeout(sideFitTimer);
+  sideFitTimer = setTimeout(sideLevelFit, 350);
 }
 
 function sideBars(rows, marks) {
@@ -181,12 +192,51 @@ function renderSideExtra() {
     }
   }
   $("side-extra-note").textContent = note;
+  const line = sideLine(kind, l, d);
+  const lineEl = $("side-extra-line");
+  if (lineEl.dataset.html !== line) {
+    lineEl.dataset.html = line;
+    lineEl.innerHTML = line;
+  }
   const body = $("side-extra-body");
   if (body.dataset.html !== html) {
     body.dataset.html = html;
     body.innerHTML = html;
   }
   if (was) sideLevelFit();
+}
+
+// Your pick as one row, for when the card is too short for the full part.
+function sideLine(kind, l, d) {
+  const row = (k, v) => `<span class="side-level-row"><span>${k}</span><b>${v}</b></span>`;
+  if (kind === "controls") {
+    const pct = l.threshold !== null && l.threshold !== undefined ? l.threshold : l.cat_threshold;
+    return `<div class="side-ctl">
+        <span class="side-ctl-k">Mute at</span>
+        <button type="button" class="side-btn" data-side="down" aria-label="Mute 1% earlier">−</button>
+        <b>${pct === null || pct === undefined ? "—" : Math.round(pct) + "%"}</b>
+        <button type="button" class="side-btn" data-side="up" aria-label="Mute 1% later">+</button>
+      </div>`;
+  }
+  const label = { runs: "Last run", session: "This session", days: "Latest day", goal: "Goal", deaths: "Most deaths" }[kind];
+  if (!label) return "";
+  if (!d) return row(label, "…");
+  if (kind === "runs") {
+    const last = (d.runs || [])[d.runs ? d.runs.length - 1 : 0];
+    return row(label, last ? `${ovlPct(last[0])} → ${ovlPct(last[1])}` : "—");
+  }
+  if (kind === "session") return row(label, d.tries ? `${d.tries} tries` : "—");
+  if (kind === "days") {
+    const days = d.days || [];
+    return row(label, days.length ? ovlPct(days[days.length - 1].best) : "—");
+  }
+  if (kind === "goal") {
+    const g = d.goal;
+    return row(label, !g ? "—" : g.done ? "Done" : `${Math.floor(g.value || 0)}/${Math.round(g.target || 0)}`);
+  }
+  const sm = d.summary;
+  const spot = sm && sm.total && sm.spots[0];
+  return row(label, spot ? `${spot.from}-${spot.to}%` : "—");
 }
 
 // Its data every few seconds (any tab): faster while you're playing it.
@@ -196,7 +246,7 @@ async function sideLoop() {
   const kind = sideKind();
   const l = sideLevel;
   if (l && kind !== "none" && kind !== "controls" && !card.hidden && !card.classList.contains("no-room")
-      && card.dataset.tier === "full" && !pageHidden() && api() && api().get_side_card) {
+      && card.dataset.tier !== "base" && !pageHidden() && api() && api().get_side_card) {
     try {
       const d = await api().get_side_card(l.key, kind);
       if (d && sideLevel && d.key === sideLevel.key) {
@@ -211,6 +261,16 @@ async function sideLoop() {
 
 function sideBind() {
   const card = $("side-level");
+  // Fit again whenever the space under the tabs changes size (maximize, restore,
+  // snapping, a scaling change), not only on the window's resize event.
+  const box = card.parentElement;
+  let boxH = -1;
+  new ResizeObserver(() => {
+    if (box.clientHeight === boxH) return;
+    boxH = box.clientHeight;
+    sideFitSoon();
+  }).observe(box);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) sideFitSoon(); });
   card.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-side]");
     if (!btn) {

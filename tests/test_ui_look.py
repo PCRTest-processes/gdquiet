@@ -81,9 +81,25 @@ class MixTests(unittest.TestCase):
         self.assertNotIn('class="now"', overview)
         side = HTML[HTML.index('<div class="side-scroll">'):HTML.index('id="sidebar-bottom"')]
         self.assertIn('id="side-level"', side)
-        self.assertIn('const SIDE_TIERS = ["full", "more", "base"];', JS)   # (biggest card that fits, then none)
+        # Biggest card that fits, then your pick as one line, then the short rows, then none.
+        self.assertIn('const SIDE_TIERS = ["full", "line", "short", "base"];', JS)
         self.assertIn('card.classList.add("no-room");', JS)
         self.assertIn('id="side-extra"', HTML)
+        self.assertIn('id="side-extra-line"', HTML)
+
+    def test_sidebar_card_refits_after_maximize_and_restore(self) -> None:
+        # Maximize and restore can report the size in steps: refit when the space under
+        # the tabs changes size, and again once it has settled, not on one resize event.
+        self.assertIn("new ResizeObserver(", JS)
+        self.assertIn('window.addEventListener("resize", sideFitSoon);', JS)
+        self.assertIn("sideFitTimer = setTimeout(sideLevelFit, 350);", JS)
+
+    def test_level_card_pick_shows_in_the_short_card(self) -> None:
+        # Every pick has a one-line version, and it's fetched whenever it shows.
+        for label in ('"Last run"', '"This session"', '"Latest day"', '"Goal"', '"Most deaths"', '>Mute at<'):
+            self.assertIn(label, JS)
+        self.assertIn('card.dataset.tier !== "base"', JS)
+        self.assertIn('.side-level[data-tier="line"] .side-extra-line', CSS)
 
     def test_discord_says_if_you_are_deafened(self) -> None:
         self.assertIn('id="dfn-now-head"', view("deafen"))
