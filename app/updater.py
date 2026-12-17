@@ -18,12 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.2.0"
+APP_VERSION = "8.2.1"
 PATCH_NOTES = """
-- Windows notifications: an update is ready, a new best or level beaten, a goal reached, or a problem on the status page, while GD Quiet is in the tray or behind other windows (never over Geometry Dash while you play). Each can be switched off in Settings
-- Light theme: Settings > Look has Dark, Light or Match Windows, and a bigger text size. Windows' high contrast mode works too
-- Search every setting from the box at the top of Settings (Ctrl+F), and see all keyboard shortcuts with Ctrl+/
-- Settings > Troubleshooting: Help & FAQ, Copy diagnostic info and Reset all settings, which now keeps your goals, practice parts, categories and start positions you checked off, and can be undone for 30 seconds
+- Fixed GD Quiet's window sometimes showing up white with "Not responding" for a few seconds right after an update: it now waits for the last GD Quiet to finish closing before it opens
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
