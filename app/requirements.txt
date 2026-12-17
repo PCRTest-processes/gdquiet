@@ -11,7 +11,7 @@ winrt-Windows.Graphics.Imaging==4!10.0.28000.2957
 winrt-Windows.Storage.Streams==4!10.0.28000.2957
 winrt-Windows.Globalization==4!10.0.28000.2957
 winrt-Windows.Media.Control==4!10.0.28000.2957
-av==19.0.2
+av==19.1.0
 pyinstaller==6.22.3
 # Heart rate over Bluetooth (heart_rate.py): bleak and the Windows Bluetooth APIs it uses.
 bleak==3.1.0
