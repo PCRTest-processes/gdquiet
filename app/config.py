@@ -121,6 +121,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Start positions tab (beta): read each level's start positions from game memory
     # (needs game memory reading of the level). Off until turned on.
     "startpos_read": False,
+    # Start positions you've checked off as done, per level key: their x positions in
+    # the level (they stay put when the level is read again). Set by the tab, not set_setting.
+    "startpos_done": {},
     # Levels tab > "Use the overall % on every level". Off: with level detection on, only
     # levels switched on with their own % mute, and the Overview slider sets the % of the
     # level being played. On: every level mutes at the overall % unless it has its own.

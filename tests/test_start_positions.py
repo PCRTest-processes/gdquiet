@@ -276,6 +276,8 @@ class AppTests(unittest.TestCase):
         self.app.watcher.start_positions_status = "ok"
         for key in [k for k in self.app.startpos_store.keys()]:
             self.app.startpos_store.forget(key)
+        for level in self.app.run_stats.levels():
+            self.app.run_stats.reset(level["key"])
 
     def tearDown(self) -> None:
         self.done()
@@ -315,6 +317,47 @@ class AppTests(unittest.TestCase):
         out = self.app.forget_start_positions("id:108892325")
         self.assertEqual(out["levels"], [])
         self.assertEqual(out["positions"], [])
+
+    def test_check_start_positions_off_as_done(self) -> None:
+        self.app.get_start_positions()
+        out = self.app.set_startpos_done("id:108892325", 1, True)
+        self.assertEqual([p["done"] for p in out["positions"]], [False, True, False])
+        self.assertEqual(out["done"], 1)
+        self.assertEqual(self.app._rule_values()["level.startpos_done"], 1)
+        # Kept by where it is in the level: a new read of the same level keeps it checked.
+        self.app.watcher.start_positions = ("Deadlock startpos", 108892325, SP.parse_level(DEADLOCK))
+        self.assertTrue(self.app.get_start_positions()["positions"][1]["done"])
+        self.assertEqual(self.app.cfg["startpos_done"], {"id:108892325": [28305.0]})
+        out = self.app.set_startpos_done("id:108892325", 1, False)
+        self.assertEqual(out["done"], 0)
+        self.assertNotIn("id:108892325", self.app.cfg["startpos_done"])
+        # Nonsense from the page changes nothing.
+        for index in (-1, 3, "1", True, None):
+            self.assertEqual(self.app.set_startpos_done("id:108892325", index, True)["done"], 0)
+        self.assertEqual(self.app.set_startpos_done("id:nope", 0, True)["done"], 0)
+        # The page can't set it directly.
+        self.app.set_setting("startpos_done", {"id:108892325": [1.0]})
+        self.assertEqual(self.app.cfg["startpos_done"], {})
+
+    def test_check_off_the_ones_youve_beaten_and_uncheck_all(self) -> None:
+        self.app.run_stats.add("id:108892325", "Deadlock startpos (108892325)", 87.12, 100.0, completed=True)
+        self.app.run_stats.add("id:108892325", "Deadlock startpos (108892325)", 79.47, 90.0)
+        out = self.app.get_start_positions()
+        self.assertEqual(out["beaten_not_done"], 1)
+        out = self.app.set_startpos_all_done("id:108892325", "beaten")
+        self.assertEqual([p["done"] for p in out["positions"]], [False, False, True])
+        self.assertEqual(out["beaten_not_done"], 0)
+        self.app.set_startpos_done("id:108892325", 0, True)
+        out = self.app.set_startpos_all_done("id:108892325", "none")
+        self.assertEqual(out["done"], 0)
+
+    def test_a_done_one_isnt_the_weakest(self) -> None:
+        for _ in range(4):
+            self.app.run_stats.add("id:108892325", "Deadlock startpos (108892325)", 79.47, 80.0)
+            self.app.run_stats.add("id:108892325", "Deadlock startpos (108892325)", 12.55, 30.0)
+        self.app.run_stats.add("id:108892325", "Deadlock startpos (108892325)", 12.55, 80.0)
+        self.assertEqual(self.app.get_start_positions()["weakest"], 1)
+        self.assertEqual(self.app.set_startpos_done("id:108892325", 1, True)["weakest"], 0)
 
     def test_rules_know_the_start_positions(self) -> None:
         values = self.app._rule_values()

@@ -5,6 +5,11 @@ let spLevel = "";
 let spPicked = false;   // you picked a level: it stays; else it follows the level you're playing
 let spData = null;
 let spTimer = null;
+let spHideDone = false;
+try {
+  spHideDone = localStorage.getItem("gdq-sp-hide-done") === "1";
+} catch (_) {}
+let spClearArmed = null;   // "Uncheck all" asks for a second click
 
 const spPct = (v) => `${Number(v).toFixed(2)}%`;
 // Never "100" unless every try got there (199 of 200 read as 100%).
@@ -106,6 +111,7 @@ function renderStartpos(d) {
     $("sp-tiles").textContent = "";
     $("sp-tiles").dataset.sig = "";
     $("sp-strip").hidden = true;
+    $("sp-done-bar").hidden = true;
     $("sp-list").textContent = "";
     $("sp-list").dataset.sig = "";
     return;
@@ -113,26 +119,28 @@ function renderStartpos(d) {
 
   const tiles = $("sp-tiles");
   const weak = d.weakest === null || d.weakest === undefined ? null : rows[d.weakest];
-  const tileSig = JSON.stringify([rows.length, d.played, d.session, weak && [weak.number, weak.rate]]);
+  const tileSig = JSON.stringify([rows.length, d.played, d.done, d.session, weak && [weak.number, weak.rate]]);
   if (tiles.dataset.sig !== tileSig) {
     tiles.dataset.sig = tileSig;
     hrTiles("sp-tiles", [
-      ["Start positions", rows.length, "", "in this level"],
-      ["Played from", d.played, "", `of ${rows.length}`],
+      ["Start positions", rows.length, "", d.played === 1 ? "played from 1" : `played from ${d.played}`],
+      ["Done", d.done, "", d.done >= rows.length ? "All done!" : `of ${rows.length}`],
       ["Weakest", weak ? `#${weak.number}` : null, "", weak ? `${spRate(weak.rate)}% get to the next` : "Needs 3 tries from one"],
       ["This session", d.session, "", d.session === 1 ? "try from a start position" : "tries from start positions"],
     ]);
   }
 
   renderStartposStrip(d, rows);
+  renderStartposDone(d, rows);
 
   // Rebuilt only when the numbers change (never for the live run: that's a class below).
   const list = $("sp-list");
   const practice = navAvailable("practice");
-  const listSig = JSON.stringify([spLevel, rows, d.weakest, d.practicing, practice]);
+  const listSig = JSON.stringify([spLevel, rows, d.weakest, d.practicing, practice, spHideDone]);
   if (list.dataset.sig !== listSig) {
     list.dataset.sig = listSig;
-    list.replaceChildren(...rows.map((r) => spRow(r, d, practice)));
+    list.replaceChildren(...rows.filter((r) => !(spHideDone && r.done)).map((r) => spRow(r, d, practice)));
+    if (spHideDone && rows.every((r) => r.done)) list.appendChild(hrEl("div", "Every start position is done. Untick Hide done to see them.", "lvl-empty"));
   }
   const liveIndex = d.live && d.playing_key === spLevel ? d.live.index : null;
   list.querySelectorAll(".sp-row").forEach((row) => {
@@ -146,7 +154,7 @@ function renderStartposStrip(d, rows) {
   const strip = $("sp-strip");
   strip.hidden = false;
   const live = d.live && d.playing_key === spLevel ? d.live : null;
-  const sig = JSON.stringify([spLevel, rows.map((r) => [r.percent, r.rate]), d.best_from_0, d.weakest]);
+  const sig = JSON.stringify([spLevel, rows.map((r) => [r.percent, r.rate, r.done]), d.best_from_0, d.weakest]);
   if (strip.dataset.sig !== sig) {
     strip.dataset.sig = sig;
     strip.textContent = "";
@@ -161,15 +169,20 @@ function renderStartposStrip(d, rows) {
     run.id = "sp-run";
     track.appendChild(run);
     rows.forEach((r) => {
-      const mark = hrEl("button", undefined, `sp-mark ${spTier(r.rate)}${r.index === d.weakest ? " weak" : ""}`);
+      const mark = hrEl("button", undefined, `sp-mark ${r.done ? "done" : spTier(r.rate)}${r.index === d.weakest ? " weak" : ""}`);
       mark.type = "button";
       mark.style.left = `${r.percent}%`;
       mark.dataset.index = String(r.index);
-      const tip = r.tries ? `#${r.number} · ${spPct(r.percent)} · ${spRate(r.rate)}% get to the next` : `#${r.number} · ${spPct(r.percent)}`;
+      let tip = r.tries ? `#${r.number} · ${spPct(r.percent)} · ${spRate(r.rate)}% get to the next` : `#${r.number} · ${spPct(r.percent)}`;
+      if (r.done) tip = `#${r.number} · ${spPct(r.percent)} · Done`;
       mark.title = tip;
       mark.setAttribute("aria-label", tip);
       mark.addEventListener("click", () => {
-        const row = $("sp-list").querySelector(`.sp-row[data-index="${r.index}"]`);
+        let row = $("sp-list").querySelector(`.sp-row[data-index="${r.index}"]`);
+        if (!row && spHideDone) {   // (a done one that's hidden: show them again)
+          spSetHideDone(false);
+          row = $("sp-list").querySelector(`.sp-row[data-index="${r.index}"]`);
+        }
         if (!row) return;
         row.scrollIntoView({ block: "nearest", behavior: "smooth" });
         row.classList.remove("flash");
@@ -194,22 +207,30 @@ function renderStartposStrip(d, rows) {
 }
 
 function spRow(r, d, practice) {
-  const row = hrEl("div", undefined, "sp-row" + (r.index === d.weakest ? " weak" : ""));
+  const row = hrEl("div", undefined, "sp-row" + (r.index === d.weakest ? " weak" : "") + (r.done ? " done" : ""));
   row.setAttribute("role", "listitem");
   row.dataset.index = String(r.index);
 
   const head = hrEl("div", undefined, "sp-row-head");
-  head.append(hrEl("span", `#${r.number}`, "sp-num"), hrEl("b", spPct(r.percent), "sp-at"));
+  const check = hrEl("button", undefined, "sp-check");
+  check.type = "button";
+  check.setAttribute("role", "checkbox");
+  check.setAttribute("aria-checked", String(Boolean(r.done)));
+  check.title = r.done ? "Done. Click to uncheck it." : "Check it off as done";
+  check.setAttribute("aria-label", `Start position ${r.number} done`);
+  check.addEventListener("click", () => spSetDone(r.index, !r.done));
+  head.append(check, hrEl("span", `#${r.number}`, "sp-num"), hrEl("b", spPct(r.percent), "sp-at"));
   const mode = hrEl("span", undefined, "sp-mode");
   mode.append(hrEl("span", r.gamemode), hrEl("span", r.speed));
   if (r.mini) mode.appendChild(hrEl("span", "Mini"));
   if (r.dual) mode.appendChild(hrEl("span", "Dual"));
   head.appendChild(mode);
+  if (r.done) head.appendChild(hrEl("span", "Done", "sp-done-flag"));
   if (r.index === d.weakest) head.appendChild(hrEl("span", "Weakest", "sp-flag"));
   head.appendChild(hrEl("span", "Playing from here", "sp-here"));
   const spacer = hrEl("span", undefined, "sp-grow");
   head.appendChild(spacer);
-  if (practice && r.next - r.percent >= 0.5) {
+  if (practice && !r.done && r.next - r.percent >= 0.5) {
     const have = (d.practicing || []).some(([a, b]) => Math.abs(a - r.percent) < 0.01 && Math.abs(b - r.next) < 0.01);
     const btn = hrEl("button", have ? "Practicing" : "Practice it", "btn ghost sm");
     btn.type = "button";
@@ -268,7 +289,62 @@ function spRow(r, d, practice) {
   return row;
 }
 
+// The done bar: how many are checked off, and checking off the ones you've beaten.
+function renderStartposDone(d, rows) {
+  const bar = $("sp-done-bar");
+  bar.hidden = false;
+  $("sp-done-fill").style.width = `${rows.length ? Math.round((d.done / rows.length) * 100) : 0}%`;
+  $("sp-done-text").textContent = d.done >= rows.length ? "All done!" : `${d.done} of ${rows.length} done`;
+  const beaten = $("sp-done-beaten");
+  beaten.hidden = !d.beaten_not_done;
+  beaten.textContent = d.beaten_not_done === 1 ? "Check off the 1 you've beaten" : `Check off the ${d.beaten_not_done} you've beaten`;
+  beaten.title = "Every start position you've got to the end from";
+  const clear = $("sp-done-clear");
+  clear.hidden = !d.done;
+  if (!spClearArmed) clear.textContent = "Uncheck all";
+  $("sp-hide-done").checked = spHideDone;
+}
+
+async function spSetDone(index, done) {
+  if (!api() || !spLevel) return;
+  const res = await api().set_startpos_done(spLevel, index, done);
+  if (res) {
+    flashSaved();
+    renderStartpos(res);
+  }
+}
+
+async function spAllDone(which) {
+  if (!api() || !spLevel) return;
+  const res = await api().set_startpos_all_done(spLevel, which);
+  if (res) {
+    flashSaved();
+    renderStartpos(res);
+  }
+}
+
+function spSetHideDone(on) {
+  spHideDone = on;
+  try {
+    localStorage.setItem("gdq-sp-hide-done", on ? "1" : "0");
+  } catch (_) {}
+  if (spData) renderStartpos(spData);
+}
+
 function startposBind() {
+  $("sp-done-beaten").addEventListener("click", () => spAllDone("beaten"));
+  $("sp-hide-done").addEventListener("change", () => spSetHideDone($("sp-hide-done").checked));
+  $("sp-done-clear").addEventListener("click", () => {
+    const btn = $("sp-done-clear");
+    if (!spClearArmed) {
+      btn.textContent = "Click again to uncheck all";
+      spClearArmed = setTimeout(() => { spClearArmed = null; btn.textContent = "Uncheck all"; }, 3000);
+      return;
+    }
+    clearTimeout(spClearArmed);
+    spClearArmed = null;
+    spAllDone("none");
+  });
   $("sp-level").addEventListener("change", () => {
     spLevel = $("sp-level").value;
     spPicked = true;

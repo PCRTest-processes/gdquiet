@@ -146,6 +146,7 @@ VARIABLES: dict[str, tuple[str, str]] = {
     "level.startpos_count": ("Start positions in this level (Start positions tab)", "number"),
     "run.startpos": ("Start position this attempt started from (1 is the first, 0 from the start)", "number"),
     "run.next_startpos": ("Where the next start position ahead is (%)", "number"),
+    "level.startpos_done": ("Start positions checked off as done in this level", "number"),
 }
 
 # op: label (in code: the op itself; "is" and "is not" are read as == and !=)

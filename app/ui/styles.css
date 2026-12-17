@@ -1180,6 +1180,19 @@ nav button.user-hidden{display:none!important}
 .sp-status:empty{display:none}
 .sp-status.warn{color:var(--amber)}
 #sp-tools{margin-top:8px}
+.sp-check{flex:none;width:18px;height:18px;padding:0;border:1px solid var(--faint);border-radius:3px;background:var(--sunken);cursor:pointer;position:relative}
+.sp-check:hover{border-color:var(--accent-ink)}
+.sp-check[aria-checked="true"]{background:var(--accent);border-color:var(--accent)}
+.sp-check[aria-checked="true"]::after{content:"";position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.sp-row.done{background:var(--sunken)}
+.sp-row.done .sp-at,.sp-row.done .sp-stats,.sp-row.done .sp-last,.sp-row.done .sp-mode{opacity:.55}
+.sp-done-flag{font-size:10.5px;color:var(--accent-ink);font-weight:600}
+.sp-mark.done{background:var(--accent);box-shadow:0 0 0 1px var(--accent-ink)}
+.sp-done-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:12px}
+.sp-done-prog{width:120px;height:6px;border-radius:3px;background:var(--sunken);overflow:hidden;border:1px solid var(--line)}
+.sp-done-prog span{display:block;height:100%;background:var(--accent);transition:width .25s}
+.sp-done-text{color:var(--muted);font-variant-numeric:tabular-nums}
+.sp-done-bar .sp-hide-done{flex-basis:auto;width:auto;margin-left:auto}
 
 /* Practice tab */
 .pr-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}

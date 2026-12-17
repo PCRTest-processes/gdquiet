@@ -15,6 +15,13 @@ from profiles import level_key
 from screen_reader import split_level_id
 from start_positions import GAMEMODES, SPEEDS, StartPos, start_stats, weakest, which_start
 
+MAX_DONE_LEVELS = 1000
+MAX_DONE_PER_LEVEL = 500
+
+
+def _same_x(a: float, b: float) -> bool:
+    return abs(a - b) < 0.01
+
 
 class StartPosMixin(AppPart):
     """Start positions. Part of GDQuietWebApp (web_ui.py)."""
@@ -46,6 +53,56 @@ class StartPosMixin(AppPart):
                 cache.pop(next(iter(cache)))
         return cache[key]
 
+    # ---- done (checked off) ----
+
+    def _startpos_done_xs(self, key: str) -> list[float]:
+        """x positions of the start positions checked off in a level."""
+        with self.cfg_lock:
+            raw = (self.cfg.get("startpos_done") or {}).get(key) if isinstance(self.cfg.get("startpos_done"), dict) else None
+        out = []
+        for v in raw if isinstance(raw, list) else []:
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 1e9:
+                out.append(float(v))
+        return out[:MAX_DONE_PER_LEVEL]
+
+    def _startpos_set_done_xs(self, key: str, xs: list[float]) -> None:
+        with self.cfg_lock:
+            done = dict(self.cfg.get("startpos_done") or {}) if isinstance(self.cfg.get("startpos_done"), dict) else {}
+            unique: list[float] = []
+            for x in xs:
+                if not any(_same_x(x, y) for y in unique):
+                    unique.append(round(float(x), 2))
+            done.pop(key, None)
+            if unique:
+                done[key] = sorted(unique)[:MAX_DONE_PER_LEVEL]
+            while len(done) > MAX_DONE_LEVELS:
+                done.pop(next(iter(done)))
+            self.cfg["startpos_done"] = done
+        self._save_cfg()
+
+    def set_startpos_done(self, level: str, index: Any, done: Any) -> dict[str, Any]:
+        """Check a start position off as done (or not). `index` is its place in the level."""
+        positions = self.startpos_store.positions(level) if isinstance(level, str) and level else []
+        if isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(positions):
+            x = positions[index].x
+            xs = [v for v in self._startpos_done_xs(level) if not _same_x(v, x)]
+            if done is True:
+                xs.append(x)
+            self._startpos_set_done_xs(level, xs)
+        return self.get_start_positions(level if isinstance(level, str) else "")
+
+    def set_startpos_all_done(self, level: str, which: str) -> dict[str, Any]:
+        """"beaten": check off every one you've got to the end from; "none": clear them all."""
+        positions = self.startpos_store.positions(level) if isinstance(level, str) and level else []
+        if positions and which == "none":
+            self._startpos_set_done_xs(level, [])
+        elif positions and which == "beaten":
+            percents = [p.percent for p in positions]
+            rows = start_stats(percents, self.run_stats.runs_of(level))
+            xs = self._startpos_done_xs(level) + [positions[r["index"]].x for r in rows if r["to_end"]]
+            self._startpos_set_done_xs(level, xs)
+        return self.get_start_positions(level if isinstance(level, str) else "")
+
     # ---- for rules ----
 
     def _startpos_rule_values(self, key: str, started: bool) -> dict[str, Any]:
@@ -53,7 +110,11 @@ class StartPosMixin(AppPart):
         percents = self._startpos_percents(key) if key else []
         known = bool(key) and self.startpos_store.get(key) is not None
         out: dict[str, Any] = {"level.startpos_count": len(percents) if known else None,
-                               "run.startpos": None, "run.next_startpos": None}
+                               "run.startpos": None, "run.next_startpos": None, "level.startpos_done": None}
+        if known:
+            xs = self._startpos_done_xs(key)
+            out["level.startpos_done"] = sum(
+                1 for p in self.startpos_store.positions(key) if any(_same_x(p.x, x) for x in xs))
         if not known or not started:
             return out
         runs = self.runs
@@ -121,9 +182,11 @@ class StartPosMixin(AppPart):
         percents = [p.percent for p in positions]
         since = int(getattr(self, "_started_wall", 0.0) or 0.0)
         rows = start_stats(percents, self.run_stats.runs_of(chosen), since=since)
+        done_xs = self._startpos_done_xs(chosen)
         for row, pos in zip(rows, positions):
             row.update({"number": row["index"] + 1, "gamemode": GAMEMODES.get(pos.gamemode, "Cube"),
-                        "speed": SPEEDS.get(pos.speed, "1x"), "mini": pos.mini, "dual": pos.dual})
+                        "speed": SPEEDS.get(pos.speed, "1x"), "mini": pos.mini, "dual": pos.dual,
+                        "done": any(_same_x(pos.x, x) for x in done_xs)})
         live = None
         if playing and playing == chosen and getattr(self.runs, "_started", False):
             start = self.runs.start
@@ -141,7 +204,9 @@ class StartPosMixin(AppPart):
             "read_at": entry["read_at"],
             "objects": entry["objects"],
             "positions": rows,
-            "weakest": weakest(rows),
+            "weakest": weakest([r for r in rows if not r["done"]]),
+            "done": sum(1 for r in rows if r["done"]),
+            "beaten_not_done": sum(1 for r in rows if r["to_end"] and not r["done"]),
             "played": sum(1 for r in rows if r["tries"]),
             "session": sum(r["session_tries"] for r in rows),
             "best_from_0": (summary or {}).get("best_from_0"),

@@ -97,6 +97,12 @@ class WebApi:
     def forget_start_positions(self, level: str) -> dict[str, Any]:
         return self._app.forget_start_positions(_text(level))
 
+    def set_startpos_done(self, level: str, index: Any, done: Any) -> dict[str, Any]:
+        return self._app.set_startpos_done(_text(level), index, done)
+
+    def set_startpos_all_done(self, level: str, which: str) -> dict[str, Any]:
+        return self._app.set_startpos_all_done(_text(level), _text(which))
+
     def get_goals(self) -> dict[str, Any]:
         return self._app.get_goals()
 
