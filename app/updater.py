@@ -18,9 +18,12 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.1.1"
+APP_VERSION = "8.2.0"
 PATCH_NOTES = """
-- Fixed the level's name in the sidebar card showing as a thin line of dashes when the card had room to grow (for example with Latest runs): the name always shows now, on one line on a smaller card (the whole name shows when you point at it)
+- Windows notifications: an update is ready, a new best or level beaten, a goal reached, or a problem on the status page, while GD Quiet is in the tray or behind other windows (never over Geometry Dash while you play). Each can be switched off in Settings
+- Light theme: Settings > Look has Dark, Light or Match Windows, and a bigger text size. Windows' high contrast mode works too
+- Search every setting from the box at the top of Settings (Ctrl+F), and see all keyboard shortcuts with Ctrl+/
+- Settings > Troubleshooting: Help & FAQ, Copy diagnostic info and Reset all settings, which now keeps your goals, practice parts, categories and start positions you checked off, and can be undone for 30 seconds
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
