@@ -296,8 +296,8 @@ function sideBind() {
     const x = e.clientX || e.clientY ? e.clientX : r.left + 12;
     const y = e.clientX || e.clientY ? e.clientY : r.top + 12;
     const m = menu.getBoundingClientRect();
-    menu.style.left = Math.max(4, Math.min(x, innerWidth - m.width - 4)) + "px";
-    menu.style.top = Math.max(4, Math.min(y, innerHeight - m.height - 4)) + "px";
+    menu.style.left = Math.max(4, Math.min(x, innerWidth - m.width - 4)) / uiZoom() + "px";
+    menu.style.top = Math.max(4, Math.min(y, innerHeight - m.height - 4)) / uiZoom() + "px";
     (menu.querySelector('button[aria-checked="true"]') || menu.querySelector("button")).focus();
   });
   menu.addEventListener("click", async (e) => {

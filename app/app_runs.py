@@ -60,6 +60,7 @@ class RunsMixin(AppPart):
             self.obs_clipper.note_run_worth_keeping()
         if beats and self._run_best_before > 0:
             self._announce(f"New best on {self._level_display_name() or 'this level'}: {peak:g}%", sound=True)
+            self._notify("best", "New best!", "New best on {0}: {1}%", self._level_display_name() or "this level", f"{peak:g}")
             self._auto_clip("best", peak, event.get("started_at"))
             self._rules_event("new_best", percent=peak)
         if beats:

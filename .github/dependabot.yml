@@ -1,0 +1,18 @@
+# Dependabot: a pull request when a library or action GD Quiet uses has an update,
+# straight away for security fixes. app/requirements.txt pins exact versions on
+# purpose: each update is a pull request, tested (Tests workflow) before it's merged.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /app
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      winrt:
+        patterns: ["winrt-*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

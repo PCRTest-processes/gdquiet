@@ -70,6 +70,7 @@ class UpdatesMixin(AppPart):
         except Exception:
             return
         self._known_problems = known_problems_from(data)
+        self._notify_problems(self._known_problems)
 
     def _known_problems_state(self, cfg: dict[str, Any]) -> dict[str, Any]:
         kp = self._known_problems
@@ -133,6 +134,7 @@ class UpdatesMixin(AppPart):
             self._refresh_latest_stable_locked()
             if info.update_available:
                 self._pending_update = info
+                self._notify_update(str(info.latest_version))
                 self._update_btn_text = f"Install v{info.latest_version} update"
                 self._footer_message = f"Update available: v{info.latest_version}"
             else:

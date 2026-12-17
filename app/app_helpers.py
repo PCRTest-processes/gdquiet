@@ -167,6 +167,10 @@ RESET_KEEPS_KEYS = (
     "obs_ws_password_enc", "heart_widget_url_enc", "heart_widget_host", "heart_ble_address", "heart_ble_name",
     "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
     "stats_install_id", "rules_webhook_enc", "deck_token",
+    # Your own things, not settings: goals, practice parts, categories, start positions
+    # checked off, and the Discord app you set up for deafening.
+    "goals", "practice_sections", "level_categories", "level_category_settings", "startpos_done",
+    "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc", "discord_deafen_mode",
 )
 
 # Keys Geometry Dash reacts to while you play: jump, move, restart, pause and the

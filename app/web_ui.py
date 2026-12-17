@@ -9,6 +9,7 @@ import os
 import platform
 import re
 import sys
+import json
 import threading
 import time
 import urllib.error
@@ -141,6 +142,7 @@ from app_dev import DevMixin, dev_inspect_on
 from app_discord_app import DiscordAppMixin
 from app_sidecard import SIDE_CARD_KINDS, SideCardMixin
 from app_startpos import StartPosMixin
+from app_notify import NotifyMixin
 from app_window import WindowMixin
 from web_api import WebApi  # noqa: F401 (web_ui.WebApi: tests and run_web_app)
 from app_controls import ControlsMixin
@@ -152,6 +154,8 @@ from app_categories import LevelCategoriesMixin, categories_of, category_setting
 
 UI_LANGUAGES = ("", "en", "es", "pt")
 UI_TABS = ("default", "ultimate")
+THEMES = ("dark", "light", "system")
+TEXT_SIZES = ("100", "110", "125", "150")
 _WINDOWS_LANGUAGE: list[str] = []
 
 
@@ -197,7 +201,7 @@ class GDQuietWebApp(
     WorkerMixin,
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
-    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin,
+    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -965,6 +969,10 @@ class GDQuietWebApp(
             return self.get_state()
         if key == "ui_tabs" and value not in UI_TABS:
             return self.get_state()
+        if key == "theme" and value not in THEMES:
+            return self.get_state()
+        if key == "text_size" and value not in TEXT_SIZES:
+            return self.get_state()
         if key == "side_card_extra" and value not in SIDE_CARD_KINDS:
             return self.get_state()
         if key == "audio_mode" and value not in ("mute", "duck"):
@@ -1309,7 +1317,8 @@ class GDQuietWebApp(
     WINDOW_CHECK_S = 0.5
 
     # Links the page may open in the browser (Pulsoid's pages, the online copy).
-    OPEN_URL_PREFIXES = ("https://pulsoid.net/", f"{online_api.API_BASE}/heart/", "https://discord.com/developers/applications")
+    OPEN_URL_PREFIXES = ("https://pulsoid.net/", f"{online_api.API_BASE}/heart/", "https://discord.com/developers/applications",
+                         "https://plugtopower.com/gdquiet/help")
 
     def copy_obs_url(self) -> dict[str, Any]:
         if set_clipboard_text(self.obs_overlay_server.url):
@@ -1328,6 +1337,20 @@ class GDQuietWebApp(
     # ---- Config & Reset ----
 
     def reset_defaults(self) -> dict[str, Any]:
+        """Settings back to the defaults. Your levels, rules, goals, practice parts,
+        categories and sign-ins are kept. A copy of the settings is saved first
+        (config.before-reset.json) and Undo puts them back for UNDO_S seconds."""
+        with self.cfg_lock:
+            before = deepcopy(self.cfg)
+            # A level being played has its % and apps standing in for the overall ones:
+            # these are the overall ones, put back with Undo too.
+            overall_before = deepcopy(self._overall_settings)
+            watch_auto_before = self._watch_auto_on
+        try:
+            (app_data_dir() / "config.before-reset.json").write_text(
+                json.dumps(before, indent=1, default=str), encoding="utf-8")
+        except Exception:
+            log().exception("Couldn't save a copy of the settings before resetting")
         self._tray_audio_override = None
         self._rules_clear_attempt()
         if self.current_want_mute or self.discord_ctrl.deafened_by_us or self.audio_ctrl.is_muted:
@@ -1353,25 +1376,55 @@ class GDQuietWebApp(
         self._watch_auto_on = False
         self._overall_settings = None   # the defaults are the overall settings now
         self._save_cfg()
+        self._apply_after_settings_change()
+
+        def put_back() -> bool:
+            # (Runs with cfg_lock held: the settings now, then everything they change, after it's let go.)
+            # What the reset kept (levels, rules, goals, progress...) stays as it is now: a level
+            # added or a goal reached since the reset isn't lost (or deleted from level sync).
+            kept_now = {k: deepcopy(self.cfg[k]) for k in RESET_KEEPS_KEYS if k in self.cfg}
+            self.cfg.clear()
+            self.cfg.update(before)
+            for key in RESET_KEEPS_KEYS:
+                if key in kept_now:
+                    self.cfg[key] = kept_now[key]
+                else:
+                    self.cfg.pop(key, None)
+            self._overall_settings = deepcopy(overall_before)
+            self._watch_auto_on = watch_auto_before
+            threading.Thread(target=self._apply_after_settings_change, daemon=True, name="undo reset").start()
+            return True
+
+        self._remember_undo("Reset all settings", put_back)
+        self._footer_message = "All settings reset to defaults. Your levels, rules, goals and accounts were kept."
+        return self.get_state()
+
+    def _apply_after_settings_change(self) -> None:
+        """Make everything follow the settings after many changed at once (a reset, or undoing it)."""
         self._apply_recording_mode()
         if is_packaged_executable():
-            # "Start with Windows" is off again: remove the startup entry too.
+            # "Start with Windows" as the settings now say (a reset turns it off).
             try:
                 self._sync_autostart()
             except Exception:
                 log().exception("Couldn't update the Windows startup entry after reset")
 
-        self.discord_ctrl.set_cooldown_ms(float(DEFAULT_CONFIG["discord_cooldown_ms"]))
+        with self.cfg_lock:
+            cooldown = float(self.cfg.get("discord_cooldown_ms", DEFAULT_CONFIG["discord_cooldown_ms"]))
+            test_s = float(self.cfg.get("test_duration_s", DEFAULT_CONFIG["test_duration_s"]))
+            overlay = bool(self.cfg.get("obs_overlay_enabled", False))
+        self.discord_ctrl.set_cooldown_ms(cooldown)
         with self.test_lock:
-            self.test_session.duration_s = float(DEFAULT_CONFIG["test_duration_s"])
-        self._stop_obs_overlay(persist=False)
+            self.test_session.duration_s = test_s
+        if overlay:
+            self._start_obs_overlay(persist=False)
+        else:
+            self._stop_obs_overlay(persist=False)
         self._apply_window_preferences()
         self._apply_watch_toggle_hotkey()
         self._apply_mute_here_hotkey()
         self._refresh_windows()
         self._refresh_target_windows()
-        self._footer_message = "All settings reset to defaults. Your levels and connected accounts were kept."
-        return self.get_state()
 
     # ---- Cleanup ----
 

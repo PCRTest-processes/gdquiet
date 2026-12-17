@@ -53,6 +53,7 @@ class GoalsMixin(AppPart):
             text = goal_logic.describe(g)
             daily = g["kind"] == "runs"
             self._announce(f"Daily goal done: {text}" if daily else f"Goal reached: {text}", sound=True)
+            self._notify("goal", "Goal reached", "Daily goal done: {0}" if daily else "Goal reached: {0}", text)
             self._rules_event("goal_reached")
 
     def get_goals(self) -> dict[str, Any]:

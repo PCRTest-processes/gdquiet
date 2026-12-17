@@ -141,6 +141,7 @@ function applyState(state) {
 
   renderUndo(state.undo);
   renderLanguage(state);
+  renderLook(cfg);
   renderKnownProblems(state.known_problems);
   renderBackup(state.backup);
   renderAccount(state.account);

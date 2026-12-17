@@ -13,6 +13,7 @@ window.addEventListener("pywebviewready", async () => {
   bugBind();
   backupBind();
   startposBind();
+  lookBind();
   practiceBind();
   goalsBind();
   devBind();

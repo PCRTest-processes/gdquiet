@@ -318,6 +318,9 @@ class WebApi:
     def get_diagnostics(self) -> str:
         return self._app.get_diagnostics()
 
+    def test_notification(self) -> dict[str, Any]:
+        return self._app.test_notification()
+
     def ui_ready(self) -> None:
         self._app.ui_ready()
 

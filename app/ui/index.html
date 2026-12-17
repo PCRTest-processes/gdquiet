@@ -1776,6 +1776,11 @@
       <section class="view" id="view-settings">
         <div class="page-head">
           <h1>Settings</h1>
+          <div class="set-search">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4l3.6 3.6"/></svg>
+            <input class="inp" id="set-search" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false" aria-controls="set-search-results" />
+            <div class="set-search-results" id="set-search-results" role="listbox" aria-label="Settings found" hidden></div>
+          </div>
           <span class="saved"><span class="saved-txt">Saved</span></span>
         </div>
 
@@ -1802,6 +1807,13 @@
               <div class="panel-title">Language</div>
               <div class="panel pad-rows">
                 <div class="setrow langrow"><span class="l">Language<span class="sub-desc">Spanish and Portuguese are new: a few parts may still be in English.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-language" aria-label="Language" data-no-i18n><option value="en">English</option><option value="es">Español</option><option value="pt">Português (Brasil)</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">Look</div>
+              <div class="panel pad-rows">
+                <div class="setrow langrow"><span class="l">Theme<span class="sub-desc">Match Windows follows Windows' light or dark mode.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-theme" aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Match Windows</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="setrow langrow"><span class="l">Text size<span class="sub-desc">Makes everything in GD Quiet bigger.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-text-size" aria-label="Text size"><option value="100">100%</option><option value="110">110%</option><option value="125">125%</option><option value="150">150%</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
               </div>
             </div>
             <div class="panel-group">
@@ -1944,6 +1956,32 @@
                 <div class="setrow"><span class="l">Scan interval in menus / idle</span><div class="val"><input class="inp" data-num-key="scan_interval_idle_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="scan_interval_idle_ms" role="status"></span></div>
                 <div class="setrow"><span class="l">Live preview refresh interval</span><div class="val"><input class="inp" data-num-key="preview_interval_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="preview_interval_ms" role="status"></span></div>
                 <div class="setrow"><span class="l">Screen test duration</span><div class="val"><input class="inp" data-num-key="test_duration_s" /><span class="unit">sec</span></div><span class="apply-state" data-state-for="test_duration_s" role="status"></span></div>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">Windows notifications</div>
+              <div class="panel pad-rows">
+                <div class="togrow">
+                  <div><span>Windows notifications</span><span class="sub-desc">While GD Quiet is in the tray, minimized or behind other windows. Windows' Do not disturb still applies.</span></div>
+                  <button type="button" class="toggle" data-bool-key="notify_enabled" aria-label="Windows notifications"></button>
+                </div>
+                <div class="notify-kinds" id="notify-kinds">
+                  <div class="togrow"><span>An update is ready</span><button type="button" class="toggle" data-bool-key="notify_update" aria-label="Notify when an update is ready"></button></div>
+                  <div class="togrow"><span>New bests and levels beaten</span><button type="button" class="toggle" data-bool-key="notify_best" aria-label="Notify on new bests and levels beaten"></button></div>
+                  <div class="togrow"><span>Goals reached</span><button type="button" class="toggle" data-bool-key="notify_goal" aria-label="Notify when a goal is reached"></button></div>
+                  <div class="togrow"><span>Problems on the status page</span><button type="button" class="toggle" data-bool-key="notify_problem" aria-label="Notify about problems on the status page"></button></div>
+                </div>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="notify-test-btn">Send a test notification</button></div>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">Troubleshooting</div>
+              <div class="panel pad-rows">
+                <div class="setrow trouble-row"><span class="l">Help &amp; FAQ<span class="sub-desc">Answers to common questions: Windows' warning, apps not muting, game memory and list rules, and more.</span></span><button type="button" class="btn ghost sm" id="trouble-help-btn">Open</button></div>
+                <div class="setrow trouble-row"><span class="l">Copy diagnostic info<span class="sub-desc">GD Quiet's settings, your levels and recent events, for a bug report. Folder paths and sign-ins are left out.</span></span><button type="button" class="btn ghost sm" id="trouble-diag-btn">Copy</button></div>
+                <div class="setrow trouble-row"><span class="l">Keyboard shortcuts<span class="sub-desc">GD Quiet's hotkeys and the keys that work in its window. Press <kbd>Ctrl</kbd> + <kbd>/</kbd> anywhere.</span></span><button type="button" class="btn ghost sm" id="trouble-keys-btn">Show</button></div>
+                <div class="setrow trouble-row"><span class="l">Reset all settings<span class="sub-desc">Back to how GD Quiet starts. Your levels, rules, goals, practice parts, categories and accounts are kept, and you can undo it for 30 seconds.</span></span><button type="button" class="btn danger sm" id="trouble-reset-btn">Reset</button></div>
+                <p class="sub-desc trouble-note" id="trouble-msg" role="status"></p>
               </div>
             </div>
             <div class="panel-group">
@@ -2141,6 +2179,34 @@
 <div class="perf-tip" id="perf-tip" role="tooltip" hidden></div>
 
 <!-- Report a bug (Settings): a dialog over the page. -->
+<div class="modal-scrim" id="keys-modal" hidden>
+  <div class="modal keys-modal" role="dialog" aria-modal="true" aria-labelledby="keys-title">
+    <div class="modal-head">
+      <h2 id="keys-title">Keyboard shortcuts</h2>
+      <button type="button" class="modal-x" id="keys-close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="keys-group">
+        <div class="keys-title">Hotkeys (work everywhere, even in Geometry Dash)</div>
+        <div class="keys-list" id="keys-hotkeys"></div>
+        <p class="sub-desc">Set them on the <button type="button" class="link-btn" data-nav="overview" data-keys-close>Overview</button> and <button type="button" class="link-btn" data-nav="deafen" data-keys-close>Discord deafen</button> tabs.</p>
+      </div>
+      <div class="keys-group">
+        <div class="keys-title">In GD Quiet's window</div>
+        <div class="keys-list">
+          <div class="keys-row"><span>Show this list</span><span><kbd>Ctrl</kbd> + <kbd>/</kbd></span></div>
+          <div class="keys-row"><span>Search settings</span><span><kbd>Ctrl</kbd> + <kbd>F</kbd></span></div>
+          <div class="keys-row"><span>Close a menu or dialog</span><span><kbd>Esc</kbd></span></div>
+          <div class="keys-row"><span>Save a box you're typing in</span><span><kbd>Enter</kbd></span></div>
+          <div class="keys-row"><span>Audio mixer: move the fader you picked</span><span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd></span></div>
+          <div class="keys-row"><span>Audio mixer: mute the app you picked</span><span><kbd>M</kbd></span></div>
+          <div class="keys-row"><span>Audio mixer: back to its normal level</span><span><kbd>Delete</kbd></span></div>
+          <div class="keys-row"><span>Level card: pick what it shows</span><span>Right-click</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="modal-scrim" id="bug-modal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="bug-title">
     <div class="modal-head">
@@ -2200,6 +2266,7 @@
 <script src="app-tracker.js"></script>
 <script src="app-rules.js"></script>
 <script src="app-startpos.js"></script>
+<script src="app-look.js"></script>
 <script src="app-bug.js"></script>
 <script src="app-backup.js"></script>
 <script src="app-practice.js"></script>

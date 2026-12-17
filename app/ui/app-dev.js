@@ -31,8 +31,8 @@ function devBind() {
     const x = e.clientX || e.clientY ? e.clientX : r.left + 24;
     const y = e.clientX || e.clientY ? e.clientY : r.bottom - 4;
     const m = menu.getBoundingClientRect();
-    menu.style.left = Math.max(4, Math.min(x, innerWidth - m.width - 4)) + "px";
-    menu.style.top = Math.max(4, Math.min(y, innerHeight - m.height - 4)) + "px";
+    menu.style.left = Math.max(4, Math.min(x, innerWidth - m.width - 4)) / uiZoom() + "px";
+    menu.style.top = Math.max(4, Math.min(y, innerHeight - m.height - 4)) / uiZoom() + "px";
     item.focus();
   });
   item.addEventListener("click", () => devSet(!devOn()));

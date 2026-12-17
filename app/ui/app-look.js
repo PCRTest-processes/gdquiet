@@ -1,0 +1,258 @@
+// GD Quiet page script: Settings' Look (theme, text size), searching the settings, the
+// keyboard shortcuts list, Windows notifications and Troubleshooting.
+
+// ---- Look ----
+
+const lookDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+let lookTheme = "";
+
+// The page is drawn bigger with CSS zoom; mouse positions aren't, so menus placed at the
+// mouse divide by this.
+function uiZoom() {
+  return Number(document.documentElement.dataset.zoom || 1) || 1;
+}
+
+function renderLook(cfg) {
+  const want = ["dark", "light", "system"].includes(cfg.theme) ? cfg.theme : "dark";
+  const theme = want === "system" ? (lookDark && lookDark.matches ? "light" : "dark") : want;
+  const root = document.documentElement;
+  if (theme !== lookTheme) {
+    const changed = lookTheme !== "";
+    lookTheme = theme;
+    root.dataset.theme = theme;
+    chReadTheme();
+    if (changed) {
+      // Charts are only redrawn when their numbers change, and some only when they're
+      // fetched: forget what's drawn and load the tab you're on again, in the new colors.
+      document.querySelectorAll("[data-sig]").forEach((el) => { el.dataset.sig = ""; });
+      if (typeof heartHistAt === "number") heartHistAt = 0;   // (Heart rate's history: fetched every 15 s)
+      const page = navCurrent();
+      if (page) setTimeout(() => showPage(page), 0);
+    }
+  }
+  const size = ["100", "110", "125", "150"].includes(String(cfg.text_size)) ? String(cfg.text_size) : "100";
+  const zoom = String(Number(size) / 100);
+  if (root.dataset.zoom !== zoom) {
+    root.dataset.zoom = zoom;
+    root.style.zoom = zoom === "1" ? "" : zoom;
+    root.style.setProperty("--zoom", zoom);
+    if (typeof sideLevelFit === "function") sideLevelFit();
+  }
+  const themeSel = $("set-theme");
+  if (document.activeElement !== themeSel) themeSel.value = want;
+  const sizeSel = $("set-text-size");
+  if (document.activeElement !== sizeSel) sizeSel.value = size;
+  $("notify-kinds").classList.toggle("off", !cfg.notify_enabled);
+  keysRender(cfg);
+}
+
+// ---- Searching the settings ----
+
+let searchHits = [];
+let searchAt = -1;
+
+const searchFold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+function searchPageName(page) {
+  const b = navButton(page);
+  if (!b) return "";
+  const span = b.querySelector("span");
+  return ((span || b).firstChild || {}).textContent ? (span || b).firstChild.textContent.trim() : "";
+}
+
+// Every setting row on every tab you can open, read from the page as it shows now (so
+// in your language, and without the ones switched off for your setup).
+function searchIndex() {
+  const rows = [];
+  document.querySelectorAll("section.view .togrow, section.view .setrow, section.view .prow").forEach((row) => {
+    const view = row.closest("section.view");
+    const page = view.id.replace(/^view-/, "");
+    if (!navButton(page) || (!navAvailable(page) && !NAV_SETTINGS_PARTS.includes(page))) return;
+    for (let el = row; el && el !== view; el = el.parentElement) if (el.hidden) return;
+    const labelEl = row.querySelector(":scope > .l, .prow-l, :scope > div > span:first-child, :scope > span:first-child");
+    if (!labelEl) return;
+    const label = (labelEl.firstChild && labelEl.firstChild.nodeType === 3 ? labelEl.firstChild.textContent : labelEl.textContent).trim();
+    if (!label) return;
+    const descEl = row.querySelector(".sub-desc, .prow-s");
+    rows.push({ row, page, label, desc: descEl ? descEl.textContent.trim() : "", where: searchPageName(page) });
+  });
+  return rows;
+}
+
+function searchRun() {
+  const box = $("set-search-results");
+  const words = searchFold($("set-search").value).split(/\s+/).filter(Boolean);
+  if (!words.length) {
+    box.hidden = true;
+    searchHits = [];
+    return;
+  }
+  const scored = [];
+  searchIndex().forEach((r) => {
+    const label = searchFold(r.label), all = `${label} ${searchFold(r.desc)} ${searchFold(r.where)}`;
+    if (!words.every((w) => all.includes(w))) return;
+    scored.push([words.every((w) => label.includes(w)) ? 0 : 1, r]);   // name matches first
+  });
+  scored.sort((a, b) => a[0] - b[0]);
+  searchHits = scored.slice(0, 8).map((x) => x[1]);
+  searchAt = searchHits.length ? 0 : -1;
+  box.textContent = "";
+  if (!searchHits.length) {
+    box.appendChild(hrEl("div", "No settings found.", "set-search-none"));
+  }
+  searchHits.forEach((r, i) => {
+    const b = hrEl("button", undefined, "set-search-hit");
+    b.type = "button";
+    b.setAttribute("role", "option");
+    b.id = `set-search-hit-${i}`;
+    b.append(hrEl("b", r.label), hrEl("span", r.desc ? `${r.where} · ${r.desc}` : r.where, "sub-desc"));
+    b.addEventListener("mousedown", (e) => e.preventDefault());   // (keeps the box focused)
+    b.addEventListener("click", () => searchGo(r));
+    box.appendChild(b);
+  });
+  searchMark();
+  box.hidden = false;
+}
+
+function searchMark() {
+  $("set-search-results").querySelectorAll(".set-search-hit").forEach((b, i) => b.classList.toggle("on", i === searchAt));
+  $("set-search").setAttribute("aria-activedescendant", searchAt >= 0 ? `set-search-hit-${searchAt}` : "");
+}
+
+function searchGo(r) {
+  $("set-search-results").hidden = true;
+  if (r.page !== navCurrent()) showPage(r.page);
+  requestAnimationFrame(() => {
+    r.row.scrollIntoView({ block: "center", behavior: "smooth" });
+    r.row.classList.remove("found");
+    void r.row.offsetWidth;
+    r.row.classList.add("found");
+    const control = r.row.querySelector("button, select, input");
+    if (control) control.focus({ preventScroll: true });
+  });
+}
+
+// ---- Keyboard shortcuts ----
+
+function keysRender(cfg) {
+  const list = $("keys-hotkeys");
+  const rows = [
+    ["Pause or resume watching", cfg.watch_toggle_hotkey],
+    ["Mute here", cfg.mute_here_hotkey],
+    ["Discord deafen (pressed for you)", cfg.deafen_hotkey],
+  ];
+  const sig = JSON.stringify(rows.map(([, hk]) => (hk && hk.label) || ""));
+  if (list.dataset.sig === sig) return;
+  list.dataset.sig = sig;
+  list.textContent = "";
+  rows.forEach(([what, hk]) => {
+    const row = hrEl("div", undefined, "keys-row");
+    row.appendChild(hrEl("span", what));
+    if (hk && hk.label) row.appendChild(hrEl("kbd", hk.label));
+    else row.appendChild(hrEl("span", "Not set", "sub-desc"));
+    list.appendChild(row);
+  });
+}
+
+let keysBack = null;
+function keysOpen() {
+  keysBack = document.activeElement;
+  $("keys-modal").hidden = false;
+  $("keys-close").focus();
+}
+function keysClose() {
+  if ($("keys-modal").hidden) return;
+  $("keys-modal").hidden = true;
+  if (keysBack && keysBack.isConnected) keysBack.focus();
+}
+
+// ---- Troubleshooting ----
+
+let troubleArmed = null;
+function troubleSay(text, bad) {
+  const el = $("trouble-msg");
+  el.textContent = text;
+  el.classList.toggle("bad", Boolean(bad));
+}
+
+function lookBind() {
+  $("set-theme").addEventListener("change", async () => {
+    await mutate((a) => a.set_setting("theme", $("set-theme").value));
+    flashSaved();
+  });
+  $("set-text-size").addEventListener("change", async () => {
+    await mutate((a) => a.set_setting("text_size", $("set-text-size").value));
+    flashSaved();
+  });
+  if (lookDark && lookDark.addEventListener) {
+    lookDark.addEventListener("change", () => { if (latestState) renderLook(latestState.cfg || {}); });
+  }
+
+  const input = $("set-search");
+  input.addEventListener("input", searchRun);
+  input.addEventListener("focus", () => { if (input.value.trim()) searchRun(); });
+  input.addEventListener("blur", () => setTimeout(() => { $("set-search-results").hidden = true; }, 120));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!searchHits.length) return;
+      e.preventDefault();
+      searchAt = (searchAt + (e.key === "ArrowDown" ? 1 : -1) + searchHits.length) % searchHits.length;
+      searchMark();
+    } else if (e.key === "Enter" && searchAt >= 0) {
+      e.preventDefault();
+      searchGo(searchHits[searchAt]);
+    } else if (e.key === "Escape") {
+      input.value = "";
+      $("set-search-results").hidden = true;
+    }
+  });
+
+  $("keys-close").addEventListener("click", keysClose);
+  $("keys-modal").addEventListener("click", (e) => { if (e.target === $("keys-modal")) keysClose(); });
+  document.querySelectorAll("[data-keys-close]").forEach((b) => b.addEventListener("click", keysClose));
+  $("trouble-keys-btn").addEventListener("click", keysOpen);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("keys-modal").hidden) {
+      e.preventDefault();
+      keysClose();
+    } else if (e.ctrlKey && !e.altKey && (e.key === "/" || e.code === "Slash")) {
+      e.preventDefault();
+      if ($("keys-modal").hidden) keysOpen(); else keysClose();
+    } else if (e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === "f" || e.key === "F")) {
+      e.preventDefault();
+      keysClose();
+      if (navCurrent() !== "settings") showPage("settings");
+      requestAnimationFrame(() => { $("set-search").focus(); $("set-search").select(); });
+    }
+  });
+
+  $("notify-test-btn").addEventListener("click", async () => {
+    await mutate((a) => a.test_notification());
+  });
+
+  $("trouble-help-btn").addEventListener("click", () => api() && api().open_url("https://plugtopower.com/gdquiet/help"));
+  $("trouble-diag-btn").addEventListener("click", async () => {
+    if (!api()) return;
+    try {
+      const text = await api().get_diagnostics();
+      const ok = await api().copy_text(text);
+      troubleSay(ok ? "Copied. Paste it into your bug report or message." : "Couldn't copy it.", !ok);
+    } catch (_) {
+      troubleSay("Couldn't copy it.", true);
+    }
+  });
+  $("trouble-reset-btn").addEventListener("click", async () => {
+    const btn = $("trouble-reset-btn");
+    if (!troubleArmed) {
+      btn.textContent = "Click again to reset";
+      troubleArmed = setTimeout(() => { troubleArmed = null; btn.textContent = "Reset"; }, 4000);
+      return;
+    }
+    clearTimeout(troubleArmed);
+    troubleArmed = null;
+    btn.textContent = "Reset";
+    await mutate((a) => a.reset_defaults());
+    troubleSay("Settings reset. Undo shows at the bottom for 30 seconds.");
+    flashSaved();
+  });
+}

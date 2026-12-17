@@ -70,11 +70,11 @@ function hrChart(points) {
     }
   });
   [lo, (lo + hi) / 2, hi].forEach((v) => {
-    add("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "#2a2d33", "stroke-width": 1 });
-    add("text", { x: L - 5, y: Y(v) + 3, "text-anchor": "end", fill: "#8d94a2", "font-size": 10 }, Math.round(v));
+    add("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: CH_GRID, "stroke-width": 1 });
+    add("text", { x: L - 5, y: Y(v) + 3, "text-anchor": "end", fill: CH_TEXT, "font-size": 10 }, Math.round(v));
   });
   [["10 min ago", -600, "start"], ["5 min", -300, "middle"], ["now", 0, "end"]].forEach(([t, x, a]) =>
-    add("text", { x: X(x), y: H - 4, "text-anchor": a, fill: "#8d94a2", "font-size": 10 }, t));
+    add("text", { x: X(x), y: H - 4, "text-anchor": a, fill: CH_TEXT, "font-size": 10 }, t));
   // Gaps over 10 s (no readings) break the line instead of joining across them.
   let d = "";
   points.forEach((p, i) => {
@@ -82,7 +82,7 @@ function hrChart(points) {
     d += `${gap ? "M" : "L"}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)} `;
   });
   add("path", { d, fill: "none", stroke: "#ec6f69", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
-  const dot = add("circle", { r: 4, fill: "#ec6f69", stroke: "#1f2125", "stroke-width": 2, visibility: "hidden" });
+  const dot = add("circle", { r: 4, fill: "#ec6f69", stroke: CH_BG, "stroke-width": 2, visibility: "hidden" });
   box.appendChild(svg);
   const tip = hrEl("div", "", "tip");
   box.appendChild(tip);
@@ -94,7 +94,8 @@ function hrChart(points) {
     const ago = Math.round(-best[0]);
     tip.textContent = `${best[1]} BPM · ${ago < 60 ? ago + " s" : Math.round(ago / 60) + " min"} ago${best[2] === 1 ? " · in a level" : ""}`;
     tip.style.display = "block";
-    tip.style.left = Math.min(r.width - tip.offsetWidth - 4, X(best[0]) * r.width / W + 8) + "px";
+    const w = r.width / uiZoom();   // (the page's own px: Settings > Text size zooms the screen ones)
+    tip.style.left = Math.min(w - tip.offsetWidth - 4, X(best[0]) * w / W + 8) + "px";
     tip.style.top = "2px";
   });
   svg.addEventListener("pointerleave", () => { tip.style.display = "none"; dot.setAttribute("visibility", "hidden"); });
@@ -459,9 +460,9 @@ function renderHeartHistory(hh) {
 
   const levels = hh.levels || [];
   const chosen = hh.level ? hh.level.key : "";
-  chLegend($("hrh-compare-legend"), [[CH_LEVEL, "Average"], ["#eceff4", "Peak (tick)"]]);
+  chLegend($("hrh-compare-legend"), [[CH_LEVEL, "Average"], [CH_INK, "Peak (tick)"]]);
   hrCard("hrh-compare", [levels, chosen], (box) => chHBars(box, { empty: "Play a level with your heart rate on to compare levels.",
-    color: CH_LEVEL, markColor: "#eceff4",
+    color: CH_LEVEL, markColor: CH_INK,
     rows: levels.filter((l) => l.avg_bpm !== null).map((l) => ({ label: l.name, value: l.avg_bpm, mark: l.max_bpm,
       valueText: hrNum(l.avg_bpm), on: l.key === chosen,
       tip: [l.name, `Average ${hrNum(l.avg_bpm)} BPM, peak ${hrNum(l.max_bpm)}`, `At deaths ${hrNum(l.death_bpm)} BPM`, `${l.attempts} attempts`],

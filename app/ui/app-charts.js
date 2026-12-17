@@ -5,9 +5,24 @@
 const CH_LEVEL = "#ec6f69";
 const CH_MENU = "#338ced";
 const CH_GOOD = "#0aac23";     // status: completed (always with its label)
-const CH_TEXT = "#a5abb8";     // tick labels and axis titles (secondary ink)
-const CH_GRID = "#2e3138";     // gridlines
-const CH_AXIS = "#3b3f48";     // baseline
+// The rest follow the theme (Settings > Look): chReadTheme sets them from its colors.
+let CH_TEXT = "#a5abb8";       // tick labels and axis titles (secondary ink)
+let CH_GRID = "#2e3138";       // gridlines
+let CH_AXIS = "#3b3f48";       // baseline
+let CH_BG = "#16171a";         // behind the dots (the panel)
+let CH_INK = "#eceff4";        // the hover ring, peak ticks
+let CH_ACCENT = "#82d1e0";     // the Overview's % chart
+
+function chReadTheme() {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+  CH_TEXT = v("--muted", CH_TEXT);
+  CH_GRID = v("--line", CH_GRID);
+  CH_AXIS = v("--line2", CH_AXIS);
+  CH_BG = v("--sunken", CH_BG);
+  CH_INK = v("--ink", CH_INK);
+  CH_ACCENT = v("--accent-ink", CH_ACCENT);
+}
 const CH_NS = "http://www.w3.org/2000/svg";
 
 function chNice(lo, hi, count = 4) {
@@ -68,11 +83,14 @@ function chFrame(box, o) {
       tip.appendChild(row);
     });
     tip.style.display = "block";
-    const r = svg.getBoundingClientRect(), sx = r.width / W;
+    // (On screen sizes are zoomed by Settings > Text size; the tip's own sizes and left/top
+    // aren't: everything here is in the page's own px, the screen ones divided by the zoom.)
+    const z = uiZoom();
+    const r = svg.getBoundingClientRect(), w = r.width / z, h = r.height / z, sx = w / W;
     let left = px * sx + 12;
-    if (left + tip.offsetWidth > r.width) left = px * sx - tip.offsetWidth - 12;
+    if (left + tip.offsetWidth > w) left = px * sx - tip.offsetWidth - 12;
     tip.style.left = Math.max(0, left) + "px";
-    tip.style.top = Math.max(0, Math.min(r.height - tip.offsetHeight, py * sx - tip.offsetHeight / 2)) + "px";
+    tip.style.top = Math.max(0, Math.min(h - tip.offsetHeight, py * sx - tip.offsetHeight / 2)) + "px";
   };
   const hideTip = () => { tip.style.display = "none"; };
   const pointerX = (e) => { const r = svg.getBoundingClientRect(); return (e.clientX - r.left) * W / r.width; };
@@ -116,12 +134,12 @@ function chLine(box, o) {
         && !(has(s.points[i + 1]) && !(o.gap && s.points[i + 1][0] - p[0] > o.gap));
       if (!s.dots && !alone) return;
       f.add("circle", s.hollow
-        ? { cx: f.X(p[0]), cy: f.Y(p[1]), r: 3.5, fill: "#16171a", stroke: s.color, "stroke-width": 1.75 }
-        : { cx: f.X(p[0]), cy: f.Y(p[1]), r: 3, fill: s.color, stroke: "#16171a", "stroke-width": 1.5 });
+        ? { cx: f.X(p[0]), cy: f.Y(p[1]), r: 3.5, fill: CH_BG, stroke: s.color, "stroke-width": 1.75 }
+        : { cx: f.X(p[0]), cy: f.Y(p[1]), r: 3, fill: s.color, stroke: CH_BG, "stroke-width": 1.5 });
     });
   });
   const cross = f.add("line", { y1: f.T, y2: f.H - f.B, stroke: CH_TEXT, "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" });
-  const marks = o.series.map((s) => f.add("circle", { r: 4, fill: s.color, stroke: "#16171a", "stroke-width": 2, visibility: "hidden" }));
+  const marks = o.series.map((s) => f.add("circle", { r: 4, fill: s.color, stroke: CH_BG, "stroke-width": 2, visibility: "hidden" }));
   const xs = [...new Set(o.series.flatMap((s) => s.points.map((p) => p[0])))].sort((a, b) => a - b);
   f.svg.addEventListener("pointermove", (e) => {
     const px = f.pointerX(e);
@@ -228,8 +246,8 @@ function chScatter(box, o) {
   const ys = pts.map((p) => p.y);
   const f = chFrame(box, { ...o, ymin: Math.min(...ys) - 4, ymax: Math.max(...ys) + 4 });
   pts.forEach((p) => f.add("circle", { cx: f.X(p.x), cy: f.Y(p.y), r: 4, fill: p.color, "fill-opacity": 0.75,
-    stroke: "#16171a", "stroke-width": 1.5 }));
-  const ring = f.add("circle", { r: 6, fill: "none", stroke: "#eceff4", "stroke-width": 1.5, visibility: "hidden" });
+    stroke: CH_BG, "stroke-width": 1.5 }));
+  const ring = f.add("circle", { r: 6, fill: "none", stroke: CH_INK, "stroke-width": 1.5, visibility: "hidden" });
   f.svg.addEventListener("pointermove", (e) => {
     const r = f.svg.getBoundingClientRect(), px = f.pointerX(e), py = (e.clientY - r.top) * f.W / r.width;
     let best = pts[0], bd = Infinity;

@@ -12,10 +12,12 @@ function showPerfTip(evt, strong, rest) {
   tip.appendChild(b);
   if (rest) tip.appendChild(document.createTextNode(rest));
   tip.hidden = false;
-  const x = Math.min(window.innerWidth - tip.offsetWidth - 8, evt.clientX + 14);
-  const y = Math.max(8, evt.clientY - tip.offsetHeight - 10);
-  tip.style.left = `${x}px`;
-  tip.style.top = `${y}px`;
+  // Screen px (the mouse, the window) vs the page's own (the tip): Settings > Text size zooms.
+  const z = uiZoom();
+  const x = Math.min(window.innerWidth - tip.offsetWidth * z - 8, evt.clientX + 14);
+  const y = Math.max(8, evt.clientY - tip.offsetHeight * z - 10);
+  tip.style.left = `${x / z}px`;
+  tip.style.top = `${y / z}px`;
 }
 function hidePerfTip() {
   perfTip().hidden = true;

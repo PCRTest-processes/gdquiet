@@ -1,0 +1,32 @@
+name: Tests
+
+# Runs the tests on every push to main and on pull requests, so a problem shows up
+# when it's made, not when the next release is built (the release runs them too).
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'LICENSE', 'installer/TERMS.txt']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: windows-latest   # the app is Windows-only (audio, OCR, the window)
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: app/requirements.txt
+      - run: pip install -r app/requirements.txt
+      - name: Tests
+        run: python -m unittest discover -s tests

@@ -629,6 +629,7 @@ class ScreenMixin(AppPart):
                 self._note_startpos_complete(key, event.get("start"))   # Tracker's StartPOS best
             elif event["type"] == "complete" and event.get("full") is not False:
                 self._announce(f"{self._level_display_name() or 'Level'} complete!", sound=True)
+                self._notify("best", "Level beaten!", "{0} complete!", self._level_display_name() or "Level")
                 self._auto_clip("complete", 100.0, event.get("started_at"))
         if events or (self.runs.level, self.runs.start, self.runs._started) != was:
             self._run_best_before = self._best_to_beat(key)

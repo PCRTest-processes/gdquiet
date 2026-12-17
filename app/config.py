@@ -124,6 +124,15 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Start positions you've checked off as done, per level key: their x positions in
     # the level (they stay put when the level is read again). Set by the tab, not set_setting.
     "startpos_done": {},
+    # Windows notifications while GD Quiet is out of sight (Settings > Windows notifications).
+    "notify_enabled": True,
+    "notify_update": True,
+    "notify_best": True,
+    "notify_goal": True,
+    "notify_problem": True,
+    # Settings > Look: "dark", "light" or "system" (follow Windows), and the text size in %.
+    "theme": "dark",
+    "text_size": "100",
     # Levels tab > "Use the overall % on every level". Off: with level detection on, only
     # levels switched on with their own % mute, and the Overview slider sets the % of the
     # level being played. On: every level mutes at the overall % unless it has its own.
