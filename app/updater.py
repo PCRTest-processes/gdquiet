@@ -18,11 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.0.0"
+APP_VERSION = "8.1.0"
 PATCH_NOTES = """
-- New Start positions tab (beta, under Levels as Startpos): with game memory reading on, turn on Read start positions and every level you open shows each of its start positions, with its %, gamemode and speed, and how you do from it: tries, best, runs to the end and how often you get to the next one. The weakest one is marked, and Practice it follows the part up to the next one
-- Rules can start when you get past a start position, and can use how many start positions a level has and which one an attempt started from
-- Heart rate is no longer a beta feature
+- Start positions: check off the ones you've done. Each start position has a check box, the tab shows how many are done (also on the bar of the level), and one click checks off every one you've beaten to the end. Hide done ones, or uncheck them all to start over. They stay checked when the level is read again
+- The weakest start position is now picked from the ones you haven't checked off
+- Rules can use how many start positions you've checked off in a level
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
