@@ -1258,6 +1258,7 @@ nav button.nav-caret.open svg{transform:none}
 .ctx-menu{position:fixed;z-index:70;min-width:200px;padding:4px;background:var(--surface);border:1px solid var(--line2);border-radius:4px;box-shadow:0 6px 20px rgba(0,0,0,.45)}
 .ctx-menu button{display:block;width:100%;text-align:left;padding:7px 10px;border-radius:2px;font-size:12.5px;color:var(--ink)}
 .ctx-menu button:hover,.ctx-menu button:focus-visible{background:rgba(255,255,255,.07);outline:none}
+.ctx-menu button[aria-checked="true"]{color:var(--accent-ink);font-weight:600}
 .dev-kvs{display:flex;flex-direction:column;gap:0}
 .dev-kv{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
 .dev-kv:last-child{border-bottom:0}
@@ -1382,6 +1383,9 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 .side-level{margin-top:10px;cursor:pointer}
 .side-level:focus-visible{outline:1px solid var(--accent-ink);outline-offset:1px}
 .side-level[data-tier="short"] .side-more,.side-level[data-tier="base"] .side-more,.side-level[data-tier="base"] .side-extra{display:none}
+/* Smallest: just the name and best (a tab's group is open in a normal-size window) */
+.side-level[data-tier="mini"]{padding:7px 10px}
+.side-level[data-tier="mini"] .side-level-k,.side-level[data-tier="mini"] .side-mute,.side-level[data-tier="mini"] .side-more,.side-level[data-tier="mini"] .side-extra{display:none}
 /* Shorter card: your pick as one row (no title or chart) */
 .side-extra-line{display:none}
 .side-level:not([data-tier="full"]) .side-extra-head,.side-level:not([data-tier="full"]) .side-extra-body{display:none}

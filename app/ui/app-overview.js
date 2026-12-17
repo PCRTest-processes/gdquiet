@@ -95,29 +95,29 @@ function renderSideLevel(l) {
 
 // The biggest card that fits under the tabs: with the extra part, then all rows with your
 // pick as one line, then the short rows with that line, then the short rows only, then
-// none (the tabs need the room when groups are open).
-const SIDE_TIERS = ["full", "line", "short", "base"];
-let sideFitTimer = null;
+// just the name and best (when a tab's group is open in a normal-size window), then
+// none (only when even that doesn't fit). It's fitted again on every refresh (~5 a second).
+const SIDE_TIERS = ["full", "line", "short", "base", "mini"];
+const SIDE_EXTRA_TIERS = new Set(["full", "line", "short"]);
 function sideLevelFit() {
   const card = $("side-level");
   if (card.hidden) return;
+  const showedExtra = !card.classList.contains("no-room") && SIDE_EXTRA_TIERS.has(card.dataset.tier);
   card.classList.remove("no-room");
   card.classList.toggle("grows", SIDE_GROWS.has(sideKind()));
   const box = card.parentElement;
+  let fits = false;
   for (const tier of SIDE_TIERS) {
     card.dataset.tier = tier;
-    if (box.scrollHeight <= box.clientHeight + 1) return;
+    if (box.scrollHeight <= box.clientHeight + 1) {
+      fits = true;
+      break;
+    }
   }
-  card.classList.add("no-room");
-}
-
-// Now, next frame, and once a maximize or restore has settled: the window can report
-// its new size in steps, and a fit done mid-way left the card hidden.
-function sideFitSoon() {
-  sideLevelFit();
-  requestAnimationFrame(sideLevelFit);
-  clearTimeout(sideFitTimer);
-  sideFitTimer = setTimeout(sideLevelFit, 350);
+  if (!fits) card.classList.add("no-room");
+  // Your pick wasn't fetched while it was hidden: fetch it now, not up to 8 s later.
+  if (fits && !showedExtra && SIDE_EXTRA_TIERS.has(card.dataset.tier) && !sideKick)
+    sideKick = setTimeout(() => { sideKick = null; sideLoop(); }, 0);
 }
 
 function sideBars(rows, marks) {
@@ -142,10 +142,9 @@ function renderSideExtra() {
   let note = "";
   let html = "";
   if (kind === "controls") {
-    const pct = l.threshold !== null && l.threshold !== undefined ? l.threshold : l.cat_threshold;
     html = `<div class="side-ctl">
         <button type="button" class="side-btn" data-side="down" aria-label="Mute 1% earlier">−</button>
-        <b>${pct === null || pct === undefined ? "—" : Math.round(pct) + "%"}</b>
+        <b>${sidePct(l)}</b>
         <button type="button" class="side-btn" data-side="up" aria-label="Mute 1% later">+</button>
         <button type="button" class="toggle${l.enabled ? " on" : ""}" data-side="toggle" aria-label="Use this level's settings"></button>
       </div>
@@ -206,15 +205,29 @@ function renderSideExtra() {
   if (was) sideLevelFit();
 }
 
+// The % the quick controls change: the level's own, else its category's, else the
+// overall one (where - and + start from, as nudge_level_pct does).
+function sidePct(l) {
+  let pct = l.threshold !== null && l.threshold !== undefined ? l.threshold : l.cat_threshold;
+  if (pct === null || pct === undefined) pct = ((latestState && latestState.cfg) || {}).mute_at_percent;
+  return pct === null || pct === undefined ? "—" : Math.round(pct) + "%";
+}
+
 // Your pick as one row, for when the card is too short for the full part.
 function sideLine(kind, l, d) {
   const row = (k, v) => `<span class="side-level-row"><span>${k}</span><b>${v}</b></span>`;
   if (kind === "controls") {
-    const pct = l.threshold !== null && l.threshold !== undefined ? l.threshold : l.cat_threshold;
+    // Switched off, the % wouldn't mute anything: show the switch to turn it on instead.
+    if (!l.enabled) {
+      return `<div class="side-ctl">
+        <span class="side-ctl-k">Use this level</span>
+        <button type="button" class="toggle" data-side="toggle" aria-label="Use this level's settings"></button>
+      </div>`;
+    }
     return `<div class="side-ctl">
         <span class="side-ctl-k">Mute at</span>
         <button type="button" class="side-btn" data-side="down" aria-label="Mute 1% earlier">−</button>
-        <b>${pct === null || pct === undefined ? "—" : Math.round(pct) + "%"}</b>
+        <b>${sidePct(l)}</b>
         <button type="button" class="side-btn" data-side="up" aria-label="Mute 1% later">+</button>
       </div>`;
   }
@@ -225,7 +238,7 @@ function sideLine(kind, l, d) {
     const last = (d.runs || [])[d.runs ? d.runs.length - 1 : 0];
     return row(label, last ? `${ovlPct(last[0])} → ${ovlPct(last[1])}` : "—");
   }
-  if (kind === "session") return row(label, d.tries ? `${d.tries} tries` : "—");
+  if (kind === "session") return row(label, !d.tries ? "—" : d.tries === 1 ? "1 try" : `${d.tries} tries`);
   if (kind === "days") {
     const days = d.days || [];
     return row(label, days.length ? ovlPct(days[days.length - 1].best) : "—");
@@ -246,7 +259,7 @@ async function sideLoop() {
   const kind = sideKind();
   const l = sideLevel;
   if (l && kind !== "none" && kind !== "controls" && !card.hidden && !card.classList.contains("no-room")
-      && card.dataset.tier !== "base" && !pageHidden() && api() && api().get_side_card) {
+      && SIDE_EXTRA_TIERS.has(card.dataset.tier) && !pageHidden() && api() && api().get_side_card) {
     try {
       const d = await api().get_side_card(l.key, kind);
       if (d && sideLevel && d.key === sideLevel.key) {
@@ -261,16 +274,49 @@ async function sideLoop() {
 
 function sideBind() {
   const card = $("side-level");
-  // Fit again whenever the space under the tabs changes size (maximize, restore,
-  // snapping, a scaling change), not only on the window's resize event.
+  // Fit right away when the space under the tabs changes size (maximize, restore,
+  // snapping), not only at the next refresh.
   const box = card.parentElement;
   let boxH = -1;
   new ResizeObserver(() => {
     if (box.clientHeight === boxH) return;
     boxH = box.clientHeight;
-    sideFitSoon();
+    sideLevelFit();
   }).observe(box);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) sideFitSoon(); });
+  // Right-click the card: pick what it shows, at any size (also in Settings > Sidebar).
+  const menu = $("side-ctx");
+  const closeMenu = () => { menu.hidden = true; };
+  card.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const kind = ((latestState && latestState.cfg) || {}).side_card_extra || "runs";
+    menu.querySelectorAll("button[data-kind]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.kind === kind)));
+    menu.hidden = false;
+    const r = card.getBoundingClientRect();
+    const x = e.clientX || e.clientY ? e.clientX : r.left + 12;
+    const y = e.clientX || e.clientY ? e.clientY : r.top + 12;
+    const m = menu.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(x, innerWidth - m.width - 4)) + "px";
+    menu.style.top = Math.max(4, Math.min(y, innerHeight - m.height - 4)) + "px";
+    (menu.querySelector('button[aria-checked="true"]') || menu.querySelector("button")).focus();
+  });
+  menu.addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-kind]");
+    if (!b) return;
+    closeMenu();
+    sideExtra = null;
+    await mutate((a) => a.set_setting("side_card_extra", b.dataset.kind));
+    flashSaved();
+    sideLoop();
+  });
+  document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !menu.hidden) {
+      closeMenu();
+      card.focus();
+    }
+  });
+  window.addEventListener("blur", closeMenu);
+  window.addEventListener("resize", closeMenu);
   card.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-side]");
     if (!btn) {

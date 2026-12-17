@@ -81,24 +81,46 @@ class MixTests(unittest.TestCase):
         self.assertNotIn('class="now"', overview)
         side = HTML[HTML.index('<div class="side-scroll">'):HTML.index('id="sidebar-bottom"')]
         self.assertIn('id="side-level"', side)
-        # Biggest card that fits, then your pick as one line, then the short rows, then none.
-        self.assertIn('const SIDE_TIERS = ["full", "line", "short", "base"];', JS)
+        # Biggest card that fits, then your pick as one line, then the short rows, then just
+        # the name and best, then none.
+        self.assertIn('const SIDE_TIERS = ["full", "line", "short", "base", "mini"];', JS)
         self.assertIn('card.classList.add("no-room");', JS)
         self.assertIn('id="side-extra"', HTML)
         self.assertIn('id="side-extra-line"', HTML)
 
-    def test_sidebar_card_refits_after_maximize_and_restore(self) -> None:
-        # Maximize and restore can report the size in steps: refit when the space under
-        # the tabs changes size, and again once it has settled, not on one resize event.
+    def test_sidebar_card_stays_when_a_tab_group_is_open(self) -> None:
+        # On a Settings sub-tab in a normal-size window (after restoring from maximized),
+        # the open group left no room for even the short card: the smallest keeps the
+        # name and best, with the kicker, Mutes, extra rows and your pick hidden.
+        self.assertIn('.side-level[data-tier="mini"] .side-level-k,.side-level[data-tier="mini"] .side-mute', CSS)
+        self.assertIn('class="side-level-row side-mute"', HTML)
         self.assertIn("new ResizeObserver(", JS)
-        self.assertIn('window.addEventListener("resize", sideFitSoon);', JS)
-        self.assertIn("sideFitTimer = setTimeout(sideLevelFit, 350);", JS)
+        self.assertIn('window.addEventListener("resize", sideLevelFit);', JS)
+
+    def test_level_card_pick_from_the_card(self) -> None:
+        # Right-click the card to pick what it shows, at any size: the same choices as Settings.
+        menu = HTML[HTML.index('id="side-ctx"'):]
+        menu = menu[:menu.index("</div>")]
+        setting = HTML[HTML.index('id="set-side-card"'):]
+        setting = setting[:setting.index("</select>")]
+        import re
+        self.assertEqual(re.findall(r'data-kind="(\w+)"', menu), re.findall(r'option value="(\w+)"', setting))
+        self.assertIn('card.addEventListener("contextmenu"', JS)
+
+    def test_quick_controls_line_is_honest(self) -> None:
+        # Switched off, the line shows the switch instead of a % that wouldn't mute; the % falls back to the overall
+        # one, where - and + start from; one try isn't "1 tries".
+        self.assertIn(">Use this level<", JS)
+        self.assertIn("pct = ((latestState && latestState.cfg) || {}).mute_at_percent;", JS)
+        self.assertIn('d.tries === 1 ? "1 try"', JS)
+        # Coming back into view, your pick is fetched right away.
+        self.assertIn("if (fits && !showedExtra && SIDE_EXTRA_TIERS.has(card.dataset.tier) && !sideKick)", JS)
 
     def test_level_card_pick_shows_in_the_short_card(self) -> None:
         # Every pick has a one-line version, and it's fetched whenever it shows.
         for label in ('"Last run"', '"This session"', '"Latest day"', '"Goal"', '"Most deaths"', '>Mute at<'):
             self.assertIn(label, JS)
-        self.assertIn('card.dataset.tier !== "base"', JS)
+        self.assertIn("SIDE_EXTRA_TIERS.has(card.dataset.tier) && !pageHidden()", JS)
         self.assertIn('.side-level[data-tier="line"] .side-extra-line', CSS)
 
     def test_discord_says_if_you_are_deafened(self) -> None:

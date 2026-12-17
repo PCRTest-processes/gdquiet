@@ -138,11 +138,11 @@
         <span>Developer</span>
       </button>
     </nav>
-    <div class="side-level" id="side-level" role="button" tabindex="0" title="Open Levels" hidden>
+    <div class="side-level" id="side-level" role="button" tabindex="0" title="Open Levels. Right-click to pick what it shows." hidden>
       <span class="side-level-k" id="side-level-k">Last played</span>
       <b class="side-level-name" id="side-level-name" data-no-i18n></b>
       <span class="side-level-row"><span>Best</span><b id="side-level-best">—</b></span>
-      <span class="side-level-row"><span>Mutes</span><b id="side-level-mute">—</b></span>
+      <span class="side-level-row side-mute"><span>Mutes</span><b id="side-level-mute">—</b></span>
       <span class="side-level-row side-more"><span>Attempts</span><b id="side-level-att">—</b></span>
       <span class="side-level-row side-more"><span>Practice best</span><b id="side-level-prac">—</b></span>
       <div class="side-extra" id="side-extra" hidden>
@@ -2118,6 +2118,7 @@
 
 <!-- The page script, in parts that share one scope: keep this order (app-start.js last). -->
 <div class="ctx-menu" id="nav-ctx" role="menu" hidden><button type="button" role="menuitem" id="nav-ctx-dev">Turn on developer settings</button></div>
+<div class="ctx-menu" id="side-ctx" role="menu" aria-label="Level card shows" hidden><button type="button" role="menuitemradio" data-kind="runs">Latest runs</button><button type="button" role="menuitemradio" data-kind="session">This session</button><button type="button" role="menuitemradio" data-kind="controls">Quick controls</button><button type="button" role="menuitemradio" data-kind="days">Best over time</button><button type="button" role="menuitemradio" data-kind="goal">Goal progress</button><button type="button" role="menuitemradio" data-kind="deaths">Where you die</button><button type="button" role="menuitemradio" data-kind="none">Nothing more</button></div>
 <div class="undo-toast" id="undo-toast" role="status" hidden><span id="undo-text"></span><button type="button" class="btn sm" id="undo-btn">Undo</button></div>
 <script src="app.js"></script>
 <script src="app-processing.js"></script>
