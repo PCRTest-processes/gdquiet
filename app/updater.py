@@ -18,11 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.1.0"
+APP_VERSION = "8.1.1"
 PATCH_NOTES = """
-- Start positions: check off the ones you've done. Each start position has a check box, the tab shows how many are done (also on the bar of the level), and one click checks off every one you've beaten to the end. Hide done ones, or uncheck them all to start over. They stay checked when the level is read again
-- The weakest start position is now picked from the ones you haven't checked off
-- Rules can use how many start positions you've checked off in a level
+- Fixed the level's name in the sidebar card showing as a thin line of dashes when the card had room to grow (for example with Latest runs): the name always shows now, on one line on a smaller card (the whole name shows when you point at it)
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
