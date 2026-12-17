@@ -88,6 +88,13 @@ class MixTests(unittest.TestCase):
         self.assertIn('id="side-extra"', HTML)
         self.assertIn('id="side-extra-line"', HTML)
 
+    def test_sidebar_card_never_squeezes_the_level_name(self) -> None:
+        # A growing card squeezed the name to a sliver of dashes: only the chart part may give way.
+        self.assertIn(".side-level > :not(.side-extra){flex-shrink:0}", CSS)
+        # Smaller cards show it on one line, with the whole name on hover.
+        self.assertIn('.side-level:not([data-tier="full"]) .side-level-name{-webkit-line-clamp:1}', CSS)
+        self.assertIn('$("side-level-name").title = l.name;', JS)
+
     def test_sidebar_card_stays_when_a_tab_group_is_open(self) -> None:
         # On a Settings sub-tab in a normal-size window (after restoring from maximized),
         # the open group left no room for even the short card: the smallest keeps the

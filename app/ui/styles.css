@@ -1452,6 +1452,11 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 .side-level[data-tier="line"] .side-extra-line,.side-level[data-tier="short"] .side-extra-line{display:flex;flex-direction:column}
 .side-level:not([data-tier="full"]) .side-extra{margin-top:0;padding-top:0;border-top:0;gap:0}
 .side-level.grows[data-tier="full"]{flex:1 1 auto;min-height:0}
+/* Only the chart stretches or gives way: the name and rows keep their height (a growing card
+   squeezed the name to a sliver). If the rest doesn't fit, sideLevelFit picks a smaller card. */
+.side-level > :not(.side-extra){flex-shrink:0}
+/* Smaller cards: the name on one line (the whole name shows on hover). */
+.side-level:not([data-tier="full"]) .side-level-name{-webkit-line-clamp:1}
 .side-extra{display:flex;flex-direction:column;gap:5px;margin-top:5px;padding-top:7px;border-top:1px solid var(--line);cursor:default}
 .side-extra[hidden]{display:none}
 .side-level.grows[data-tier="full"] .side-extra:not([hidden]){flex:1 1 auto;min-height:70px}

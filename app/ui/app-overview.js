@@ -85,6 +85,7 @@ function renderSideLevel(l) {
   if (!l) return;
   $("side-level-k").textContent = l.active ? "Playing now" : "Last played";
   $("side-level-name").textContent = l.name;
+  $("side-level-name").title = l.name;   // (cut to one line on a smaller card)
   $("side-level-best").textContent = l.best ? ovlPct(l.best) : "—";
   $("side-level-mute").textContent = levelZoneText(l);
   $("side-level-att").textContent = l.attempts ? String(l.attempts) : "—";
