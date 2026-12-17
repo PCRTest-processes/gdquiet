@@ -503,6 +503,15 @@ class GDQuietWebApp(
             return
         self._ui_ready = True
         self._gui_up.set()
+        opening = getattr(self, "_window_opening_at", None)
+        if opening is not None:
+            took = time.monotonic() - opening
+            # (How long the window took to show its page: if it was ever white and "Not
+            # responding" for a while, this says so in the log.)
+            if took >= 8.0:
+                log().warning("The window took %.1f s to show its page", took)
+            else:
+                log().info("Window ready in %.1f s", took)
         try:
             self.window.set_title(self.WINDOW_TITLE)
         except Exception:
@@ -1523,6 +1532,38 @@ class GDQuietWebApp(
         mark_clean_exit()   # closed normally: next start doesn't report a crash
 
 
+WEBVIEW_HANDOVER_MAX_S = 10.0
+
+
+def wait_for_old_webview(storage: str, timeout_s: float = WEBVIEW_HANDOVER_MAX_S,
+                         processes: Any = None, sleep: Any = time.sleep, clock: Any = time.monotonic) -> float:
+    """Wait (up to `timeout_s`) until no page engine (msedgewebview2.exe) still uses GD Quiet's
+    page data folder, and return how long that took.
+
+    After an update, or closing and opening GD Quiet quickly, the last GD Quiet's page engine
+    can keep that folder for a few seconds after GD Quiet itself has closed. A window opened
+    meanwhile stayed white, with "Not responding" in its title, until it let go. This runs
+    before the window opens, while the launcher still shows "Opening GD Quiet"."""
+    want = os.path.normcase(os.path.abspath(storage))
+    started = clock()
+    while True:
+        busy = False
+        try:
+            for proc in (processes() if processes is not None else psutil.process_iter(["name", "cmdline"])):
+                info = getattr(proc, "info", None) or {}
+                if str(info.get("name") or "").lower() != "msedgewebview2.exe":
+                    continue
+                if want in os.path.normcase(" ".join(info.get("cmdline") or [])):
+                    busy = True
+                    break
+        except Exception:
+            return clock() - started   # can't tell: don't hold the window back
+        waited = clock() - started
+        if not busy or waited >= timeout_s:
+            return waited
+        sleep(0.25)
+
+
 def run_web_app() -> None:
     app = GDQuietWebApp()
     api = WebApi(app)
@@ -1558,6 +1599,10 @@ def run_web_app() -> None:
         os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"{existing} {flags}".strip()
 
     storage = str(app_data_dir() / "webview")
+    waited = wait_for_old_webview(storage)
+    if waited >= 0.5:
+        log().info("Waited %.1f s for the last GD Quiet's page engine to close before opening the window", waited)
+    app._window_opening_at = time.monotonic()
     # Developer tab > Inspect: right-click > Inspect on the page, without the DevTools
     # window opening by itself at every start.
     inspect = dev_inspect_on(app.cfg)
