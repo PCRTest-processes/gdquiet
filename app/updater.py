@@ -18,11 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.9.9"
+APP_VERSION = "7.9.10"
 PATCH_NOTES = """
-- Fixed the level card in the sidebar sometimes disappearing after you maximized GD Quiet and made it smaller again
-- When there isn't room for the whole card, what you picked in Settings > Sidebar > Level card shows now stays on it as one line instead of disappearing
-- Behind the scenes: some of GD Quiet's biggest files were split into smaller ones, to make future fixes safer
+- Fixed the level card in the sidebar disappearing when a tab's group is open (like Settings' sub-tabs) in a normal-size window, for example after you maximized GD Quiet and made it smaller again: it now shrinks to the level's name and best instead
+- Right-click the level card to pick what it shows, at any size
+- Quick controls on a short card now show the level's switch when it's switched off, and the % that - and + start from when the level has none of its own
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
