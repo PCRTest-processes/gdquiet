@@ -71,6 +71,8 @@ TRIGGERS: dict[str, tuple[str, str]] = {
     # 7.5.0
     "goal_reached": ("I reach a goal", ""),
     "manual": ("Only by hand (Run now or a Stream Deck link)", ""),
+    # 8.0.0 (Start positions tab)
+    "startpos_passed": ("I get past a start position", ""),
 }
 
 # The number each kind of trigger takes: (lowest, highest).
@@ -140,6 +142,10 @@ VARIABLES: dict[str, tuple[str, str]] = {
     "level.deaths_since_best": ("Deaths on this level since your last new best (runs from the start)", "number"),
     "level.runs_to_end": ("Runs to the end on this level, from 0 or a start position (Levels tab: Runs)", "number"),
     "session.minutes": ("Minutes since GD Quiet opened", "number"),
+    # 8.0.0: start positions (Start positions tab: needs "Read start positions" on)
+    "level.startpos_count": ("Start positions in this level (Start positions tab)", "number"),
+    "run.startpos": ("Start position this attempt started from (1 is the first, 0 from the start)", "number"),
+    "run.next_startpos": ("Where the next start position ahead is (%)", "number"),
 }
 
 # op: label (in code: the op itself; "is" and "is not" are read as == and !=)

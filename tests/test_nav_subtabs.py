@@ -1,5 +1,5 @@
 """Sidebar sub-tabs: Audio mixer under Apps to mute, Screen capture and Game memory under
-Detection, Practice and Goals under Levels, and Recording, Backup, Report a bug and
+Detection, Start positions, Practice and Goals under Levels, and Recording, Backup, Report a bug and
 Developer under Settings (each behind an arrow that opens them)."""
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ JS = (UI / "app-nav.js").read_text(encoding="utf-8")
 GROUPS = {
     "apps": ["mixer"],
     "detection": ["capture", "memory"],
-    "levels": ["practice", "goals"],
+    "levels": ["startpos", "practice", "goals"],
     "settings": ["recording", "backup", "report", "dev"],
 }
 

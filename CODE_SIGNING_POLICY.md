@@ -97,7 +97,7 @@ program only contacts other networked systems in these cases:
   information received from Google APIs adheres to the
   [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy),
   including the Limited Use requirements.
-- **Heart rate (beta, off until you accept its terms in the Heart rate tab):**
+- **Heart rate (off until you accept its terms in the Heart rate tab):**
   while it's switched on, GD Quiet reads your heart rate about once a second,
   either straight from the heart-rate monitor you pick over Bluetooth (on this
   PC; nothing is sent anywhere), from the heart-rate widget link you paste

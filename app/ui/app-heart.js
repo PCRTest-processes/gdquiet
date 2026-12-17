@@ -1,6 +1,6 @@
-// GD Quiet page script: Heart rate tab (beta).
+// GD Quiet page script: Heart rate tab.
 
-// ---- Heart rate (beta, Pulsoid) ----
+// ---- Heart rate (Pulsoid) ----
 let heartTimer = null;
 let heartLevel = "";          // the level picked in "By level" ("" = the latest)
 let heartDeleteArmed = false;

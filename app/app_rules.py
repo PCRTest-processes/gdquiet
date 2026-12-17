@@ -173,6 +173,7 @@ class RulesMixin(AppPart):
             "time.minute": now.tm_min,
             "time.weekday": WEEKDAYS[now.tm_wday],
             **self._rule_status_values(key),
+            **self._startpos_rule_values(key, bool(started)),
         }
         values.update(extra or {})
         return values
@@ -660,6 +661,7 @@ class RulesMixin(AppPart):
         if new_attempt:
             self._rules_event("attempt_starts")
         self._rules_check_reached()
+        self._rules_check_startpos()
 
     def _rules_streak(self, event: dict[str, Any]) -> None:
         """Deaths since the last new best on this level, from runs that started at the beginning."""
@@ -694,6 +696,34 @@ class RulesMixin(AppPart):
                 if len(self._rule_reached) > 2000:
                     self._rule_reached = {k for k in self._rule_reached if k[1] == attempt}
                 self._rule_fire(rule, self._rule_values({"event.percent": runs.peak}))
+
+    def _rules_check_startpos(self) -> None:
+        """"I get past a start position": once for each one this attempt gets past
+        (not the one it started from, nor any behind it)."""
+        runs = self.runs
+        if not getattr(runs, "_started", False):
+            return
+        rules = self._rules_using("startpos_passed")
+        if not rules:
+            return
+        percents = self._startpos_percents(self._active_level_key)
+        if not percents:
+            return
+        attempt = float(runs.started_at)
+        origin = float(getattr(runs, "origin", 0.0) or 0.0)
+        passed = getattr(self, "_rule_sp_passed", None)
+        if passed is None:
+            passed = self._rule_sp_passed = set()
+        for index, pct in enumerate(percents):
+            # (A start position under the one you started from, or right at it: not passed.)
+            if pct <= origin + 0.5 or runs.peak < pct or (attempt, index) in passed:
+                continue
+            passed.add((attempt, index))
+            if len(passed) > 2000:
+                self._rule_sp_passed = passed = {k for k in passed if k[0] == attempt}
+            values = self._rule_values({"event.percent": pct})
+            for rule in rules:
+                self._rule_fire(rule, values)
 
     # ---- the Rules tab ----
 

@@ -34,6 +34,7 @@ function showPage(page) {
   if (page === "apps" || page === "mixer") appsRefreshTimer = setTimeout(appsRefreshLoop, 1500);
 
   if (page === "levels") deathLoop();
+  if (page === "startpos") startposLoop();
   if (page === "practice") practiceLoop();
   if (page === "goals") goalsLoop();
   if (page === "overview") ovlLoop();
@@ -360,8 +361,9 @@ function renderLevelLabel(state) {
 
   // The Levels tab (and its settings) only exist while the beta setting is on.
   $("nav-levels").hidden = !on;
-  // Practice and Goals: only with Settings > Sidebar > UI tabs on Expanded, and (runs are
-  // kept per level) with level detection on.
+  // Start positions (beta) comes with the Levels tab. Practice and Goals: only with
+  // Settings > Sidebar > UI tabs on Expanded, and (runs are kept per level) with level detection on.
+  $("nav-startpos").hidden = !on;
   const extra = on && uiTabsExpanded(cfg);
   $("nav-practice").hidden = !extra;
   $("nav-goals").hidden = !extra;

@@ -964,6 +964,15 @@ class ScreenPercentWatcher:
         # own stats) and the label it was posted under; None in menus.
         self.memory_level_info: Any = None
         self.memory_level_label: str | None = None
+        # Start positions (the Start positions tab, beta): read once per level from game
+        # memory, unpacked on their own thread. (name, level ID, LevelStartPositions).
+        self.start_positions: Any = None
+        self.start_positions_status = "off"   # off | waiting | reading | not_found | ok
+        self._sp_ident: tuple[str, int] | None = None
+        self._sp_tries = 0
+        self._sp_next_at = 0.0
+        self._sp_done = False
+        self._sp_busy = False
         # Set by "Search again": each thread rebuilds its reader on its next read.
         self._rescan_memory = False
         self._rescan_level_memory = False
@@ -1180,6 +1189,7 @@ class ScreenPercentWatcher:
                 + ", difficulty " + off(getattr(reader, "_meta_off", None))
                 + ", face " + off(getattr(reader, "_face_off", None))
                 + ", stats " + off(getattr(reader, "_stats_off", None))
+                + ", objects " + off(getattr(reader, "_data_off", None))
                 + ", % label " + (f"+{hex(label[0])}/+{hex(label[1])}" if isinstance(label, tuple) else "—"),
             ]
         info = self.memory_level_info
@@ -1253,6 +1263,10 @@ class ScreenPercentWatcher:
             reader_failed = False
         if info is None:
             self.memory_level_info = self.memory_level_label = None
+            if not reader_failed and reader.status == "menu":
+                self._sp_ident, self._sp_done = None, False   # left the level: read it again next time
+                if self.start_positions_status != "off":
+                    self.start_positions_status = "waiting"
             return (not reader_failed and reader.status == "menu"), None
         with_difficulty = bool(cfg.get("memory_read_difficulty", True))
         label = memory_level_label(
@@ -1265,7 +1279,59 @@ class ScreenPercentWatcher:
             label.local = True
         self.memory_level_info = info
         self.memory_level_label = str(label) if label else None
+        self._maybe_read_start_positions(cfg, reader, info)
         return True, label
+
+    SP_RETRY_S = 2.0   # the level's objects not found yet (still loading): look again after this
+    SP_TRIES = 4
+
+    def _maybe_read_start_positions(self, cfg: dict[str, Any], reader: Any, info: Any) -> None:
+        """Read the start positions of the level being played, once per level (when
+        "Read start positions" is on). The read is one copy of a few MB; unpacking and
+        going through the objects happens on its own thread."""
+        if not cfg.get("startpos_read", False):
+            self.start_positions_status = "off"
+            self._sp_ident, self._sp_done = None, False
+            return
+        ident = (str(getattr(info, "name", "") or ""), int(getattr(info, "level_id", 0) or 0))
+        if ident != self._sp_ident:
+            self._sp_ident, self._sp_tries, self._sp_next_at, self._sp_done = ident, 0, 0.0, False
+            self.start_positions_status = "reading"
+        now = time.monotonic()
+        if self._sp_done or self._sp_busy or self._sp_tries >= self.SP_TRIES or now < self._sp_next_at:
+            return
+        self._sp_tries += 1
+        self._sp_next_at = now + self.SP_RETRY_S
+        try:
+            data = reader.read_level_data()
+        except Exception:
+            data = None
+        if not data:
+            self.start_positions_status = "not_found" if self._sp_tries >= self.SP_TRIES else "reading"
+            return
+        self._sp_busy = True
+        threading.Thread(target=self._parse_start_positions, args=(ident, data), daemon=True,
+                         name="start positions").start()
+
+    def _parse_start_positions(self, ident: tuple[str, int], data: bytes) -> None:
+        try:
+            from start_positions import decode_level_data, parse_level
+
+            text = decode_level_data(data)
+            # (time.sleep(0) between chunks: the % reading never waits on a big level.)
+            found = parse_level(text, pause=lambda: time.sleep(0)) if text else None
+        except Exception:
+            found = None
+        finally:
+            self._sp_busy = False
+        if ident != self._sp_ident:
+            return   # left that level meanwhile
+        if found is None or not found.objects:
+            self.start_positions_status = "not_found" if self._sp_tries >= self.SP_TRIES else "reading"
+            return
+        self._sp_done = True
+        self.start_positions = (ident[0], ident[1], found)
+        self.start_positions_status = "ok"
 
     def _update_mute_state(
         self, pct: float | None, threshold: float, unmute_at_100: bool, left_level: bool,

@@ -84,6 +84,10 @@
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
         </button>
       </div>
+      <button type="button" class="nav-sub" data-page="startpos" data-parent="levels" id="nav-startpos" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 13.5h13"/><path d="M5 3.5l6 3.75L5 11z"/></svg>
+        <span>Startpos <span class="beta-tag">Beta</span></span>
+      </button>
       <button type="button" class="nav-sub" data-page="practice" data-parent="levels" id="nav-practice" hidden>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="3"/><circle cx="8" cy="8" r=".6" fill="currentColor"/></svg>
         <span>Practice</span>
@@ -94,7 +98,7 @@
       </button>
       <button type="button" data-page="heart">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13.5S2 10 2 5.8A3 3 0 0 1 8 4.4a3 3 0 0 1 6 1.4C14 10 8 13.5 8 13.5z"/><path d="M3.5 8h2l1-1.5 1.5 3 1-1.5h3.5"/></svg>
-        <span>Heart rate <span class="beta-tag">Beta</span></span>
+        <span>Heart rate</span>
       </button>
       <button type="button" data-page="tracker">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M2 6h12M2 10h12M6.5 2v12"/></svg>
@@ -795,6 +799,10 @@
                   <div><span>Level name</span><span class="sub-desc">Overrules the name in the Eclipse level label. You don't need the Eclipse label for either.</span><span class="sub-desc mem-status" id="mem-level-status"></span></div>
                   <button type="button" class="toggle" data-bool-key="memory_read_level_name" aria-label="Read level name from game memory"></button>
                 </div>
+                <div class="togrow">
+                  <div><span>Start positions <span class="beta-tag">Beta</span></span><span class="sub-desc">Where each start position in the level is, for the <button type="button" class="link-btn" data-nav="startpos">Start positions</button> tab. Needs level ID or name on.</span></div>
+                  <button type="button" class="toggle" data-bool-key="startpos_read" aria-label="Read start positions from game memory"></button>
+                </div>
               </div>
             </div>
 
@@ -882,14 +890,14 @@
 
       <section class="view" id="view-heart">
         <div class="page-head">
-          <div class="head-meta"><h1>Heart rate <span class="beta-tag">Beta</span></h1><span class="cap-note">Your heart rate while you play</span></div>
+          <div class="head-meta"><h1>Heart rate</h1><span class="cap-note">Your heart rate while you play</span></div>
           <span class="saved"><span class="saved-txt">Saved</span></span>
         </div>
 
         <!-- Shown until the heart-rate terms are accepted. -->
         <div class="panel pad hr-terms" id="hr-terms" hidden>
           <h2>Before you turn this on</h2>
-          <p>Heart rate is a beta feature. It reads your heart rate straight from your heart-rate monitor over <b>Bluetooth</b>, from the <b>heart-rate widget link</b> you use in OBS, or from <b>Pulsoid</b> (pulsoid.net). Please read this first:</p>
+          <p>Heart rate reads your heart rate straight from your heart-rate monitor over <b>Bluetooth</b>, from the <b>heart-rate widget link</b> you use in OBS, or from <b>Pulsoid</b> (pulsoid.net). Please read this first:</p>
           <ul>
             <li><b>What's read:</b> your heart rate (BPM), about once a second, from the monitor you pick (over Bluetooth, on this PC), the widget link you paste, or your Pulsoid account, only while this is switched on.</li>
             <li><b>Widget link:</b> GD Quiet opens the link in a hidden window on this PC and reads the number it shows, like OBS does. The link is kept encrypted on this PC. The widget's own service (for example Pulsoid or HypeRate) and its terms and privacy policy apply.</li>
@@ -897,7 +905,7 @@
             <li><b>What goes online:</b> nothing, unless you click <b>Save online</b>. That uploads a summary (per level: attempts, average and peak BPM, BPM at deaths, BPM by %), never every reading, to GD Quiet's server. Anyone with its link can see it, and you can delete it here at any time.</li>
             <li><b>Pulsoid:</b> GD Quiet asks Pulsoid for your heart rate with a token you give it (kept encrypted on this PC). Pulsoid only allows this on its <b>BRO plan</b> (it has a free trial). Pulsoid's own terms and privacy policy apply to your Pulsoid account.</li>
             <li><b>Not medical:</b> GD Quiet isn't a medical device. Readings can be wrong, late or missing. Don't use them for health decisions.</li>
-            <li><b>Beta:</b> it may change or break. Heart-rate data is health data: only turn this on if you're fine with it being stored as described.</li>
+            <li><b>Health data:</b> your heart rate counts as health data. Only turn this on if you're fine with it being stored as described.</li>
           </ul>
           <label class="mem-check"><input type="checkbox" id="hr-agree" /><span>I've read this and agree to the heart-rate terms and privacy above.</span></label>
           <div class="row-btns"><button type="button" class="btn primary" id="hr-accept" disabled>Turn on Heart rate</button></div>
@@ -1599,6 +1607,58 @@
         </div>
       </section>
 
+      <!-- ==================== START POSITIONS (beta) ==================== -->
+      <section class="view" id="view-startpos">
+        <div class="page-head">
+          <div class="head-meta"><h1>Start positions <span class="beta-tag">Beta</span></h1><span class="cap-note">Every start position in the level, and how you do from each one</span></div>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+        <div class="cols-cap">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Start positions in this level</div>
+              <div class="panel pad">
+                <div class="pr-head">
+                  <div class="select-sm pr-level"><select class="inp" id="sp-level" aria-label="Level"></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
+                  <span class="pr-live" id="sp-live" hidden>Playing now</span>
+                </div>
+                <div class="hr-tiles pr-tiles" id="sp-tiles"></div>
+                <div class="sp-strip" id="sp-strip" hidden></div>
+                <div class="sp-list" id="sp-list" role="list"></div>
+                <div class="lvl-empty" id="sp-none" hidden>This level has no start positions.</div>
+                <div class="lvl-empty" id="sp-empty">No start positions read yet. Turn on <b>Read start positions</b> on the right, then open a level in Geometry Dash: its start positions show up here.</div>
+              </div>
+            </div>
+          </div>
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Reading</div>
+              <div class="panel pad">
+                <div class="togrow sp-toggle">
+                  <div><span>Read start positions</span><span class="sub-desc">Each time you open a level, GD Quiet reads where its start positions are from Geometry Dash's memory, once. It only reads: nothing is sent to the game. Off by default.</span></div>
+                  <button type="button" class="toggle" data-bool-key="startpos_read" aria-label="Read start positions"></button>
+                </div>
+                <ol class="sp-needs" id="sp-needs" hidden></ol>
+                <p class="sub-desc sp-status" id="sp-status" role="status"></p>
+                <div class="row-btns" id="sp-tools" hidden><button type="button" class="btn ghost sm" id="sp-forget">Forget this level</button></div>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">How it works</div>
+              <div class="panel pad">
+                <ol class="steps">
+                  <li>A level keeps all its objects in Geometry Dash's memory. GD Quiet finds the start positions among them, with each one's gamemode and speed.</li>
+                  <li>Each one's % is where Geometry Dash starts your run from it. It's worked out from where it is in the level, so it can be off by a few hundredths.</li>
+                  <li><b>Gets to the next</b> is how often a run from a start position reaches the next one (or the end, for the last). Your runs are matched to the start position they began at.</li>
+                  <li>Runs come from the ones GD Quiet already keeps, so start positions you played before turning this on have numbers too. Practice checkpoints right at a start position count for it.</li>
+                </ol>
+                <p class="cap-note pr-how-note">This uses game memory reading, so the warning on the <button type="button" class="link-btn" data-nav="memory">Game memory</button> tab applies: some lists don't approve records made with it on. Rules can use start positions too (<button type="button" class="link-btn" data-nav="rules">Rules</button>: <b>I get past a start position</b>).</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ==================== PRACTICE ==================== -->
       <section class="view" id="view-practice">
         <div class="page-head">
@@ -2132,6 +2192,7 @@
 <script src="app-heart.js"></script>
 <script src="app-tracker.js"></script>
 <script src="app-rules.js"></script>
+<script src="app-startpos.js"></script>
 <script src="app-bug.js"></script>
 <script src="app-backup.js"></script>
 <script src="app-practice.js"></script>

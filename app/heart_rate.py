@@ -1,4 +1,4 @@
-"""Heart rate (the "Heart rate" tab, beta): over Bluetooth, or from Pulsoid.
+"""Heart rate (the "Heart rate" tab): over Bluetooth, or from Pulsoid.
 
 Bluetooth (free): GD Quiet connects straight to the heart-rate monitor (chest
 straps and watches that broadcast heart rate use the standard Bluetooth Heart

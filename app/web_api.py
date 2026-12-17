@@ -91,6 +91,12 @@ class WebApi:
     def remove_practice_section(self, section_id: str) -> dict[str, Any]:
         return self._app.remove_practice_section(section_id)
 
+    def get_start_positions(self, level: str = "") -> dict[str, Any]:
+        return self._app.get_start_positions(_text(level))
+
+    def forget_start_positions(self, level: str) -> dict[str, Any]:
+        return self._app.forget_start_positions(_text(level))
+
     def get_goals(self) -> dict[str, Any]:
         return self._app.get_goals()
 

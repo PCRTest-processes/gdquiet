@@ -1,4 +1,4 @@
-"""Heart rate (beta): Bluetooth, OBS widget links and Pulsoid.
+"""Heart rate: Bluetooth, OBS widget links and Pulsoid.
 
 Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
 
@@ -31,9 +31,9 @@ from updater import APP_VERSION
 
 
 class HeartMixin(AppPart):
-    """Heart rate (beta): Bluetooth, OBS widget links and Pulsoid. Part of GDQuietWebApp (web_ui.py)."""
+    """Heart rate: Bluetooth, OBS widget links and Pulsoid. Part of GDQuietWebApp (web_ui.py)."""
 
-    # ---- Heart rate (beta, Pulsoid) ----
+    # ---- Heart rate (Pulsoid) ----
 
     HEART_ONLINE_URL = f"{online_api.API_BASE}/v1/heart"
 

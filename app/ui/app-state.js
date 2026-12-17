@@ -622,7 +622,7 @@ function renderSidebarTabs(cfg) {
     const name = document.createElement("span");
     name.textContent = label;
     text.appendChild(name);
-    if (page === "levels" || page === "practice" || page === "goals") {
+    if (page === "levels" || page === "startpos" || page === "practice" || page === "goals") {
       const note = document.createElement("span");
       note.className = "side-note";
       note.textContent = "Needs level detection on";

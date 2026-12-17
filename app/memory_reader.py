@@ -434,6 +434,39 @@ def find_level_meta(raw: bytes, after: int = 0x40) -> int | None:
     return None
 
 
+# ---- the level's objects (start positions) ----
+
+LEVEL_DATA_MIN = 20            # shorter than this isn't a level's object list
+LEVEL_DATA_MAX = 64 << 20      # (start_positions.MAX_DATA_BYTES)
+_LEVEL_DATA_HEADS = (b"H4sI", b"eJ", b"kS38", b"kA")   # gzip / zlib in base64, or unpacked
+
+
+def _level_data_header(raw: bytes, offset: int, layout: Layout) -> tuple[int, int] | None:
+    """(heap pointer, size) of a std::string at `offset` that could be the level's
+    object list: long (so on the heap), its size within its capacity."""
+    if offset < 0 or offset + layout.string_size > len(raw):
+        return None
+    size, cap = layout.string_header(raw, offset)
+    if not (LEVEL_DATA_MIN <= size <= cap and size <= LEVEL_DATA_MAX and cap > 15):
+        return None
+    ptr = layout.unpack_ptr(raw, offset + layout.string_pad)
+    return (ptr, size) if layout.is_user_ptr(ptr) else None
+
+
+def find_level_data(raw: bytes, read_heap: Any, layout: Layout = X64, after: int = 0x40) -> int | None:
+    """Offset of the GJGameLevel string field holding the level's objects: the only
+    one that starts like a packed level ("H4sI..." / "eJ...") or an unpacked one
+    ("kS38,..." / "kA...", in the editor)."""
+    for off in range(max(0x40, after), len(raw) - layout.string_size + 1, layout.ptr):
+        header = _level_data_header(raw, off, layout)
+        if header is None:
+            continue
+        head = read_heap(header[0], 8) or b""
+        if any(head.startswith(p) for p in _LEVEL_DATA_HEADS):
+            return off
+    return None
+
+
 def level_from_raw(
     raw: bytes, name_offset: int, read_heap: Any = None, layout: Layout = X64, id_offset: int | None = None
 ) -> LevelInfo | None:
@@ -522,6 +555,7 @@ class GameLevelReader:
         self._label_misses = 0            # failed % label searches in a row, in this level
         self._label_play: int | None = None   # the PlayLayer those searches were in
         self._play_search_at = 0.0
+        self._data_off: int | None = None     # GJGameLevel offset of the level's objects
 
     # ---- process access ----
 
@@ -786,6 +820,38 @@ class GameLevelReader:
 
     # Kept for older callers and tests.
     _with_difficulty = _with_details
+
+    # ---- the level's objects ----
+
+    DATA_SCAN = 0x800   # bytes of GJGameLevel searched for the level's objects
+
+    def read_level_data(self) -> bytes | None:
+        """The level being played's object list as Geometry Dash keeps it (packed:
+        start_positions.decode_level_data unpacks it), or None. One read of a few MB:
+        call it once per level, after read() found the level."""
+        play = self._play_layer()
+        if play is None or self._level_off is None:
+            return None
+        level = self._qword(play + self._level_off) or 0
+        if not self._is(level, "GJGameLevel"):
+            return None
+        raw = self._read(level, self.DATA_SCAN) or b""
+        after = (self._name_off or 0) + self.layout.string_size if self._name_off is not None else 0x40
+        header = _level_data_header(raw, self._data_off, self.layout) if self._data_off is not None else None
+        if header is not None:
+            head = self._read(header[0], 8) or b""
+            if not any(head.startswith(p) for p in _LEVEL_DATA_HEADS):
+                header = None
+        if header is None:
+            self._data_off = find_level_data(raw, self._read, self.layout, after)
+            if self._data_off is None:
+                return None
+            header = _level_data_header(raw, self._data_off, self.layout)
+            if header is None:
+                return None
+        ptr, size = header
+        data = self._read(ptr, size)
+        return data if data and len(data) == size else None
 
     # ---- percentage ----
 

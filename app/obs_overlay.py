@@ -181,7 +181,7 @@ async function refresh(){
       if(lastAlert!==null&&alert.id!==lastAlert&&alert.text)showToast(String(alert.text));
       lastAlert=alert.id;
     }
-    // Heart rate (Heart rate tab, beta): only when it's on and a reading is fresh.
+    // Heart rate (Heart rate tab): only when it's on and a reading is fresh.
     const bpm=Number.isFinite(data.bpm)&&data.bpm>0?Math.round(data.bpm):null;
     byId('bpm').hidden=bpm===null;
     if(bpm!==null){byId('bpm-text').textContent=String(bpm);byId('bpm').style.setProperty('--beat',`${(60/Math.max(30,bpm)).toFixed(2)}s`);}

@@ -29,6 +29,7 @@ from heart_rate import DeviceLogin, HeartRateMonitor, HeartRateStore, NotReady, 
 from level_lookup import LevelLookup
 from perf_monitor import PerformanceMonitor
 from run_stats import RunStats
+from start_positions import StartPosStore
 from run_tracker import DeathStats, RunTracker
 import autostart
 import online_api
@@ -139,6 +140,7 @@ from app_undo import UndoMixin
 from app_dev import DevMixin, dev_inspect_on
 from app_discord_app import DiscordAppMixin
 from app_sidecard import SIDE_CARD_KINDS, SideCardMixin
+from app_startpos import StartPosMixin
 from app_window import WindowMixin
 from web_api import WebApi  # noqa: F401 (web_ui.WebApi: tests and run_web_app)
 from app_controls import ControlsMixin
@@ -195,7 +197,7 @@ class GDQuietWebApp(
     WorkerMixin,
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
-    DevMixin, DiscordAppMixin, SideCardMixin,
+    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -370,7 +372,7 @@ class GDQuietWebApp(
         # watcher starts, since every reading is noted for it.
         self._stats_lock = threading.Lock()
         self._stats_reset(time.monotonic())
-        # Heart rate tab (beta): reads Pulsoid only once its terms are accepted, it's
+        # Heart rate tab: reads Pulsoid only once its terms are accepted, it's
         # switched on and connected. Everything stays in heart_rate.db on this PC.
         # (Before the watcher and the OBS overlay: both use it from their first reading.)
         self.heart_store = HeartRateStore(app_data_dir() / "heart_rate.db")
@@ -390,6 +392,10 @@ class GDQuietWebApp(
         self._deaths_saved_at = 0.0
         # Runs by % range (Levels tab): every run with a known start, from 0 or a start position.
         self.run_stats = RunStats(app_data_dir() / "runs.json")
+        # Start positions of each level read from game memory (Start positions tab, beta).
+        self.startpos_store = StartPosStore(app_data_dir() / "start_positions.json")
+        self._sp_seen: Any = None
+        self._sp_cache: dict[str, list[float]] = {}
         self._runs_saved_at = 0.0
         self._last_menu_at = 0.0
         self._run_best_before = 0.0

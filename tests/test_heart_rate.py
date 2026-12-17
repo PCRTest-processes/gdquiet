@@ -1,4 +1,4 @@
-"""Heart rate (beta): Pulsoid readings, local storage and stats, the terms gate, Save online."""
+"""Heart rate: Pulsoid readings, local storage and stats, the terms gate, Save online."""
 
 from __future__ import annotations
 

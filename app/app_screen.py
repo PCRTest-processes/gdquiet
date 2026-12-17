@@ -509,6 +509,7 @@ class ScreenMixin(AppPart):
             self._on_level_result(
                 reading.level_name_candidate, reading.level_label_raw, reading.level_detection_error
             )
+        self._startpos_sync()   # (start positions the level reader found: kept per level)
 
         with self.cfg_lock:
             watch_enabled = bool(self.cfg.get("watch_enabled", True))
