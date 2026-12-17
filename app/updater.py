@@ -18,11 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "7.9.10"
+APP_VERSION = "8.0.0"
 PATCH_NOTES = """
-- Fixed the level card in the sidebar disappearing when a tab's group is open (like Settings' sub-tabs) in a normal-size window, for example after you maximized GD Quiet and made it smaller again: it now shrinks to the level's name and best instead
-- Right-click the level card to pick what it shows, at any size
-- Quick controls on a short card now show the level's switch when it's switched off, and the % that - and + start from when the level has none of its own
+- New Start positions tab (beta, under Levels as Startpos): with game memory reading on, turn on Read start positions and every level you open shows each of its start positions, with its %, gamemode and speed, and how you do from it: tries, best, runs to the end and how often you get to the next one. The weakest one is marked, and Practice it follows the part up to the next one
+- Rules can start when you get past a start position, and can use how many start positions a level has and which one an attempt started from
+- Heart rate is no longer a beta feature
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
