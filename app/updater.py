@@ -18,9 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.2.2"
+APP_VERSION = "8.3.0-beta.1"
 PATCH_NOTES = """
-- Fixed GD Quiet's window staying white ("GD Quiet (starting)" or "Not responding") for a while when you open it with a Geometry Dash level already playing
+- Beta: a new Headphones tab. Connect Sony WH-1000XM3/XM4/XM5 or WF-1000XM4/XM5, Galaxy Buds Pro, Buds2, Buds2 Pro, Buds FE or Buds Live, or Soundcore Life Q30/Q35 headphones over Bluetooth, and GD Quiet switches on noise cancelling while it mutes and goes back after the run. Switch modes by hand too, with 3D models you can turn and click. No headphones? Try a demo pair
+- Rules can set your headphones' noise mode
+- Also has 8.2.2's fix for the window staying white when GD Quiet opens
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
