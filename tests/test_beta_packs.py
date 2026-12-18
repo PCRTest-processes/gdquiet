@@ -94,6 +94,7 @@ class OverlayTests(unittest.TestCase):
             self.assertEqual(st["version"], "9.0.0-beta.1")
             self.assertEqual(st["features"], ["the Thing tab"])
             self.assertEqual(st["modules"], ["bpk_mod"])
+            self.assertEqual(st["site_modules"], ["bpkpkg", "bpkpkg.sub"])
             self.assertEqual(st["bytes"], sum(f["size"] for f in st["files"]))
 
     def test_pack_modules_come_first(self) -> None:

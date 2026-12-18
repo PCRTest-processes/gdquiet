@@ -79,8 +79,8 @@ def _check_imports() -> None:
     if os.environ.get(beta_overlay.PACK_DIR_ENV):
         if not beta_overlay.state.get("active"):
             raise RuntimeError(beta_overlay.state.get("reason") or "the beta pack wasn't used")
-        for name in beta_overlay.state.get("modules") or []:
-            importlib.import_module(name)
+        for name in (beta_overlay.state.get("modules") or []) + (beta_overlay.state.get("site_modules") or []):
+            importlib.import_module(name)   # (libraries too: the beta may only use them later)
         import updater
 
         if updater.APP_VERSION != beta_overlay.state.get("version"):

@@ -219,6 +219,20 @@ def _build_ui(folder: Path, manifest: dict[str, Any], base: str) -> Path | None:
     return root / "ui"
 
 
+def site_modules(files: Any) -> list[str]:
+    """The library modules a pack brings (site/a/b/__init__.py is a.b, site/a/c.py is a.c)."""
+    names = set()
+    for rel in files:
+        if not (rel.startswith("site/") and rel.endswith(".py")):
+            continue
+        parts = rel[len("site/"):-len(".py")].split("/")
+        if parts[-1] == "__init__":
+            parts = parts[:-1]
+        if parts and all(p.isidentifier() for p in parts):
+            names.add(".".join(parts))
+    return sorted(names)
+
+
 def activate() -> bool:
     """Use the beta pack if there's one for this stable app. True if it's in use."""
     global _ui_root
@@ -262,6 +276,7 @@ def activate() -> bool:
             "full_size": int(manifest.get("full_size") or 0),
             "features": [str(f) for f in manifest.get("features") or [] if isinstance(f, str)][:30],
             "modules": sorted(modules),
+            "site_modules": site_modules(files),
         })
         return True
     except Exception as exc:   # never stop GD Quiet starting
