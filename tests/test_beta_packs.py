@@ -491,6 +491,17 @@ class AppTests(unittest.TestCase):
         self.assertIn("checksum", self.app._footer_message)
         self.assertFalse(self.app._updating)
 
+    def test_the_release_list_asks_for_todays_links(self) -> None:
+        # The helper gives links in an older form unless asked (links=2): the pack's
+        # address check turned those down, so no beta pack was ever found (8.2.9).
+        import app_betas
+
+        seen = []
+        with patch.object(app_betas.online_api, "enabled", return_value=True), \
+                patch.object(app_betas.online_api, "get_json", side_effect=lambda url, ua: seen.append(url) or [{"tag_name": "v1"}]):
+            self.assertEqual(app_betas.fetch_release_list(), [{"tag_name": "v1"}])
+        self.assertIn("links=2", seen[0])
+
     def test_page_api(self) -> None:
         from web_api import WebApi
 
