@@ -15,19 +15,44 @@ Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
+import urllib.request
 from typing import Any
 
 import beta_overlay
 import beta_packs
+import online_api
 from app_helpers import AppPart
 from diagnostics import log
-from updater import APP_VERSION, _fetch_release_list, is_newer_version, launcher_path, restart_through_launcher
+from updater import APP_VERSION, RELEASES_LIST_API_URL, is_newer_version, launcher_path, restart_through_launcher
 
 BETA_LIST_FRESH_S = 600
 BETA_LIST_SHOWN = 8
+# The helper's list with today's download links (links=2): without it, links are in an
+# older form that a beta pack's address check (beta_packs.DOWNLOAD_PREFIX) turns down.
+HELPER_RELEASES_URL = online_api.RELEASES_URL + "&links=2"
+
+
+def fetch_release_list(timeout_s: float = 10.0) -> list[Any] | None:
+    """The release list for beta packs: from GD Quiet's helper, else from GitHub."""
+    if online_api.enabled():
+        try:
+            data = online_api.get_json(HELPER_RELEASES_URL, f"GDQuiet/{APP_VERSION}")
+            if isinstance(data, list):
+                return data
+        except Exception:
+            pass
+    req = urllib.request.Request(RELEASES_LIST_API_URL, headers={
+        "Accept": "application/vnd.github+json", "User-Agent": f"GDQuiet/{APP_VERSION}"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+    return data if isinstance(data, list) else None
 
 
 class BetasMixin(AppPart):
@@ -120,7 +145,7 @@ class BetasMixin(AppPart):
         cached = getattr(self, "_beta_releases", None)
         if not force and cached is not None and now - self._beta_releases_at < BETA_LIST_FRESH_S:
             return cached
-        data = _fetch_release_list(APP_VERSION, 10.0)
+        data = fetch_release_list()
         if isinstance(data, list):
             self._beta_releases = data
             self._beta_releases_at = now
