@@ -18,9 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.2.5"
+APP_VERSION = "8.2.6"
 PATCH_NOTES = """
-- Rules: "matches" compares text loosely. level.name matches Straight Fly is true for "straight fly", "StraightFly" and "Straight-Fly Startpos" (capitals, spaces, symbols and look-alike characters like 0 and O don't matter). Use * for anything and | between choices. "doesn't match" is the opposite
+- Levels: folded and hidden categories stay that way after GD Quiet restarts (so do open sidebar groups, open start position groups and the OBS checklist)
+- Windows notifications say "GD Quiet" with its icon, not "gdquiet.desktop.app"
+- Settings: more room under "Send a test notification"
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
