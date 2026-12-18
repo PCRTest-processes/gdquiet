@@ -23,7 +23,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        run: python -c "import json, os, re; from pathlib import Path; ver = os.environ['RELEASE_TAG'].lstrip('vV'); p = Path('app/updater.py'); p.write_text(re.sub(r'^APP_VERSION = .*$', 'APP_VERSION = ' + json.dumps(ver), p.read_text(encoding='utf-8'), flags=re.M), encoding='utf-8'); p = Path('app/beta_overlay.py'); p.write_text(re.sub(r'^BUILD_VERSION = .*?(  #.*)?$', lambda m: 'BUILD_VERSION = ' + json.dumps(ver) + (m.group(1) or ''), p.read_text(encoding='utf-8'), count=1, flags=re.M), encoding='utf-8')"
+        run: python scripts/release_tools.py bake-version "$env:RELEASE_TAG"
       - name: Bake Supabase settings for Discord sign-in
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

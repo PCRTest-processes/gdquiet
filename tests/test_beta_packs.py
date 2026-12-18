@@ -371,6 +371,20 @@ class BuildTests(unittest.TestCase):
         self.assertTrue(any(f.startswith("site/pystray/") for f in files))
         self.assertFalse(any(".dist-info/" in f or "__pycache__" in f for f in files))
 
+    def test_bake_version_writes_both_versions(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "app").mkdir()
+        for name in ("updater.py", "beta_overlay.py"):
+            shutil.copyfile(ROOT / "app" / name, tmp / "app" / name)
+        with patch.object(self.rt, "ROOT", tmp):
+            self.assertEqual(self.rt.bake_version("v9.1.0-beta.2"), "9.1.0-beta.2")
+            with self.assertRaises(SystemExit):
+                self.rt.bake_version("installer")
+        self.assertIn('APP_VERSION = "9.1.0-beta.2"\n', (tmp / "app" / "updater.py").read_text(encoding="utf-8"))
+        overlay = (tmp / "app" / "beta_overlay.py").read_text(encoding="utf-8")
+        self.assertIn('BUILD_VERSION = "9.1.0-beta.2"  # ', overlay)
+        compile(overlay, "beta_overlay.py", "exec")
+
     def test_beta_features_come_from_the_notes(self) -> None:
         text = 'PATCH_NOTES = """\n- Fixed a thing\n- Beta: the Thing tab\n"""'
         self.assertEqual(self.rt._features(text), ["the Thing tab"])
@@ -378,7 +392,7 @@ class BuildTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("git"), "git isn't installed")
     def test_the_workflow_bakes_the_loaders_version(self) -> None:
         wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        self.assertIn("app/beta_overlay.py", wf)
+        self.assertIn("release_tools.py bake-version", wf)
         self.assertIn("beta-pack", wf)
         self.assertIn("GDQUIET_BETA_DIR", wf)
         self.assertIn('BUILD_VERSION = ""', (ROOT / "app" / "beta_overlay.py").read_text(encoding="utf-8"))
