@@ -18,10 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.0-beta.2"
+APP_VERSION = "8.3.0-beta.3"
 PATCH_NOTES = """
-- Rules can now change things in GD Quiet: move the level you're playing to a category (by difficulty too, with {level.difficulty_name}), switch it on or off, set its mute %, make it a favorite, or check off the start position you started from. Two new example rules use them
-- Beta: the Headphones tab (from beta 1): noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, with 3D models and demo pairs
+- Rules: "matches" compares text loosely, so level.name matches Straight Fly also finds "straightfly" and "Straight-Fly Startpos". * for anything, | between choices (also in 8.2.5)
+- Rules can change things in GD Quiet: move the level to a category, switch it on or off, set its mute %, make it a favorite, or check off a start position (also in 8.2.4)
+- Beta: the Headphones tab: noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, with 3D models and demo pairs
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
