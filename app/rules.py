@@ -159,6 +159,10 @@ OPS: dict[str, str] = {
     "<=": "is at most",
     "contains": "contains",
     "startswith": "starts with",
+    # 8.2.5: loose text matching ("Straight Fly" finds "straight fly", "StraightFly",
+    # "Straight-Fly Startpos"...): see text_matches
+    "matches": "matches",
+    "nomatch": "doesn't match",
     "isset": "has a value",
     "isempty": "is empty",
 }
@@ -249,12 +253,16 @@ def clean_condition(raw: Any) -> dict[str, Any]:
     if var not in VARIABLES:
         raise RuleError(f"Unknown variable: {var or '(none)'}.")
     op = str(raw.get("op") or "")
-    op = {"is": "==", "is not": "!=", "starts with": "startswith"}.get(op, op)
+    op = {"is": "==", "is not": "!=", "starts with": "startswith", "doesn't match": "nomatch"}.get(op, op)
     if op not in OPS:
         raise RuleError(f"Unknown comparison: {raw.get('op') or '(none)'}.")
     if op in _NO_VALUE_OPS:
         return {"var": var, "op": op}
     value = _cond_value(raw.get("value"))
+    if op in ("matches", "nomatch"):
+        value = _text(show_value(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else value)
+        if not loose(value.replace("*", "").replace("|", "")):
+            raise RuleError(f"Type what {var} should match, like Straight Fly.")
     if op in (">", ">=", "<", "<="):
         value = _number(value, f"The value for {var}", -1e9, 1e9)
     return {"var": var, "op": op, "value": value}
@@ -383,6 +391,41 @@ def _same(have: Any, want: Any) -> bool:
     return str(have if have is not None else "").strip().casefold() == str(want if want is not None else "").strip().casefold()
 
 
+_LOOK_ALIKE = str.maketrans({"0": "o", "1": "l", "i": "l", "5": "s"})
+
+
+def loose(text: Any) -> str:
+    """Text as "matches" compares it: lower case, only letters and digits, and the
+    characters screen reading mixes up taken as one (0/O, 1/l/I, 5/S):
+    "Straight-Fly 2!" -> "stralghtfly2"."""
+    kept = "".join(ch for ch in str(text if text is not None else "").casefold() if ch.isalnum())
+    return kept.translate(_LOOK_ALIKE)
+
+
+def text_matches(text: Any, pattern: Any) -> bool:
+    """Loose matching for rules: capitals, spaces and symbols don't matter, and the
+    pattern can be anywhere in the text. * stands for anything, | separates choices.
+
+        "Straight Fly" matches "straight fly", "StraightFly", "Straight-Fly Startpos"
+        "straight*2"   matches "Straight Fly 2"
+        "bloodbath|sonic wave" matches either
+    """
+    have = loose(text)
+    for choice in str(pattern if pattern is not None else "").split("|"):
+        parts = [loose(part) for part in choice.split("*")]
+        if not any(parts):
+            continue
+        if len(parts) == 1:
+            if parts[0] in have:
+                return True
+            continue
+        # Each piece in order, anything between them.
+        regex = ".*".join(re.escape(part) for part in parts)
+        if re.search(regex, have):
+            return True
+    return False
+
+
 def condition_true(cond: dict[str, Any], values: dict[str, Any]) -> bool:
     have = values.get(cond["var"])
     op = cond["op"]
@@ -400,6 +443,10 @@ def condition_true(cond: dict[str, Any], values: dict[str, Any]) -> bool:
         if a is None or b is None:
             return False
         return {">": a > b, ">=": a >= b, "<": a < b, "<=": a <= b}[op]
+    if op == "matches":
+        return text_matches(have, want)
+    if op == "nomatch":
+        return not text_matches(have, want)
     text, part = str(have if have is not None else "").casefold(), str(want if want is not None else "").casefold()
     if op == "contains":
         return bool(part) and part in text
