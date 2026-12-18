@@ -18,11 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.0-beta.1"
+APP_VERSION = "8.3.0-beta.2"
 PATCH_NOTES = """
-- Beta: a new Headphones tab. Connect Sony WH-1000XM3/XM4/XM5 or WF-1000XM4/XM5, Galaxy Buds Pro, Buds2, Buds2 Pro, Buds FE or Buds Live, or Soundcore Life Q30/Q35 headphones over Bluetooth, and GD Quiet switches on noise cancelling while it mutes and goes back after the run. Switch modes by hand too, with 3D models you can turn and click. No headphones? Try a demo pair
-- Rules can set your headphones' noise mode
-- Also has 8.2.3's fixes for GD Quiet's window staying white when it opens
+- Rules can now change things in GD Quiet: move the level you're playing to a category (by difficulty too, with {level.difficulty_name}), switch it on or off, set its mute %, make it a favorite, or check off the start position you started from. Two new example rules use them
+- Beta: the Headphones tab (from beta 1): noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, with 3D models and demo pairs
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
