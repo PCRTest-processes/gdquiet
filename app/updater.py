@@ -18,8 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.0-beta.3"
+APP_VERSION = "8.3.0-beta.4"
 PATCH_NOTES = """
+- Levels: folded and hidden categories stay that way after GD Quiet restarts (so do open sidebar groups, open start position groups and the OBS checklist). Notifications say "GD Quiet" with its icon (also in 8.2.6)
 - Rules: "matches" compares text loosely, so level.name matches Straight Fly also finds "straightfly" and "Straight-Fly Startpos". * for anything, | between choices (also in 8.2.5)
 - Rules can change things in GD Quiet: move the level to a category, switch it on or off, set its mute %, make it a favorite, or check off a start position (also in 8.2.4)
 - Beta: the Headphones tab: noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, with 3D models and demo pairs
