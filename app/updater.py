@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.2.3"
+APP_VERSION = "8.2.4"
 PATCH_NOTES = """
-- Fixed GD Quiet's window staying white for a long time when you open it (most of all with Start minimized on): its page is now drawn before the window shows, so it opens ready
+- Rules can now change things in GD Quiet: move the level you're playing to a category (by difficulty too, with {level.difficulty_name}), switch it on or off, set its mute %, make it a favorite, or check off the start position you started from. Two new example rules use them
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
