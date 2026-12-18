@@ -34,6 +34,12 @@ class WebApi:
     def window_close(self) -> None:
         self._app.window_close()
 
+    def get_beta_updates(self) -> dict[str, Any]:
+        return self._app.get_beta_updates()
+
+    def restart_for_beta_pack(self) -> dict[str, Any]:
+        return self._app.restart_for_beta_pack()
+
     def get_page_prefs(self) -> dict[str, str]:
         return self._app.get_page_prefs()
 

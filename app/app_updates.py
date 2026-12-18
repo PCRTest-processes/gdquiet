@@ -132,6 +132,13 @@ class UpdatesMixin(AppPart):
                 log().info("Update check: %s", result)
             self._last_update_log = result
             self._refresh_latest_stable_locked()
+            if include_pre:
+                try:
+                    self._beta_pack_for(info)   # (a beta pack instead of the whole app: app_betas.py)
+                except Exception as exc:
+                    log().info("Beta pack check failed: %s", exc)
+            else:
+                self._pending_pack = None
             if info.update_available:
                 self._pending_update = info
                 self._notify_update(str(info.latest_version))
@@ -222,7 +229,11 @@ class UpdatesMixin(AppPart):
         version, then opens it again. No setup wizard.
 
         Clicking Install update always updates straight away, even in a level.
+
+        A beta with a beta pack installs as the stable app plus the pack (app_betas.py).
         """
+        if self._install_pack(info, restore_btn_text):
+            return
         launcher = launcher_path()
         if launcher is not None:
             try:

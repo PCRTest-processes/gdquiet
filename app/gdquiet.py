@@ -12,9 +12,15 @@ import os
 import subprocess
 import sys
 
-import single_instance
-from screen_reader import WinRtPercentOcr
-from window_audio import list_mute_targets
+# First, before any other part of GD Quiet is imported: a beta pack (beta updates on)
+# replaces some of them (see beta_overlay.py).
+import beta_overlay
+
+beta_overlay.activate()
+
+import single_instance  # noqa: E402
+from screen_reader import WinRtPercentOcr  # noqa: E402
+from window_audio import list_mute_targets  # noqa: E402
 
 try:
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
@@ -61,10 +67,24 @@ def hand_off_to_launcher() -> bool:
 
 
 def _check_imports() -> None:
-    """The window library, its .NET bridge and the app itself load (no window is opened)."""
+    """The window library, its .NET bridge and the app itself load (no window is opened).
+
+    Testing a beta pack (GDQUIET_BETA_DIR set, by the release build): the pack has to be
+    in use, and every module in it has to load on this stable app."""
+    import importlib
+
     import clr  # noqa: F401
     import webview.platforms.winforms  # noqa: F401
     import web_ui  # noqa: F401
+    if os.environ.get(beta_overlay.PACK_DIR_ENV):
+        if not beta_overlay.state.get("active"):
+            raise RuntimeError(beta_overlay.state.get("reason") or "the beta pack wasn't used")
+        for name in beta_overlay.state.get("modules") or []:
+            importlib.import_module(name)
+        import updater
+
+        if updater.APP_VERSION != beta_overlay.state.get("version"):
+            raise RuntimeError(f"running {updater.APP_VERSION}, not the pack's {beta_overlay.state.get('version')}")
 
 
 def _apply_pending_backup() -> None:

@@ -141,6 +141,10 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2l6 11H2z"/><path d="M8 6.5v3M8 11.3v.2"/></svg>
         <span>Report a bug</span>
       </button>
+      <button type="button" data-page="betas" id="nav-betas" class="nav-sub" data-parent="settings" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h4M6.8 2.5v4L3.2 12.6a1 1 0 0 0 .9 1.4h7.8a1 1 0 0 0 .9-1.4L9.2 6.5v-4"/><path d="M4.6 10h6.8"/></svg>
+        <span>Beta updates</span>
+      </button>
       <button type="button" data-page="dev" id="nav-dev" class="nav-sub" data-parent="settings" hidden>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/></svg>
         <span>Developer</span>
@@ -2162,6 +2166,54 @@
           </div>
         </div>
       </section>
+      <section class="view" id="view-betas">
+        <div class="page-head">
+          <h1>Beta updates</h1>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">This copy of GD Quiet</div>
+              <div class="panel pad">
+                <div class="dev-kvs">
+                  <div class="dev-kv"><span>Version</span><b id="bt-version" data-no-i18n></b></div>
+                  <div class="dev-kv"><span>Made from</span><b id="bt-made"></b></div>
+                  <div class="dev-kv" id="bt-size-row" hidden><span>Beta pack size</span><b id="bt-size"></b></div>
+                </div>
+                <p class="bt-note" id="bt-note"></p>
+                <div class="bt-ready" id="bt-ready" hidden>
+                  <span id="bt-ready-txt"></span>
+                  <button type="button" class="btn sm" id="bt-restart">Restart now</button>
+                </div>
+                <p class="bt-note bad" id="bt-error" hidden></p>
+              </div>
+            </div>
+
+            <div class="panel-group" id="bt-features-group" hidden>
+              <div class="panel-title">Beta features in it</div>
+              <div class="panel pad"><ul class="bt-list" id="bt-features"></ul></div>
+            </div>
+
+            <div class="panel-group" id="bt-files-group" hidden>
+              <div class="panel-title">What the beta pack downloaded</div>
+              <div class="panel pad">
+                <p class="bt-note">A beta update only carries what's different from the stable version. GD Quiet puts these files over the stable app when it starts.</p>
+                <div id="bt-files"></div>
+              </div>
+            </div>
+
+            <div class="panel-group">
+              <div class="panel-title">Beta updates</div>
+              <div class="panel pad">
+                <div class="row-btns bt-top-btns"><button type="button" class="btn ghost sm" id="bt-check">Check for updates</button></div>
+                <div id="bt-releases"><p class="bt-note">Loading beta updates...</p></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
       <section class="view" id="view-report">
         <div class="page-head">
           <h1>Report a bug</h1>
@@ -2364,6 +2416,7 @@
 <script src="app-overview.js"></script>
 <script src="app-balance.js"></script>
 <script src="app-discord.js"></script>
+<script src="app-betas.js"></script>
 <script src="app-lang-es.js"></script>
 <script src="app-lang-pt.js"></script>
 <script src="app-i18n.js"></script>

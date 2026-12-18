@@ -1327,6 +1327,27 @@ nav button.nav-caret.open svg{transform:none}
 .ctx-menu button:hover,.ctx-menu button:focus-visible{background:rgba(var(--hl),.07);outline:none}
 .ctx-menu button[aria-checked="true"]{color:var(--accent-ink);font-weight:600}
 .dev-kvs{display:flex;flex-direction:column;gap:0}
+/* Settings > Beta updates */
+.bt-note{margin:10px 0 0;font-size:11.5px;line-height:1.45;color:var(--muted)}
+.bt-note:empty{display:none}
+.bt-note.bad{color:var(--red)}
+.bt-ready{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:8px 10px;border-radius:6px;background:rgba(61,186,166,.08);border:1px solid var(--line);font-size:12px;color:var(--ink)}
+.bt-list{margin:0;padding-left:18px;font-size:12px;line-height:1.5;color:var(--ink)}
+.bt-list li+li{margin-top:4px}
+.bt-files-group{margin-top:10px}
+.bt-files-group summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--ink);padding:4px 0}
+.bt-files-group summary .bt-g-n{font-weight:400;color:var(--muted)}
+.bt-file{display:flex;justify-content:space-between;gap:12px;padding:4px 0 4px 14px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:11px;color:var(--muted)}
+.bt-file b{font-weight:500;color:var(--ink);overflow-wrap:anywhere;min-width:0}
+.bt-top-btns{margin:0 0 4px}
+.bt-rel{padding:10px 0;border-top:1px solid var(--line)}
+.bt-rel-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--ink)}
+.bt-rel-head b{font-family:var(--mono);font-weight:600}
+.bt-rel-head .bt-date{color:var(--muted);font-size:11px}
+.bt-tag{font-size:10.5px;padding:1px 6px;border-radius:9px;border:1px solid var(--line);color:var(--muted)}
+.bt-tag.on{color:var(--accent);border-color:var(--accent)}
+.bt-rel-size{margin-top:3px;font-size:11px;color:var(--muted)}
+.bt-rel .bt-list{margin-top:6px;font-size:11.5px;color:var(--muted)}
 .dev-kv{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
 .dev-kv:last-child{border-bottom:0}
 .dev-kv b{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--ink);text-align:right;overflow-wrap:anywhere;min-width:0}

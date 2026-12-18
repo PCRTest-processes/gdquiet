@@ -9,12 +9,21 @@
       From dist/GDQuietApp.exe, makes dist/GDQuiet-App.zip (what the launcher
       downloads) and dist/bundled/ (the app copy inside the installer), each
       with a version.txt.
+
+  python scripts/release_tools.py beta-pack VERSION BASE_TAG OUT_DIR
+      A beta pack (see app/beta_overlay.py): only what this beta changes compared
+      with the stable release BASE_TAG. Makes OUT_DIR/pack/ (to test) and
+      OUT_DIR/GDQuiet-Beta-<base>.zip. Exits 3 if this beta can't be a pack (the
+      start-up file or the app's assets changed): it's then released whole.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -78,10 +87,135 @@ def package(version: str) -> None:
     print(f"Packaged GD Quiet {version} (launcher {lver})")
 
 
+# Files a pack can't replace: the start-up file and the pack loader run before any pack
+# could, and the launcher isn't part of the app.
+PACK_NEVER = {"app/gdquiet.py", "app/beta_overlay.py"}
+PACK_SKIP = {"app/launcher.py"}
+PACK_ALWAYS = ("app/updater.py",)   # (its version is the beta's)
+
+
+class CantPack(Exception):
+    pass
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True,
+                          encoding="utf-8").stdout
+
+
+def _requirements(text: str) -> dict[str, str]:
+    out = {}
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            name = re.split(r"[=<>!~;\[ ]", line, maxsplit=1)[0].strip().lower()
+            out[name] = line
+    return out
+
+
+def _package_files(name: str) -> list[tuple[Path, str]]:
+    """(installed file, path inside site/) for an installed package, without its
+    metadata, caches and type stubs."""
+    from importlib import metadata
+
+    dist = metadata.distribution(name)
+    found = []
+    for f in dist.files or []:
+        rel = str(f).replace("\\", "/")
+        if rel.startswith("..") or ".dist-info/" in rel or "__pycache__" in rel or rel.endswith((".pyi", "py.typed")):
+            continue
+        path = Path(dist.locate_file(f))
+        if path.is_file():
+            found.append((path, rel))
+    if not found:
+        raise CantPack(f"package {name} has no files to send")
+    return found
+
+
+def _features(updater_text: str) -> list[str]:
+    match = re.search(r'PATCH_NOTES = """(.*?)"""', updater_text, re.S)
+    lines = (match.group(1) if match else "").splitlines()
+    return [line.strip()[2:].strip()[len("Beta:"):].strip() for line in lines
+            if line.strip().startswith("- Beta:")]
+
+
+def beta_pack(version: str, base_tag: str, out: Path) -> Path:
+    base = base_tag.lstrip("vV")
+    pack = out / "pack"
+    shutil.rmtree(out, ignore_errors=True)
+    pack.mkdir(parents=True)
+    changes = []
+    for line in _git("diff", "--no-renames", "--name-status", base_tag, "HEAD", "--", "app/").splitlines():
+        status, _, path = line.partition("\t")
+        changes.append((status.strip()[:1], path.strip()))
+    removed_ui: list[str] = []
+    wanted: dict[str, Path] = {}
+    for status, path in changes:
+        if path in PACK_SKIP or path.startswith("app/__pycache__/"):
+            continue
+        if path in PACK_NEVER:
+            raise CantPack(f"{path} changed")
+        if path == "app/requirements.txt":
+            continue
+        if path.startswith("app/ui/"):
+            rel = "ui/" + path[len("app/ui/"):]
+            if status == "D":
+                removed_ui.append(rel)
+            else:
+                wanted[rel] = ROOT / path
+        elif re.fullmatch(r"app/[A-Za-z0-9_]+\.py", path):
+            if status != "D":
+                wanted["app/" + path[len("app/"):]] = ROOT / path
+        else:
+            raise CantPack(f"{path} changed (only GD Quiet's code, the page and libraries can be sent)")
+    for path in PACK_ALWAYS:
+        wanted["app/" + path[len("app/"):]] = ROOT / path
+    old_req = _requirements(_git("show", f"{base_tag}:app/requirements.txt"))
+    new_req = _requirements((ROOT / "app" / "requirements.txt").read_text(encoding="utf-8"))
+    for name, spec in sorted(new_req.items()):
+        if old_req.get(name) != spec:
+            for src, rel in _package_files(name):
+                wanted["site/" + rel] = src
+    for rel, src in sorted(wanted.items()):
+        dest = pack / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+    files = {}
+    for rel in sorted(wanted):
+        data = (pack / rel).read_bytes()
+        files[rel] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+    full = ROOT / "dist" / "GDQuiet-App.zip"
+    manifest = {
+        "format": 1,
+        "version": version,
+        "base": base,
+        "features": _features((ROOT / "app" / "updater.py").read_text(encoding="utf-8")),
+        "files": files,
+        "removed_ui": sorted(removed_ui),
+        "full_size": full.stat().st_size if full.is_file() else 0,
+    }
+    (pack / "beta.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    zip_path = out / f"GDQuiet-Beta-{base}.zip"
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for path in sorted(pack.rglob("*")):
+            if path.is_file():
+                zf.write(path, path.relative_to(pack).as_posix())
+    total = sum(f["size"] for f in files.values())
+    print(f"Beta pack {version} on {base}: {len(files)} files, {total // 1024} KB "
+          f"({zip_path.stat().st_size // 1024} KB zipped)")
+    return zip_path
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["fingerprint"]:
         print(fingerprint())
     elif sys.argv[1:2] == ["package"] and len(sys.argv) == 3:
         package(sys.argv[2].lstrip("vV"))
+    elif sys.argv[1:2] == ["beta-pack"] and len(sys.argv) == 5:
+        try:
+            beta_pack(sys.argv[2].lstrip("vV"), sys.argv[3], Path(sys.argv[4]))
+        except CantPack as exc:
+            print(f"No beta pack: {exc}")
+            raise SystemExit(3)
     else:
         raise SystemExit(__doc__)
