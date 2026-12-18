@@ -18,9 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.2.8"
+APP_VERSION = "8.2.9"
 PATCH_NOTES = """
-- Settings > Windows notifications: "Do not disturb while muted" turns on Windows' Do not disturb while GD Quiet mutes you in a level, so no app's notifications pop up during a run. They wait in the notification center, and it turns off when you're unmuted (off by default)
+- Beta updates only download what the beta changes (about half a MB instead of the whole ~70 MB app): GD Quiet keeps the stable version and adds a small beta pack on top
+- Settings > Beta updates (with beta updates on): what your copy is made of, the beta features and files its pack downloaded, and the recent betas
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
