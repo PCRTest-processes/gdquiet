@@ -238,6 +238,8 @@ class WorkerMixin(AppPart):
         was = self.current_want_mute
         self.current_want_mute = muted
         if was != muted:
+            self._dnd_on_mute(muted)   # (Windows' Do not disturb while muted)
+        if was != muted:
             self._headphones_on_mute(muted)   # (Headphones tab: noise cancelling while muted)
         self._current_fade_volume = None if muted else fade_volume
         self._current_stage = None if muted else stage_volume

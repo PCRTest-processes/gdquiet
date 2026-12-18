@@ -152,6 +152,20 @@ class NotifyMixin(AppPart):
             log().warning("Couldn't show a Windows notification: %s", exc)
             return False
 
+    def _dnd_on_mute(self, muted: bool) -> None:
+        """Settings > Windows notifications > Do not disturb while muted: every app's
+        notifications wait in Windows' notification center while GD Quiet mutes. Never
+        waits (the switching is on dnd.DndSwitch's own thread)."""
+        try:
+            with self.cfg_lock:
+                on = bool(self.cfg.get("dnd_while_muted", False))
+            if muted and on:
+                self.dnd.want(True)
+            elif not muted and (on or self.dnd.is_ours):
+                self.dnd.want(False)
+        except Exception as exc:
+            log().warning("Do not disturb while muted: %s", exc)
+
     def test_notification(self) -> dict[str, Any]:
         """Settings' "Send a test notification" (shown even with the window in front)."""
         shown = self._notify("update", "GD Quiet", "Notifications are working. You'll see them like this while GD Quiet is in the tray.",

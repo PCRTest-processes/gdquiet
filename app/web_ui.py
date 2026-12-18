@@ -25,6 +25,7 @@ from auth import DiscordAuth
 from diagnostics import (build_report, had_hard_crash, install_crash_logging, log, mark_clean_exit, scrub_paths,
                          setup_logging, take_pending_crashes)
 from difficulty_icons import DifficultyIcons
+from dnd import DndSwitch
 from heart_rate import CLIENT_ID as PULSOID_CLIENT_ID, KEYS_PAGE as PULSOID_KEYS_PAGE
 from heart_rate import DeviceLogin, HeartRateMonitor, HeartRateStore, NotReady, PulsoidError, check_widget_url, scan_heart_monitors, validate_token
 from level_lookup import LevelLookup
@@ -281,6 +282,10 @@ class GDQuietWebApp(
             marker_path=app_data_dir() / "discord_deafened.json",
         )
         # GD Quiet closed unexpectedly while it had you deafened: say so (see left_deafened).
+        # Settings > Windows notifications > Do not disturb while muted (and a crash that
+        # left it on: turned off now).
+        self.dnd = DndSwitch(app_data_dir() / "dnd_on.json")
+        self.dnd.recover()
         self._setup_discord_app()   # (Discord deafen > Discord app: exact deafening)
         self._deafen_left_on = self.discord_ctrl.left_deafened()
         if self._deafen_left_on:
@@ -863,6 +868,7 @@ class GDQuietWebApp(
         return {
             "app_version": APP_VERSION,
             "is_beta_build": self._is_beta_build,
+            "dnd_available": self.dnd.available,
             "latest_stable": latest_stable_dict,
             "show_downgrade_banner": show_downgrade_banner,
             "config_path": str(config_path()),
@@ -1160,6 +1166,9 @@ class GDQuietWebApp(
 
         if key in ("obs_clip_enabled", "obs_clip_long_attempts", "obs_clip_on_best", "obs_clip_on_complete"):
             self._refresh_clip_recording()
+        if key == "dnd_while_muted":
+            # Switched on while muted: on now. Switched off: what GD Quiet turned on goes off.
+            self.dnd.want(bool(value) and bool(self.current_want_mute))
         if key == "hide_game_audio":
             with self.apply_lock:
                 self._apply_game_audio()
@@ -1560,6 +1569,10 @@ class GDQuietWebApp(
             pass
         try:
             self.perf.stop()
+        except Exception:
+            pass
+        try:
+            self.dnd.stop()   # Do not disturb that GD Quiet turned on goes off again
         except Exception:
             pass
         try:

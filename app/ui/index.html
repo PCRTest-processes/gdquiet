@@ -2053,6 +2053,10 @@
                   <div class="togrow"><span>Goals reached</span><button type="button" class="toggle" data-bool-key="notify_goal" aria-label="Notify when a goal is reached"></button></div>
                   <div class="togrow"><span>Problems on the status page</span><button type="button" class="toggle" data-bool-key="notify_problem" aria-label="Notify about problems on the status page"></button></div>
                 </div>
+                <div class="togrow">
+                  <div><span>Do not disturb while muted</span><span class="sub-desc">Turns on Windows' Do not disturb while GD Quiet has you muted in a level, so no app's notifications pop up during a run (Discord, Windows, anything). They wait in the notification center, and it turns off again when you're unmuted. If you already had it on, it's left alone.</span><span class="sub-desc dnd-status" id="dnd-status" hidden>This version of Windows doesn't let GD Quiet switch Do not disturb.</span></div>
+                  <button type="button" class="toggle" data-bool-key="dnd_while_muted" aria-label="Do not disturb while muted"></button>
+                </div>
                 <div class="row-btns"><button type="button" class="btn ghost sm" id="notify-test-btn">Send a test notification</button></div>
               </div>
             </div>

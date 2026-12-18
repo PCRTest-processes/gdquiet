@@ -1579,6 +1579,7 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 /* ---------- Windows notifications, Troubleshooting, shortcuts ---------- */
 .notify-kinds.off{opacity:.5;pointer-events:none}
 .notify-kinds .togrow{padding-left:12px}
+.sub-desc.dnd-status{color:var(--amber)}
 .trouble-row{align-items:center}
 .trouble-row .btn{flex:none}
 .trouble-note:empty{display:none}

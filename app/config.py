@@ -280,6 +280,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # every start (folded and hidden level categories, open sidebar groups...): key ->
     # text. Set by the page through set_page_pref only.
     "page_prefs": {},
+    # Settings > Windows notifications: Windows' Do not disturb while GD Quiet mutes
+    # (every app's notifications wait in the notification center). See dnd.py.
+    "dnd_while_muted": False,
 }
 
 
