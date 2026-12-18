@@ -972,6 +972,40 @@ class GDQuietWebApp(
         if self._footer_message.startswith(self.INPUT_ERRORS):
             self._footer_message = ""
 
+    # The page's own small choices (folded and hidden level categories, open sidebar
+    # groups, open start position groups...). WebView2 runs in private mode, so its
+    # localStorage is gone at every start: the page keeps a copy here instead.
+    PAGE_PREF_KEYS = 60
+    PAGE_PREF_SIZE = 20000
+
+    def get_page_prefs(self) -> dict[str, str]:
+        with self.cfg_lock:
+            prefs = self.cfg.get("page_prefs")
+            return dict(prefs) if isinstance(prefs, dict) else {}
+
+    def set_page_pref(self, key: Any, value: Any) -> bool:
+        if not (isinstance(key, str) and key.startswith("gdq-") and len(key) <= 64
+                and re.fullmatch(r"[a-z0-9-]+", key)):
+            return False
+        if value is not None and not (isinstance(value, str) and len(value) <= self.PAGE_PREF_SIZE):
+            return False
+        with self.cfg_lock:
+            old = self.cfg.get("page_prefs")
+            prefs = dict(old) if isinstance(old, dict) else {}
+            if value is None:
+                if key not in prefs:
+                    return True
+                prefs.pop(key, None)
+            else:
+                if prefs.get(key) == value:
+                    return True
+                if key not in prefs and len(prefs) >= self.PAGE_PREF_KEYS:
+                    return False
+                prefs[key] = value
+            self.cfg["page_prefs"] = prefs
+        self._save_cfg()
+        return True
+
     def set_threshold(self, pct: Any) -> dict[str, Any]:
         self._clear_input_error()
         clamped = _finite_pct(pct)
@@ -1002,7 +1036,7 @@ class GDQuietWebApp(
                        "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
                        "rules_webhook_enc", "deck_token", "level_categories", "mute_here_hotkey",
                        "level_category_settings", "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc",
-                       "discord_deafen_mode", "startpos_done")
+                       "discord_deafen_mode", "startpos_done", "page_prefs")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
         self._clear_input_error()

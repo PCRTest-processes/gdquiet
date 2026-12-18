@@ -109,6 +109,9 @@ def main() -> None:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("gdquiet.desktop.app")
     except Exception:
         pass
+    # Notifications say "GD Quiet" (with its icon), not the ID above.
+    from app_notify import register_app_name
+    register_app_name("gdquiet.desktop.app")
 
     _apply_pending_backup()
 

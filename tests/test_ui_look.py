@@ -147,7 +147,7 @@ class MixTests(unittest.TestCase):
         self.assertIn('id="lvl-hidden-cats"', view("levels"))
         self.assertIn('data-cat-hide', JS)
         self.assertIn('if (name && hiddenCats.has(name) && !query) return "";', JS)   # search still finds them
-        self.assertIn('localStorage.setItem("gdq-hidden-categories"', JS)
+        self.assertIn('prefSet("gdq-hidden-categories"', JS)
 
     def test_rules_and_settings_keep_their_columns_level(self) -> None:
         for page in ("rules", "settings"):

@@ -4,6 +4,8 @@
 i18nStart();
 
 window.addEventListener("pywebviewready", async () => {
+  // Folded and hidden categories and the rest, as you left them (before anything is drawn).
+  await prefsLoad();
   bindEvents();
   languageBind();
   uiTabsBind();
