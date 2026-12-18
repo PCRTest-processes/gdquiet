@@ -10,6 +10,10 @@
       downloads) and dist/bundled/ (the app copy inside the installer), each
       with a version.txt.
 
+  python scripts/release_tools.py bake-version TAG
+      Writes the release's version into app/updater.py (APP_VERSION) and
+      app/beta_overlay.py (BUILD_VERSION) before the build.
+
   python scripts/release_tools.py beta-pack VERSION BASE_TAG OUT_DIR
       A beta pack (see app/beta_overlay.py): only what this beta changes compared
       with the stable release BASE_TAG. Makes OUT_DIR/pack/ (to test) and
@@ -85,6 +89,24 @@ def package(version: str) -> None:
     shutil.copy2(launcher, bundled / "launcher" / "GDQuiet.exe")
     (bundled / "launcher" / "version.txt").write_text(lver, encoding="utf-8")
     print(f"Packaged GD Quiet {version} (launcher {lver})")
+
+
+def bake_version(tag: str) -> str:
+    """APP_VERSION in app/updater.py and BUILD_VERSION in app/beta_overlay.py = the tag's version."""
+    ver = tag.strip().lstrip("vV")
+    if not re.fullmatch(r"\d+(\.\d+)*(-[0-9A-Za-z.-]+)?", ver):
+        raise SystemExit(f"not a version tag: {tag!r}")
+    for rel, pattern in (("app/updater.py", r"^APP_VERSION = .*$"), ("app/beta_overlay.py", r"^BUILD_VERSION = [^#\n]*")):
+        path = ROOT / rel
+        text = path.read_text(encoding="utf-8")
+        name = pattern[1:].split(" ")[0]
+        new, n = re.subn(pattern, lambda m, name=name: f"{name} = {json.dumps(ver)}" + ("  " if rel.endswith("beta_overlay.py") else ""),
+                         text, count=1, flags=re.M)
+        if n != 1:
+            raise SystemExit(f"{rel}: no {name} line")
+        path.write_text(new, encoding="utf-8")
+    print(f"Version {ver}")
+    return ver
 
 
 # Files a pack can't replace: the start-up file and the pack loader run before any pack
@@ -211,6 +233,8 @@ if __name__ == "__main__":
         print(fingerprint())
     elif sys.argv[1:2] == ["package"] and len(sys.argv) == 3:
         package(sys.argv[2].lstrip("vV"))
+    elif sys.argv[1:2] == ["bake-version"] and len(sys.argv) == 3:
+        bake_version(sys.argv[2])
     elif sys.argv[1:2] == ["beta-pack"] and len(sys.argv) == 5:
         try:
             beta_pack(sys.argv[2].lstrip("vV"), sys.argv[3], Path(sys.argv[4]))
