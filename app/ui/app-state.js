@@ -142,6 +142,8 @@ function applyState(state) {
   renderUndo(state.undo);
   renderLanguage(state);
   renderLook(cfg);
+  // Do not disturb while muted: said when this Windows doesn't allow it (only known once tried).
+  $("dnd-status").hidden = !(cfg.dnd_while_muted && state.dnd_available === false);
   renderKnownProblems(state.known_problems);
   renderBackup(state.backup);
   renderAccount(state.account);
