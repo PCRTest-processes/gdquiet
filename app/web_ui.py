@@ -513,6 +513,14 @@ class GDQuietWebApp(
             self.window.set_title(self.WINDOW_TITLE)
         except Exception:
             pass
+        if getattr(self, "_show_on_ready", False):
+            self._show_on_ready = False
+            try:
+                self.window.show()   # (made hidden: see run_web_app)
+                if getattr(self, "_minimize_on_ready", False):
+                    self.window.minimize()
+            except Exception:
+                pass
         busy = time.monotonic() - asked
         memory_reader.SEARCH_ALLOWED.set()   # (the heavy first search of the game can start now)
         if opening is not None:
@@ -1643,6 +1651,13 @@ def run_web_app() -> None:
     ico_path = _resource_path("assets/gdquiet.ico")
 
     width, height = window_size()
+    starts_minimized = bool(app.cfg.get("start_minimized", False)) or autostart.AUTOSTART_FLAG in sys.argv
+    # Made hidden, and shown once its page has drawn (ui_ready): it used to show up blank and
+    # white first. Made minimized ("Start minimized"), its page wasn't drawn at all until you
+    # opened it from the taskbar, which then stayed white for a long time. Now it's shown once
+    # drawn and only then minimized, so opening it later is instant.
+    app._show_on_ready = True
+    app._minimize_on_ready = starts_minimized
     window = webview.create_window(
         GDQuietWebApp.STARTING_TITLE,   # "GD Quiet" once the page is ready (see attach_window)
         url=str(ui_index),
@@ -1654,7 +1669,7 @@ def run_web_app() -> None:
         frameless=True,
         easy_drag=False,
         shadow=True,
-        minimized=bool(app.cfg.get("start_minimized", False)) or autostart.AUTOSTART_FLAG in sys.argv,
+        hidden=True,
         on_top=bool(app.cfg.get("always_on_top", False)),
         background_color="#1a1b1e",
     )
