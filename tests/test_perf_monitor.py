@@ -36,6 +36,38 @@ class FrameCounterTests(unittest.TestCase):
         self.assertIsNone(pm.pick_frame_counter(samples[:2]))
 
 
+class ReadableReadTests(unittest.TestCase):
+    """8.2.7: the director near the end of a block of the game's memory, with nothing
+    readable after it (the Processing tab said "Waiting for Geometry Dash...")."""
+
+    def counter(self, readable_end: int):
+        fc = pm.FrameCounter.__new__(pm.FrameCounter)
+
+        class Reader:
+            def _read(self, address, size):
+                if address + size > readable_end:
+                    return None   # ReadProcessMemory fails for the whole read
+                return bytes((address + i) & 0xFF for i in range(size))
+
+        fc.reader = Reader()
+        return fc
+
+    def test_reads_up_to_where_memory_stops(self) -> None:
+        start = 0x10000DF0
+        raw = self.counter(0x10001000)._read_readable(start, 0x400)
+        self.assertEqual(len(raw), 0x210)
+        self.assertEqual(raw[0], 0xF0)
+
+    def test_everything_readable_is_one_read(self) -> None:
+        self.assertEqual(len(self.counter(0x20000000)._read_readable(0x10000DF0, 0x400)), 0x400)
+
+    def test_nothing_readable(self) -> None:
+        self.assertIsNone(self.counter(0x10000000)._read_readable(0x10000DF0, 0x400))
+
+    def test_spans_several_readable_pages(self) -> None:
+        self.assertEqual(len(self.counter(0x10002000)._read_readable(0x10000F00, 0x2000)), 0x1100)
+
+
 class StatsTests(unittest.TestCase):
     def feed(self, stats, fps_values, level="id:14", name="Clubstep", in_level=True, counted=True, start=1000.0):
         t = start
