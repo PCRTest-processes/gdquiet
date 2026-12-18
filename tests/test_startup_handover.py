@@ -139,6 +139,31 @@ class HandoverTests(unittest.TestCase):
             app._closing = False
             done()
 
+    def test_the_window_shows_once_its_page_has_drawn(self) -> None:
+        from unittest.mock import MagicMock
+        from test_bug_hunt import make_app
+
+        src = Path(web_ui.__file__).read_text(encoding="utf-8")
+        run = src[src.index("def run_web_app()"):]
+        args = run.split("webview.create_window(")[1].split("\n    )")[0]
+        self.assertIn("hidden=True,", args)              # always made hidden...
+        self.assertNotIn("minimized=", args)             # ...never made minimized (its page wasn't drawn)
+        _w, app, done = make_app()
+        try:
+            for start_minimized in (False, True):
+                app.window = MagicMock()
+                app._ui_ready = False
+                app._show_on_ready, app._minimize_on_ready = True, start_minimized
+                app.ui_ready()
+                app.window.show.assert_called_once()     # drawn first...
+                self.assertEqual(app.window.minimize.called, start_minimized)   # ...then minimized if asked
+                app._ui_ready = False
+                app.ui_ready()                           # (only the first time)
+                app.window.show.assert_called_once()
+        finally:
+            app.window = None
+            done()
+
     def test_it_runs_before_the_window_opens(self) -> None:
         src = (Path(web_ui.__file__)).read_text(encoding="utf-8")
         run = src[src.index("def run_web_app()"):]
