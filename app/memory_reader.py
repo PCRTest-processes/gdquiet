@@ -494,6 +494,13 @@ RETRY_MAX_S = 60.0
 SEARCH_PAUSE_EVERY = 4096   # reads between short pauses during a big search
 
 
+# Cleared while GD Quiet's window opens (web_ui.run_web_app): the first search reads the
+# whole game, and running it while the window was being made left the window white and
+# "Not responding" for a while when GD Quiet was opened with a level already playing.
+SEARCH_ALLOWED = threading.Event()
+SEARCH_ALLOWED.set()
+
+
 def retry_delay(failures: int, first: float = 5.0) -> float:
     """How long to wait before searching again after `failures` failed searches in a
     row: 5 s, 10 s, 20 s, 40 s, then once a minute. Searching every 5 s forever (an
@@ -714,6 +721,9 @@ class GameLevelReader:
         if not self._ensure_process():
             return None
         if self._gm_static is None:
+            if not SEARCH_ALLOWED.is_set():
+                self.status, self.message = "unavailable", "Waiting for GD Quiet's window to open..."
+                return None
             if self._failures and time.monotonic() - self._failed_at < retry_delay(self._failures, self.RETRY_S):
                 return None
             if not self._find_layout():

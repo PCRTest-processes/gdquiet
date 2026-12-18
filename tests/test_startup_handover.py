@@ -68,6 +68,77 @@ class HandoverTests(unittest.TestCase):
             raise PermissionError("no")
         self.assertEqual(web_ui.wait_for_old_webview(STORAGE, processes=broken, clock=lambda: 0.0), 0.0)
 
+    def test_the_first_memory_search_waits_for_the_window(self) -> None:
+        from unittest.mock import patch
+        import memory_reader as mr
+
+        with patch.object(mr, "_kernel32"):
+            reader = mr.GameLevelReader()
+        reader.bits = 64
+        reader._handle = 1
+        reader._proc_checked_at = 1e12
+        try:
+            mr.SEARCH_ALLOWED.clear()
+            with patch.object(reader, "_ensure_process", return_value=True), patch.object(reader, "_find_layout") as search:
+                self.assertIsNone(reader._play_layer())
+                search.assert_not_called()                       # not while the window opens
+                self.assertEqual(reader._failures, 0)            # (and it doesn't count as a failure)
+                self.assertIn("window", reader.message)
+                mr.SEARCH_ALLOWED.set()
+                search.return_value = False
+                reader._play_layer()
+                search.assert_called_once()
+        finally:
+            mr.SEARCH_ALLOWED.set()
+
+    def test_ready_page_allows_the_search_and_times_the_window(self) -> None:
+        from unittest.mock import MagicMock, patch
+        import memory_reader as mr
+        from test_bug_hunt import make_app
+
+        _w, app, done = make_app()
+        try:
+            mr.SEARCH_ALLOWED.clear()
+            app.window = MagicMock()
+            app._ui_ready = False
+            app._window_opening_at = web_ui.time.monotonic() - 1.0
+            with patch.object(web_ui, "log") as lg:
+                app.ui_ready()
+            self.assertTrue(mr.SEARCH_ALLOWED.is_set())
+            app.window.set_title.assert_called_once_with(app.WINDOW_TITLE)
+            self.assertIn("Window ready", lg.return_value.info.call_args.args[0])
+        finally:
+            app.window = None
+            mr.SEARCH_ALLOWED.set()
+            done()
+
+    def test_a_stuck_window_writes_what_was_running_to_the_log(self) -> None:
+        from unittest.mock import MagicMock, patch
+        from test_bug_hunt import make_app
+
+        _w, app, done = make_app()
+        try:
+            user32 = MagicMock()
+            user32.SendMessageTimeoutW.return_value = 0     # the window didn't answer
+            calls = {"n": 0}
+
+            def sleep(_s):
+                calls["n"] += 1
+                if calls["n"] > 2:
+                    app._closing = True
+
+            with patch.object(web_ui.ctypes, "windll", MagicMock(user32=user32)), \
+                    patch.object(app, "_own_window", return_value=1234), \
+                    patch.object(web_ui.time, "sleep", side_effect=sleep), patch.object(web_ui, "log") as lg:
+                app._ui_watchdog()
+            text = lg.return_value.warning.call_args.args[1]
+            self.assertIn("--- ", text)                                   # (a stack for each thread)
+            self.assertIn("test_a_stuck_window", text)                   # this test's own frame is in it
+            self.assertEqual(lg.return_value.warning.call_count, 1)      # once, not every 2 s
+        finally:
+            app._closing = False
+            done()
+
     def test_it_runs_before_the_window_opens(self) -> None:
         src = (Path(web_ui.__file__)).read_text(encoding="utf-8")
         run = src[src.index("def run_web_app()"):]

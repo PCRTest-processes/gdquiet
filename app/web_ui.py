@@ -29,6 +29,7 @@ from heart_rate import CLIENT_ID as PULSOID_CLIENT_ID, KEYS_PAGE as PULSOID_KEYS
 from heart_rate import DeviceLogin, HeartRateMonitor, HeartRateStore, NotReady, PulsoidError, check_widget_url, scan_heart_monitors, validate_token
 from level_lookup import LevelLookup
 from perf_monitor import PerformanceMonitor
+import memory_reader
 from run_stats import RunStats
 from start_positions import StartPosStore
 from run_tracker import DeathStats, RunTracker
@@ -496,6 +497,7 @@ class GDQuietWebApp(
             self.ui_ready()
 
         threading.Thread(target=fallback, daemon=True).start()
+        threading.Thread(target=self._ui_watchdog, daemon=True, name="window watchdog").start()
 
     def ui_ready(self) -> None:
         """The page has loaded and shown its first state: take the real title."""
@@ -504,18 +506,69 @@ class GDQuietWebApp(
         self._ui_ready = True
         self._gui_up.set()
         opening = getattr(self, "_window_opening_at", None)
-        if opening is not None:
-            took = time.monotonic() - opening
-            # (How long the window took to show its page: if it was ever white and "Not
-            # responding" for a while, this says so in the log.)
-            if took >= 8.0:
-                log().warning("The window took %.1f s to show its page", took)
-            else:
-                log().info("Window ready in %.1f s", took)
+        # The title is set by the window itself: how long that takes is how long the window
+        # was busy (white, "Not responding") while its page was already up.
+        asked = time.monotonic()
         try:
             self.window.set_title(self.WINDOW_TITLE)
         except Exception:
             pass
+        busy = time.monotonic() - asked
+        memory_reader.SEARCH_ALLOWED.set()   # (the heavy first search of the game can start now)
+        if opening is not None:
+            took = time.monotonic() - opening
+            if took >= 8.0 or busy >= 2.0:
+                log().warning("The window took %.1f s to open (it didn't respond for %.1f s of that)", took, busy)
+            else:
+                log().info("Window ready in %.1f s", took)
+
+    # ---- if the window ever stops responding, say what GD Quiet was doing ----
+
+    UI_WATCH_S = 2.0
+    UI_HUNG_MS = 1500
+    UI_REPORT_GAP_S = 600.0
+
+    def _own_window(self) -> int:
+        """GD Quiet's main window (its handle), or 0."""
+        user32 = ctypes.windll.user32
+        own = os.getpid()
+        found: list[int] = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def each(hwnd: int, _l: int) -> bool:
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value == own:
+                buf = ctypes.create_unicode_buffer(64)
+                user32.InternalGetWindowText(hwnd, buf, 64)   # (doesn't ask the window: safe if it's stuck)
+                if buf.value.startswith(self.WINDOW_TITLE):
+                    found.append(hwnd)
+                    return False
+            return True
+
+        try:
+            user32.EnumWindows(each, 0)
+        except Exception:
+            return 0
+        return found[0] if found else 0
+
+    def _ui_watchdog(self) -> None:
+        """Every few seconds: does the window still answer? If it stops for more than
+        UI_HUNG_MS, write every thread's stack to the log (at most every 10 minutes), so a
+        white "Not responding" window can be traced from a bug report."""
+        user32 = ctypes.windll.user32
+        last_report = -1e9
+        while not self._closing:
+            time.sleep(self.UI_WATCH_S)
+            hwnd = self._own_window()
+            if not hwnd:
+                continue
+            result = ctypes.c_size_t()
+            answered = user32.SendMessageTimeoutW(hwnd, 0, 0, 0, 0x0002, self.UI_HUNG_MS, ctypes.byref(result))
+            if answered or self._closing or time.monotonic() - last_report < self.UI_REPORT_GAP_S:
+                continue
+            last_report = time.monotonic()
+            log().warning("The window stopped responding. What GD Quiet was doing:\n%s", thread_stacks())
 
     def _on_window_closing(self) -> bool:
         if self._force_exit:
@@ -1564,7 +1617,26 @@ def wait_for_old_webview(storage: str, timeout_s: float = WEBVIEW_HANDOVER_MAX_S
         sleep(0.25)
 
 
+def thread_stacks() -> str:
+    """Every thread's Python stack (for the log when the window stops responding)."""
+    import sys
+    import traceback
+
+    names = {t.ident: t.name for t in threading.enumerate()}
+    out = []
+    for ident, frame in sys._current_frames().items():
+        out.append(f"--- {names.get(ident, ident)}")
+        out.extend(line.rstrip() for line in traceback.format_stack(frame)[-12:])
+    return "\n".join(out)
+
+
 def run_web_app() -> None:
+    # The first search of Geometry Dash's memory waits until the window is up (ui_ready),
+    # or 20 s at most.
+    memory_reader.SEARCH_ALLOWED.clear()
+    gate = threading.Timer(20.0, memory_reader.SEARCH_ALLOWED.set)
+    gate.daemon = True   # (never keeps GD Quiet running after it closes)
+    gate.start()
     app = GDQuietWebApp()
     api = WebApi(app)
     ui_index = _resource_path("ui/index.html")
