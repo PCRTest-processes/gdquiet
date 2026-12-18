@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.2.1"
+APP_VERSION = "8.2.2"
 PATCH_NOTES = """
-- Fixed GD Quiet's window sometimes showing up white with "Not responding" for a few seconds right after an update: it now waits for the last GD Quiet to finish closing before it opens
+- Fixed GD Quiet's window staying white ("GD Quiet (starting)" or "Not responding") for a while when you open it with a Geometry Dash level already playing
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
