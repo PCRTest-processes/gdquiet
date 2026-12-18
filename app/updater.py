@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.2.7"
+APP_VERSION = "8.2.8"
 PATCH_NOTES = """
-- Processing tab: no more "Waiting for Geometry Dash..." with the game open (it couldn't find the game's FPS on some starts)
+- Settings > Windows notifications: "Do not disturb while muted" turns on Windows' Do not disturb while GD Quiet mutes you in a level, so no app's notifications pop up during a run. They wait in the notification center, and it turns off when you're unmuted (off by default)
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
