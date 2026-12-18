@@ -144,6 +144,7 @@ from app_discord_app import DiscordAppMixin
 from app_sidecard import SIDE_CARD_KINDS, SideCardMixin
 from app_startpos import StartPosMixin
 from app_notify import NotifyMixin
+from app_headphones import HP_AFTER, HP_ON_MUTE, HeadphonesMixin
 from app_window import WindowMixin
 from web_api import WebApi  # noqa: F401 (web_ui.WebApi: tests and run_web_app)
 from app_controls import ControlsMixin
@@ -202,7 +203,7 @@ class GDQuietWebApp(
     WorkerMixin,
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
-    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin,
+    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, HeadphonesMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -393,6 +394,7 @@ class GDQuietWebApp(
         # restarted the watcher with "no attribute '_last_menu_at'" when it was after).
         self.runs = RunTracker()
         self._rules_init()
+        self._headphones_init()
         self.deaths = DeathStats(app_data_dir() / "deaths.json")
         self._deaths_saved_at = 0.0
         # Runs by % range (Levels tab): every run with a known start, from 0 or a start position.
@@ -994,7 +996,7 @@ class GDQuietWebApp(
                        "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
                        "rules_webhook_enc", "deck_token", "level_categories", "mute_here_hotkey",
                        "level_category_settings", "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc",
-                       "discord_deafen_mode", "startpos_done")
+                       "discord_deafen_mode", "startpos_done", "hp_device_id", "hp_device_name", "hp_colors")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
         self._clear_input_error()
@@ -1034,6 +1036,10 @@ class GDQuietWebApp(
         if key == "theme" and value not in THEMES:
             return self.get_state()
         if key == "text_size" and value not in TEXT_SIZES:
+            return self.get_state()
+        if key == "hp_on_mute" and value not in HP_ON_MUTE:
+            return self.get_state()
+        if key == "hp_after" and value not in HP_AFTER:
             return self.get_state()
         if key == "side_card_extra" and value not in SIDE_CARD_KINDS:
             return self.get_state()

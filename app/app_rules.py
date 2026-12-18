@@ -378,6 +378,8 @@ class RulesMixin(AppPart):
         if kind == "sound":
             play_chime(str(action.get("sound") or "best"))
             return "sound"
+        if kind == "headphones":
+            return f"headphones: {self._headphones_rule(str(action.get('mode') or 'anc'))}"
         if kind == "watching":
             self.set_setting("watch_enabled", bool(action.get("on")))
             return "watching on" if action.get("on") else "watching off"
@@ -742,6 +744,7 @@ class RulesMixin(AppPart):
             "actions": [{"id": k, "label": v[0], "params": [{"name": p, "kind": t, "label": lbl} for p, t, lbl in v[1]]}
                         for k, v in R.ACTIONS.items()],
             "sounds": list(R.SOUNDS),
+            "noise_modes": list(R.NOISE_MODES),
             "log": list(self._rule_log)[:20],
             "max_rules": R.MAX_RULES,
             "webhook_set": bool(self._secret("rules_webhook_enc")),

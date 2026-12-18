@@ -486,6 +486,11 @@ function rlActionsBlock(title, cls, list) {
       if (p.kind === "on/off") {
         if (a[p.name] === undefined) a[p.name] = true;
         row.appendChild(rlSelect([["on", "On"], ["off", "Off"]], a[p.name] ? "on" : "off", "On or off", (v) => (a[p.name] = v === "on")));
+      } else if (p.kind === "noise") {
+        if (!a[p.name]) a[p.name] = "anc";
+        const names = { anc: "Noise cancelling", ambient: "Ambient sound", wind: "Wind noise reduction", off: "Off" };
+        row.appendChild(rlSelect((d.noise_modes || ["anc", "ambient", "wind", "off"]).map((m) => [m, names[m] || m]),
+          a[p.name], "Noise mode", (v) => (a[p.name] = v)));
       } else if (p.kind === "sound") {
         if (!a[p.name]) a[p.name] = "best";
         row.appendChild(rlSelect(d.sounds.map((s) => [s, s === "best" ? "New best chime" : s === "mute" ? "Mute chime" : "Unmute chime"]),

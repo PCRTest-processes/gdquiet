@@ -14,6 +14,7 @@ window.addEventListener("pywebviewready", async () => {
   backupBind();
   startposBind();
   lookBind();
+  headphonesBind();
   practiceBind();
   goalsBind();
   devBind();

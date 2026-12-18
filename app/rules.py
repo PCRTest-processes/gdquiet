@@ -164,7 +164,7 @@ OPS: dict[str, str] = {
 }
 _NO_VALUE_OPS = ("isset", "isempty")
 
-# id: (label, [(param, kind, label)]) with kind "number", "text", "on/off" or "sound"
+# id: (label, [(param, kind, label)]) with kind "number", "text", "on/off", "sound" or "noise"
 ACTIONS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "mute": ("Mute my apps (this attempt)", []),
     "unmute": ("Unmute my apps (this attempt)", []),
@@ -186,7 +186,10 @@ ACTIONS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "obs_source": ("Show or hide an OBS source", [("source", "text", "source name, in the current scene"),
                                                  ("on", "on/off", "")]),
     "discord_post": ("Post in a Discord channel (webhook)", [("text", "text", "message")]),
+    # 8.3.0 (Headphones tab, beta)
+    "headphones": ("Set my headphones' noise mode (Headphones tab)", [("mode", "noise", "mode")]),
 }
+NOISE_MODES = ("anc", "ambient", "wind", "off")
 SOUNDS = ("best", "mute", "unmute")
 # Actions that need their text: (param, what the error says).
 _NEEDS_TEXT = {
@@ -270,6 +273,8 @@ def clean_action(raw: Any) -> dict[str, Any]:
             out[param] = bool(value)
         elif ptype == "sound":
             out[param] = value if value in SOUNDS else "best"
+        elif ptype == "noise":
+            out[param] = value if value in NOISE_MODES else "anc"
         else:
             text = _text(value)
             if param == "app":
@@ -638,6 +643,8 @@ def rule_code(rule: dict[str, Any]) -> str:
                 bits.append("on" if value else "off")
             elif ptype == "sound":
                 bits.append(str(value or "best"))
+            elif ptype == "noise":
+                bits.append(str(value or "anc"))
             elif value:
                 bits.append(_quote(value))
             elif param == "app" and a["do"] == "pause_music":
