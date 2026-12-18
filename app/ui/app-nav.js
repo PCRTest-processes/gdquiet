@@ -13,14 +13,12 @@ const NAV_GROUPS = {
 const NAV_SETTINGS_PARTS = NAV_GROUPS.settings;
 
 let navOpen = new Set();
-try {
-  navOpen = new Set(JSON.parse(localStorage.getItem("gdq-nav-open") || "[]"));
-} catch (_) {}
+function navPrefsRead() {
+  navOpen = new Set(prefJson("gdq-nav-open", []));
+}
 
 function navSaveOpen() {
-  try {
-    localStorage.setItem("gdq-nav-open", JSON.stringify([...navOpen]));
-  } catch (_) {}
+  prefSet("gdq-nav-open", JSON.stringify([...navOpen]));
 }
 
 function navButton(page) {

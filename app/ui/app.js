@@ -23,6 +23,55 @@ function setSliderFill(el, value) {
   el.style.setProperty("--fill", pct + "%");
 }
 
+// The page's small choices (folded and hidden level categories, open sidebar groups...).
+// WebView2 runs in private mode, so localStorage is emptied at every start: GD Quiet
+// keeps a copy in its settings, put back by prefsLoad before anything is drawn.
+function prefGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch (_) {
+    return null;
+  }
+}
+
+function prefJson(key, fallback) {
+  try {
+    const value = JSON.parse(prefGet(key) || "null");
+    return value === null ? fallback : value;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function prefSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (_) {}
+  try {
+    const a = api();
+    if (a && a.set_page_pref) Promise.resolve(a.set_page_pref(key, value)).catch(() => {});
+  } catch (_) {}
+}
+
+async function prefsLoad() {
+  try {
+    const a = api();
+    const prefs = a && a.get_page_prefs ? await a.get_page_prefs() : null;
+    if (prefs && typeof prefs === "object") {
+      for (const [key, value] of Object.entries(prefs)) {
+        if (typeof value === "string") {
+          try {
+            localStorage.setItem(key, value);
+          } catch (_) {}
+        }
+      }
+    }
+  } catch (_) {}
+  levelPrefsRead();
+  navPrefsRead();
+  spPrefsRead();
+}
+
 let savedHideTimer = null;
 
 function flashSaved() {

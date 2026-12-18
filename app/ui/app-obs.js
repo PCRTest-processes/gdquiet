@@ -31,7 +31,7 @@ function renderClips(state) {
 const CLIPCHECK_KEY = "gdq-clipcheck";
 function clipManualTicks() {
   try {
-    return JSON.parse(localStorage.getItem(CLIPCHECK_KEY) || "{}") || {};
+    return JSON.parse(prefGet(CLIPCHECK_KEY) || "{}") || {};
   } catch {
     return {};
   }
@@ -151,11 +151,7 @@ function clipBind() {
     const id = box.closest(".cc-item").dataset.id;
     const ticks = clipManualTicks();
     ticks[id] = !ticks[id];
-    try {
-      localStorage.setItem(CLIPCHECK_KEY, JSON.stringify(ticks));
-    } catch {
-      /* storage off: the tick just won't be remembered */
-    }
+    prefSet(CLIPCHECK_KEY, JSON.stringify(ticks));
     if (lastClipState) renderClipChecklist(lastClipState);
   });
   $("clip-pass").addEventListener("keydown", (e) => {

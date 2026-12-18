@@ -932,6 +932,8 @@ textarea.inp.txt{height:auto;min-height:56px;padding:6px 7px;line-height:1.45;re
 .hr-terms b{color:var(--ink);font-weight:600}
 .hr-terms code{font-family:var(--mono);font-size:11px;color:var(--accent-ink)}
 .row-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+/* Buttons last in a panel of rows (Settings > Windows notifications): room under them too. */
+.panel.pad-rows>.row-btns:last-child{margin-top:0;padding:12px 0 14px}
 .hr-live{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 .hr-bpm{display:flex;align-items:baseline;gap:8px}
 .hr-bpm b{font-size:40px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1}

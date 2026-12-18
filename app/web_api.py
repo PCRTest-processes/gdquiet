@@ -34,6 +34,12 @@ class WebApi:
     def window_close(self) -> None:
         self._app.window_close()
 
+    def get_page_prefs(self) -> dict[str, str]:
+        return self._app.get_page_prefs()
+
+    def set_page_pref(self, key: Any, value: Any = None) -> bool:
+        return self._app.set_page_pref(key, value)
+
     def set_threshold(self, pct: Any) -> dict[str, Any]:
         return self._app.set_threshold(pct)
 

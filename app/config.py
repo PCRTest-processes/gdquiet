@@ -276,6 +276,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "goals": [],
     "known_problems_banner": True,
     "known_problems_hidden": "",
+    # The page's own small choices, kept here because the page's storage is cleared at
+    # every start (folded and hidden level categories, open sidebar groups...): key ->
+    # text. Set by the page through set_page_pref only.
+    "page_prefs": {},
 }
 
 

@@ -320,26 +320,21 @@ function faceImg(difficulty, cls, label) {
   return src ? `<img class="${cls}" src="${escapeHtml(src)}" alt="${escapeHtml(label || "")}" title="${escapeHtml(label || "")}" />` : "";
 }
 let openGroups = new Set(); // levels whose startpos copies are shown
-try {
-  openGroups = new Set(JSON.parse(localStorage.getItem("gdq-open-startpos") || "[]"));
-} catch (_) {}
 // Levels tab categories: sections you folded (by name, "" is "No category"), "Select"
 // mode and the levels ticked in it, the category being renamed, and a remove waiting
 // for its second click.
 let closedCats = new Set();
-try {
-  closedCats = new Set(JSON.parse(localStorage.getItem("gdq-closed-categories") || "[]"));
-} catch (_) {}
 // Categories you hid (Hide on a category): not listed and no chip, until you show them
 // again from the line under the list. Search still finds their levels. Kept on this PC.
 let hiddenCats = new Set();
-try {
-  hiddenCats = new Set(JSON.parse(localStorage.getItem("gdq-hidden-categories") || "[]"));
-} catch (_) {}
 function saveHiddenCats() {
-  try {
-    localStorage.setItem("gdq-hidden-categories", JSON.stringify([...hiddenCats]));
-  } catch (_) {}
+  prefSet("gdq-hidden-categories", JSON.stringify([...hiddenCats]));
+}
+// The Levels tab's remembered choices (see prefsLoad).
+function levelPrefsRead() {
+  openGroups = new Set(prefJson("gdq-open-startpos", []));
+  closedCats = new Set(prefJson("gdq-closed-categories", []));
+  hiddenCats = new Set(prefJson("gdq-hidden-categories", []));
 }
 let levelSelectMode = false;
 const pickedLevels = new Set();

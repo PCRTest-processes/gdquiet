@@ -6,9 +6,9 @@ let spPicked = false;   // you picked a level: it stays; else it follows the lev
 let spData = null;
 let spTimer = null;
 let spHideDone = false;
-try {
-  spHideDone = localStorage.getItem("gdq-sp-hide-done") === "1";
-} catch (_) {}
+function spPrefsRead() {
+  spHideDone = prefGet("gdq-sp-hide-done") === "1";
+}
 let spClearArmed = null;   // "Uncheck all" asks for a second click
 
 const spPct = (v) => `${Number(v).toFixed(2)}%`;
@@ -325,9 +325,7 @@ async function spAllDone(which) {
 
 function spSetHideDone(on) {
   spHideDone = on;
-  try {
-    localStorage.setItem("gdq-sp-hide-done", on ? "1" : "0");
-  } catch (_) {}
+  prefSet("gdq-sp-hide-done", on ? "1" : "0");
   if (spData) renderStartpos(spData);
 }
 

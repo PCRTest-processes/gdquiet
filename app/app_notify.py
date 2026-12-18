@@ -22,6 +22,45 @@ from app_helpers import AppPart
 from common import _resource_path
 from diagnostics import log
 
+APP_USER_MODEL_ID = "gdquiet.desktop.app"
+APP_NAME = "GD Quiet"
+
+
+def register_app_name(aumid: str = APP_USER_MODEL_ID) -> bool:
+    """Give Windows GD Quiet's name and icon for its notifications. Without this
+    Windows shows the app's ID ("gdquiet.desktop.app") as the sender. The icon is
+    copied next to the settings: the packaged app unpacks to a new folder each start.
+    Per user (HKCU), nothing to undo by hand. True once it's written."""
+    if os.name != "nt":
+        return False
+    try:
+        import shutil
+        import winreg
+
+        from config import app_data_dir
+
+        icon = ""
+        src = _resource_path("assets/gdquiet.ico")
+        if src.is_file():
+            dest = app_data_dir() / "gdquiet.ico"
+            try:
+                if not dest.is_file() or dest.stat().st_size != src.stat().st_size:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(src, dest)
+                icon = str(dest)
+            except OSError:
+                icon = ""
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,
+                                rf"Software\Classes\AppUserModelId\{aumid}", 0, winreg.KEY_SET_VALUE) as key:
+            winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
+            if icon:
+                winreg.SetValueEx(key, "IconUri", 0, winreg.REG_SZ, icon)
+        return True
+    except Exception as exc:
+        log().info("Couldn't give Windows GD Quiet's name for notifications: %s", exc)
+        return False
+
+
 NOTIFY_KINDS = ("update", "best", "goal", "problem")
 NOTIFY_GAP_S = 6.0          # one of each kind at most this often (a quick run of bests is one)
 _TABLES: dict[str, dict[str, str]] = {}

@@ -240,9 +240,7 @@ function bindEvents() {
     if (e.target.closest("[data-level-group]")) {
       if (openGroups.has(key)) openGroups.delete(key);
       else openGroups.add(key);
-      try {
-        localStorage.setItem("gdq-open-startpos", JSON.stringify([...openGroups]));
-      } catch (_) {}
+      prefSet("gdq-open-startpos", JSON.stringify([...openGroups]));
       if (latestState) renderLevels(latestState.levels || []);
       return;
     }
@@ -880,9 +878,7 @@ function levelCategoryClick(e, name) {
   if (e.target.closest("[data-cat-toggle]")) {
     if (closedCats.has(name)) closedCats.delete(name);
     else closedCats.add(name);
-    try {
-      localStorage.setItem("gdq-closed-categories", JSON.stringify([...closedCats]));
-    } catch (_) {}
+    prefSet("gdq-closed-categories", JSON.stringify([...closedCats]));
     rerenderLevels();
   } else if (e.target.closest("[data-cat-hide]")) {
     hiddenCats.add(name);
