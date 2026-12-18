@@ -142,8 +142,9 @@ class FrameCounter:
             return False
         samples = []
         for i in range(4):
-            raw = r._read(director, self.SCAN)
+            raw = self._read_readable(director, self.SCAN)
             if not raw:
+                self.message = "Couldn't read Geometry Dash's frame counter."
                 return False
             samples.append((time.perf_counter(), raw))
             if i < 3:
@@ -155,6 +156,30 @@ class FrameCounter:
         self._director, self._vtable, self._offset = director, vtable, offset
         self.message = ""
         return True
+
+    PAGE = 0x1000
+
+    def _read_readable(self, address: int, size: int) -> bytes | None:
+        """Up to `size` bytes from `address`, stopping where the game's memory stops
+        being readable. The director can sit near the end of a block of memory with
+        nothing readable after it: asking for all of it at once then failed every time,
+        and the Processing tab said "Waiting for Geometry Dash..." with the game open."""
+        r = self.reader
+        raw = r._read(address, size)
+        if raw:
+            return raw
+        out = b""
+        at, end = address, address + size
+        while at < end:
+            step = min(end, (at // self.PAGE + 1) * self.PAGE) - at   # to the next page
+            part = r._read(at, step)
+            if not part:
+                break
+            out += part
+            at += len(part)
+            if len(part) < step:
+                break
+        return out or None
 
     def frames(self) -> int | None:
         """The total number of frames drawn so far, or None if it can't be read."""
