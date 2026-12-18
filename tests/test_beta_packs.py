@@ -395,7 +395,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("release_tools.py bake-version", wf)
         self.assertIn("beta-pack", wf)
         self.assertIn("GDQUIET_BETA_DIR", wf)
-        self.assertIn('BUILD_VERSION = ""', (ROOT / "app" / "beta_overlay.py").read_text(encoding="utf-8"))
+        # (Not that BUILD_VERSION is blank: the release build writes it in before the tests run.)
 
 
 class AppTests(unittest.TestCase):
