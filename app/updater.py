@@ -18,11 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.2.6"
+APP_VERSION = "8.2.7"
 PATCH_NOTES = """
-- Levels: folded and hidden categories stay that way after GD Quiet restarts (so do open sidebar groups, open start position groups and the OBS checklist)
-- Windows notifications say "GD Quiet" with its icon, not "gdquiet.desktop.app"
-- Settings: more room under "Send a test notification"
+- Processing tab: no more "Waiting for Geometry Dash..." with the game open (it couldn't find the game's FPS on some starts)
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
