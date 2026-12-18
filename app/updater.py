@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.2.2"
+APP_VERSION = "8.2.3"
 PATCH_NOTES = """
-- Fixed GD Quiet's window staying white ("GD Quiet (starting)" or "Not responding") for a while when you open it with a Geometry Dash level already playing
+- Fixed GD Quiet's window staying white for a long time when you open it (most of all with Start minimized on): its page is now drawn before the window shows, so it opens ready
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
