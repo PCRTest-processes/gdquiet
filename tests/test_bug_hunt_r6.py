@@ -28,6 +28,10 @@ class UpdateCheckTests(unittest.TestCase):
             info = web_ui.UpdateInfo(current_version="1", latest_version="1", tag_name="v1", update_available=False,
                                      download_url="", release_url="", asset_name="", size_bytes=0, sha256="",
                                      release_notes="")
+            # (As a stable build, whatever version the release build stamped in: a beta's
+            # message offers the latest stable instead of "up to date".)
+            app._is_beta_build = False
+            app._refresh_latest_stable_locked = lambda: None
             app._update_check_lock.acquire()           # the automatic check is running
             threading.Timer(0.3, app._update_check_lock.release).start()
             with patch("app_updates.check_for_update", return_value=info):
