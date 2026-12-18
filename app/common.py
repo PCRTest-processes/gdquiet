@@ -135,6 +135,18 @@ class RegionSelectorOverlay:
 
 
 def _resource_path(rel_path: str) -> Path:
+    if rel_path == "ui" or rel_path.startswith("ui/"):
+        # A beta pack that changes the page: its page folder (see beta_overlay.py).
+        try:
+            import beta_overlay
+
+            root = beta_overlay.ui_root()
+            if root is not None:
+                cand = root.parent / rel_path
+                if cand.exists():
+                    return cand
+        except Exception:
+            pass
     candidates: list[Path] = []
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:

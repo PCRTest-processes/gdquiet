@@ -7,7 +7,7 @@ const NAV_GROUPS = {
   apps: ["mixer"],
   detection: ["capture", "memory"],
   levels: ["startpos", "practice", "goals"],
-  settings: ["recording", "backup", "report", "dev"],
+  settings: ["recording", "backup", "report", "betas", "dev"],
 };
 // Parts of Settings: not in Settings > Sidebar's show/hide list.
 const NAV_SETTINGS_PARTS = NAV_GROUPS.settings;

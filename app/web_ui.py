@@ -145,6 +145,7 @@ from app_discord_app import DiscordAppMixin
 from app_sidecard import SIDE_CARD_KINDS, SideCardMixin
 from app_startpos import StartPosMixin
 from app_notify import NotifyMixin
+from app_betas import BetasMixin
 from app_window import WindowMixin
 from web_api import WebApi  # noqa: F401 (web_ui.WebApi: tests and run_web_app)
 from app_controls import ControlsMixin
@@ -203,7 +204,7 @@ class GDQuietWebApp(
     WorkerMixin,
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
-    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin,
+    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -337,6 +338,15 @@ class GDQuietWebApp(
             if getattr(self, "_deafen_left_on", False) else ""
         )
         self._updating = False
+        # Beta packs (app_betas.py): one found by the update check, a download running, the
+        # last problem, and the release list Settings > Beta updates shows.
+        self._pending_pack: dict[str, Any] | None = None
+        self._pack_lock = threading.Lock()
+        self._pack_busy = ""
+        self._pack_error = ""
+        self._beta_releases: list[Any] | None = None
+        self._beta_releases_at = 0.0
+        self._beta_loading = False
         self._checking_updates = False
         self._update_check_lock = threading.Lock()
 

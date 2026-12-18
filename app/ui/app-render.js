@@ -41,6 +41,7 @@ function showPage(page) {
   if (page === "deafen") dappFillLoop();
   if (page === "rules" || page === "settings") balanceShown();
   navRender();
+  if (page === "betas") betasLoop();
   if (page === "dev") {
     if (latestState) renderDev(latestState);
     devLoop();
