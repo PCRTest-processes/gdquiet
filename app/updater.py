@@ -18,8 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.0-beta.6"
+APP_VERSION = "8.3.0-beta.7"
 PATCH_NOTES = """
+- Beta updates only download what the beta changes (about half a MB instead of the whole ~70 MB app): GD Quiet keeps the stable version and adds a small beta pack on top. Settings > Beta updates shows what your copy is made of and what its pack downloaded (also in 8.2.9)
 - Settings > Windows notifications: "Do not disturb while muted" turns on Windows' Do not disturb while GD Quiet mutes you, so no app's notifications pop up during a run (off by default; also in 8.2.8)
 - Processing tab: no more "Waiting for Geometry Dash..." with the game open (it couldn't find the game's FPS on some starts) (also in 8.2.7)
 - Levels: folded and hidden categories stay that way after GD Quiet restarts (so do open sidebar groups, open start position groups and the OBS checklist). Notifications say "GD Quiet" with its icon (also in 8.2.6)
