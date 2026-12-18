@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.2.4"
+APP_VERSION = "8.2.5"
 PATCH_NOTES = """
-- Rules can now change things in GD Quiet: move the level you're playing to a category (by difficulty too, with {level.difficulty_name}), switch it on or off, set its mute %, make it a favorite, or check off the start position you started from. Two new example rules use them
+- Rules: "matches" compares text loosely. level.name matches Straight Fly is true for "straight fly", "StraightFly" and "Straight-Fly Startpos" (capitals, spaces, symbols and look-alike characters like 0 and O don't matter). Use * for anything and | between choices. "doesn't match" is the opposite
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
