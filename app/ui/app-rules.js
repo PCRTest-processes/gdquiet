@@ -14,6 +14,22 @@ const RULE_CHEVRON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"
 
 const RULE_EXAMPLES = [
   {
+    label: "Beaten levels to their own category",
+    rule: {
+      name: "Beaten levels to their own category", when: { event: "level_complete" }, match: "all",
+      if: [{ var: "run.from_start", op: "==", value: true }],
+      do: [{ do: "level_category", category: "Beaten" }, { do: "level_favorite", on: true }], else: [],
+    },
+  },
+  {
+    label: "Check off start positions I beat",
+    rule: {
+      name: "Check off start positions I beat", when: { event: "level_complete" }, match: "all",
+      if: [{ var: "run.from_start", op: "==", value: false }],
+      do: [{ do: "startpos_done" }, { do: "alert", text: "Start position #{run.startpos} done on {level.name}" }], else: [],
+    },
+  },
+  {
     label: "Focus on demons",
     rule: {
       name: "Focus on demons", when: { event: "percent_reaches", value: 50 }, match: "all",
@@ -491,7 +507,7 @@ function rlActionsBlock(title, cls, list) {
         row.appendChild(rlSelect(d.sounds.map((s) => [s, s === "best" ? "New best chime" : s === "mute" ? "Mute chime" : "Unmute chime"]),
           a[p.name], "Sound", (v) => (a[p.name] = v)));
       } else {
-        const fillable = p.kind === "text" && p.name === "text";   // alert message, clip name
+        const fillable = p.kind === "text" && (p.name === "text" || p.name === "category");   // alert, clip name, category
         const inp = rlInput(a[p.name], p.label, p.label, (v) => (a[p.name] = v), p.kind, fillable);
         if (p.kind === "number") inp.classList.add("rl-num");
         row.appendChild(inp);

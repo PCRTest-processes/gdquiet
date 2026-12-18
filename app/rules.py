@@ -186,7 +186,15 @@ ACTIONS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "obs_source": ("Show or hide an OBS source", [("source", "text", "source name, in the current scene"),
                                                  ("on", "on/off", "")]),
     "discord_post": ("Post in a Discord channel (webhook)", [("text", "text", "message")]),
+    # 8.2.4: change things in GD Quiet (the level being played, as on the Levels tab)
+    "level_category": ("Move this level to a category", [("category", "text", "category (empty: no category; {variables} work)")]),
+    "level_on": ("Switch this level on or off", [("on", "on/off", "")]),
+    "level_mute_at": ("Set this level's mute % (kept)", [("value", "number", "%")]),
+    "level_favorite": ("Mark this level as a favorite, or not", [("on", "on/off", "")]),
+    "startpos_done": ("Check off this attempt's start position as done (Start positions tab)", []),
 }
+# Actions that change the level being played (they skip when no saved level is open).
+LEVEL_ACTIONS = ("level_category", "level_on", "level_mute_at", "level_favorite", "startpos_done")
 SOUNDS = ("best", "mute", "unmute")
 # Actions that need their text: (param, what the error says).
 _NEEDS_TEXT = {
@@ -528,7 +536,8 @@ def _parse_action(tokens: list[str], number: int) -> dict[str, Any]:
         raw[param] = _unquote(token) if token.startswith('"') else token
     needed = [p[0] for p in params if p[1] in ("number", "on/off") or (kind == "app_volume" and p[0] == "app")]
     if any(p not in raw for p in needed):
-        example = {"mute_at": "mute_at 60", "wait": "wait 2", "watching": "watching on",
+        example = {"mute_at": "mute_at 60", "wait": "wait 2", "watching": "watching on", "level_on": "level_on on",
+                   "level_mute_at": "level_mute_at 75", "level_favorite": "level_favorite on",
                    "app_volume": 'app_volume "spotify.exe" 20', "obs_source": 'obs_source "Webcam" off'}.get(kind, kind)
         raise RuleError(f"{kind} needs a value, like: {example}.", number)
     try:

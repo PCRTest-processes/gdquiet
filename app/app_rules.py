@@ -378,6 +378,8 @@ class RulesMixin(AppPart):
         if kind == "sound":
             play_chime(str(action.get("sound") or "best"))
             return "sound"
+        if kind in R.LEVEL_ACTIONS:
+            return self._rule_level_action(action, values)
         if kind == "watching":
             self.set_setting("watch_enabled", bool(action.get("on")))
             return "watching on" if action.get("on") else "watching off"
@@ -404,6 +406,39 @@ class RulesMixin(AppPart):
         return ""
 
     # ---- Discord webhook ----
+
+    def _rule_level_action(self, action: dict[str, Any], values: dict[str, Any]) -> str:
+        """Change the level being played, the same way the Levels tab does."""
+        kind = action["do"]
+        key = self._active_level_key
+        with self.cfg_lock:
+            saved = bool(key) and isinstance((self.cfg.get("level_profiles") or {}).get(key), dict)
+        if not saved:
+            return "skipped: no saved level is open"
+        name = self._level_name(key)
+        if kind == "level_category":
+            category = R.fill_in(str(action.get("category") or ""), values).strip()
+            self.set_level_category(key, category)
+            return f"{name}: moved to {category}" if category else f"{name}: taken out of its category"
+        if kind == "level_on":
+            on = bool(action.get("on"))
+            self.set_level_enabled(key, on)
+            return f"{name}: switched {'on' if on else 'off'}"
+        if kind == "level_mute_at":
+            value = float(action.get("value") or 0.0)
+            self.set_level_threshold(key, value)
+            return f"{name}: mutes at {R.show_value(value)}%"
+        if kind == "level_favorite":
+            on = bool(action.get("on"))
+            self.set_level_favorite(key, on)
+            return f"{name}: {'a favorite' if on else 'not a favorite'}"
+        if kind == "startpos_done":
+            number = values.get("run.startpos")
+            if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+                return "skipped: this attempt didn't start from a start position"
+            self.set_startpos_done(key, number - 1, True)
+            return f"{name}: start position #{number} checked off"
+        return "skipped"
 
     def _post_discord(self, text: str) -> str:
         url = self._secret("rules_webhook_enc")
@@ -489,7 +524,7 @@ class RulesMixin(AppPart):
                 bits.append("on" if value else "off")
             elif ptype == "number":
                 bits.append(R.show_value(value) + ("s" if kind == "wait" else "%"))
-            elif param in ("text", "scene", "source"):
+            elif param in ("text", "scene", "source", "category"):
                 bits.append(f'"{R.fill_in(str(value or ""), values)}"')
             elif value:
                 bits.append(str(value))
