@@ -18,8 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.0-beta.8"
+APP_VERSION = "8.3.0-beta.9"
 PATCH_NOTES = """
+- Levels: a run from the start of the level shows as starting at 0% (it said 0.03%, like a start position) (also in 8.2.11)
+- The first beta that comes as a small beta pack (about half a MB) on top of stable 8.2.11, instead of the whole app
 - Beta updates: GD Quiet finds the small beta packs (beta.7 couldn't, so betas still came as the whole app). From the next beta on, beta updates are about half a MB (also in 8.2.10)
 - Beta updates only download what the beta changes (about half a MB instead of the whole ~70 MB app): GD Quiet keeps the stable version and adds a small beta pack on top. Settings > Beta updates shows what your copy is made of and what its pack downloaded (also in 8.2.9)
 - Settings > Windows notifications: "Do not disturb while muted" turns on Windows' Do not disturb while GD Quiet mutes you, so no app's notifications pop up during a run (off by default; also in 8.2.8)
