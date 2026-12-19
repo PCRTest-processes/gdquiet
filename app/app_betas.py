@@ -27,7 +27,8 @@ import beta_packs
 import online_api
 from app_helpers import AppPart
 from diagnostics import log
-from updater import APP_VERSION, RELEASES_LIST_API_URL, is_newer_version, launcher_path, restart_through_launcher
+from updater import (APP_VERSION, RELEASES_LIST_API_URL, is_newer_version, is_prerelease_version, launcher_path,
+                     restart_through_launcher)
 
 BETA_LIST_FRESH_S = 600
 BETA_LIST_SHOWN = 8
@@ -60,22 +61,31 @@ class BetasMixin(AppPart):
 
     # ---- with the update check ----
 
-    def _beta_pack_for(self, info: Any) -> None:
+    def _beta_pack_for(self, info: Any) -> bool:
         """After an update check with betas on: the newer beta's pack, if it has one (and
-        downloaded straight away when it's for the stable version that's running)."""
+        downloaded straight away when it's for the stable version that's running).
+
+        True if that beta should not be offered yet: its pack is for an older stable
+        than the one running (a stable came out without a beta). Installing it would
+        mean going back to that stable, which the launcher would then update again on
+        the next start, round and round; the next beta is made for this stable."""
         self._pending_pack = None
         if info is None or not getattr(info, "update_available", False):
-            return
+            return False
         releases = self._beta_release_list(force=True)
         release = next((r for r in releases if isinstance(r, dict) and r.get("tag_name") == info.tag_name), None)
         pack = beta_packs.pack_asset(release)
         if pack is None:
-            return
+            return False
+        running = beta_overlay.running_version()
+        if running and not is_prerelease_version(running) and is_newer_version(running, pack["base"]):
+            return True
         pack["version"] = str(info.latest_version)
         pack["tag"] = str(info.tag_name)
         self._pending_pack = pack
-        if pack["base"] == beta_overlay.running_version():
+        if pack["base"] == running:
             self._stage_pack(pack, quiet=True)
+        return False
 
     def _stage_pack(self, pack: dict[str, Any], quiet: bool = False) -> bool:
         """Download and check `pack` into beta.next (once per version). True if it's there."""

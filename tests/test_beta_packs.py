@@ -393,6 +393,9 @@ class BuildTests(unittest.TestCase):
     def test_the_workflow_bakes_the_loaders_version(self) -> None:
         wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn("release_tools.py bake-version", wf)
+        self.assertIn("gh release delete-asset", wf)   # (older betas lose their whole app)
+        self.assertLess(wf.index("Older betas - remove their whole app"), wf.index("Push the release to GD Quiet's Cloudflare helper"))
+        self.assertLess(wf.index("Upload release assets"), wf.index("Older betas - remove their whole app"))
         self.assertIn("beta-pack", wf)
         self.assertIn("GDQUIET_BETA_DIR", wf)
         # (Not that BUILD_VERSION is blank: the release build writes it in before the tests run.)
@@ -449,6 +452,35 @@ class AppTests(unittest.TestCase):
             self.app._beta_pack_for(self.info())
         self.assertEqual(self.app._pending_pack["base"], "8.9.1")
         stage.assert_not_called()
+
+    def test_a_pack_for_an_older_stable_isnt_offered(self) -> None:
+        # A stable came out without a beta: going back to the pack's stable would be
+        # undone by the launcher at the next start, round and round.
+        with patch.object(self.app, "_beta_release_list", return_value=self.releases("8.9.0")), \
+                patch.object(beta_overlay, "running_version", return_value="8.9.1"), \
+                patch.object(self.app, "_stage_pack") as stage:
+            self.assertTrue(self.app._beta_pack_for(self.info()))
+        self.assertIsNone(self.app._pending_pack)
+        stage.assert_not_called()
+
+    def test_a_whole_beta_still_moves_to_a_pack(self) -> None:
+        # Running a whole beta (newer than any stable): installing asks for the pack's stable.
+        with patch.object(self.app, "_beta_release_list", return_value=self.releases("8.9.0")), \
+                patch.object(beta_overlay, "running_version", return_value="9.0.0-beta.1"), \
+                patch.object(self.app, "_stage_pack"):
+            self.assertFalse(self.app._beta_pack_for(self.info()))
+        self.assertEqual(self.app._pending_pack["base"], "8.9.0")
+
+    def test_the_update_check_holds_back_that_beta(self) -> None:
+        import app_updates
+
+        self.app.cfg["beta_updates"] = True
+        with patch.object(app_updates, "check_for_update", return_value=self.info()), \
+                patch.object(self.app, "_refresh_latest_stable_locked"), \
+                patch.object(self.app, "_beta_pack_for", return_value=True), \
+                patch.object(self.app, "_notify_update"):
+            self.app._check_updates_sync(silent=True)
+        self.assertIsNone(self.app._pending_update)
 
     def test_a_beta_without_a_pack_installs_whole(self) -> None:
         with patch.object(self.app, "_beta_release_list", return_value=[{"tag_name": "v9.0.0-beta.2", "assets": []}]):

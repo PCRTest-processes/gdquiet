@@ -197,15 +197,12 @@ jobs:
           } > out/release_body.md
       # A beta with a beta pack goes out without the whole app: beta users get the stable
       # app plus the pack (the launcher keeps the stable app; GD Quiet adds the pack).
-      # 8.3.0-beta.7 and beta.8 keep the whole app too: betas before them can't find
-      # packs (beta.7 asked for the release list in a form whose links it turned down)
-      # and need it to get to one that can.
       - name: Beta with a pack - leave out the whole app
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          if [[ "$TAG" == *-* ]] && ls out/GDQuiet-Beta-*.zip >/dev/null 2>&1 && [ "$TAG" != "v8.3.0-beta.7" ] && [ "$TAG" != "v8.3.0-beta.8" ]; then
+          if [[ "$TAG" == *-* ]] && ls out/GDQuiet-Beta-*.zip >/dev/null 2>&1; then
             rm -f out/GDQuiet-App.zip
             echo "Beta pack: released without the whole app"
           fi
@@ -251,6 +248,24 @@ jobs:
             out/GDQuiet-App.zip
             out/GDQuiet-Setup.exe
             out/GDQuiet-Beta-*.zip
+      # The launcher installs the newest release that has the whole app. An older beta's
+      # whole app is newer than any stable (8.3.0-beta.N > 8.2.x), so with beta updates on
+      # it would replace the stable app under the pack at every start. Once a beta with a
+      # pack is out, older betas lose their whole app (before the list goes to the helper).
+      - name: Older betas - remove their whole app
+        if: contains(github.ref_name, '-')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! ls out/GDQuiet-Beta-*.zip >/dev/null 2>&1; then echo "No beta pack: older betas kept"; exit 0; fi
+          for tag in $(gh api "repos/$REPO/releases?per_page=100" --jq '.[] | select(.prerelease and (.draft | not)) | select(any(.assets[]; .name == "GDQuiet-App.zip")) | .tag_name'); do
+            [ "$tag" = "$TAG" ] && continue
+            gh release delete-asset "$tag" GDQuiet-App.zip --repo "$REPO" -y
+            echo "Removed the whole app from $tag"
+          done
       # GD Quiet's Cloudflare helper (cloudflare/): GitHub rate-limits Cloudflare's
       # addresses, so the release list and files are pushed to it here. The files go
       # first, so the list never points the app at a file R2 doesn't have yet (and a
