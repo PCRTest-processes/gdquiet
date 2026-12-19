@@ -18,9 +18,15 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.2"
+APP_VERSION = "8.3.3"
 PATCH_NOTES = """
-- With Geometry Dash closed, the sidebar says "Game closed" (with no leftover %), and the Overview shows whether Geometry Dash is running
+- Smaller updates: from the next update on, GD Quiet downloads only what changed (often a few hundred KB instead of the whole ~70 MB app) while it's open, and uses it the next time it starts
+- Settings > Backup > Online backup: signed in with Discord, your settings are kept in your account too, so a new PC can get them back
+- Settings > Windows notifications > Recent notifications: what GD Quiet told you, and why anything didn't pop up
+- Settings > Beta updates: Go back to stable
+- Rules: Try it on each rule in the list shows what it would do right now, without doing it
+- Uses less CPU while Geometry Dash is closed
+- When something keeps waiting with Geometry Dash open, the Processing tab and GD Quiet's log say why
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
