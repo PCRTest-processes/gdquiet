@@ -18,8 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.4.0-beta.2"
+APP_VERSION = "8.4.0-beta.3"
 PATCH_NOTES = """
+- Fixes for online backup, updates that keep GD Quiet from starting, rules checking for Geometry Dash, and Restart now (also in 8.3.4)
 - Smaller stable updates, online settings backup, Recent notifications, Go back to stable, Try it on each rule, less CPU with Geometry Dash closed, and waits that say why (also in 8.3.3)
 - With Geometry Dash closed, the sidebar says "Game closed" (with no leftover %), and the Overview shows whether Geometry Dash is running (also in 8.3.2)
 - Betas are now 8.4.0-beta.N, on top of stable 8.3.2
