@@ -18,13 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.4"
+APP_VERSION = "8.3.5"
 PATCH_NOTES = """
-- Online backup: a new PC never replaces your online settings when it couldn't look at them first, restoring keeps backing up afterwards, and switching Discord accounts keeps each account's copy apart
-- If an update ever keeps GD Quiet from starting, it's set aside after two tries and the whole app is downloaded instead
-- Rules: a hiccup checking for Geometry Dash no longer fires "Geometry Dash closes" and "opens"
-- Beta updates: Restart now uses the small update already downloaded
-- Restoring online settings keeps its own copy of your settings from before
+- Smaller updates are here: with GD Quiet 8.3.4 open, this update downloads as a small update pack (a few KB) instead of the whole ~70 MB app, and so will the next ones
+- The help page (Settings > Troubleshooting > Help & FAQ) covers the newest features: online backup, Recent notifications, Do not disturb while muted, Rules, Beta updates and more
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
