@@ -606,7 +606,7 @@ class RulesMixin(AppPart):
             with self.cfg_lock:
                 target = str(self.cfg.get("target_process") or "geometrydash.exe").lower()
             try:
-                running = memory_reader.find_game_pid(target) is not None
+                running = memory_reader.find_game_pid(target, strict=True) is not None
             except Exception:
                 running = edges["game"]
             if game_rules and edges["game"] is not None and running is not None and running != edges["game"]:

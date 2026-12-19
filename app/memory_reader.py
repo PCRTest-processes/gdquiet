@@ -509,8 +509,10 @@ _pid_lock = threading.Lock()
 _pid_cache: dict[str, tuple[float, int | None]] = {}
 
 
-def find_game_pid(process_name: str) -> int | None:
-    """The running Geometry Dash's process id (by exe name), or None if it isn't running."""
+def find_game_pid(process_name: str, strict: bool = False) -> int | None:
+    """The running Geometry Dash's process id (by exe name), or None if it isn't running.
+    With `strict`, a failed search raises instead of answering "not running" (the rules'
+    game.open: one error mustn't fire Geometry Dash closes, then opens)."""
     name = (process_name or "").lower()
     now = time.monotonic()
     with _pid_lock:
@@ -524,7 +526,9 @@ def find_game_pid(process_name: str) -> int | None:
                 pid = proc.pid
                 break
     except Exception:
-        pid = None
+        if strict:
+            raise
+        return None   # (not remembered: the next look searches again)
     with _pid_lock:
         _pid_cache[name] = (now, pid)
     return pid

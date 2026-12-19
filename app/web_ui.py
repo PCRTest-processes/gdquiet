@@ -546,6 +546,14 @@ class GDQuietWebApp(
                 pass
         busy = time.monotonic() - asked
         memory_reader.SEARCH_ALLOWED.set()   # (the heavy first search of the game can start now)
+        try:
+            import beta_overlay
+
+            ok = getattr(beta_overlay, "started_ok", None)   # (8.3.4+: packs that stop the start are set aside)
+            if ok:
+                ok()
+        except Exception:
+            pass
         if opening is not None:
             took = time.monotonic() - opening
             if took >= 8.0 or busy >= 2.0:

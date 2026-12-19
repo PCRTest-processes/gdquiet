@@ -19,7 +19,7 @@ nothing from the app (it runs before anything else is imported) and never raises
 
 Stable updates work the same way (8.3.3+): an update pack (GDQuiet-Patch-<version>.zip,
 kind "patch") made for the stable app that's installed brings it up to the newest stable
-version, in %LOCALAPPDATA%\GDQuiet\patch, whether or not beta updates are on. A beta pack
+version, in %LOCALAPPDATA%\\GDQuiet\\patch, whether or not beta updates are on. A beta pack
 then goes on top of that, for the stable version the update pack brought. version.txt next
 to the app says the version in use, so the launcher doesn't download the whole app again.
 
@@ -47,6 +47,14 @@ NEXT_DIR = "beta.next"   # a pack downloaded while GD Quiet ran: moved into plac
 PACK_DIR_ENV = "GDQUIET_BETA_DIR"   # (the release build tests a pack from another folder)
 PATCH_DIR_ENV = "GDQUIET_PATCH_DIR"   # (the same, for an update pack)
 PATCH_NEXT_DIR = "patch.next"
+# A pack that stops GD Quiet starting is set aside: each start with packs is noted in
+# STARTING_FILE until GD Quiet's window is up (started_ok); MAX_UNFINISHED starts in a row
+# that never got there with the same packs, and they're moved to "<name>.failed" and noted
+# in FAILED_FILE (GD Quiet won't download those versions again). version.txt then says the
+# app's own version, so the launcher downloads the whole app again.
+STARTING_FILE = "packs-starting.json"
+FAILED_FILE = "packs-failed.json"
+MAX_UNFINISHED = 2
 MAX_PACK_FILES = 2000
 
 state: dict[str, Any] = {
@@ -276,6 +284,88 @@ def site_modules(files: Any) -> list[str]:
     return sorted(names)
 
 
+def failed_versions(kind: str) -> set[str]:
+    """Versions of `kind` ("patch" or "beta") that kept GD Quiet from starting on this PC."""
+    try:
+        data = json.loads((data_dir() / FAILED_FILE).read_text(encoding="utf-8"))
+        return {str(v) for v in data.get(kind, [])} if isinstance(data, dict) else set()
+    except (OSError, ValueError, AttributeError):
+        return set()
+
+
+def _present_versions() -> dict[str, str]:
+    out = {}
+    for kind, folder in (("patch", patch_dir()), ("beta", pack_dir())):
+        found = read_manifest(folder)
+        if found and found.get("version"):
+            out[kind] = str(found["version"])
+    return out
+
+
+def _guard_starts() -> None:
+    """At start, before any pack is used: set aside packs GD Quiet didn't start with, twice."""
+    path = data_dir() / STARTING_FILE
+    try:
+        noted = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(noted, dict) or int(noted.get("count") or 0) < MAX_UNFINISHED:
+        return
+    present = _present_versions()
+    failed: dict[str, list[str]] = {}
+    try:
+        old = json.loads((data_dir() / FAILED_FILE).read_text(encoding="utf-8"))
+        failed = {k: list(v) for k, v in old.items() if isinstance(v, list)} if isinstance(old, dict) else {}
+    except (OSError, ValueError):
+        pass
+    for kind, folder in (("patch", patch_dir()), ("beta", pack_dir())):
+        version = present.get(kind)
+        if not version or noted.get(kind) != version:
+            continue
+        aside = folder.with_name(folder.name + ".failed")
+        shutil.rmtree(aside, ignore_errors=True)
+        try:
+            folder.rename(aside)
+        except OSError:
+            shutil.rmtree(folder, ignore_errors=True)
+        failed.setdefault(kind, [])
+        if version not in failed[kind]:
+            failed[kind] = (failed[kind] + [version])[-20:]
+        layer = state["patch"] if kind == "patch" else state
+        layer["reason"] = (f"GD Quiet didn't finish starting with {'update' if kind == 'patch' else 'beta'} {version} "
+                           f"{MAX_UNFINISHED} times in a row, so it was set aside.")
+    try:
+        (data_dir() / FAILED_FILE).write_text(json.dumps(failed), encoding="utf-8")
+    except OSError:
+        pass
+    path.unlink(missing_ok=True)
+
+
+def _note_start(versions: dict[str, str]) -> None:
+    """A start with these packs in use: noted until started_ok()."""
+    path = data_dir() / STARTING_FILE
+    count = 0
+    try:
+        noted = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(noted, dict) and all(noted.get(k) == v for k, v in versions.items()):
+            count = int(noted.get("count") or 0)
+    except (OSError, ValueError):
+        pass
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"count": count + 1, **versions}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def started_ok() -> None:
+    """GD Quiet's window is up: this start with packs worked."""
+    try:
+        (data_dir() / STARTING_FILE).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def _pack_info(manifest: dict[str, Any]) -> dict[str, Any]:
     files = manifest["files"]
     modules = {rel[4:-3] for rel in files if rel.startswith("app/")}
@@ -332,7 +422,18 @@ def activate() -> bool:
     global _ui_root
     layers: list[tuple[Path, dict[str, Any]]] = []
     state["patch"] = {"active": False, "present": False, "version": "", "base": "", "reason": "", "files": [], "bytes": 0}
+    installed = getattr(sys, "frozen", False) and not os.environ.get(PACK_DIR_ENV) and not os.environ.get(PATCH_DIR_ENV)
     try:
+        if installed:
+            for next_name, live_name in ((PATCH_NEXT_DIR, "patch"), (NEXT_DIR, "beta")):
+                try:
+                    promote_next(next_name=next_name, live_name=live_name)
+                except OSError:
+                    pass   # (each layer says so below)
+            try:
+                _guard_starts()
+            except Exception:
+                pass
         built = built_version()
         try:
             got = _activate_patch(built)
@@ -353,6 +454,8 @@ def activate() -> bool:
         state["reason"] = f"The beta pack couldn't be used: {exc}"
         return False
     finally:
+        if layers and installed:
+            _note_start({("patch" if m.get("kind") == "patch" else "beta"): str(m.get("version") or "") for _f, m in layers})
         if layers:
             try:
                 ui = _build_ui(layers)
