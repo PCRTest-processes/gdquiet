@@ -4,6 +4,7 @@
 
 let betasTimer = null;
 let betasData = null;
+let btBackArmed = null;   // "Go back to stable" asks for a second click
 
 function betasShown(state) {
   const s = state || latestState || {};
@@ -66,8 +67,12 @@ function renderBetas(d) {
   if (!d) return;
   const pack = d.pack || {};
   btText("bt-version", d.running || "");
-  btText("bt-made", d.mode === "pack" ? `Stable ${pack.base} + beta pack`
-    : d.mode === "full" ? "The whole beta app" : "The stable app");
+  const patch = d.patch || {};
+  let made;
+  if (d.mode === "pack") made = patch.active ? `Stable ${patch.version} (update pack on ${patch.base}) + beta pack` : `Stable ${pack.base} + beta pack`;
+  else if (d.mode === "full") made = "The whole beta app";
+  else made = patch.active ? `Stable ${patch.version} (update pack on ${patch.base})` : "The stable app";
+  btText("bt-made", made);
   $("bt-size-row").hidden = d.mode !== "pack";
   if (d.mode === "pack") {
     btText("bt-size", pack.full_size ? `${btSize(pack.bytes)} (the whole app is ${btSize(pack.full_size)})` : btSize(pack.bytes));
@@ -82,6 +87,7 @@ function renderBetas(d) {
   const ready = d.ready && d.ready.version && d.ready.version !== d.running ? d.ready : null;
   $("bt-ready").hidden = !ready;
   if (ready) btText("bt-ready-txt", `Beta ${ready.version} is downloaded. It's used the next time GD Quiet opens.`);
+  $("bt-back-row").hidden = d.mode === "stable";
   $("bt-error").hidden = !d.error;
   btText("bt-error", d.error || "");
 
@@ -135,6 +141,23 @@ function betasBind() {
   $("bt-check").addEventListener("click", async () => {
     await mutate((a) => a.check_or_install_update());
     setTimeout(betasLoad, 1200);
+  });
+  $("bt-back").addEventListener("click", async () => {
+    const btn = $("bt-back");
+    if (!btBackArmed) {
+      btn.textContent = "Click again to go back to stable";
+      btn.classList.add("danger");
+      btBackArmed = setTimeout(() => {
+        btBackArmed = null;
+        btn.textContent = "Go back to stable";
+        btn.classList.remove("danger");
+      }, 4000);
+      return;
+    }
+    clearTimeout(btBackArmed);
+    btBackArmed = null;
+    btn.disabled = true;
+    await mutate((a) => a.beta_back_to_stable());
   });
   $("bt-restart").addEventListener("click", async () => {
     $("bt-restart").disabled = true;

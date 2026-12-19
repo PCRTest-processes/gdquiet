@@ -201,6 +201,7 @@ function renderRules(d) {
       text.appendChild(hrEl("span", r.summary, "sub-desc"));
       const btns = hrEl("div", undefined, "rl-card-btns");
       btns.appendChild(rlSmallBtn("Edit", `Edit ${r.name}`, () => rlEdit(r)));
+      btns.appendChild(rlSmallBtn("Try it", `What ${r.name} would do right now, without doing it`, () => rlTryCard(card, r)));
       btns.appendChild(rlSmallBtn("Run now", `Run ${r.name} now`, () => rulesCall((a) => a.run_rule_now(r.id))));
       btns.appendChild(rlSmallBtn("Copy", `Copy ${r.name}'s code to share it`, (e) => rlCopyText(e.currentTarget, r.code, "Copied")));
       if (d.deck_url) {
@@ -354,6 +355,30 @@ function rlTryClear() {
   $("rl-try").textContent = "";
 }
 
+// "Try it" on a rule in the list: the same check, shown under it (click again to hide).
+async function rlTryCard(card, rule) {
+  let box = card.querySelector(".rl-try.in-card");
+  if (box) {
+    box.remove();
+    return;
+  }
+  if (!api()) return;
+  let res;
+  try {
+    res = await api().test_rule(rule);
+  } catch (_) {
+    return;
+  }
+  if (!res) return;
+  box = hrEl("div", undefined, "rl-try in-card");
+  card.appendChild(box);
+  if (res.error) {
+    box.appendChild(hrEl("div", res.error, "rl-try-head"));
+    return;
+  }
+  rlTryShow(box, res);
+}
+
 // "Try it": what the rule would do right now, without doing it (app_rules.test_rule).
 async function rlTry() {
   if (!ruleDraft || !api()) return;
@@ -367,7 +392,11 @@ async function rlTry() {
   }
   if (!res) return;
   if (res.error) return rlError(res.error);
-  const box = $("rl-try");
+  rlTryShow($("rl-try"), res);
+}
+
+// What "Try it" found, in `box` (the editor's, or one under a rule in the list).
+function rlTryShow(box, res) {
   box.textContent = "";
   box.hidden = false;
   box.appendChild(hrEl("div", "Right now (nothing was done):", "rl-try-head"));

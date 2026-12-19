@@ -276,6 +276,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Settings > Windows notifications: Windows' Do not disturb while GD Quiet mutes
     # (every app's notifications wait in the notification center). See dnd.py.
     "dnd_while_muted": False,
+    # Settings > Backup > Online backup: the settings saved to the Discord-signed-in
+    # account (settings_cloud.py). Only does anything while signed in.
+    "cloud_settings_backup": True,
 }
 
 

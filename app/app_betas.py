@@ -82,10 +82,103 @@ class BetasMixin(AppPart):
             return True
         pack["version"] = str(info.latest_version)
         pack["tag"] = str(info.tag_name)
+        if pack["base"] != running:
+            # A newer stable under it: its update pack for this installed app, if it has one
+            # (else Install update asks the launcher for that whole stable version).
+            stable = next((r for r in releases if isinstance(r, dict) and r.get("tag_name") == f"v{pack['base']}"), None)
+            patch = self._patch_in(stable, pack["base"])
+            if patch:
+                pack["via_patch"] = patch
         self._pending_pack = pack
         if pack["base"] == running:
             self._stage_pack(pack, quiet=True)
+        elif pack.get("via_patch") and self._stage_patch(pack["via_patch"], quiet=True):
+            self._stage_pack(pack, quiet=True)
         return False
+
+    # ---- stable update packs (beta_overlay.py: the "patch" layer) ----
+
+    def _patch_in(self, release: Any, version: str) -> dict[str, Any] | None:
+        """`release`'s update pack for the installed app (not for a whole beta installed)."""
+        built = beta_overlay.built_version()
+        if not built or is_prerelease_version(built) or not release:
+            return None
+        patch = beta_packs.patch_asset(release, built)
+        if patch:
+            patch["version"], patch["tag"] = version, f"v{version}"
+        return patch
+
+    def _stable_patch_for(self, info: Any) -> None:
+        """After an update check (stable): the new version's update pack for this installed
+        app, downloaded straight away. version.txt then says the new version, so the
+        launcher doesn't download the whole app; the pack is used from the next start."""
+        self._pending_patch = None
+        if info is None or not getattr(info, "update_available", False):
+            return
+        releases = self._beta_release_list(force=True)
+        release = next((r for r in releases if isinstance(r, dict) and r.get("tag_name") == info.tag_name), None)
+        patch = self._patch_in(release, str(info.latest_version))
+        if patch is None:
+            return
+        self._pending_patch = patch
+        self._stage_patch(patch, quiet=True)
+
+    def _stage_patch(self, patch: dict[str, Any], quiet: bool = False) -> bool:
+        with self._pack_lock:
+            ready = beta_packs.staged(kind="patch")
+            if not (ready and ready.get("version") == patch["version"] and ready.get("base") == patch["base"]):
+                self._pack_busy = f"Downloading the {patch['version']} update..."
+                try:
+                    zip_path = beta_overlay.data_dir() / "download" / patch["name"]
+                    beta_packs.download(patch, zip_path)
+                    try:
+                        beta_packs.stage(zip_path, patch["version"], patch["base"], kind="patch")
+                    finally:
+                        zip_path.unlink(missing_ok=True)
+                    log().info("Update %s downloaded as an update pack (%d KB, for %s): used the next time GD Quiet opens",
+                               patch["version"], int(patch.get("size") or 0) // 1024, patch["base"])
+                    self._pack_error = ""
+                except beta_packs.PackError as exc:
+                    self._pack_error = str(exc)
+                    (log().info if quiet else log().warning)("Update pack %s: %s", patch["version"], exc)
+                    return False
+                finally:
+                    self._pack_busy = ""
+            beta_overlay.sync_version_file(patch["version"])   # (so the launcher doesn't download the whole app)
+            return True
+
+    def _install_patch(self, info: Any, restore_btn_text: str) -> bool:
+        """Install update for a stable version with an update pack: GD Quiet just restarts."""
+        patch = getattr(self, "_pending_patch", None)
+        if not patch or patch.get("version") != str(info.latest_version):
+            return False
+        self._update_btn_text = "Downloading..."
+        self._footer_message = f"Downloading the {patch['version']} update..."
+        if not self._stage_patch(patch):
+            return False   # (the whole app through the launcher instead)
+        return self._restart_for_packs(patch["version"], restore_btn_text)
+
+    def _restart_for_packs(self, version: str, restore_btn_text: str, target_tag: str = "") -> bool:
+        launcher = launcher_path()
+        if launcher is None:
+            self._updating = False
+            self._update_btn_text = restore_btn_text
+            self._footer_message = f"Version {version} is downloaded. Close and open GD Quiet to use it."
+            return True
+        try:
+            self._update_btn_text = "Restarting to update..."
+            self._footer_message = f"Restarting to install v{version}..."
+            self._save_cfg()
+            restart_through_launcher(launcher, os.getpid(), target_tag=target_tag)
+            log().info("Restarting to use %s", version)
+        except Exception as exc:
+            log().warning("Couldn't start the launcher to update: %s", exc)
+            self._updating = False
+            self._update_btn_text = restore_btn_text
+            self._footer_message = f"Update failed: {exc}"
+            return True
+        self._exit_for_update()
+        return True
 
     def _stage_pack(self, pack: dict[str, Any], quiet: bool = False) -> bool:
         """Download and check `pack` into beta.next (once per version). True if it's there."""
@@ -132,12 +225,13 @@ class BetasMixin(AppPart):
             self._footer_message = f"Beta {pack['version']} is downloaded. Close and open GD Quiet to use it."
             return True
         same = pack["base"] == beta_overlay.running_version()
+        via_patch = bool(pack.get("via_patch")) and self._stage_patch(pack["via_patch"])
         try:
             self._update_btn_text = "Restarting to update..."
             self._footer_message = f"Restarting to install v{pack['version']}..."
             self._save_cfg()
-            # Another stable version under it: the launcher installs exactly that one.
-            restart_through_launcher(launcher, os.getpid(), target_tag="" if same else f"v{pack['base']}")
+            # Another stable version under it: its update pack, else the launcher installs exactly that one.
+            restart_through_launcher(launcher, os.getpid(), target_tag="" if same or via_patch else f"v{pack['base']}")
             log().info("Restarting to use beta pack %s (on %s)", pack["version"], pack["base"])
         except Exception as exc:
             log().warning("Couldn't start the launcher to update: %s", exc)
@@ -225,12 +319,44 @@ class BetasMixin(AppPart):
                 "full_size": int(st.get("full_size") or 0),
                 "features": st.get("features") or [],
             },
+            "patch": {k: (st.get("patch") or {}).get(k) for k in ("active", "version", "base", "bytes", "reason")},
             "ready": {"version": str(ready.get("version") or ""), "base": str(ready.get("base") or "")} if ready else None,
             "busy": getattr(self, "_pack_busy", ""),
             "error": getattr(self, "_pack_error", ""),
             "loading": bool(getattr(self, "_beta_loading", False)) and cached is None,
             "releases": releases[:BETA_LIST_SHOWN],
         }
+
+    def beta_back_to_stable(self) -> dict[str, Any]:
+        """Settings > Beta updates > Go back to stable: beta updates off, and GD Quiet runs as
+        the stable version. On a beta pack that's just a restart (the pack is left unused
+        with beta updates off); on a whole beta, the stable version is installed."""
+        if self._updating:
+            return self.get_state()
+        with self.cfg_lock:
+            self.cfg["beta_updates"] = False
+        self._save_cfg()
+        self._pending_pack = None
+        log().info("Going back to stable (beta updates off)")
+        if beta_overlay.state.get("active"):
+            launcher = launcher_path()
+            if launcher is None:
+                self._footer_message = "Beta updates are off. Close and open GD Quiet to use the stable version."
+                return self.get_state()
+            self._updating = True
+            try:
+                restart_through_launcher(launcher, os.getpid())
+            except Exception as exc:
+                self._updating = False
+                self._footer_message = f"Couldn't restart: {exc}"
+                return self.get_state()
+            self._footer_message = "Restarting as the stable version..."
+            threading.Thread(target=self._exit_for_update, daemon=True).start()
+            return self.get_state()
+        if self._is_beta_build:
+            return self.downgrade_to_stable()
+        self._footer_message = "Beta updates are off."
+        return self.get_state()
 
     def restart_for_beta_pack(self) -> dict[str, Any]:
         """Settings > Beta updates > Restart now: use the downloaded pack straight away."""

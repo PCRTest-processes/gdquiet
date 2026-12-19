@@ -1981,7 +1981,12 @@
                   <div><span>Do not disturb while muted</span><span class="sub-desc">Turns on Windows' Do not disturb while GD Quiet has you muted in a level, so no app's notifications pop up during a run (Discord, Windows, anything). They wait in the notification center, and it turns off again when you're unmuted. If you already had it on, it's left alone.</span><span class="sub-desc dnd-status" id="dnd-status" hidden>This version of Windows doesn't let GD Quiet switch Do not disturb.</span></div>
                   <button type="button" class="toggle" data-bool-key="dnd_while_muted" aria-label="Do not disturb while muted"></button>
                 </div>
-                <div class="row-btns"><button type="button" class="btn ghost sm" id="notify-test-btn">Send a test notification</button></div>
+                <details class="nt-recent" id="nt-recent">
+                  <summary>Recent notifications <span class="nt-count" id="nt-count" data-no-i18n></span></summary>
+                  <p class="nt-note">What GD Quiet told you, newest first, and why any of it didn't pop up.</p>
+                  <div class="nt-list" id="nt-list"></div>
+                </details>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="notify-test-btn">Send a test notification</button><button type="button" class="btn ghost sm" id="nt-clear" hidden>Clear the list</button></div>
               </div>
             </div>
             <div class="panel-group">
@@ -2071,6 +2076,28 @@
                 </div>
               </div>
             </div>
+            <div class="panel-group">
+              <div class="panel-title">Online backup</div>
+              <div class="panel pad bk" id="cb-panel">
+                <p class="sub-desc" id="cb-out">Sign in with Discord (Settings, Discord account) and your settings are kept in your account too, so a new PC can get them back. Your levels sync on their own.</p>
+                <div id="cb-in" hidden>
+                  <div class="togrow cb-tog"><div><span>Back up my settings online</span><span class="sub-desc">A minute after you change something. Sign-ins, passwords and audio devices stay on each PC.</span></div><button type="button" class="toggle" data-bool-key="cloud_settings_backup" aria-label="Back up my settings online"></button></div>
+                  <div class="dev-kvs cb-kvs">
+                    <div class="dev-kv"><span>This PC</span><b id="cb-status"></b></div>
+                    <div class="dev-kv"><span>Online copy</span><b id="cb-online"></b></div>
+                  </div>
+                  <div class="row-btns">
+                    <button type="button" class="btn ghost sm" id="cb-now">Back up now</button>
+                    <button type="button" class="btn ghost sm" id="cb-restore">Restore on this PC</button>
+                  </div>
+                  <p class="sub-desc cb-restore-note" id="cb-restore-note" hidden>Restoring puts your online settings on this PC (this PC's sign-ins, devices and levels stay) and restarts GD Quiet. What's here now is kept in a folder next to your settings.</p>
+                  <div class="bk-pending" id="cb-pending" hidden>
+                    <span>Your online settings will be put in the next time GD Quiet starts.</span>
+                    <button type="button" class="btn ghost sm" id="cb-undo">Don't restore them</button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="stack">
             <div class="panel-group">
@@ -2108,6 +2135,10 @@
                   <button type="button" class="btn sm" id="bt-restart">Restart now</button>
                 </div>
                 <p class="bt-note bad" id="bt-error" hidden></p>
+                <div class="row-btns bt-back" id="bt-back-row" hidden>
+                  <button type="button" class="btn ghost sm" id="bt-back">Go back to stable</button>
+                  <span class="bt-back-note" id="bt-back-note">Turns beta updates off and restarts GD Quiet as the stable version. Your settings and levels stay.</span>
+                </div>
               </div>
             </div>
 

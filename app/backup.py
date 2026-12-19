@@ -58,6 +58,49 @@ THIS_PC_KEYS = (
 )
 
 
+# Settings > Backup > Online backup (settings_cloud.py): the settings without this PC's
+# own (above) and without the levels, which sync on their own (level_sync.py).
+CLOUD_LEAVE_OUT = frozenset(THIS_PC_KEYS) | {"level_profiles"}
+PENDING_SETTINGS = "settings-restore-pending.json"
+
+
+def cloud_settings(cfg: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in cfg.items() if k not in CLOUD_LEAVE_OUT}
+
+
+def apply_pending_settings(data_dir: Path, log: Callable[[str], None] = lambda _m: None) -> bool:
+    """At startup, before anything is loaded: put in the online settings Restore set aside.
+    This PC's own settings and its levels are kept; config.json is copied first."""
+    pending = data_dir / PENDING_SETTINGS
+    if not pending.is_file():
+        return False
+    try:
+        data = json.loads(pending.read_text(encoding="utf-8"))
+        settings = data.get("settings") if isinstance(data, dict) else None
+        if not isinstance(settings, dict) or not settings:
+            raise ValueError("no settings in it")
+        current: dict[str, Any] = {}
+        path = data_dir / "config.json"
+        if path.is_file():
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                current = loaded
+            safety = data_dir / time.strftime("before-restore-%Y%m%d-%H%M%S")
+            safety.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, safety / "config.json")
+        merged = dict(current)
+        merged.update({k: v for k, v in settings.items() if isinstance(k, str) and k not in CLOUD_LEAVE_OUT})
+        _write_atomic(path, json.dumps(merged, indent=2, allow_nan=False).encode("utf-8"))
+        log(f"Restored {len(settings)} settings from the online backup")
+    except Exception as exc:
+        log(f"Online settings not restored: {exc}")
+        pending.replace(pending.with_name(pending.name + ".failed"))
+        return False
+    pending.unlink(missing_ok=True)
+    _prune_safety_copies(data_dir)
+    return True
+
+
 class BackupError(ValueError):
     """A file that isn't a GD Quiet backup, or a damaged one. The message is for players."""
 
@@ -246,7 +289,9 @@ def apply_pending_restore(data_dir: Path, log: Callable[[str], None] = lambda _m
     """At startup, before anything is loaded: apply a backup put aside by stage_restore.
 
     Returns True if one was applied. A backup that turns out to be unusable is
-    renamed (".failed") and nothing is changed."""
+    renamed (".failed") and nothing is changed. Online settings set aside by Restore
+    (apply_pending_settings) go in first."""
+    apply_pending_settings(data_dir, log)
     pending = data_dir / PENDING
     if not pending.is_file():
         return False

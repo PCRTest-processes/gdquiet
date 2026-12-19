@@ -34,6 +34,46 @@ function renderBackup(bk) {
   $("bk-pending").hidden = !bk.pending;
   $("bk-export").disabled = bkBusy || Boolean(bk.busy);
   $("bk-import").disabled = bkBusy;
+  renderCloudBackup(bk.cloud || {});
+}
+
+// Online backup (settings_cloud.py): only with the Discord sign-in.
+let cbRestoreArmed = null;
+let cbAsked = false;
+function cbWhen(iso) {
+  const t = Date.parse(iso || "");
+  if (!t) return "";
+  return new Date(t).toLocaleString(i18nLocale(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function renderCloudBackup(cb) {
+  const acct = (latestState && latestState.account) || {};
+  const signedIn = acct.status === "signed_in" && acct.user;
+  $("cb-out").hidden = Boolean(signedIn);
+  $("cb-in").hidden = !signedIn;
+  if (!signedIn) {
+    cbAsked = false;
+    return;
+  }
+  if (!cbAsked && !cb.online_checked && api() && api().cloud_check) {
+    cbAsked = true;
+    api().cloud_check();
+  }
+  const status = cb.status === "choose" ? "Waiting: restore your online settings, or Back up now to replace them with this PC's"
+    : cb.status === "off" ? "Not backing up (switched off)"
+    : cb.status === "saving" ? "Backing up..."
+    : cb.status === "error" ? `Couldn't back up: ${cb.message || "try again later"}`
+    : cb.saved_at ? `Backed up ${timeAgo(cb.saved_at)}`
+    : cb.status === "saved" ? "Up to date" : "Waiting to back up";
+  const st = $("cb-status");
+  if (st.textContent !== status) st.textContent = status;
+  st.className = cb.status === "error" ? "bad" : "";
+  const on = cb.online;
+  const online = on ? `${cbWhen(on.saved_at)}${on.app_version ? ` · GD Quiet ${on.app_version}` : ""}`
+    : cb.online_checked ? "None yet" : "Checking...";
+  if ($("cb-online").textContent !== online) $("cb-online").textContent = online;
+  $("cb-restore").disabled = !on || Boolean(cb.pending);
+  $("cb-pending").hidden = !cb.pending;
 }
 
 function bkShowConfirm(info) {
@@ -59,6 +99,38 @@ function bkShowConfirm(info) {
 }
 
 function backupBind() {
+  $("cb-now").addEventListener("click", async () => {
+    if (!api()) return;
+    await api().cloud_backup_now();
+    bkMsg("Backing up your settings...");
+  });
+  $("cb-restore").addEventListener("click", async () => {
+    const btn = $("cb-restore");
+    if (!cbRestoreArmed) {
+      btn.textContent = "Click again to restore and restart";
+      btn.classList.add("danger");
+      $("cb-restore-note").hidden = false;
+      cbRestoreArmed = setTimeout(() => {
+        cbRestoreArmed = null;
+        btn.textContent = "Restore on this PC";
+        btn.classList.remove("danger");
+        $("cb-restore-note").hidden = true;
+      }, 6000);
+      return;
+    }
+    clearTimeout(cbRestoreArmed);
+    cbRestoreArmed = null;
+    btn.disabled = true;
+    try {
+      const res = await api().cloud_restore();
+      if (res && !res.ok) bkMsg(res.error || "Couldn't restore.", "bad");
+      else if (res && res.restarting) bkMsg("Restarting to restore your settings...");
+    } catch (_) {}
+  });
+  $("cb-undo").addEventListener("click", async () => {
+    if (!api()) return;
+    await api().cloud_restore_cancel();
+  });
   $("bk-export").addEventListener("click", async () => {
     if (bkBusy || !api()) return;
     bkBusy = true;

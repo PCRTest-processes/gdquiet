@@ -34,8 +34,29 @@ class WebApi:
     def window_close(self) -> None:
         self._app.window_close()
 
+    def cloud_backup_now(self) -> dict[str, Any]:
+        return self._app.cloud_backup_now()
+
+    def cloud_restore(self) -> dict[str, Any]:
+        return self._app.cloud_restore()
+
+    def cloud_restore_cancel(self) -> dict[str, Any]:
+        return self._app.cloud_restore_cancel()
+
+    def cloud_check(self) -> dict[str, Any]:
+        return self._app.cloud_check()
+
+    def get_notifications(self) -> dict[str, Any]:
+        return self._app.get_notifications()
+
+    def clear_notifications(self) -> dict[str, Any]:
+        return self._app.clear_notifications()
+
     def get_beta_updates(self) -> dict[str, Any]:
         return self._app.get_beta_updates()
+
+    def beta_back_to_stable(self) -> dict[str, Any]:
+        return self._app.beta_back_to_stable()
 
     def restart_for_beta_pack(self) -> dict[str, Any]:
         return self._app.restart_for_beta_pack()

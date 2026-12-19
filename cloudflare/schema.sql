@@ -101,3 +101,9 @@ CREATE TABLE IF NOT EXISTS status_flags (
   message     TEXT NOT NULL,
   updated_at  INTEGER NOT NULL
 );
+
+-- Crash spikes (index.js crashSpike): who sent which crash on which version (7 days), and
+-- the crashes already posted to the status page (once each per version).
+CREATE TABLE IF NOT EXISTS crash_seen (signature TEXT NOT NULL, app_version TEXT NOT NULL, sender TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS crash_seen_by ON crash_seen (signature, app_version, created_at);
+CREATE TABLE IF NOT EXISTS crash_alerts (signature TEXT NOT NULL, app_version TEXT NOT NULL, created_at INTEGER NOT NULL, incident_id TEXT, PRIMARY KEY (signature, app_version));
