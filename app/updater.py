@@ -18,15 +18,13 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.3"
+APP_VERSION = "8.3.4"
 PATCH_NOTES = """
-- Smaller updates: from the next update on, GD Quiet downloads only what changed (often a few hundred KB instead of the whole ~70 MB app) while it's open, and uses it the next time it starts
-- Settings > Backup > Online backup: signed in with Discord, your settings are kept in your account too, so a new PC can get them back
-- Settings > Windows notifications > Recent notifications: what GD Quiet told you, and why anything didn't pop up
-- Settings > Beta updates: Go back to stable
-- Rules: Try it on each rule in the list shows what it would do right now, without doing it
-- Uses less CPU while Geometry Dash is closed
-- When something keeps waiting with Geometry Dash open, the Processing tab and GD Quiet's log say why
+- Online backup: a new PC never replaces your online settings when it couldn't look at them first, restoring keeps backing up afterwards, and switching Discord accounts keeps each account's copy apart
+- If an update ever keeps GD Quiet from starting, it's set aside after two tries and the whole app is downloaded instead
+- Rules: a hiccup checking for Geometry Dash no longer fires "Geometry Dash closes" and "opens"
+- Beta updates: Restart now uses the small update already downloaded
+- Restoring online settings keeps its own copy of your settings from before
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
