@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.2.10"
+APP_VERSION = "8.2.11"
 PATCH_NOTES = """
-- Beta updates: GD Quiet finds the small beta packs (8.2.9 couldn't, so betas still came as the whole app)
+- Levels: a run from the start of the level shows as starting at 0% (it said 0.03%, like a start position)
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
