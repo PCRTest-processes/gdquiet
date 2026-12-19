@@ -30,16 +30,19 @@ const HP3D = (() => {
   // ---------- models and colors ----------
 
   const MODELS = {
-    "sony-classic": { kind: "overear", label: "Over-ear (WH-1000XM3 / XM4 style)", style: "classic",
-      colors: { black: ["#1c1c1e", "#2b2b2d", "#8a8f98"], silver: ["#d9d4cb", "#c9c2b6", "#b38f5b"], blue: ["#1f2b45", "#25324f", "#a9b1c2"] } },
-    "sony-sleek": { kind: "overear", label: "Over-ear (WH-1000XM5 style)", style: "sleek",
-      colors: { black: ["#202022", "#2a2a2c", "#5b5e66"], silver: ["#e4e0d8", "#d4cfc5", "#a7a39b"], blue: ["#26324a", "#2c3955", "#6e7a93"] } },
-    "soundcore": { kind: "overear", label: "Over-ear (Life Q30 style)", style: "fork",
-      colors: { black: ["#18191b", "#232427", "#3e4148"], blue: ["#2a4d7a", "#1d2f4a", "#8aa6c9"], pink: ["#e8b8c0", "#d9a3ad", "#f3e3e6"] } },
-    "buds-round": { kind: "earbuds", label: "Earbuds (Galaxy Buds2 Pro style)", style: "round",
-      colors: { white: ["#eeeeec", "#f6f6f4", "#c9c9c4"], graphite: ["#45474d", "#55575d", "#6c6f77"], purple: ["#b7a6d6", "#cbbde6", "#8f80b0"] } },
-    "buds-disc": { kind: "earbuds", label: "Earbuds (WF-1000XM4 / XM5 style)", style: "disc",
-      colors: { black: ["#1d1d1f", "#2a2a2c", "#b08d57"], silver: ["#e2ddd3", "#f1ede6", "#b9a47f"] } },
+    // (Shaped after the real ones: Sony WH-1000XM4 and XM5, Soundcore Life Q30, Galaxy Buds2
+    // Pro, Sony WF-1000XM5. The third color is each one's accent: Sony's gold, Soundcore's
+    // rose gold, the WF-1000XM5's copper.)
+    "sony-classic": { kind: "overear", label: "Sony WH-1000XM4", style: "classic",
+      colors: { black: ["#1c1c1e", "#2b2b2d", "#b0844f"], silver: ["#d9d4cb", "#c9c2b6", "#b38f5b"], blue: ["#1f2b45", "#25324f", "#b08d5e"] } },
+    "sony-sleek": { kind: "overear", label: "Sony WH-1000XM5", style: "sleek",
+      colors: { black: ["#202022", "#2a2a2c", "#4a4c52"], silver: ["#e4e0d8", "#d4cfc5", "#bdb8af"], blue: ["#26324a", "#2c3955", "#3d4a66"] } },
+    "soundcore": { kind: "overear", label: "Soundcore Life Q30", style: "fork",
+      colors: { black: ["#18191b", "#232427", "#c9997f"], blue: ["#2a4d7a", "#1d2f4a", "#d6dbe3"], pink: ["#e8b8c0", "#d9a3ad", "#f3e3e6"] } },
+    "buds-round": { kind: "earbuds", label: "Samsung Galaxy Buds2 Pro", style: "round",
+      colors: { graphite: ["#3d3f44", "#4a4c52", "#2a2b2f"], white: ["#eeeeec", "#f6f6f4", "#d4d4cf"], purple: ["#b7a6d6", "#cbbde6", "#9d8fbc"] } },
+    "buds-disc": { kind: "earbuds", label: "Sony WF-1000XM5", style: "disc",
+      colors: { black: ["#1d1d1f", "#2a2a2c", "#b07a52"], silver: ["#e2ddd3", "#f1ede6", "#c2a67c"] } },
   };
 
   // ---------- loading three.js (only when the tab is opened) ----------
@@ -198,6 +201,7 @@ const HP3D = (() => {
       cloth: new T.MeshStandardMaterial({ color: 0x111215, roughness: 1, metalness: 0, side: T.DoubleSide }),
       clothInside: new T.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 1, metalness: 0, side: T.BackSide }),
       metal: new T.MeshPhysicalMaterial({ color: accent, roughness: 0.28, metalness: 1, envMapIntensity: 1.2 }),
+      steel: new T.MeshPhysicalMaterial({ color: 0x6d7179, roughness: 0.32, metalness: 1, envMapIntensity: 1.1 }),
       accent: new T.MeshPhysicalMaterial({ color: accent, roughness: 0.4, metalness: 0.6, clearcoat: 0.6, envMapIntensity: 1 }),
       button: new T.MeshPhysicalMaterial({ color: body, roughness: 0.35, metalness: 0.1, clearcoat: 0.8, emissive: new T.Color(0x000000) }),
       gloss: new T.MeshPhysicalMaterial({ color: body, roughness: 0.18, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.3 }),
@@ -312,6 +316,33 @@ const HP3D = (() => {
     return ringTex;
   }
 
+  // A printed mark (a logo's lettering, an emblem) on a transparent plane, w x h.
+  function printed(draw, w, h, px = 512) {
+    const T = three;
+    const c = document.createElement("canvas");
+    c.width = px;
+    c.height = Math.round(px * h / w);
+    draw(c.getContext("2d"), c.width, c.height);
+    const tex = new T.CanvasTexture(c);
+    tex.encoding = T.sRGBEncoding;
+    tex.anisotropy = 4;
+    // (A little light of its own: printed metallic ink went black under the studio lights.)
+    const mat = new T.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: new T.Color(0xffffff), emissiveIntensity: 0.5,
+      transparent: true, roughness: 0.45, metalness: 0.25, depthWrite: false });
+    return new T.Mesh(new T.PlaneGeometry(w, h), mat);
+  }
+
+  function lettering(text, color, w, h, weight = 700) {
+    return printed((g, cw, ch) => {
+      g.fillStyle = color;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.font = `${weight} ${Math.round(ch * 0.78)}px "Segoe UI", Arial, sans-serif`;
+      if ("letterSpacing" in g) g.letterSpacing = `${Math.round(ch * 0.08)}px`;
+      g.fillText(text, cw / 2, ch / 2 + ch * 0.04);
+    }, w, h);
+  }
+
   function mesh(geo, mat, name) {
     const m = new three.Mesh(geo, mat);
     if (name) m.name = name;
@@ -372,6 +403,39 @@ const HP3D = (() => {
       hole.lookAt(hole.position.clone().add(new T.Vector3(-1, 0, 0)));
       g.add(hole);
     }
+    if (style === "classic") {
+      // The gold microphone slit on the front of each cup's outer face.
+      const slit = mesh(new T.CapsuleGeometry(0.12, 0.55, 6, 12), m.metal, "mic");
+      slit.scale.set(1, 1, 0.35);
+      const a = Math.PI * 0.32, r = R * 0.5;
+      slit.position.set(0.07, Math.cos(a) * r * oval, Math.sin(a) * r);
+      slit.rotation.set(0, Math.PI / 2, -0.5);
+      g.add(slit);
+    }
+    if (style === "fork") {
+      // A round face plate with the emblem (a ring and a stroke), in the accent color.
+      const plate = mesh(new T.CylinderGeometry(R * 0.6, R * 0.62, 0.14, 64), m.gloss, "plate");
+      plate.rotation.z = Math.PI / 2;
+      plate.scale.set(1, 1, 1);
+      plate.position.x = -0.04;
+      g.add(plate);
+      const accent = "#" + m.metal.color.getHexString();
+      const mark = printed((c, cw, ch) => {
+        c.strokeStyle = accent;
+        c.lineCap = "round";
+        c.lineWidth = cw * 0.06;
+        c.beginPath();
+        c.arc(cw * 0.47, ch * 0.56, cw * 0.17, 0, Math.PI * 2);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(cw * 0.5, ch * 0.24);
+        c.lineTo(cw * 0.78, ch * 0.2);
+        c.stroke();
+      }, 1.5, 1.5, 256);
+      mark.position.x = -0.13;
+      mark.rotation.y = -Math.PI / 2;
+      g.add(mark);
+    }
     if (side === "right") g.scale.x = -1;
     return g;
   }
@@ -389,8 +453,8 @@ const HP3D = (() => {
     const T = three;
     const style = def.style;
     const g = new T.Group();
-    const P = style === "sleek" ? { R: 3.35, depth: 2.6, oval: 1.28, cushion: 0.85, gap: 8.0 }
-      : style === "fork" ? { R: 3.75, depth: 2.7, oval: 1.2, cushion: 1.0, gap: 8.7 }
+    const P = style === "sleek" ? { R: 3.4, depth: 2.6, oval: 1.17, cushion: 0.85, gap: 8.0 }
+      : style === "fork" ? { R: 3.8, depth: 2.7, oval: 1.06, cushion: 1.0, gap: 8.7 }
         : { R: 3.55, depth: 2.4, oval: 1.18, cushion: 0.9, gap: 8.3 };
     const cupTop = P.R * P.oval;
     const parts = { swivel: {} };
@@ -438,13 +502,17 @@ const HP3D = (() => {
       const x = sign * xEnd;
       if (style === "sleek") {
         // a thin rod into a small hinge on top of the cup
-        const rod = mesh(new T.CylinderGeometry(0.16, 0.16, yEnd - cupTop + 1.4, 18), m.metal, "slider");
+        const rod = mesh(new T.CylinderGeometry(0.16, 0.16, yEnd - cupTop + 1.4, 18), m.steel, "slider");
         rod.position.set(x - sign * 0.05, (yEnd + cupTop) / 2 + 0.6, 0);
         const cap = mesh(new T.CapsuleGeometry(0.42, 1.8, 6, 16), m.matte, "band-end");
         cap.rotation.x = Math.PI / 2;
         cap.position.set(x - sign * 0.05, yEnd + 0.15, 0);
         g.add(cap);
         g.add(rod);
+        const logo = lettering("SONY", "#" + m.accent.color.getHexString(), 1.4, 0.36, 600);
+        logo.position.set(x - sign * 0.05 + sign * 0.44 * Math.cos(0.6), yEnd + 0.15, 0.44 * Math.sin(0.6));
+        logo.rotation.y = sign * Math.PI / 2 - sign * 0.6;
+        g.add(logo);
         const hinge = mesh(new T.CapsuleGeometry(0.34, 0.9, 6, 16), m.matte, "hinge");
         hinge.rotation.x = Math.PI / 2;
         hinge.position.set(-sign * 0.05, cupTop + 0.15, 0);
@@ -458,24 +526,30 @@ const HP3D = (() => {
           new T.Vector3(0, cupTop + 0.9, P.R * 0.55), new T.Vector3(0, cupTop * 0.7, P.R + 0.3), new T.Vector3(0, 0.1, P.R + 0.25),
         ]);
         const forkGeo = new T.TubeGeometry(fork, 96, 0.34, 14, false);
-        parts.swivel[side].add(mesh(forkGeo, m.metal, "fork"));
-        const stem = mesh(new T.CylinderGeometry(0.42, 0.42, yEnd - cupTop - 0.4, 18), m.metal, "slider");
+        parts.swivel[side].add(mesh(forkGeo, m.shell, "fork"));
+        const stem = mesh(new T.CylinderGeometry(0.42, 0.42, yEnd - cupTop - 0.4, 18), m.steel, "slider");
         stem.position.set(x, (yEnd + cupTop) / 2 + 1.0, 0);
         g.add(stem);
         [-1, 1].forEach((zs) => {
-          const pin = mesh(new T.CylinderGeometry(0.36, 0.36, 0.7, 16), m.accent);
+          const pin = mesh(new T.CylinderGeometry(0.36, 0.36, 0.7, 16), m.shell);
           pin.rotation.z = Math.PI / 2;
           pin.position.set(sign * 0.05, 0.1, zs * (P.R + 0.25));
           parts.swivel[side].add(pin);
         });
       } else {
         // a flat metal slider into a yoke that holds the cup at its top
-        const slide = mesh(roundedBox(0.34, yEnd - cupTop + 1.6, 1.3, 0.14), m.metal, "slider");
+        const slide = mesh(roundedBox(0.34, yEnd - cupTop + 1.6, 1.3, 0.14), m.steel, "slider");
         slide.position.set(x, (yEnd + cupTop) / 2 + 0.75, 0);
         const cap = mesh(roundedBox(1.25, 1.1, 3.25, 0.4), m.shell, "band-end");
         cap.position.set(x, yEnd + 0.25, 0);
+        cap.rotation.y = -sign * 0.5;   // (turned toward you a little, like the cups)
         g.add(cap);
         g.add(slide);
+        const logo = lettering("SONY", "#" + m.metal.color.getHexString(), 2.3, 0.62);
+        const out = 0.625 + 0.32 + 0.012;   // (half its width plus its rounded edge: roundedBox grows by the bevel)
+        logo.position.set(x + sign * out * Math.cos(0.5), yEnd + 0.25, out * Math.sin(0.5));
+        logo.rotation.y = sign * Math.PI / 2 - sign * 0.5;
+        g.add(logo);
         const yoke = mesh(new T.CapsuleGeometry(0.42, 1.6, 6, 16), m.shell, "hinge");
         yoke.rotation.x = Math.PI / 2;
         yoke.position.set(-sign * 0.1, cupTop + 0.05, 0);
@@ -506,8 +580,9 @@ const HP3D = (() => {
     left.add(led);
     parts.led = led;
 
-    // Touch panel: the outer face of the right cup.
+    // Touch panel: the outer face of the right cup (the Life Q30 has buttons instead).
     const right = parts.right;
+    if (style !== "fork") {
     const panelGeo = new T.CircleGeometry(P.R * (style === "sleek" ? 0.7 : 0.74), 64);
     // A satin panel with fine rings, a shade off the shell (not a mirror).
     const panelMat = m.shell.clone();
@@ -521,6 +596,7 @@ const HP3D = (() => {
     touch.scale.set(1, P.oval, 1);
     touch.position.x = -0.02;
     right.add(touch);
+    }
 
     parts.waveAnchors = [
       { side: "left", R: P.R, oval: P.oval, depth: P.depth },
@@ -536,29 +612,33 @@ const HP3D = (() => {
     const T = three;
     const g = new T.Group();
     if (def.style === "disc") {
-      const body = mesh(new T.SphereGeometry(1.05, 40, 28), m.shell, "body");
-      body.scale.set(0.95, 1, 0.9);
+      // WF-1000XM5: a small rounded glossy bud with a matte, gently domed touch face.
+      const body = mesh(new T.SphereGeometry(1.0, 48, 32), m.gloss, "body");
+      body.scale.set(1, 0.96, 0.86);
       g.add(body);
       const face = control(`tap-${side}`, side === "left" ? "Left earbud: tap for the next noise mode" : "Right earbud: tap (music; GD Quiet doesn't use it)",
-        new T.CylinderGeometry(0.98, 0.98, 0.32, 48), m.gloss, new T.Vector3(0, 0, 1));
+        new T.SphereGeometry(1.0, 48, 20, 0, Math.PI * 2, 0, Math.PI * 0.3), m.matte, new T.Vector3(0, 0, 1));
+      // (The bud's own front cap, a hair bigger: flush with it. Built around +y, turned to face you.)
       face.rotation.x = Math.PI / 2;
-      face.position.z = 0.78;
+      face.scale.set(1.008, 0.86 * 1.008, 0.96 * 1.008);
       g.add(face);
-      const ring = mesh(new T.TorusGeometry(0.98, 0.06, 10, 48), m.accent);
-      ring.position.z = 0.93;
-      g.add(ring);
-      const mic = mesh(new T.CircleGeometry(0.12, 16), m.accent);
-      mic.position.set(0.45, 0.45, 0.945);
+      // The copper microphone dot on the glossy edge, near the top.
+      const mx = side === "left" ? 0.46 : -0.46, my = 0.52;
+      const mz = 0.86 * Math.sqrt(Math.max(0, 1 - mx * mx - (my / 0.96) ** 2));
+      const mic = mesh(new T.CircleGeometry(0.13, 24), m.metal, "mic");
+      mic.position.set(mx * 1.01, my * 1.01, mz * 1.01);
+      mic.lookAt(mic.position.clone().add(new T.Vector3(mx, my / 0.92, mz / 0.74)));
       g.add(mic);
     } else {
       const body = mesh(new T.SphereGeometry(1.0, 40, 28), m.shell, "body");
       body.scale.set(1.08, 0.92, 0.78);
       g.add(body);
+      // Galaxy Buds2 Pro: a glossy bean with a flat-ish matte touch area on the outside.
+      body.material = m.gloss;
       const face = control(`tap-${side}`, side === "left" ? "Left earbud: touch and hold for the next noise mode" : "Right earbud: tap (music; GD Quiet doesn't use it)",
-        new T.SphereGeometry(0.86, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.32), m.gloss, new T.Vector3(0, 0, 1));
+        new T.SphereGeometry(1.0, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.27), m.matte, new T.Vector3(0, 0, 1));
       face.rotation.x = Math.PI / 2;
-      face.scale.set(1.08, 1, 0.92);
-      face.position.z = 0.02;
+      face.scale.set(1.08 * 1.008, 0.78 * 1.008, 0.92 * 1.008);
       g.add(face);
       const mic = mesh(new T.CircleGeometry(0.09, 14), m.dark);
       mic.position.set(-0.55, 0.42, 0.62);
@@ -583,19 +663,25 @@ const HP3D = (() => {
     const parts = {};
     // The case, open, behind the buds.
     const caseGroup = new T.Group();
-    const w = def.style === "disc" ? 6.4 : 5.6, h = def.style === "disc" ? 2.5 : 2.7, d = def.style === "disc" ? 3.3 : 5.2;
-    const base = control("case", "Charging case: battery", roundedBox(w, h, d, def.style === "disc" ? 1.2 : 1.5), m.matte, new T.Vector3(0, 0, 1));
+    const disc = def.style === "disc";
+    const w = disc ? 6.6 : 5.2, h = disc ? 2.4 : 2.7, d = disc ? 3.5 : 5.0;
+    const cr = disc ? 1.18 : 1.35;
+    const base = control("case", "Charging case: battery", roundedBox(w, h, d, cr), m.matte, new T.Vector3(0, 0, 1));
     caseGroup.add(base);
     const lid = new T.Group();
-    const lidMesh = mesh(roundedBox(w, h * 0.62, d, def.style === "disc" ? 1.2 : 1.5), m.matte, "lid");
+    const lidMesh = mesh(roundedBox(w, h * 0.62, d, disc ? 1.1 : cr), m.matte, "lid");
     lidMesh.position.set(0, h * 0.31, d / 2);
     lid.add(lidMesh);
     lid.position.set(0, h / 2, -d / 2);
     lid.rotation.x = -1.95;
     caseGroup.add(lid);
-    const well = mesh(roundedBox(w * 0.84, 0.1, d * 0.7, 0.05), m.accent);
-    well.position.y = h / 2 + 0.01;
-    caseGroup.add(well);
+    // The two wells the buds sit in.
+    [-1, 1].forEach((sx) => {
+      const well = mesh(new T.CylinderGeometry(disc ? 0.9 : 0.95, disc ? 0.9 : 0.95, 0.06, 40), m.dark);
+      well.scale.set(1, 1, disc ? 1 : 1.22);
+      well.position.set(sx * w * 0.22, h / 2 + 0.01, disc ? 0 : 0.15);
+      caseGroup.add(well);
+    });
     const caseLed = mesh(new T.SphereGeometry(0.08, 10, 8), m.led.clone(), "led");
     caseLed.position.set(0, -h * 0.05, d / 2 + 0.02);
     caseGroup.add(caseLed);
