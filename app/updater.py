@@ -18,8 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.0-beta.9"
+APP_VERSION = "8.4.0-beta.1"
 PATCH_NOTES = """
+- With Geometry Dash closed, the sidebar says "Game closed" (with no leftover %), and the Overview shows whether Geometry Dash is running (also in 8.3.2)
+- Betas are now 8.4.0-beta.N, on top of stable 8.3.2
 - Levels: a run from the start of the level shows as starting at 0% (it said 0.03%, like a start position) (also in 8.2.11)
 - The first beta that comes as a small beta pack (about half a MB) on top of stable 8.2.11, instead of the whole app
 - Beta updates: GD Quiet finds the small beta packs (beta.7 couldn't, so betas still came as the whole app). From the next beta on, beta updates are about half a MB (also in 8.2.10)
