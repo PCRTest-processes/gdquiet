@@ -109,6 +109,8 @@ class RunStats:
         for r in raw.get("runs") or []:
             if isinstance(r, list) and len(r) >= 2:
                 start, end = _pct(r[0]), _pct(r[1])
+                if start is not None and start <= FULL_START:
+                    start = 0.0   # from the start (saved before 8.2.11 as the first % read)
                 if start is not None and end is not None and end >= start:
                     t = r[2] if len(r) >= 3 else None
                     if isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t) and t > 0:
@@ -158,6 +160,10 @@ class RunStats:
             e, completed = 100.0, True
         if not completed and e - s < 0.05:
             return   # died straight away where it started: not a run worth a row
+        if s <= FULL_START:
+            # From the start: the first % read after a respawn is often a hair past 0
+            # (0.03%), and "Last run 0.03% → 15%" looked like a start position.
+            s = 0.0
         with self._lock:
             level = self._levels.get(key)
             if level is None:
