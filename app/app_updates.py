@@ -134,7 +134,9 @@ class UpdatesMixin(AppPart):
             self._refresh_latest_stable_locked()
             if include_pre:
                 try:
-                    self._beta_pack_for(info)   # (a beta pack instead of the whole app: app_betas.py)
+                    # (A beta pack instead of the whole app: app_betas.py.)
+                    if self._beta_pack_for(info):
+                        info.update_available = False   # its pack is for an older stable: wait for the next beta
                 except Exception as exc:
                     log().info("Beta pack check failed: %s", exc)
             else:
