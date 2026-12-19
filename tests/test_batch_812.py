@@ -53,7 +53,7 @@ class SharedGameSearchTests(unittest.TestCase):
             self.assertIsNone(memory_reader.find_game_pid("GeometryDash.exe"))
             running.append("GeometryDash.exe")
             self.assertIsNone(memory_reader.find_game_pid("GeometryDash.exe"))   # (within the moment)
-            time.sleep(0.06)
+            time.sleep(0.25)   # (well past it: Windows' clock ticks every ~16 ms)
             self.assertEqual(memory_reader.find_game_pid("GeometryDash.exe"), 7)
 
     def test_a_reader_with_the_game_closed_doesnt_search_every_pass(self) -> None:
