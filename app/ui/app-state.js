@@ -20,9 +20,9 @@ function applyState(state) {
   const wHead = $("watcher-head");
   const wantHeadCls = "watcher-head " + (status.code || "watching");
   if (wHead.className !== wantHeadCls) wHead.className = wantHeadCls;
-  const rawHead = status.headline || "Watching";
+  const rawHead = status.code === "closed" ? "Game closed" : status.headline || "Watching";
   $("watcher-state-txt").textContent = rawHead.charAt(0).toUpperCase() + rawHead.slice(1).toLowerCase();
-  if (Date.now() - liveAt > 600) renderLivePct(reading.percent);
+  if (Date.now() - liveAt > 600) renderLivePct(status.code === "closed" ? null : reading.percent);
   $("watcher-sub").textContent = status.sub || "Waiting for a run";
 
   const ownLevel = state.level_label || {};
@@ -211,6 +211,11 @@ function applyState(state) {
   } else {
     deafenSetup.textContent = "Off";
   }
+  const gameEl = $("ov-setup-game");
+  const gameOpen = status.game_open;
+  const gameTxt = gameOpen === true ? "Running" : gameOpen === false ? "Closed" : "Checking...";
+  if (gameEl.textContent !== gameTxt) gameEl.textContent = gameTxt;
+  gameEl.className = gameOpen === true ? "ok" : gameOpen === false ? "off" : "";
   $("ov-setup-capture").textContent = `${state.capture_short || "Auto"} · ${cfg.target_process || "geometrydash.exe"}`;
   $("ov-level-profile").textContent = state.active_level_profile || "No level detected yet";
   $("ov-level-status").textContent = state.level_detection_status || "";
