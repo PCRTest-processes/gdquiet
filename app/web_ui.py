@@ -761,6 +761,8 @@ class GDQuietWebApp(
             st_code, st_head = "muted", "MUTED"
         elif apps_ducked:
             st_code, st_head = "ducking", "DUCKING"
+        elif self._game_open() is False:
+            st_code, st_head = "closed", "GAME CLOSED"
         else:
             st_code, st_head = "watching", "WATCHING"
 
@@ -774,6 +776,8 @@ class GDQuietWebApp(
             st_sub = "Apps: Ducked"
         elif not cfg_copy.get("watch_enabled", True):
             st_sub = "Waiting for a run"
+        elif st_code == "closed":
+            st_sub = "Open Geometry Dash to start"
         else:
             st_sub = "Audio & Discord: Clear"
 
@@ -885,6 +889,7 @@ class GDQuietWebApp(
                 "code": st_code,
                 "headline": st_head,
                 "sub": st_sub,
+                "game_open": self._game_open(),
                 "deafened_by_us": deafened,
             },
             "reading": reading_dict,
@@ -1427,6 +1432,13 @@ class GDQuietWebApp(
 
     LIVE_HOLD_S = 0.6
 
+    def _game_open(self) -> bool | None:
+        """Geometry Dash (the app GD Quiet watches) is running: True, False, or None when not
+        checked yet. Checked every few seconds with the rules (app_rules.py: game.open)."""
+        edges = getattr(self, "_rule_edges", None)
+        value = edges.get("game") if isinstance(edges, dict) else None
+        return value if isinstance(value, bool) else None
+
     def get_live(self) -> dict[str, Any]:
         """Just the live %, for the UI's fast refresh (the full state is ~17 KB).
         A gap shorter than LIVE_HOLD_S keeps showing the last value instead of "--"."""
@@ -1435,6 +1447,8 @@ class GDQuietWebApp(
         pct = reading.percent if reading is not None else None
         if pct is None and time.monotonic() - getattr(self, "_last_percent_seen_at", 0.0) < self.LIVE_HOLD_S:
             pct = getattr(self, "_last_percent_value", None)
+        if self._game_open() is False:
+            pct = None   # (closed: not the last % it read before it closed)
         return {"percent": pct, "hidden": self._window_hidden()}
 
     WINDOW_CHECK_S = 0.5
