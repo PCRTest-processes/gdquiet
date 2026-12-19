@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.2.11"
+APP_VERSION = "8.3.2"
 PATCH_NOTES = """
-- Levels: a run from the start of the level shows as starting at 0% (it said 0.03%, like a start position)
+- With Geometry Dash closed, the sidebar says "Game closed" (with no leftover %), and the Overview shows whether Geometry Dash is running
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
