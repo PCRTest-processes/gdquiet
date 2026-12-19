@@ -141,6 +141,10 @@ class UpdatesMixin(AppPart):
                     log().info("Beta pack check failed: %s", exc)
             else:
                 self._pending_pack = None
+                try:
+                    self._stable_patch_for(info)   # (an update pack instead of the whole app: app_betas.py)
+                except Exception as exc:
+                    log().info("Update pack check failed: %s", exc)
             if info.update_available:
                 self._pending_update = info
                 self._notify_update(str(info.latest_version))
@@ -234,7 +238,7 @@ class UpdatesMixin(AppPart):
 
         A beta with a beta pack installs as the stable app plus the pack (app_betas.py).
         """
-        if self._install_pack(info, restore_btn_text):
+        if self._install_patch(info, restore_btn_text) or self._install_pack(info, restore_btn_text):
             return
         launcher = launcher_path()
         if launcher is not None:

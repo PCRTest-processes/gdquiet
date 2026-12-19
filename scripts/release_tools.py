@@ -10,6 +10,11 @@
       downloads) and dist/bundled/ (the app copy inside the installer), each
       with a version.txt.
 
+  python scripts/release_tools.py patch-pack VERSION BASE_TAG OUT_DIR
+      A stable update pack: what changed since the stable release BASE_TAG, for
+      people with that version installed (OUT_DIR/GDQuiet-Patch-<base>.zip). Exits 3
+      if it can't be one (the launcher or the start-up file changed).
+
   python scripts/release_tools.py bake-version TAG
       Writes the release's version into app/updater.py (APP_VERSION) and
       app/beta_overlay.py (BUILD_VERSION) before the build.
@@ -161,7 +166,15 @@ def _features(updater_text: str) -> list[str]:
             if line.strip().startswith("- Beta:")]
 
 
-def beta_pack(version: str, base_tag: str, out: Path) -> Path:
+def _notes(updater_text: str) -> list[str]:
+    match = re.search(r'PATCH_NOTES = """(.*?)"""', updater_text, re.S)
+    return [line.strip()[2:].strip() for line in (match.group(1) if match else "").splitlines()
+            if line.strip().startswith("- ")][:20]
+
+
+def beta_pack(version: str, base_tag: str, out: Path, kind: str = "beta") -> Path:
+    """A beta pack (kind "beta"), or a stable update pack (kind "patch": the newest stable
+    for people who have BASE_TAG installed)."""
     base = base_tag.lstrip("vV")
     pack = out / "pack"
     shutil.rmtree(out, ignore_errors=True)
@@ -173,6 +186,8 @@ def beta_pack(version: str, base_tag: str, out: Path) -> Path:
     removed_ui: list[str] = []
     wanted: dict[str, Path] = {}
     for status, path in changes:
+        if path in PACK_SKIP and kind == "patch":
+            raise CantPack(f"{path} changed (the launcher only updates with the whole app)")
         if path in PACK_SKIP or path.startswith("app/__pycache__/"):
             continue
         if path in PACK_NEVER:
@@ -207,23 +222,25 @@ def beta_pack(version: str, base_tag: str, out: Path) -> Path:
         data = (pack / rel).read_bytes()
         files[rel] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
     full = ROOT / "dist" / "GDQuiet-App.zip"
+    notes = (ROOT / "app" / "updater.py").read_text(encoding="utf-8")
     manifest = {
         "format": 1,
+        "kind": kind,
         "version": version,
         "base": base,
-        "features": _features((ROOT / "app" / "updater.py").read_text(encoding="utf-8")),
+        "features": _features(notes) if kind == "beta" else _notes(notes),
         "files": files,
         "removed_ui": sorted(removed_ui),
         "full_size": full.stat().st_size if full.is_file() else 0,
     }
     (pack / "beta.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
-    zip_path = out / f"GDQuiet-Beta-{base}.zip"
+    zip_path = out / (f"GDQuiet-Beta-{base}.zip" if kind == "beta" else f"GDQuiet-Patch-{base}.zip")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for path in sorted(pack.rglob("*")):
             if path.is_file():
                 zf.write(path, path.relative_to(pack).as_posix())
     total = sum(f["size"] for f in files.values())
-    print(f"Beta pack {version} on {base}: {len(files)} files, {total // 1024} KB "
+    print(f"{'Beta pack' if kind == 'beta' else 'Update pack'} {version} on {base}: {len(files)} files, {total // 1024} KB "
           f"({zip_path.stat().st_size // 1024} KB zipped)")
     return zip_path
 
@@ -235,11 +252,12 @@ if __name__ == "__main__":
         package(sys.argv[2].lstrip("vV"))
     elif sys.argv[1:2] == ["bake-version"] and len(sys.argv) == 3:
         bake_version(sys.argv[2])
-    elif sys.argv[1:2] == ["beta-pack"] and len(sys.argv) == 5:
+    elif sys.argv[1:2] in (["beta-pack"], ["patch-pack"]) and len(sys.argv) == 5:
+        kind = "beta" if sys.argv[1] == "beta-pack" else "patch"
         try:
-            beta_pack(sys.argv[2].lstrip("vV"), sys.argv[3], Path(sys.argv[4]))
+            beta_pack(sys.argv[2].lstrip("vV"), sys.argv[3], Path(sys.argv[4]), kind=kind)
         except CantPack as exc:
-            print(f"No beta pack: {exc}")
+            print(f"No {'beta' if kind == 'beta' else 'update'} pack: {exc}")
             raise SystemExit(3)
     else:
         raise SystemExit(__doc__)

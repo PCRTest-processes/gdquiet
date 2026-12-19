@@ -42,6 +42,7 @@ function showPage(page) {
   if (page === "overview") ovlLoop();
   if (page === "deafen") dappFillLoop();
   if (page === "rules" || page === "settings") balanceShown();
+  if (page === "settings") ntLoad();   // (Recent notifications: its count)
   navRender();
   if (page === "betas") betasLoop();
   if (page === "dev") {

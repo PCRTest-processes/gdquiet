@@ -1261,6 +1261,14 @@ class ScreenPercentWatcher:
             reader_failed = True
         else:
             reader_failed = False
+        stuck = getattr(self, "_level_stuck", None)
+        if stuck is None:
+            from diagnostics import StuckWatch
+
+            stuck = self._level_stuck = StuckWatch("Level detection (game memory)")
+        # Waiting with the game open (not in the menus, not closed): written in the log after 30 s.
+        stuck.update(info is None and not reader_failed and reader.status == "unavailable" and getattr(reader, "_pid", None) is not None,
+                     getattr(reader, "message", ""))
         if info is None:
             self.memory_level_info = self.memory_level_label = None
             if not reader_failed and reader.status == "menu":

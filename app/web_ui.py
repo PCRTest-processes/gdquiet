@@ -26,6 +26,7 @@ from diagnostics import (build_report, had_hard_crash, install_crash_logging, lo
                          setup_logging, take_pending_crashes)
 from difficulty_icons import DifficultyIcons
 from dnd import DndSwitch
+from settings_cloud import SettingsCloud
 from heart_rate import CLIENT_ID as PULSOID_CLIENT_ID, KEYS_PAGE as PULSOID_KEYS_PAGE
 from heart_rate import DeviceLogin, HeartRateMonitor, HeartRateStore, NotReady, PulsoidError, check_widget_url, scan_heart_monitors, validate_token
 from level_lookup import LevelLookup
@@ -341,7 +342,9 @@ class GDQuietWebApp(
         self._updating = False
         # Beta packs (app_betas.py): one found by the update check, a download running, the
         # last problem, and the release list Settings > Beta updates shows.
+        self._notify_log_lock = threading.Lock()   # (Recent notifications: app_notify.py)
         self._pending_pack: dict[str, Any] | None = None
+        self._pending_patch: dict[str, Any] | None = None   # (a stable update pack: app_betas.py)
         self._pack_lock = threading.Lock()
         self._pack_busy = ""
         self._pack_error = ""
@@ -388,6 +391,8 @@ class GDQuietWebApp(
             self.auth, app_data_dir(), self._get_level_profiles, self._replace_level_profiles,
             get_profiles_ref=self._level_profiles_ref,
         )
+        # Settings > Backup > Online backup (settings_cloud.py): the settings, saved online.
+        self.settings_cloud = SettingsCloud(self.auth, app_data_dir(), self._snapshot_cfg, APP_VERSION)
 
         # "Share lag stats" (off until turned on, see _stats_loop): before the screen
         # watcher starts, since every reading is noted for it.
@@ -470,6 +475,7 @@ class GDQuietWebApp(
         )
         self.watcher.start()
         self.level_sync.start()
+        self.settings_cloud.start()
         self.perf = PerformanceMonitor(app_data_dir() / "performance.json", self._perf_context)
         self.perf.start()
         threading.Thread(target=self._stats_loop, daemon=True, name="GDQuiet-LagStats").start()
@@ -1589,6 +1595,7 @@ class GDQuietWebApp(
             pass
         try:
             self.level_sync.stop()
+            self.settings_cloud.stop()
         except Exception:
             pass
         try:

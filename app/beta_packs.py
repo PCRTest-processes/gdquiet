@@ -19,6 +19,7 @@ from typing import Any, Callable
 import beta_overlay
 
 PACK_RE = re.compile(r"^GDQuiet-Beta-(\d+(?:\.\d+)*)\.zip$")
+PATCH_RE = re.compile(r"^GDQuiet-Patch-(\d+(?:\.\d+)*)\.zip$")
 DOWNLOAD_PREFIX = "https://github.com/PCRTest-processes/gdquiet/releases/download/"
 MAX_PACK_BYTES = 60 * 1024 * 1024
 APP_ASSET = "GDQuiet-App.zip"
@@ -28,17 +29,18 @@ class PackError(RuntimeError):
     pass
 
 
-def pack_asset(release: Any) -> dict[str, Any] | None:
-    """A release's beta pack: {"base", "url", "sha256", "size", "name"} (None: it has none,
-    or it can't be checked)."""
+def pack_asset(release: Any, pattern: Any = None, base: str = "") -> dict[str, Any] | None:
+    """A release's beta pack (or, with PATCH_RE and `base`, its update pack for that
+    installed version): {"base", "url", "sha256", "size", "name"} (None: it has none, or it
+    can't be checked)."""
     if not isinstance(release, dict):
         return None
     for asset in release.get("assets") or []:
         if not isinstance(asset, dict):
             continue
         name = str(asset.get("name") or "")
-        match = PACK_RE.match(name)
-        if not match:
+        match = (pattern or PACK_RE).match(name)
+        if not match or (base and match.group(1) != base):
             continue
         digest = str(asset.get("digest") or "")
         url = str(asset.get("browser_download_url") or "")
@@ -91,11 +93,17 @@ def download(pack: dict[str, Any], dest: Path, progress: Callable[[int, int], No
         raise PackError(f"Couldn't download the beta pack: {exc}") from exc
 
 
-def stage(zip_path: Path, version: str, base: str, root: Path | None = None) -> dict[str, Any]:
-    """Unpack a downloaded pack into beta.next (used from the next start). Returns its
-    beta.json. Raises PackError (nothing is left behind)."""
+def patch_asset(release: Any, built: str) -> dict[str, Any] | None:
+    """A stable release's update pack for the installed version `built`, if it has one."""
+    return pack_asset(release, PATCH_RE, built) if built else None
+
+
+def stage(zip_path: Path, version: str, base: str, root: Path | None = None, kind: str = "beta") -> dict[str, Any]:
+    """Unpack a downloaded pack into beta.next (an update pack: patch.next), used from the
+    next start. Returns its beta.json. Raises PackError (nothing is left behind)."""
     root = root or beta_overlay.data_dir()
-    tmp = root / "beta.next.tmp"
+    next_name = beta_overlay.NEXT_DIR if kind == "beta" else beta_overlay.PATCH_NEXT_DIR
+    tmp = root / (next_name + ".tmp")
     shutil.rmtree(tmp, ignore_errors=True)
     try:
         tmp.mkdir(parents=True)
@@ -110,7 +118,9 @@ def stage(zip_path: Path, version: str, base: str, root: Path | None = None) -> 
             raise PackError(why)
         if str(manifest.get("version") or "") != version:
             raise PackError("The beta pack's version doesn't match its release.")
-        nxt = root / beta_overlay.NEXT_DIR
+        if manifest.get("kind", "beta") != kind:
+            raise PackError("That isn't the kind of pack its name says.")
+        nxt = root / next_name
         shutil.rmtree(nxt, ignore_errors=True)
         tmp.rename(nxt)
         return manifest
@@ -122,9 +132,10 @@ def stage(zip_path: Path, version: str, base: str, root: Path | None = None) -> 
         raise PackError(f"Couldn't unpack the beta pack: {exc}") from exc
 
 
-def staged(root: Path | None = None) -> dict[str, Any] | None:
+def staged(root: Path | None = None, kind: str = "beta") -> dict[str, Any] | None:
     """The beta.json of a pack waiting for the next start, if any."""
-    return beta_overlay.read_manifest((root or beta_overlay.data_dir()) / beta_overlay.NEXT_DIR)
+    name = beta_overlay.NEXT_DIR if kind == "beta" else beta_overlay.PATCH_NEXT_DIR
+    return beta_overlay.read_manifest((root or beta_overlay.data_dir()) / name)
 
 
 def whats_new(body: str) -> list[str]:

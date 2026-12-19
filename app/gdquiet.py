@@ -69,22 +69,41 @@ def hand_off_to_launcher() -> bool:
 def _check_imports() -> None:
     """The window library, its .NET bridge and the app itself load (no window is opened).
 
-    Testing a beta pack (GDQUIET_BETA_DIR set, by the release build): the pack has to be
-    in use, and every module in it has to load on this stable app."""
+    Testing a pack (GDQUIET_PATCH_DIR or GDQUIET_BETA_DIR set, by the release build): the
+    pack has to be in use, every module in it (and the libraries it brings) has to load on
+    this installed app, and GD Quiet has to say the pack's version. What was found is
+    written to GDQUIET_CHECK_OUT, so the build can tell this check from an older app's
+    (which ignores packs and would pass anyway)."""
     import importlib
+    import json
 
     import clr  # noqa: F401
     import webview.platforms.winforms  # noqa: F401
     import web_ui  # noqa: F401
-    if os.environ.get(beta_overlay.PACK_DIR_ENV):
-        if not beta_overlay.state.get("active"):
-            raise RuntimeError(beta_overlay.state.get("reason") or "the beta pack wasn't used")
-        for name in (beta_overlay.state.get("modules") or []) + (beta_overlay.state.get("site_modules") or []):
-            importlib.import_module(name)   # (libraries too: the beta may only use them later)
-        import updater
+    testing_patch = bool(os.environ.get(beta_overlay.PATCH_DIR_ENV))
+    testing_beta = bool(os.environ.get(beta_overlay.PACK_DIR_ENV))
+    layers = []
+    if testing_patch:
+        layers.append(("update pack", beta_overlay.state["patch"]))
+    if testing_beta:
+        layers.append(("beta pack", beta_overlay.state))
+    for what, layer in layers:
+        if not layer.get("active"):
+            raise RuntimeError(layer.get("reason") or f"the {what} wasn't used")
+        for name in (layer.get("modules") or []) + (layer.get("site_modules") or []):
+            importlib.import_module(name)   # (libraries too: the pack may only use them later)
+    import updater
 
-        if updater.APP_VERSION != beta_overlay.state.get("version"):
-            raise RuntimeError(f"running {updater.APP_VERSION}, not the pack's {beta_overlay.state.get('version')}")
+    if layers:
+        want = layers[-1][1].get("version")
+        if updater.APP_VERSION != want:
+            raise RuntimeError(f"running {updater.APP_VERSION}, not the pack's {want}")
+    out = os.environ.get("GDQUIET_CHECK_OUT")
+    if out:
+        with open(out, "w", encoding="utf-8") as fh:
+            json.dump({"ok": True, "version": updater.APP_VERSION,
+                       "patch": beta_overlay.state["patch"].get("version") if beta_overlay.state["patch"].get("active") else "",
+                       "beta": beta_overlay.state.get("version") if beta_overlay.state.get("active") else ""}, fh)
 
 
 def _apply_pending_backup() -> None:

@@ -17,6 +17,12 @@ if every file in it matches beta.json (size and SHA-256). Anything else and GD Q
 starts as the stable app, and says why on Settings > Beta updates. This file imports
 nothing from the app (it runs before anything else is imported) and never raises.
 
+Stable updates work the same way (8.3.3+): an update pack (GDQuiet-Patch-<version>.zip,
+kind "patch") made for the stable app that's installed brings it up to the newest stable
+version, in %LOCALAPPDATA%\GDQuiet\patch, whether or not beta updates are on. A beta pack
+then goes on top of that, for the stable version the update pack brought. version.txt next
+to the app says the version in use, so the launcher doesn't download the whole app again.
+
 Pack layout: beta.json, app/<module>.py, ui/<path>, site/<package path>.
 beta.json: {"format": 1, "version": "8.3.0-beta.7", "base": "8.2.9", "features": [...],
 "files": {"app/hp_link.py": {"sha256": "...", "size": 123}, ...}, "removed_ui": [...],
@@ -39,6 +45,8 @@ FORMAT = 1
 MANIFEST = "beta.json"
 NEXT_DIR = "beta.next"   # a pack downloaded while GD Quiet ran: moved into place at the next start
 PACK_DIR_ENV = "GDQUIET_BETA_DIR"   # (the release build tests a pack from another folder)
+PATCH_DIR_ENV = "GDQUIET_PATCH_DIR"   # (the same, for an update pack)
+PATCH_NEXT_DIR = "patch.next"
 MAX_PACK_FILES = 2000
 
 state: dict[str, Any] = {
@@ -52,6 +60,8 @@ state: dict[str, Any] = {
     "bytes": 0,
     "full_size": 0,
     "features": [],
+    # The stable update pack under it (same keys as above, for the "patch" layer).
+    "patch": {"active": False, "present": False, "version": "", "base": "", "reason": "", "files": [], "bytes": 0},
 }
 _ui_root: Path | None = None
 
@@ -76,13 +86,18 @@ def betas_on() -> bool:
         return False
 
 
-def promote_next(root: Path | None = None) -> bool:
-    """A pack downloaded last time (beta.next) becomes the pack (beta). True if moved."""
+def patch_dir() -> Path:
+    override = os.environ.get(PATCH_DIR_ENV)
+    return Path(override) if override else data_dir() / "patch"
+
+
+def promote_next(root: Path | None = None, next_name: str = NEXT_DIR, live_name: str = "beta") -> bool:
+    """A pack downloaded last time (beta.next / patch.next) becomes the pack in use. True if moved."""
     root = root or data_dir()
-    nxt, live = root / NEXT_DIR, root / "beta"
+    nxt, live = root / next_name, root / live_name
     if not (nxt / MANIFEST).is_file():
         return False
-    old = root / "beta.old"
+    old = root / (live_name + ".old")
     shutil.rmtree(old, ignore_errors=True)
     if live.exists():
         live.rename(old)
@@ -96,14 +111,34 @@ def promote_next(root: Path | None = None) -> bool:
     return True
 
 
-def running_version() -> str:
-    """The stable app's own version: written in at build, else version.txt next to it."""
+def built_version() -> str:
+    """The installed app's own version: written in at build, else version.txt next to it."""
     if BUILD_VERSION:
         return BUILD_VERSION
     try:
         return (Path(sys.executable).resolve().parent / "version.txt").read_text(encoding="utf-8").strip()
     except OSError:
         return ""
+
+
+def running_version() -> str:
+    """The stable version in use: the update pack's, if one is in use, else the app's own."""
+    patch = state.get("patch") or {}
+    return str(patch.get("version") or "") if patch.get("active") else built_version()
+
+
+def sync_version_file(version: str) -> None:
+    """version.txt next to the installed app says the version in use (the launcher reads it
+    to decide whether to download the whole app): the update pack's, or the app's own again
+    when an update pack can't be used."""
+    if not (getattr(sys, "frozen", False) and version):
+        return
+    path = Path(sys.executable).resolve().parent / "version.txt"
+    try:
+        if path.is_file() and path.read_text(encoding="utf-8").strip() != version:
+            path.write_text(version, encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _safe(rel: str) -> bool:
@@ -155,25 +190,31 @@ def check_pack(folder: Path, base: str) -> tuple[dict[str, Any] | None, str]:
 
 
 class PackFinder(importlib.abc.MetaPathFinder):
-    """Imports the pack's modules ahead of the stable app's own (bundled) ones."""
+    """Imports the packs' modules ahead of the installed app's own (bundled) ones. `layers`
+    are pack folders, the one on top first (the beta pack, then the update pack)."""
 
-    def __init__(self, folder: Path, modules: set[str]) -> None:
-        self.app_dir = folder / "app"
-        self.site_dir = folder / "site"
-        self.modules = modules
+    def __init__(self, layers: Any, modules: Any = None) -> None:
+        if isinstance(layers, Path):   # (one pack: folder, its module names)
+            layers = [(layers, set(modules or ()))]
+        self.modules: dict[str, Path] = {}
+        self.site_dirs: list[Path] = []
+        for folder, names in reversed(list(layers)):   # the top layer's copy wins
+            for name in names:
+                self.modules[name] = folder / "app" / f"{name}.py"
+            if (folder / "site").is_dir():
+                self.site_dirs.insert(0, folder / "site")
 
     def find_spec(self, fullname: str, path: Any = None, target: Any = None) -> Any:
         if "." not in fullname and fullname in self.modules:
-            return importlib.util.spec_from_file_location(fullname, self.app_dir / f"{fullname}.py")
-        if not self.site_dir.is_dir():
-            return None
-        base = self.site_dir.joinpath(*fullname.split("."))
-        init = base / "__init__.py"
-        if init.is_file():
-            return importlib.util.spec_from_file_location(fullname, init, submodule_search_locations=[str(base)])
-        module = base.with_suffix(".py")
-        if module.is_file():
-            return importlib.util.spec_from_file_location(fullname, module)
+            return importlib.util.spec_from_file_location(fullname, self.modules[fullname])
+        for site in self.site_dirs:
+            base = site.joinpath(*fullname.split("."))
+            init = base / "__init__.py"
+            if init.is_file():
+                return importlib.util.spec_from_file_location(fullname, init, submodule_search_locations=[str(base)])
+            module = base.with_suffix(".py")
+            if module.is_file():
+                return importlib.util.spec_from_file_location(fullname, module)
         return None
 
 
@@ -185,18 +226,19 @@ def _bundled_ui() -> Path | None:
     return None
 
 
-def _build_ui(folder: Path, manifest: dict[str, Any], base: str) -> Path | None:
-    """The stable page with the pack's page files over it (kept until either changes)."""
+def _build_ui(folder: Any, manifest: Any = None, base: str = "") -> Path | None:
+    """The installed app's page with the packs' page files over it (bottom layer first),
+    kept until any of them changes. `folder` is a pack folder (with its manifest), or a
+    list of (folder, manifest) layers."""
+    layers = [(folder, manifest)] if isinstance(folder, Path) else list(folder)
     src = _bundled_ui()
-    pack_ui = [rel for rel in manifest.get("files", {}) if rel.startswith("ui/")]
-    if src is None:
-        return None
-    if not pack_ui:
-        return None   # the page isn't changed: the stable one is used as it is
+    pages = [(f, m, [rel for rel in m.get("files", {}) if rel.startswith("ui/")]) for f, m in layers]
+    if src is None or not any(ui for _f, _m, ui in pages):
+        return None   # the page isn't changed: the installed one is used as it is
     root = data_dir() / "beta-ui"
-    stamp = json.dumps({"version": manifest.get("version"), "base": base,
-                        "files": {rel: manifest["files"][rel].get("sha256") for rel in sorted(pack_ui)},
-                        "removed": sorted(manifest.get("removed_ui") or [])}, sort_keys=True)
+    stamp = json.dumps([{"version": m.get("version"), "base": base or m.get("base"),
+                         "files": {rel: m["files"][rel].get("sha256") for rel in sorted(ui)},
+                         "removed": sorted(m.get("removed_ui") or [])} for _f, m, ui in pages], sort_keys=True)
     marker = root / "built.json"
     try:
         if marker.is_file() and marker.read_text(encoding="utf-8") == stamp and (root / "ui" / "index.html").is_file():
@@ -206,13 +248,14 @@ def _build_ui(folder: Path, manifest: dict[str, Any], base: str) -> Path | None:
     staging = data_dir() / "beta-ui.new"
     shutil.rmtree(staging, ignore_errors=True)
     shutil.copytree(src, staging / "ui")
-    for rel in pack_ui:
-        dest = staging / rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(folder / rel, dest)
-    for rel in manifest.get("removed_ui") or []:
-        if isinstance(rel, str) and rel.startswith("ui/") and _safe(rel):
-            (staging / rel).unlink(missing_ok=True)
+    for f, m, ui in pages:
+        for rel in m.get("removed_ui") or []:
+            if isinstance(rel, str) and rel.startswith("ui/") and _safe(rel):
+                (staging / rel).unlink(missing_ok=True)
+        for rel in ui:
+            dest = staging / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(f / rel, dest)
     (staging / "built.json").write_text(stamp, encoding="utf-8")
     shutil.rmtree(root, ignore_errors=True)
     staging.rename(root)
@@ -233,55 +276,120 @@ def site_modules(files: Any) -> list[str]:
     return sorted(names)
 
 
+def _pack_info(manifest: dict[str, Any]) -> dict[str, Any]:
+    files = manifest["files"]
+    modules = {rel[4:-3] for rel in files if rel.startswith("app/")}
+    modules.discard("beta_overlay")   # (this file runs before any pack could replace it)
+    return {
+        "active": True,
+        "version": str(manifest.get("version") or ""),
+        "base": str(manifest.get("base") or ""),
+        "reason": "",
+        "files": [{"path": rel, "size": int(info.get("size") or 0)} for rel, info in sorted(files.items())],
+        "bytes": sum(int(info.get("size") or 0) for info in files.values()),
+        "full_size": int(manifest.get("full_size") or 0),
+        "features": [str(f) for f in manifest.get("features") or [] if isinstance(f, str)][:30],
+        "modules": sorted(modules),
+        "site_modules": site_modules(files),
+    }
+
+
+def _activate_patch(built: str) -> tuple[Path, dict[str, Any]] | None:
+    """The stable update pack for this installed app, if there's a usable one."""
+    patch = state["patch"]
+    tested = bool(os.environ.get(PATCH_DIR_ENV))
+    if not tested:
+        try:
+            promote_next(next_name=PATCH_NEXT_DIR, live_name="patch")
+        except OSError as exc:
+            patch["reason"] = f"The new update couldn't be put in place: {exc}"
+    folder = patch_dir()
+    if not (folder / MANIFEST).is_file():
+        return None
+    found = read_manifest(folder) or {}
+    patch.update(present=True, version=str(found.get("version") or ""), base=str(found.get("base") or ""))
+    if not (getattr(sys, "frozen", False) or tested):
+        patch["reason"] = "Update packs are only used by the installed app."
+        return None
+    if found.get("kind") != "patch":
+        patch["reason"] = "That isn't an update pack."
+        return None
+    if patch["base"] and built and patch["base"] != built:
+        # Made for another installed version (the launcher installed a newer whole app since): unused.
+        patch["reason"] = f"The update pack is for GD Quiet {patch['base']}, but {built} is installed."
+        return None
+    manifest, why = check_pack(folder, built)
+    if manifest is None:
+        patch["reason"] = why.replace("beta pack", "update pack")
+        return None
+    patch.update(_pack_info(manifest))
+    return folder, manifest
+
+
 def activate() -> bool:
-    """Use the beta pack if there's one for this stable app. True if it's in use."""
+    """Use the update pack and the beta pack meant for this installed app. True if the beta
+    pack is in use (the update pack is in state["patch"])."""
     global _ui_root
+    layers: list[tuple[Path, dict[str, Any]]] = []
+    state["patch"] = {"active": False, "present": False, "version": "", "base": "", "reason": "", "files": [], "bytes": 0}
     try:
-        if not os.environ.get(PACK_DIR_ENV):
-            try:
-                promote_next()
-            except OSError as exc:
-                state["reason"] = f"The new beta pack couldn't be put in place: {exc}"
-        folder = pack_dir()
-        base = running_version()
+        built = built_version()
+        try:
+            got = _activate_patch(built)
+        except Exception as exc:
+            state["patch"]["reason"] = f"The update pack couldn't be used: {exc}"
+            got = None
+        if got:
+            layers.append(got)
+        base = state["patch"]["version"] if got else built
         state["running_base"] = base
-        if not (folder / MANIFEST).is_file():
-            return False
-        state["present"] = True
-        found = read_manifest(folder) or {}
-        state["version"], state["base"] = str(found.get("version") or ""), str(found.get("base") or "")
-        if not (getattr(sys, "frozen", False) or os.environ.get(PACK_DIR_ENV)):
-            state["reason"] = "Beta packs are only used by the installed app."
-            return False
-        if not os.environ.get(PACK_DIR_ENV) and not betas_on():
-            state["reason"] = "Beta updates are off, so GD Quiet runs as the stable version."
-            return False
-        manifest, why = check_pack(folder, base)
-        if manifest is None:
-            state["reason"] = why
-            return False
-        files = manifest["files"]
-        modules = {rel[4:-3] for rel in files if rel.startswith("app/")}
-        modules.discard("beta_overlay")   # (this file runs before any pack could replace it)
-        ui = _build_ui(folder, manifest, base)
-        sys.meta_path.insert(0, PackFinder(folder, modules))
-        _ui_root = ui
-        state.update({
-            "active": True,
-            "version": str(manifest.get("version") or ""),
-            "base": base,
-            "reason": "",
-            "files": [{"path": rel, "size": int(info.get("size") or 0)} for rel, info in sorted(files.items())],
-            "bytes": sum(int(info.get("size") or 0) for info in files.values()),
-            "full_size": int(manifest.get("full_size") or 0),
-            "features": [str(f) for f in manifest.get("features") or [] if isinstance(f, str)][:30],
-            "modules": sorted(modules),
-            "site_modules": site_modules(files),
-        })
-        return True
+        if not os.environ.get(PACK_DIR_ENV) and not os.environ.get(PATCH_DIR_ENV):
+            sync_version_file(base)
+        beta = _activate_beta(base)
+        if beta:
+            layers.append(beta)
+        return bool(beta)
     except Exception as exc:   # never stop GD Quiet starting
         state["reason"] = f"The beta pack couldn't be used: {exc}"
         return False
+    finally:
+        if layers:
+            try:
+                ui = _build_ui(layers)
+                sys.meta_path.insert(0, PackFinder([(f, set(_pack_info(m)["modules"])) for f, m in reversed(layers)]))
+                _ui_root = ui
+            except Exception as exc:
+                state["reason"] = f"The packs couldn't be used: {exc}"
+
+
+def _activate_beta(base: str) -> tuple[Path, dict[str, Any]] | None:
+    if not os.environ.get(PACK_DIR_ENV):
+        try:
+            promote_next()
+        except OSError as exc:
+            state["reason"] = f"The new beta pack couldn't be put in place: {exc}"
+    folder = pack_dir()
+    if not (folder / MANIFEST).is_file():
+        return None
+    state["present"] = True
+    found = read_manifest(folder) or {}
+    state["version"], state["base"] = str(found.get("version") or ""), str(found.get("base") or "")
+    if not (getattr(sys, "frozen", False) or os.environ.get(PACK_DIR_ENV)):
+        state["reason"] = "Beta packs are only used by the installed app."
+        return None
+    if not os.environ.get(PACK_DIR_ENV) and not betas_on():
+        state["reason"] = "Beta updates are off, so GD Quiet runs as the stable version."
+        return None
+    if found.get("kind", "beta") != "beta":
+        state["reason"] = "That isn't a beta pack."
+        return None
+    manifest, why = check_pack(folder, base)
+    if manifest is None:
+        state["reason"] = why
+        return None
+    state.update(_pack_info(manifest))
+    state["base"] = base
+    return folder, manifest
 
 
 def ui_root() -> Path | None:

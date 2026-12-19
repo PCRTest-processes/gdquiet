@@ -500,6 +500,41 @@ SEARCH_PAUSE_EVERY = 4096   # reads between short pauses during a big search
 SEARCH_ALLOWED = threading.Event()
 SEARCH_ALLOWED.set()
 
+# Finding Geometry Dash means going through every process Windows has. With the game
+# closed, the screen watcher's readers each did that on every pass (dozens of times a
+# second), and so did the Processing tab's: one search is shared, at most every
+# PID_CACHE_S. Opening the game is noticed within that long.
+PID_CACHE_S = 1.5
+_pid_lock = threading.Lock()
+_pid_cache: dict[str, tuple[float, int | None]] = {}
+
+
+def find_game_pid(process_name: str) -> int | None:
+    """The running Geometry Dash's process id (by exe name), or None if it isn't running."""
+    name = (process_name or "").lower()
+    now = time.monotonic()
+    with _pid_lock:
+        hit = _pid_cache.get(name)
+        if hit is not None and 0 <= now - hit[0] < PID_CACHE_S:
+            return hit[1]
+    pid = None
+    try:
+        for proc in psutil.process_iter(["name"]):
+            if (proc.info.get("name") or "").lower() == name:
+                pid = proc.pid
+                break
+    except Exception:
+        pid = None
+    with _pid_lock:
+        _pid_cache[name] = (now, pid)
+    return pid
+
+
+def forget_game_pid() -> None:
+    """Search again next time (a reader that couldn't open the process it was given)."""
+    with _pid_lock:
+        _pid_cache.clear()
+
 
 def retry_delay(failures: int, first: float = 5.0) -> float:
     """How long to wait before searching again after `failures` failed searches in a
@@ -610,11 +645,7 @@ class GameLevelReader:
         if self._handle and time.monotonic() - self._proc_checked_at < 5.0:
             return self.bits is not None
         self._proc_checked_at = time.monotonic()
-        pid = None
-        for proc in psutil.process_iter(["name"]):
-            if (proc.info.get("name") or "").lower() == self.process_name:
-                pid = proc.pid
-                break
+        pid = find_game_pid(self.process_name)
         if pid is None:
             self._close()
             self.status, self.message = "unavailable", "Geometry Dash isn't running."
@@ -623,6 +654,7 @@ class GameLevelReader:
             self._close()
             handle = self._k32.OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, False, pid)
             if not handle:
+                forget_game_pid()   # (it may have just closed)
                 self.status, self.message = "unavailable", "Couldn't open Geometry Dash for reading."
                 return False
             self._pid, self._handle = pid, handle

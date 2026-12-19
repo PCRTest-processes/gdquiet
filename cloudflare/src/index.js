@@ -97,7 +97,7 @@ async function route(request, env, ctx) {
     return download(tag, name, env, ctx, method);
   }
 
-  if (path === "/v1/report" && method === "POST") return report(request, env);
+  if (path === "/v1/report" && method === "POST") return report(request, env, ctx);
   if (path === "/v1/bug" && method === "POST") return bugReport(request, env);
   m = path.match(/^\/v1\/bug\/([0-9a-f-]{36})\/file\/([0-9])$/);
   if (m && method === "PUT") return bugFile(m[1], Number(m[2]), request, env);
@@ -484,7 +484,7 @@ function clip(value, max) {
   return typeof value === "string" ? value.slice(0, max) : "";
 }
 
-async function report(request, env) {
+async function report(request, env, ctx) {
   const length = Number(request.headers.get("Content-Length") || 0);
   if (length > REPORT_MAX_BYTES) return json({ error: "too big" }, 413);
   const raw = await request.text();
@@ -512,7 +512,96 @@ async function report(request, env) {
     id, now, kind, clip(data.app_version, 40), clip(data.note, 2000), text,
     clip(request.cf && request.cf.country, 4), sender,
   ).run();
+  if (kind === "crash" && ctx) ctx.waitUntil(crashSpike(env, clip(data.app_version, 40), crashSignature(data, text), sender, now)
+    .catch(() => {}));
   return json({ ok: true, id: id.slice(0, 8) });
+}
+
+// ---------------------------------------------------------------- crash spikes
+//
+// The same crash from SPIKE_PLAYERS different players on one version within SPIKE_WINDOW_S
+// is posted to the status page by itself (once per crash and version, never notifying
+// subscribers) and the developer is told on Discord with the details. Crash reports are
+// only sent by players who turned on "Send crash reports". Only versions that are still
+// current (the latest stable or newer) count: on older ones the answer is to update.
+
+const SPIKE_PLAYERS = 5;
+const SPIKE_WINDOW_S = 3 * 3600;
+let spikeTablesReady = false;
+
+/** What kind of crash this is: a signature the app sent, else the report's last
+ *  "...Error: ..." line (or Windows' "fatal exception" line), without paths and numbers
+ *  (which differ between players). */
+function crashSignature(data, text) {
+  const given = clip(data && data.signature, 160).replace(/[^\w .:<>()'"-]/g, "").trim();
+  if (given) return given;
+  const lines = String(text || "").split("\n").map((l) => l.trim()).filter(Boolean);
+  const err = [...lines].reverse().find((l) => /^[A-Za-z_][\w.]*(Error|Exception|Exit|Interrupt|Fault)\b/.test(l))
+    || lines.find((l) => /fatal exception|access violation|stack overflow/i.test(l));
+  return (err || "unknown crash").replace(/[A-Za-z]:\\[^\s'"]+/g, "<path>").replace(/\d+/g, "#").slice(0, 160);
+}
+
+async function crashSpikeTables(env) {
+  if (spikeTablesReady) return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS crash_seen (signature TEXT NOT NULL, app_version TEXT NOT NULL, sender TEXT NOT NULL, created_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS crash_seen_by ON crash_seen (signature, app_version, created_at)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS crash_alerts (signature TEXT NOT NULL, app_version TEXT NOT NULL, created_at INTEGER NOT NULL, incident_id TEXT, PRIMARY KEY (signature, app_version))"),
+  ]);
+  spikeTablesReady = true;
+}
+
+async function crashSpike(env, version, signature, sender, now) {
+  if (!VERSION_TAG.test(`v${version}`)) return { counted: false };
+  const cached = await loadReleaseCache(env);
+  const best = latestStable(cached && Array.isArray(cached.releases) ? cached.releases : []);
+  if (best && compareTags(`v${version}`, best.tag_name) < 0) return { counted: false };   // an old version
+  await crashSpikeTables(env);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO crash_seen (signature, app_version, sender, created_at) VALUES (?, ?, ?, ?)")
+      .bind(signature, version, sender, now),
+    env.DB.prepare("DELETE FROM crash_seen WHERE created_at < ?").bind(now - 7 * 86400),
+  ]);
+  const row = await env.DB.prepare(
+    "SELECT COUNT(DISTINCT sender) AS n FROM crash_seen WHERE signature = ? AND app_version = ? AND created_at > ?"
+  ).bind(signature, version, now - SPIKE_WINDOW_S).first();
+  const players = row ? row.n : 0;
+  if (players < SPIKE_PLAYERS) return { counted: true, players };
+  // Claimed first, so two reports at the same moment never post twice.
+  const claimed = await env.DB.prepare("INSERT OR IGNORE INTO crash_alerts (signature, app_version, created_at) VALUES (?, ?, ?)")
+    .bind(signature, version, now).run();
+  if (!claimed.meta || claimed.meta.changes !== 1) return { counted: true, players, posted: false };
+  let incident = "";
+  if (env.INSTATUS_KEY) {
+    try {
+      const page = await instatusPage(env);
+      const components = await instatusCall(env, "GET", `/v2/${page}/components?per_page=100`);
+      const app = (components || []).find((x) => /windows app/i.test(String(x.name || "")));
+      const statuses = app ? [{ id: app.id, status: "PARTIALOUTAGE" }] : [];
+      const result = await instatusCall(env, "POST", `/v1/${page}/incidents`, {
+        name: `GD Quiet ${version} is closing unexpectedly for some players`,
+        message: `Several players on GD Quiet ${version} sent the same crash report in the last few hours. `
+          + "We're looking into it. If GD Quiet closes on you, opening it again usually works for now. "
+          + "Turning on Send crash reports in Settings helps get it fixed sooner.",
+        status: "INVESTIGATING", notify: false, started: instatusTime(),
+        components: statuses.map((x) => x.id), statuses,
+      });
+      incident = String(result && (result.id || (result.incident && result.incident.id)) || "");
+      await env.DB.prepare("UPDATE crash_alerts SET incident_id = ? WHERE signature = ? AND app_version = ?")
+        .bind(incident, signature, version).run();
+    } catch (_) { /* the Discord message still says it */ }
+  }
+  const webhook = String(env.BUG_WEBHOOK_URL || "").trim();
+  if (DISCORD_WEBHOOK.test(webhook)) {
+    const lines = [
+      `**Crash spike on GD Quiet ${version}**: ${players} players sent the same crash in the last ${SPIKE_WINDOW_S / 3600} hours.`,
+      "```" + signature.replace(/`/g, "'") + "```",
+      incident ? `Posted to the status page (incident ${incident}, notify off): ${STATUS_PAGE}` : "Not posted to the status page (Instatus isn't set up or refused it).",
+    ];
+    await fetch(webhook, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: lines.join("\n").slice(0, 1900), allowed_mentions: { parse: [] } }) }).catch(() => {});
+  }
+  return { counted: true, players, posted: true, incident };
 }
 
 // ---------------------------------------------------------------- bug reports ("Report a bug")

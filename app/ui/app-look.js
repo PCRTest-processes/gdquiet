@@ -228,6 +228,12 @@ function lookBind() {
 
   $("notify-test-btn").addEventListener("click", async () => {
     await mutate((a) => a.test_notification());
+    ntLoad();
+  });
+  $("nt-recent").addEventListener("toggle", () => { if ($("nt-recent").open) ntLoad(); });
+  $("nt-clear").addEventListener("click", async () => {
+    if (!api()) return;
+    try { ntRender(await api().clear_notifications()); } catch (_) {}
   });
 
   $("trouble-help-btn").addEventListener("click", () => api() && api().open_url("https://plugtopower.com/gdquiet/help"));
@@ -255,4 +261,44 @@ function lookBind() {
     troubleSay("Settings reset. Undo shows at the bottom for 30 seconds.");
     flashSaved();
   });
+}
+
+// ---- Settings > Windows notifications > Recent notifications ----
+
+const NT_WHY = {
+  shown: "Shown",
+  test: "Test",
+  window: "Not shown: GD Quiet was in front",
+  playing: "Not shown: you were playing",
+  later: "Waiting until you stop playing",
+  off: "Not shown: switched off",
+  no_tray: "Couldn't show it",
+  failed: "Couldn't show it",
+};
+
+function ntWhen(at) {
+  const s = Date.now() / 1000 - Number(at || 0);
+  if (s < 86400) return timeAgo(at);
+  return new Date(at * 1000).toLocaleDateString(i18nLocale(), { month: "short", day: "numeric" });
+}
+
+function ntRender(d) {
+  const rows = (d && d.rows) || [];
+  $("nt-count").textContent = rows.length ? `(${rows.length})` : "";
+  $("nt-clear").hidden = !rows.length;
+  const box = $("nt-list");
+  const sig = JSON.stringify(rows.map((r) => [r.at, r.why, r.times]));
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.innerHTML = rows.length ? rows.map((r) => {
+    const times = r.times > 1 ? ` ×${r.times}` : "";
+    return `<div class="nt-row"><div class="nt-head"><b>${escapeHtml(r.title)}</b><span class="nt-when">${escapeHtml(ntWhen(r.at))}</span></div>`
+      + `<div class="nt-text">${escapeHtml(r.text)}</div>`
+      + `<span class="nt-why${r.why === "shown" || r.why === "test" ? " shown" : ""}">${escapeHtml(NT_WHY[r.why] || r.why)}${times}</span></div>`;
+  }).join("") : '<div class="nt-empty">Nothing yet.</div>';
+}
+
+async function ntLoad() {
+  if (!api() || !api().get_notifications) return;
+  try { ntRender(await api().get_notifications()); } catch (_) {}
 }

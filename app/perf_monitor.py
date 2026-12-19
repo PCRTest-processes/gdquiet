@@ -29,6 +29,7 @@ import threading
 import time
 from typing import Any, Callable
 
+from diagnostics import StuckWatch
 from memory_reader import SEARCH_PAUSE_EVERY, GameLevelReader, retry_delay, rtti_vtable, writable_sections
 
 LIBCOCOS = "libcocos2d.dll"
@@ -195,14 +196,24 @@ class FrameCounter:
             self._failures = 0
         director = self._director
         if director is None:
+            self.message = self.message or "Looking for Geometry Dash's frame counter..."
             return None
         r = self.reader
-        if not r._ensure_process() or r._qword(director) != self._vtable:
+        if not r._ensure_process():
             self._director = None
             self._failed_at = 0.0
+            self.message = r.message or "Geometry Dash isn't running."
+            return None
+        if r._qword(director) != self._vtable:
+            self._director = None
+            self._failed_at = 0.0
+            self.message = "Geometry Dash's memory changed: looking for its frame counter again."
             return None
         raw = r._read(director + (self._offset or 0), 4)
-        return struct.unpack("<I", raw)[0] if raw and len(raw) == 4 else None
+        if not (raw and len(raw) == 4):
+            self.message = "Couldn't read Geometry Dash's frame counter."
+            return None
+        return struct.unpack("<I", raw)[0]
 
 
 def _foreground_pid() -> int | None:
@@ -362,6 +373,7 @@ class PerformanceMonitor:
         self._saved_at = time.monotonic()
         self._threads: list[threading.Thread] = []
         self._rescan = False
+        self._stuck = StuckWatch("Processing tab (FPS)")
 
     def request_rescan(self) -> None:
         """Find the frame counter again on the next sample."""
@@ -477,10 +489,13 @@ class PerformanceMonitor:
         now = time.perf_counter()
         if frames is None:
             self._status, self._message = "waiting", counter.message or "Waiting for Geometry Dash..."
+            # (Only with the game open: closed, there's nothing to be stuck on.)
+            self._stuck.update(counter.pid is not None, self._message)
             with self._lock:
                 self.stats.current_fps = None
             return None
         self._status, self._message = "ok", ""
+        self._stuck.update(False)
         if previous is not None:
             dt = now - previous[1]
             drawn = (frames - previous[0]) & 0xFFFFFFFF

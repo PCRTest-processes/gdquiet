@@ -213,6 +213,45 @@ def log() -> logging.Logger:
     return logging.getLogger(LOG_NAME)
 
 
+class StuckWatch:
+    """A part of GD Quiet that keeps waiting (for the game's memory, its frame counter...)
+    is written in the log once it has waited `after_s` with the game open, with why, and
+    again when it works. The Processing tab once said "Waiting for Geometry Dash..." for
+    hours with the game open and nothing anywhere said why."""
+
+    def __init__(self, part: str, after_s: float = 30.0, clock: Any = None) -> None:
+        import time as _time
+
+        self.part = part
+        self.after_s = after_s
+        self._clock = clock or _time.monotonic
+        self._since: float | None = None
+        self._told = ""          # the reason last written ("" = nothing written)
+        self._lock = threading.Lock()
+
+    def update(self, waiting: bool, reason: str = "") -> None:
+        """Every pass: waiting (with the game open) and why, or working / nothing to wait for."""
+        reason = " ".join(str(reason or "").split()) or "no reason given"
+        with self._lock:
+            if not waiting:
+                if self._told:
+                    log().info("%s: working again", self.part)
+                self._since, self._told = None, ""
+                return
+            now = self._clock()
+            if self._since is None:
+                self._since = now
+            if now - self._since >= self.after_s and reason != self._told:
+                log().warning("%s: still waiting after %d s with Geometry Dash open: %s",
+                              self.part, int(now - self._since), reason)
+                self._told = reason
+
+    @property
+    def stuck(self) -> bool:
+        with self._lock:
+            return bool(self._told)
+
+
 def recent_lines(limit: int = 300) -> list[str]:
     with _recent_lock:
         return list(_recent)[-limit:]

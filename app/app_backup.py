@@ -30,6 +30,7 @@ class BackupMixin(AppPart):
     def _backup_state(self) -> dict[str, Any]:
         return {
             "busy": self._backup_busy,
+            "cloud": self.settings_cloud.to_state(),
             "pending": backup.restore_pending(app_data_dir()),
             "message": self._backup_message,
             "can_restart": launcher_path() is not None,
@@ -126,3 +127,39 @@ class BackupMixin(AppPart):
 
     def get_backup_state(self) -> dict[str, Any]:
         return self._backup_state()
+
+    # ---- Online backup (settings_cloud.py) ----
+
+    def cloud_backup_now(self) -> dict[str, Any]:
+        self.settings_cloud.request_save()
+        return {"ok": True}
+
+    def cloud_restore(self) -> dict[str, Any]:
+        """Restore: the online settings are put aside, and GD Quiet restarts to put them in."""
+        try:
+            count = self.settings_cloud.stage_restore()
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        log().info("Online settings (%d) ready to restore at the next start", count)
+        launcher = launcher_path()
+        if launcher is None:
+            self._backup_message = {"kind": "pending", "text": "Close GD Quiet and open it again to finish restoring."}
+            return {"ok": True, "restarting": False}
+        try:
+            restart_through_launcher(launcher, os.getpid())
+        except Exception as exc:
+            log().warning("Couldn't restart to restore the settings: %s", exc)
+            self._backup_message = {"kind": "pending", "text": "Close GD Quiet and open it again to finish restoring."}
+            return {"ok": True, "restarting": False}
+        threading.Timer(0.3, self._exit_for_update).start()
+        return {"ok": True, "restarting": True}
+
+    def cloud_restore_cancel(self) -> dict[str, Any]:
+        self.settings_cloud.cancel_restore()
+        self._backup_message = {"kind": "ok", "text": "The restore was cancelled. Nothing changed."}
+        return {"ok": True}
+
+    def cloud_check(self) -> dict[str, Any]:
+        """Look for the online copy again (the panel's first look, and after signing in)."""
+        threading.Thread(target=self.settings_cloud.refresh_online, daemon=True).start()
+        return {"ok": True}

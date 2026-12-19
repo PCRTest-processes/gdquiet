@@ -87,15 +87,69 @@ jobs:
         if: steps.pack.outputs.made == 'true'
         shell: pwsh
         timeout-minutes: 5
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           $env:GDQUIET_BETA_DIR = (Resolve-Path dist/betapack/pack).Path
+          $env:GDQUIET_CHECK_OUT = Join-Path (Resolve-Path dist).Path "betacheck.json"
           $p = Start-Process -FilePath dist/betabase/app/GDQuietApp.exe -ArgumentList '--check-imports' -Wait -PassThru
-          if ($p.ExitCode -ne 0) {
-            Write-Output "::warning::The beta pack didn't load on the stable app ($($p.ExitCode)): released whole"
+          $said = if (Test-Path $env:GDQUIET_CHECK_OUT) { (Get-Content $env:GDQUIET_CHECK_OUT -Raw | ConvertFrom-Json).version } else { "" }
+          if ($p.ExitCode -ne 0 -or $said -ne $env:TAG.TrimStart('v')) {
+            Write-Output "::warning::The beta pack didn't load on the stable app (exit $($p.ExitCode), version '$said'): released whole"
             Remove-Item dist/betapack/*.zip
           } else {
             Copy-Item dist/betapack/GDQuiet-Beta-*.zip dist/
             Write-Output "The beta pack loads on the stable app"
+          }
+
+      # ---- Update packs (stable only): what changed since each of the last few stable
+      # versions, for people who have one installed (app/beta_overlay.py, "patch"). The
+      # whole app still goes out too (new installs, and anyone further behind). Each pack
+      # is tested on that version's published app; an app too old to use update packs
+      # (before 8.3.3) writes no check file, so it gets none.
+      - name: Make update packs
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist/patches
+          for BASE in $(git tag -l 'v*' --sort=-v:refname | grep -v -- '-' | grep -vx "$TAG" | head -3); do
+            echo "== Update pack from $BASE"
+            rm -rf "dist/pp-$BASE"
+            if ! gh release download "$BASE" --repo "${{ github.repository }}" --pattern GDQuiet-App.zip --dir "dist/pp-$BASE" --clobber; then
+              echo "No app for $BASE"; continue
+            fi
+            python -m zipfile -e "dist/pp-$BASE/GDQuiet-App.zip" "dist/pp-$BASE/app"
+            set +e
+            python scripts/release_tools.py patch-pack "${TAG#v}" "$BASE" "dist/pp-$BASE/out"
+            code=$?
+            set -e
+            if [ $code -ne 0 ]; then echo "No update pack from $BASE (exit $code)"; continue; fi
+            echo "$BASE" >> dist/patches/bases.txt
+          done
+          touch dist/patches/bases.txt
+      - name: Test the update packs on those versions' apps
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+        shell: pwsh
+        timeout-minutes: 15
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          foreach ($base in (Get-Content dist/patches/bases.txt)) {
+            if (-not $base) { continue }
+            $env:GDQUIET_PATCH_DIR = (Resolve-Path "dist/pp-$base/out/pack").Path
+            $env:GDQUIET_CHECK_OUT = Join-Path (Resolve-Path dist).Path "patchcheck-$base.json"
+            Remove-Item $env:GDQUIET_CHECK_OUT -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath "dist/pp-$base/app/GDQuietApp.exe" -ArgumentList '--check-imports' -Wait -PassThru
+            $said = if (Test-Path $env:GDQUIET_CHECK_OUT) { (Get-Content $env:GDQUIET_CHECK_OUT -Raw | ConvertFrom-Json).version } else { "" }
+            if ($p.ExitCode -eq 0 -and $said -eq $env:TAG.TrimStart('v')) {
+              Copy-Item "dist/pp-$base/out/GDQuiet-Patch-*.zip" dist/
+              Write-Output "The update pack from $base loads on that app"
+            } else {
+              Write-Output "No update pack from ${base}: exit $($p.ExitCode), version '$said' (older apps can't use update packs)"
+            }
           }
 
       # ---- The installer: built once and kept (like Steam's) ----
@@ -159,6 +213,7 @@ jobs:
             dist/GDQuiet-Setup.exe
             dist/GDQuiet-App.zip
             dist/GDQuiet-Beta-*.zip
+            dist/GDQuiet-Patch-*.zip
             dist/patch_notes.txt
 
   release:
@@ -248,6 +303,7 @@ jobs:
             out/GDQuiet-App.zip
             out/GDQuiet-Setup.exe
             out/GDQuiet-Beta-*.zip
+            out/GDQuiet-Patch-*.zip
       # The launcher installs the newest release that has the whole app. An older beta's
       # whole app is newer than any stable (8.3.0-beta.N > 8.2.x), so with beta updates on
       # it would replace the stable app under the pack at every start. Once a beta with a

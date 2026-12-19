@@ -63,6 +63,8 @@ def register_app_name(aumid: str = APP_USER_MODEL_ID) -> bool:
 
 NOTIFY_KINDS = ("update", "best", "goal", "problem")
 NOTIFY_GAP_S = 6.0          # one of each kind at most this often (a quick run of bests is one)
+NOTIFY_LOG_FILE = "notifications.json"   # Settings > Windows notifications > Recent notifications
+NOTIFY_LOG_KEEP = 50
 _TABLES: dict[str, dict[str, str]] = {}
 
 
@@ -126,31 +128,91 @@ class NotifyMixin(AppPart):
         with self.cfg_lock:
             on = bool(self.cfg.get("notify_enabled", True)) and bool(self.cfg.get(f"notify_{kind}", True))
             lang = str(self.cfg.get("language") or "en")
-        if not force and (not on or not self._window_out_of_sight()):
+        body = translate(text, lang, *args)
+        head = translate(title, lang)
+        # (Windows shows about 250 characters; control characters break the balloon.)
+        body = re.sub(r"[\x00-\x1f]+", " ", body)[:250]
+        if not force and not on:
+            self._remember_notification(kind, head, body, "off")
+            return False
+        if not force and not self._window_out_of_sight():
+            self._remember_notification(kind, head, body, "window")
             return False
         if not force and self._game_in_front():
             self._notify_later = kind in ("update", "problem")
+            self._remember_notification(kind, head, body, "later" if self._notify_later else "playing")
             return False
         now = time.monotonic()
         last = getattr(self, "_notified_at", None)
         if last is None:
             last = self._notified_at = {}
         if not force and now - last.get(kind, -1e9) < NOTIFY_GAP_S:
-            return False
+            return False   # (one of a quick run of the same kind: not worth a row either)
         icon = getattr(self, "tray_icon", None)
         if icon is None:
+            self._remember_notification(kind, head, body, "no_tray")
             return False
         last[kind] = now
-        body = translate(text, lang, *args)
-        head = translate(title, lang)
-        # (Windows shows about 250 characters; control characters break the balloon.)
-        body = re.sub(r"[\x00-\x1f]+", " ", body)[:250]
         try:
             icon.notify(body, head[:60])
+            self._remember_notification(kind, head, body, "test" if force else "shown")
             return True
         except Exception as exc:
             log().warning("Couldn't show a Windows notification: %s", exc)
+            self._remember_notification(kind, head, body, "failed")
             return False
+
+    # ---- Settings > Windows notifications > Recent notifications ----
+
+    def _notification_log(self) -> list[dict[str, Any]]:
+        rows = getattr(self, "_notify_rows", None)
+        if rows is None:
+            rows = []
+            try:
+                from config import app_data_dir
+
+                data = json.loads((app_data_dir() / NOTIFY_LOG_FILE).read_text(encoding="utf-8"))
+                rows = [r for r in data if isinstance(r, dict) and isinstance(r.get("title"), str)][-NOTIFY_LOG_KEEP:] \
+                    if isinstance(data, list) else []
+            except Exception:
+                rows = []
+            self._notify_rows = rows
+        return rows
+
+    def _remember_notification(self, kind: str, title: str, text: str, why: str) -> None:
+        """One row in the list of what GD Quiet told you (or would have, and why it didn't)."""
+        try:
+            with self._notify_log_lock:
+                rows = self._notification_log()
+                now = time.time()
+                last = rows[-1] if rows else None
+                if last and last.get("title") == title and last.get("text") == text and last.get("why") == why:
+                    last["at"] = now   # (an update put off while you play is asked again every check)
+                    last["times"] = int(last.get("times") or 1) + 1
+                else:
+                    rows.append({"at": now, "kind": kind, "title": title[:80], "text": text[:250], "why": why})
+                    del rows[:-NOTIFY_LOG_KEEP]
+                from config import app_data_dir
+
+                (app_data_dir() / NOTIFY_LOG_FILE).write_text(json.dumps(rows), encoding="utf-8")
+        except Exception as exc:
+            log().info("Couldn't keep the notification: %s", exc)
+
+    def get_notifications(self) -> dict[str, Any]:
+        with self._notify_log_lock:
+            rows = [dict(r) for r in self._notification_log()]
+        return {"rows": list(reversed(rows))}
+
+    def clear_notifications(self) -> dict[str, Any]:
+        with self._notify_log_lock:
+            self._notify_rows = []
+            try:
+                from config import app_data_dir
+
+                (app_data_dir() / NOTIFY_LOG_FILE).unlink(missing_ok=True)
+            except Exception:
+                pass
+        return self.get_notifications()
 
     def _dnd_on_mute(self, muted: bool) -> None:
         """Settings > Windows notifications > Do not disturb while muted: every app's
