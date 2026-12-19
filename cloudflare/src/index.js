@@ -553,9 +553,15 @@ async function crashSpikeTables(env) {
 
 async function crashSpike(env, version, signature, sender, now) {
   if (!VERSION_TAG.test(`v${version}`)) return { counted: false };
+  // Only versions that really came out: anyone can send a report with any version, and a
+  // made-up one ("99.0.0") must never reach the public status page. Without the release
+  // list nothing can be checked, so nothing counts.
   const cached = await loadReleaseCache(env);
-  const best = latestStable(cached && Array.isArray(cached.releases) ? cached.releases : []);
-  if (best && compareTags(`v${version}`, best.tag_name) < 0) return { counted: false };   // an old version
+  const releases = cached && Array.isArray(cached.releases) ? cached.releases : [];
+  const published = releases.some((r) => r && !r.draft && String(r.tag_name || "") === `v${version}`);
+  const best = latestStable(releases);
+  if (!published || !best) return { counted: false };
+  if (compareTags(`v${version}`, best.tag_name) < 0) return { counted: false };   // an old version
   await crashSpikeTables(env);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO crash_seen (signature, app_version, sender, created_at) VALUES (?, ?, ?, ?)")

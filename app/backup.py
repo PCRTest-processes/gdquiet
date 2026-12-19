@@ -85,7 +85,9 @@ def apply_pending_settings(data_dir: Path, log: Callable[[str], None] = lambda _
             loaded = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 current = loaded
-            safety = data_dir / time.strftime("before-restore-%Y%m%d-%H%M%S")
+            # Its own folder: a backup file imported at the same start makes "before-restore-<time>"
+            # in the same second, and copied the already-merged settings over this one.
+            safety = data_dir / time.strftime("before-restore-%Y%m%d-%H%M%S-online")
             safety.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, safety / "config.json")
         merged = dict(current)

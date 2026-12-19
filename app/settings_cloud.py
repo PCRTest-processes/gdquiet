@@ -133,11 +133,16 @@ class SettingsCloud:
             self.status, self.message = "off", ""
             return
         creds = self._credentials()
+        self._follow_account(creds[3] if creds else "")
         if creds is None:
             self.status, self.message = "signed_out", ""
             return
         if not self.online_checked:
             self.refresh_online(creds)
+            if not self.online_checked:
+                # Couldn't look at the online copy (offline, Supabase down): saving now could
+                # replace a copy this PC never saw (a new PC's defaults over the old PC's).
+                return
         settings = cloud_settings(cfg)
         fp = fingerprint(settings)
         now = self._clock()
@@ -181,6 +186,17 @@ class SettingsCloud:
                            "saved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         self.status, self.message = "saved", ""
 
+    def _follow_account(self, user_id: str) -> None:
+        """Signed out, or into another Discord account: what's known about the online copy
+        belonged to the other account."""
+        with self._lock:
+            if user_id == getattr(self, "_user", ""):
+                return
+            self._user = user_id
+            self.online, self.online_checked = None, False
+            self._saved_fp = self._seen_fp = ""
+            self.saved_at = 0.0
+
     def _pc_file(self, user_id: str) -> Path:
         return self._data_dir / f"settings_cloud_{''.join(c for c in user_id if c.isalnum())[:12]}.json"
 
@@ -221,12 +237,17 @@ class SettingsCloud:
 
     def stage_restore(self) -> int:
         """Put the online copy aside for the next start. Returns how many settings it has."""
-        got = self.refresh_online()
+        creds = self._credentials()
+        got = self.refresh_online(creds)
         if not got:
             raise level_sync.SyncError("There's no online backup of your settings yet.")
         path = self._data_dir / PENDING_SETTINGS
         path.write_text(json.dumps({"settings": got["settings"], "app_version": got.get("app_version", ""),
                                     "saved_at": got.get("saved_at", "")}), encoding="utf-8")
+        if creds:
+            # Restored here: from now on this PC saves by itself (a newer GD Quiet adds
+            # settings, so after the restart its copy needn't match the online one exactly).
+            self._mark_pc(creds[3])
         return len(got["settings"])
 
     def cancel_restore(self) -> bool:

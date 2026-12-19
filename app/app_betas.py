@@ -56,6 +56,15 @@ def fetch_release_list(timeout_s: float = 10.0) -> list[Any] | None:
     return data if isinstance(data, list) else None
 
 
+def _failed(kind: str) -> set[str]:
+    """Pack versions that kept GD Quiet from starting on this PC (never downloaded again)."""
+    get = getattr(beta_overlay, "failed_versions", None)
+    try:
+        return get(kind) if get else set()
+    except Exception:
+        return set()
+
+
 class BetasMixin(AppPart):
     """Beta packs and Settings > Beta updates. Part of GDQuietWebApp (web_ui.py)."""
 
@@ -124,6 +133,9 @@ class BetasMixin(AppPart):
         self._stage_patch(patch, quiet=True)
 
     def _stage_patch(self, patch: dict[str, Any], quiet: bool = False) -> bool:
+        if patch["version"] in _failed("patch"):
+            self._pack_error = f"Update {patch['version']} didn't start on this PC, so it's installed as the whole app."
+            return False
         with self._pack_lock:
             ready = beta_packs.staged(kind="patch")
             if not (ready and ready.get("version") == patch["version"] and ready.get("base") == patch["base"]):
@@ -182,6 +194,9 @@ class BetasMixin(AppPart):
 
     def _stage_pack(self, pack: dict[str, Any], quiet: bool = False) -> bool:
         """Download and check `pack` into beta.next (once per version). True if it's there."""
+        if pack["version"] in _failed("beta"):
+            self._pack_error = f"Beta {pack['version']} didn't start on this PC, so GD Quiet waits for the next one."
+            return False
         with self._pack_lock:
             ready = beta_packs.staged()
             if ready and ready.get("version") == pack["version"] and ready.get("base") == pack["base"]:
@@ -367,7 +382,11 @@ class BetasMixin(AppPart):
         if launcher is None:
             self._footer_message = "Close and open GD Quiet to use the new beta."
             return self.get_state()
-        same = str(ready.get("base") or "") == beta_overlay.running_version()
+        base = str(ready.get("base") or "")
+        # Its stable version is already here: running, or a downloaded update pack for this app.
+        patch = beta_packs.staged(kind="patch") or {}
+        same = base == beta_overlay.running_version() or (
+            str(patch.get("version") or "") == base and str(patch.get("base") or "") == beta_overlay.built_version())
         self._updating = True
         try:
             self._save_cfg()
