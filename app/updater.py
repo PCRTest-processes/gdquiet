@@ -18,8 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.4.0-beta.4"
+APP_VERSION = "8.4.0-beta.5"
 PATCH_NOTES = """
+- Headphones tab (beta): the 3D models are built to the real size and shape of the Sony WH-1000XM4 and XM5, Soundcore Life Q30, Galaxy Buds2 Pro and Sony WF-1000XM5, with their real buttons, touch areas and charging cases
 - On top of stable 8.3.5, the first stable version that can update with a small update pack
 - Fixes for online backup, updates that keep GD Quiet from starting, rules checking for Geometry Dash, and Restart now (also in 8.3.4)
 - Smaller stable updates, online settings backup, Recent notifications, Go back to stable, Try it on each rule, less CPU with Geometry Dash closed, and waits that say why (also in 8.3.3)
