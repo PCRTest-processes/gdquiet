@@ -33,15 +33,15 @@ const HP3D = (() => {
     // (Shaped after the real ones: Sony WH-1000XM4 and XM5, Soundcore Life Q30, Galaxy Buds2
     // Pro, Sony WF-1000XM5. The third color is each one's accent: Sony's gold, Soundcore's
     // rose gold, the WF-1000XM5's copper.)
-    "sony-classic": { kind: "overear", label: "Sony WH-1000XM4", style: "classic",
-      colors: { black: ["#1c1c1e", "#2b2b2d", "#b0844f"], silver: ["#d9d4cb", "#c9c2b6", "#b38f5b"], blue: ["#1f2b45", "#25324f", "#b08d5e"] } },
-    "sony-sleek": { kind: "overear", label: "Sony WH-1000XM5", style: "sleek",
+    "sony-classic": { kind: "overear", label: "Sony WH-1000XM4", style: "classic", view: { yaw: 1.22, pitch: 0.1, fov: 50, zoom: 0.74 },
+      colors: { black: ["#2f2f33", "#29292c", "#c48a46"], silver: ["#d6d0c4", "#cbc4b7", "#b38f5b"], blue: ["#222c44", "#273149", "#b08d5e"] } },
+    "sony-sleek": { kind: "overear", label: "Sony WH-1000XM5", style: "sleek", view: { yaw: 0.92, pitch: 0.1, fov: 50, zoom: 0.74, tilt: 0.12 },
       colors: { black: ["#202022", "#2a2a2c", "#4a4c52"], silver: ["#e4e0d8", "#d4cfc5", "#bdb8af"], blue: ["#26324a", "#2c3955", "#3d4a66"] } },
-    "soundcore": { kind: "overear", label: "Soundcore Life Q30", style: "fork",
+    "soundcore": { kind: "overear", label: "Soundcore Life Q30", style: "fork", view: { yaw: 0.95, pitch: 0.1, fov: 50, zoom: 0.74, tilt: 0.12 },
       colors: { black: ["#18191b", "#232427", "#c9997f"], blue: ["#2a4d7a", "#1d2f4a", "#d6dbe3"], pink: ["#e8b8c0", "#d9a3ad", "#f3e3e6"] } },
-    "buds-round": { kind: "earbuds", label: "Samsung Galaxy Buds2 Pro", style: "round",
-      colors: { graphite: ["#3d3f44", "#4a4c52", "#2a2b2f"], white: ["#eeeeec", "#f6f6f4", "#d4d4cf"], purple: ["#b7a6d6", "#cbbde6", "#9d8fbc"] } },
-    "buds-disc": { kind: "earbuds", label: "Sony WF-1000XM5", style: "disc",
+    "buds-round": { kind: "earbuds", label: "Samsung Galaxy Buds2 Pro", style: "round", view: { yaw: 0, pitch: 1.12 },
+      colors: { graphite: ["#3a3a3d", "#47474a", "#28282a"], white: ["#eeeeec", "#f6f6f4", "#d4d4cf"], purple: ["#b7a6d6", "#cbbde6", "#9d8fbc"] } },
+    "buds-disc": { kind: "earbuds", label: "Sony WF-1000XM5", style: "disc", view: { yaw: 0, pitch: 0.36 },
       colors: { black: ["#1d1d1f", "#2a2a2c", "#b07a52"], silver: ["#e2ddd3", "#f1ede6", "#c2a67c"] } },
   };
 
@@ -103,8 +103,8 @@ const HP3D = (() => {
     envMap = studioEnvironment();
     scene.environment = envMap;
 
-    scene.add(new T.HemisphereLight(0xffffff, 0x30343c, 0.55));
-    const key = new T.DirectionalLight(0xffffff, 1.7);
+    scene.add(new T.HemisphereLight(0xffffff, 0x343436, 0.55));
+    const key = new T.DirectionalLight(0xffffff, 2.1);
     key.position.set(12, 28, 20);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -113,7 +113,7 @@ const HP3D = (() => {
     key.shadow.normalBias = 0.03;
     key.shadow.radius = 5;
     scene.add(key);
-    const rim = new T.DirectionalLight(0x9fd6e8, 1.6);
+    const rim = new T.DirectionalLight(0xe4e8ec, 1.4);
     rim.position.set(-22, 10, -18);
     scene.add(rim);
     const fill = new T.DirectionalLight(0xffe8d0, 0.35);
@@ -140,7 +140,7 @@ const HP3D = (() => {
   function studioEnvironment() {
     const T = three;
     const room = new T.Scene();
-    const box = new T.Mesh(new T.BoxGeometry(60, 40, 60), new T.MeshBasicMaterial({ color: 0x23262b, side: T.BackSide }));
+    const box = new T.Mesh(new T.BoxGeometry(60, 40, 60), new T.MeshBasicMaterial({ color: 0x404042, side: T.BackSide }));
     room.add(box);
     const panel = (w, h, color, x, y, z, ry, rx = 0) => {
       const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color, side: T.DoubleSide }));
@@ -149,9 +149,10 @@ const HP3D = (() => {
       room.add(m);
     };
     panel(30, 14, 0xffffff, 0, 19, 0, 0, Math.PI / 2);          // top softbox
-    panel(18, 24, 0xe8f6ff, -29, 4, 6, Math.PI / 2);            // left
+    panel(30, 40, 0xc9cdd5, 6, 0, 29, Math.PI);                 // a big soft one in front, floor to ceiling
+    panel(18, 24, 0xf2f2f2, -29, 4, 6, Math.PI / 2);            // left
     panel(14, 20, 0xfff1e0, 29, 2, -8, -Math.PI / 2);           // right, warm
-    panel(40, 6, 0x6fbfd3, 0, -4, -29, 0);                      // a teal strip behind
+    panel(40, 6, 0x8a8a8c, 0, -4, -29, 0);                      // a soft strip behind
     const pm = new T.PMREMGenerator(renderer);
     const tex = pm.fromScene(room, 0.03).texture;
     pm.dispose();
@@ -195,9 +196,9 @@ const HP3D = (() => {
     const T = three;
     const [body, soft, accent] = colors;
     return {
-      shell: new T.MeshPhysicalMaterial({ color: body, roughness: 0.48, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.5, envMapIntensity: 0.9 }),
-      matte: new T.MeshPhysicalMaterial({ color: body, roughness: 0.78, metalness: 0, envMapIntensity: 0.6 }),
-      leather: new T.MeshPhysicalMaterial({ color: soft, roughness: 0.62, metalness: 0, sheen: 0.6, sheenRoughness: 0.5, sheenColor: new T.Color(0xffffff), envMapIntensity: 0.5 }),
+      shell: new T.MeshPhysicalMaterial({ color: body, roughness: 0.5, metalness: 0, clearcoat: 0.25, clearcoatRoughness: 0.55, envMapIntensity: 1.25 }),
+      matte: new T.MeshPhysicalMaterial({ color: body, roughness: 0.66, metalness: 0, envMapIntensity: 1.1 }),
+      leather: new T.MeshPhysicalMaterial({ color: soft, roughness: 0.6, metalness: 0, sheen: 0.6, sheenRoughness: 0.5, sheenColor: new T.Color(0xffffff), envMapIntensity: 0.55, side: T.DoubleSide }),
       cloth: new T.MeshStandardMaterial({ color: 0x111215, roughness: 1, metalness: 0, side: T.DoubleSide }),
       clothInside: new T.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 1, metalness: 0, side: T.BackSide }),
       metal: new T.MeshPhysicalMaterial({ color: accent, roughness: 0.28, metalness: 1, envMapIntensity: 1.2 }),
@@ -206,6 +207,7 @@ const HP3D = (() => {
       button: new T.MeshPhysicalMaterial({ color: body, roughness: 0.35, metalness: 0.1, clearcoat: 0.8, emissive: new T.Color(0x000000) }),
       gloss: new T.MeshPhysicalMaterial({ color: body, roughness: 0.18, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.3 }),
       dark: new T.MeshStandardMaterial({ color: 0x050506, roughness: 0.6, metalness: 0.2 }),
+      inside: new T.MeshStandardMaterial({ color: new T.Color(body).multiplyScalar(0.72), roughness: 0.85, metalness: 0 }),
       tip: new T.MeshPhysicalMaterial({ color: soft, roughness: 0.9, metalness: 0, transmission: 0, sheen: 0.4 }),
       led: new T.MeshBasicMaterial({ color: 0x1b1d20 }),
     };
@@ -332,12 +334,12 @@ const HP3D = (() => {
     return new T.Mesh(new T.PlaneGeometry(w, h), mat);
   }
 
-  function lettering(text, color, w, h, weight = 700) {
+  function lettering(text, color, w, h, weight = 700, family = '"Segoe UI", Arial, sans-serif') {
     return printed((g, cw, ch) => {
       g.fillStyle = color;
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.font = `${weight} ${Math.round(ch * 0.78)}px "Segoe UI", Arial, sans-serif`;
+      g.font = `${weight} ${Math.round(ch * 0.78)}px ${family}`;
       if ("letterSpacing" in g) g.letterSpacing = `${Math.round(ch * 0.08)}px`;
       g.fillText(text, cw / 2, ch / 2 + ch * 0.04);
     }, w, h);
@@ -359,211 +361,449 @@ const HP3D = (() => {
     return m;
   }
 
-  // ---------- over-ear headphones ----------
+  // ---------- the models (1 unit = 10 mm) ----------
 
-  function cupProfile(R, depth, style) {
-    if (style === "sleek") {
-      return [[0, 0], [R * 0.45, 0.04], [R * 0.78, 0.22], [R * 0.95, 0.62], [R, depth * 0.55], [R * 0.99, depth * 0.85], [R * 0.95, depth]];
-    }
-    if (style === "fork") {
-      return [[0, 0], [R * 0.5, 0.02], [R * 0.86, 0.18], [R * 0.99, 0.55], [R, depth * 0.6], [R * 0.97, depth]];
-    }
-    return [[0, 0], [R * 0.5, 0.06], [R * 0.82, 0.3], [R * 0.97, 0.86], [R, depth * 0.62], [R * 0.96, depth]];
+  const sgnPow = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
+  const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  const mix = (a, b, t) => a + (b - a) * t;
+
+  // An ear cup's outline as you look at its outer face: half width a (front to back), half
+  // height b, squareness n (2 = an oval), and egg (> 0: narrower at the top). phi is numbered
+  // the way LatheGeometry numbers it; the seam sits at the back, where it doesn't show.
+  function outline(O) {
+    return (phi) => {
+      const y = O.b * sgnPow(Math.sin(phi), 2 / O.n);
+      let z = O.a * sgnPow(-Math.cos(phi), 2 / O.n);
+      z *= 1 - (O.egg || 0) * (y / O.b);
+      return [y, z];
+    };
   }
 
-  function earCup(side, m, style, P) {
+  // A shell on the outline: profile [[s, x], ...] from the middle of the outer face (s = 0) out
+  // to the outline (s = 1), x going deeper toward the head. Outer face toward -x.
+  function shellOn(O, profile, segs = 112) {
+    const T = three;
+    const g = new T.LatheGeometry(profile.map(([s, x]) => new T.Vector2(Math.max(s, 1e-4), x)), segs);
+    const f = outline(O);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i);
+      const r = Math.hypot(X, Z), phi = Math.atan2(X, Z);
+      const [oy, oz] = f(phi);
+      p.setXYZ(i, Y, r * oy, r * oz);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+
+  // A ring swept round the outline (a cushion, a rim): section [[u, v], ...], closed, u outward
+  // from the outline scaled by k, v deeper (x), starting at x0.
+  function ringOn(O, k, x0, section, segs = 112) {
+    const T = three;
+    const f = outline(O);
+    const pos = [], idx = [];
+    const n = section.length;
+    for (let i = 0; i <= segs; i++) {
+      const phi = (i / segs) * Math.PI * 2;
+      const [y, z] = f(phi);
+      const [y2, z2] = f(phi + 0.002);
+      const [y0, z0] = f(phi - 0.002);
+      let ty = y2 - y0, tz = z2 - z0;
+      const tl = Math.hypot(ty, tz) || 1;
+      ty /= tl; tz /= tl;
+      let ny = tz, nz = -ty;
+      if (ny * y + nz * z < 0) { ny = -ny; nz = -nz; }
+      section.forEach(([u, v]) => pos.push(x0 + v, y * k + ny * u, z * k + nz * u));
+    }
+    for (let i = 0; i < segs; i++) {
+      for (let j = 0; j < n; j++) {
+        const a = i * n + j, b = i * n + ((j + 1) % n), c = (i + 1) * n + j, d = (i + 1) * n + ((j + 1) % n);
+        idx.push(a, b, c, b, d, c);
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  }
+
+  // A plump cushion's cross-section: W wide (u from -W to 0: the outline is its outer edge),
+  // H thick (v from 0 to H), squarer with lower `round`, swelling outward by `bulge`.
+  function padSection(W, H, round = 0.62, bulge = 0.18, segs = 36) {
+    const pts = [];
+    for (let i = 0; i < segs; i++) {
+      const t = (i / segs) * Math.PI * 2;
+      const c = Math.cos(t), s = Math.sin(t);
+      const swell = 1 + bulge * Math.max(0, Math.sin(Math.PI * (0.5 + 0.5 * s)));
+      const u = -W / 2 + (W / 2) * sgnPow(c, round) * (c > 0 ? swell : 1);
+      const v = H / 2 + (H / 2) * sgnPow(s, round);
+      pts.push([u, v]);
+    }
+    return pts;
+  }
+
+  // Sweeps a cross-section that changes along the way: section(t) gives [[u, v], ...] (always
+  // the same number of points), u outward from the curve (in the x-y plane), v along z.
+  function sweepVar(curve, steps, section) {
+    const T = three;
+    const pos = [], idx = [];
+    const zAxis = new T.Vector3(0, 0, 1);
+    let n = 0;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const p = curve.getPointAt(t);
+      const tan = curve.getTangentAt(t).normalize();
+      const nor = new T.Vector3().crossVectors(zAxis, tan).normalize();
+      const sec = section(t);
+      n = sec.length;
+      sec.forEach(([u, v]) => pos.push(p.x + nor.x * u, p.y + nor.y * u, p.z + v));
+    }
+    for (let i = 0; i < steps; i++) {
+      for (let j = 0; j < n; j++) {
+        const a = i * n + j, b = i * n + ((j + 1) % n), c = (i + 1) * n + j, d = (i + 1) * n + ((j + 1) % n);
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+    [0, steps].forEach((ring, k) => {
+      const center = pos.length / 3;
+      let cx = 0, cy = 0, cz = 0;
+      for (let j = 0; j < n; j++) { cx += pos[(ring * n + j) * 3]; cy += pos[(ring * n + j) * 3 + 1]; cz += pos[(ring * n + j) * 3 + 2]; }
+      pos.push(cx / n, cy / n, cz / n);
+      for (let j = 0; j < n; j++) {
+        const a = ring * n + j, b = ring * n + ((j + 1) % n);
+        if (k === 0) idx.push(center, b, a); else idx.push(center, a, b);
+      }
+    });
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  }
+
+  // A rounded rectangle section (thickness t across u, width w along v, corners r), with a
+  // fixed point count so sections of different sizes can be blended along a sweep.
+  function rrSection(t, w, r, seg = 5) {
+    return roundedRect(t, w, Math.min(r, t / 2 - 0.001, w / 2 - 0.001), seg);
+  }
+
+  // A rounded footprint (top view) extruded up: w wide (x), d deep (z), h high, squareness n,
+  // its edges rounded by bevel. Bottom at y = 0.
+  function puck(w, d, h, n, bevel, segs = 96) {
+    const T = three;
+    const shape = new T.Shape();
+    const ww = w / 2 - bevel, dd = d / 2 - bevel;
+    for (let i = 0; i <= segs; i++) {
+      const t = (i / segs) * Math.PI * 2;
+      const x = ww * sgnPow(Math.cos(t), 2 / n), z = dd * sgnPow(Math.sin(t), 2 / n);
+      if (i === 0) shape.moveTo(x, z); else shape.lineTo(x, z);
+    }
+    const g = new T.ExtrudeGeometry(shape, { depth: Math.max(0.01, h - bevel * 2), bevelEnabled: true, bevelThickness: bevel,
+      bevelSize: bevel, bevelSegments: 16, curveSegments: segs });
+    g.rotateX(Math.PI / 2);          // extruded along -y from 0: put it upright
+    g.translate(0, h - bevel, 0);
+    g.computeVertexNormals();
+    return g;
+  }
+
+  // A turned shape on a rounded footprint (top view: w wide, d deep, squareness n), profile
+  // [[s, y], ...] from the middle of the bottom outward and up: an earbud case or its lid.
+  function tub(w, d, n, profile, segs = 112) {
+    const T = three;
+    const g = new T.LatheGeometry(profile.map(([s, y]) => new T.Vector2(Math.max(s, 1e-4), y)), segs);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i);
+      const r = Math.hypot(X, Z), phi = Math.atan2(X, Z);
+      // (turned half round: the lathe's seam goes at the back, out of sight)
+      p.setXYZ(i, -r * (w / 2) * sgnPow(Math.sin(phi), 2 / n), Y, -r * (d / 2) * sgnPow(Math.cos(phi), 2 / n));
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+
+  // ---------- over-ear headphones ----------
+
+  // Each over-ear model's shape. Units: 1 = 10 mm. A cup: outline O, its shell profile, how
+  // deep it is, its cushion; the headband: its arc and how its cross-section changes.
+  const OVEREAR = {
+    // Sony WH-1000XM4: a big egg-shaped cup with a broad, nearly flat face, a thick plump
+    // cushion, a wide padded band that narrows into a flat slider arm down to a hinge on top of
+    // the cup. Gold SONY on the band just above the cup; a gold microphone slit on each face.
+    classic: {
+      O: { a: 3.45, b: 4.2, n: 2.15, egg: 0.07 },
+      shell: [[0, 0], [0.6, 0.015], [0.8, 0.045], [0.89, 0.09], [0.945, 0.19], [0.975, 0.34], [0.993, 0.58], [1.0, 0.9], [1.0, 1.45], [0.99, 2.1]],
+      depth: 2.1, pad: { W: 1.8, H: 2.65, k: 1.04, round: 0.56, bulge: 0.24 },
+      gap: 5.4, turn: 0.36, band: { top: 8.9, w: 3.05, t: 0.95, armW: 2.55, armT: 0.66, armLen: 0.035, padW: 2.5, padT: 0.66, back: -0.85, rise: 0.16, bow: 0.55 },
+      hinge: "knuckle",
+    },
+    // Sony WH-1000XM5: a taller, smoother egg with a softly domed face that flows into a slim
+    // cushion; a thin band whose ends become slender round stalks, set toward the back, into a
+    // small rounded joint on the top of each cup.
+    sleek: {
+      O: { a: 3.5, b: 4.2, n: 2.25, egg: 0.03 },
+      shell: [[0, 0], [0.66, 0.02], [0.72, 0.06], [0.79, 0.16], [0.87, 0.36], [0.94, 0.7], [0.985, 1.12], [1.0, 1.65], [0.99, 2.45]],
+      depth: 2.45, pad: { W: 1.75, H: 2.45, k: 1.0, round: 0.78, bulge: 0.1 },
+      gap: 3.0, turn: 0.55, band: { top: 10.0, w: 1.5, t: 1.12, armW: 0.95, armT: 0.5, armLen: 0.1, padW: 1.1, padT: 0.16,
+        back: -1.6, rise: 0.1, bow: 0.9, housing: { len: 0.07, t: 1.5, w: 1.85 } },
+      hinge: "stalk",
+    },
+    // Soundcore Life Q30: a big round cup with a flat face and a raised round plate, a very
+    // thick cushion, a fork in the body's color holding the cup at its front and back, and a
+    // thick band with a separate plush pad underneath.
+    fork: {
+      O: { a: 3.95, b: 4.2, n: 2.3, egg: 0.03 },
+      shell: [[0, 0.04], [0.7, 0.04], [0.74, 0.07], [0.86, 0.13], [0.94, 0.33], [0.985, 0.75], [1.0, 1.3], [0.99, 2.4]],
+      depth: 2.4, pad: { W: 2.0, H: 2.75, k: 1.04, round: 0.55, bulge: 0.26 },
+      gap: 3.2, turn: 0.55, band: { top: 9.0, w: 3.0, t: 1.15, armW: 1.75, armT: 0.75, armLen: 0.075, padW: 2.35, padT: 0.72,
+        back: -0.4, rise: 0.12, bow: 0.9 },
+      hinge: "fork",
+    },
+  };
+
+  function earCup(side, m, S, style) {
     const T = three;
     const g = new T.Group();
-    const R = P.R, depth = P.depth, oval = P.oval;
-    // The shell, its outer face toward -x (left) or +x (right): built facing -x, mirrored for the right.
-    const shell = mesh(turned(cupProfile(R, depth, style), 72, oval), style === "sleek" ? m.matte : m.shell, "shell");
+    const O = S.O, D = S.depth;
+    // The right cup's whole outer face is its touch panel (looks the same as the shell).
+    const shellMat = style === "sleek" ? m.matte : m.shell;
+    const shellGeo = shellOn(O, S.shell);
+    const shell = side === "right" && style !== "fork"
+      ? control("touch", "Touch panel: tap and swipe for music (GD Quiet doesn't use it)", shellGeo, shellMat, new T.Vector3(-1, 0, 0))
+      : mesh(shellGeo, shellMat, "shell");
     g.add(shell);
-    const inside = mesh(shell.geometry, m.clothInside);   // the inside of the shell
-    inside.scale.set(1, 0.965, 0.965);
-    inside.position.x = 0.08;
-    g.add(inside);
-    // The cushion: a soft ring on the open side, toward the head.
-    const cush = mesh(new T.TorusGeometry(R * 0.8, P.cushion, 24, 72), m.leather, "cushion");
-    cush.rotation.y = Math.PI / 2;
-    cush.scale.set(0.72, oval * 1.02, 1.04);
-    cush.position.x = depth + P.cushion * 0.18;
+    // The cushion, on the open side.
+    const P = S.pad;
+    const cush = mesh(ringOn(O, P.k, D - 0.18, padSection(P.W, P.H, P.round, P.bulge)), m.leather, "cushion");
     g.add(cush);
-    const inner = mesh(new T.CircleGeometry(R * 0.82, 48), m.cloth, "cloth");
-    inner.rotation.y = Math.PI / 2;
-    inner.scale.set(1, oval, 1);
-    inner.position.x = depth + 0.05;
+    // The fabric inside the cushion, with the driver's shape just showing through.
+    const inner = mesh(shellOn({ ...O, a: O.a * (P.k - P.W / O.a * 0.82), b: O.b * (P.k - P.W / O.b * 0.82) },
+      [[0, 0], [0.7, 0.04], [1, 0]]), m.cloth, "cloth");
+    inner.position.x = D + 0.35;
+    inner.scale.x = -1;
     g.add(inner);
-    // Microphone holes around the outer face.
-    const holeGeo = new T.CircleGeometry(0.11, 12);
-    for (let i = 0; i < (style === "sleek" ? 4 : 2); i++) {
-      const a = (style === "sleek" ? -0.9 + i * 0.6 : -0.35 + i * 0.7) + Math.PI / 2;
-      const r = R * (style === "sleek" ? 0.84 : 0.62);
-      const hole = mesh(holeGeo, m.dark);
-      hole.position.set(-0.02 + (style === "sleek" ? 0.12 : 0.03), Math.cos(a) * r * oval, Math.sin(a) * r);
-      hole.lookAt(hole.position.clone().add(new T.Vector3(-1, 0, 0)));
-      g.add(hole);
-    }
     if (style === "classic") {
-      // The gold microphone slit on the front of each cup's outer face.
-      const slit = mesh(new T.CapsuleGeometry(0.12, 0.55, 6, 12), m.metal, "mic");
-      slit.scale.set(1, 1, 0.35);
-      const a = Math.PI * 0.32, r = R * 0.5;
-      slit.position.set(0.07, Math.cos(a) * r * oval, Math.sin(a) * r);
-      slit.rotation.set(0, Math.PI / 2, -0.5);
+      // The gold microphone slit, across the upper face, and a small microphone hole low down.
+      const slit = mesh(new T.CapsuleGeometry(0.11, 0.5, 6, 14), m.metal, "mic");
+      slit.rotation.x = Math.PI / 2;
+      slit.scale.set(0.45, 1, 1);
+      slit.position.set(faceX(S.shell, 0.5) - 0.04, O.b * 0.4, -O.a * 0.2);
       g.add(slit);
-    }
-    if (style === "fork") {
-      // A round face plate with the emblem (a ring and a stroke), in the accent color.
-      const plate = mesh(new T.CylinderGeometry(R * 0.6, R * 0.62, 0.14, 64), m.gloss, "plate");
-      plate.rotation.z = Math.PI / 2;
-      plate.scale.set(1, 1, 1);
-      plate.position.x = -0.04;
+      const hole = mesh(new T.CircleGeometry(0.07, 14), m.dark, "mic-hole");
+      hole.rotation.y = -Math.PI / 2;
+      hole.position.set(faceX(S.shell, 0.72) - 0.012, -O.b * 0.72, O.a * 0.05);
+      g.add(hole);
+    } else if (style === "sleek") {
+      // The flat oval panel on its face (the touch area), its edge just showing.
+      const panelMat = m.matte.clone();
+      panelMat.roughness = 0.5;
+      panelMat.color.offsetHSL(0, 0, -0.012);
+      const panel = mesh(shellOn({ a: O.a * 0.74, b: O.b * 0.66, n: 2.15, egg: 0 }, [[0, -0.012], [0.96, -0.012], [1.0, 0.01]]), panelMat, "panel");
+      panel.position.y = -O.b * 0.06;
+      g.add(panel);
+      // Its microphones: tiny holes round the edge of the face.
+      const holeGeo = new T.CircleGeometry(0.06, 12);
+      [[0.62, 0.55], [-0.3, 0.86], [-0.78, 0.42], [0.2, -0.95]].forEach(([fy, fz]) => {
+        const h = mesh(holeGeo, m.dark);
+        const y = O.b * fy * 0.9, z = O.a * fz * 0.9;
+        h.position.set(faceX(S.shell, 0.9) - 0.03, y, z);
+        h.lookAt(h.position.clone().add(new T.Vector3(-0.4, y, z)));
+        g.add(h);
+      });
+    } else if (style === "fork") {
+      // The raised round plate, with the rose-gold emblem.
+      const plate = mesh(shellOn({ ...O, a: O.a * 0.7, b: O.a * 0.7, n: 2, egg: 0 },
+        [[0, -0.07], [0.93, -0.07], [0.985, -0.045], [1.0, 0.0], [1.0, 0.06]]), m.shell, "plate");
       g.add(plate);
       const accent = "#" + m.metal.color.getHexString();
       const mark = printed((c, cw, ch) => {
         c.strokeStyle = accent;
         c.lineCap = "round";
-        c.lineWidth = cw * 0.06;
+        c.lineWidth = cw * 0.1;
         c.beginPath();
-        c.arc(cw * 0.47, ch * 0.56, cw * 0.17, 0, Math.PI * 2);
+        c.arc(cw * 0.42, ch * 0.62, cw * 0.2, 0, Math.PI * 2);
         c.stroke();
         c.beginPath();
-        c.moveTo(cw * 0.5, ch * 0.24);
-        c.lineTo(cw * 0.78, ch * 0.2);
+        c.moveTo(cw * 0.52, ch * 0.2);
+        c.lineTo(cw * 0.82, ch * 0.15);
         c.stroke();
-      }, 1.5, 1.5, 256);
-      mark.position.x = -0.13;
+        c.beginPath();
+        c.moveTo(cw * 0.6, ch * 0.62);
+        c.lineTo(cw * 0.6, ch * 0.18);
+        c.stroke();
+      }, 1.35, 1.35, 256);
+      mark.position.set(-0.085, -O.a * 0.22, -O.a * 0.12);
       mark.rotation.y = -Math.PI / 2;
+      if (side === "right") mark.scale.x = -1;   // (the right cup is the left one mirrored: unmirror the print)
       g.add(mark);
     }
     if (side === "right") g.scale.x = -1;
     return g;
   }
 
-  // A point on a cup's rim (in the cup's own space, outer face toward -x) at angle a
-  // (0 = top, PI/2 = back), and the way out from the surface there.
-  function rimPoint(P, a, depthPart = 0.55, inset = 0) {
+  // How far back a cup's shell is at part s of the way out from the middle of its face.
+  function faceX(profile, s) {
+    for (let i = 1; i < profile.length; i++) {
+      const [s0, x0] = profile[i - 1], [s1, x1] = profile[i];
+      if (s <= s1 && s1 > s0) return x0 + (x1 - x0) * ((s - s0) / (s1 - s0));
+    }
+    return profile[profile.length - 1][1];
+  }
+
+  // A point on a cup's side wall (cup space: outer face toward -x) at angle a (0 = top,
+  // PI/2 = back), part of the way back from the face, and the way out from it there.
+  function wallPoint(S, a, depthPart = 0.55) {
     const T = three;
-    const r = P.R - inset;
-    const x = P.depth * depthPart;
-    return { pos: new T.Vector3(x, Math.cos(a) * r * P.oval, Math.sin(a) * r), normal: new T.Vector3(0, Math.cos(a) * P.oval, Math.sin(a)).normalize() };
+    const f = outline(S.O);
+    // outline(phi): y = b*sin(phi)^, z = -a*cos(phi)^: top is phi = PI/2, back is phi = 0
+    const phi = Math.PI / 2 - a;
+    const [y, z] = f(phi);
+    const [y2, z2] = f(phi + 0.01);
+    let ny = -(z2 - z), nz = y2 - y;
+    if (ny * y + nz * z < 0) { ny = -ny; nz = -nz; }
+    const l = Math.hypot(ny, nz) || 1;
+    return { pos: new T.Vector3(S.depth * depthPart, y * 1.005, z * 1.005), normal: new T.Vector3(0, ny / l, nz / l) };
   }
 
   function overEar(def, m) {
     const T = three;
     const style = def.style;
+    const S = OVEREAR[style];
+    const O = S.O, B = S.band;
     const g = new T.Group();
-    const P = style === "sleek" ? { R: 3.4, depth: 2.6, oval: 1.17, cushion: 0.85, gap: 8.0 }
-      : style === "fork" ? { R: 3.8, depth: 2.7, oval: 1.06, cushion: 1.0, gap: 8.7 }
-        : { R: 3.55, depth: 2.4, oval: 1.18, cushion: 0.9, gap: 8.3 };
-    const cupTop = P.R * P.oval;
     const parts = { swivel: {} };
-    const xEnd = P.gap + 0.4;
+    const xOuter = S.gap + S.pad.H + S.depth - 0.18;     // each cup's outer face
+    const xMid = xOuter - S.depth * 0.5;                // the middle of each cup's shell
+    const yHinge = O.b + (S.hinge === "fork" ? 1.35 : S.hinge === "stalk" ? 0.1 : 0.5);
 
-    // Each cup hangs on a swivel under its end of the headband, with its yoke or fork, and
-    // is turned a little toward you (like on a display stand) so its face shows from the front.
+    // The cups, facing each other as they hang, toed in a little at the bottom.
     ["left", "right"].forEach((side) => {
       const sign = side === "left" ? -1 : 1;
       const swivel = new T.Group();
-      swivel.position.x = sign * xEnd;
-      swivel.rotation.y = -sign * 0.72;
+      swivel.position.set(sign * xMid, yHinge, 0);
+      // swivelled a little to show their faces, as in a product photo, and toed in at the bottom
+      swivel.rotation.set(0, -sign * (S.turn || 0.3), -sign * 0.045);
       g.add(swivel);
       parts.swivel[side] = swivel;
-      const cup = earCup(side, m, style, P);
-      // The outer face looks away from the head, the cushion toward it.
-      cup.position.x = sign * (P.gap + P.depth * 0.5) - sign * xEnd;
-      cup.rotation.z = sign * 0.04;
+      const cup = earCup(side, m, S, style);
+      cup.position.set(sign * (xOuter - xMid), -yHinge, 0);
       swivel.add(cup);
       parts[side] = cup;
     });
 
-    // Headband
-    const yTop = cupTop + (style === "sleek" ? 6.6 : style === "fork" ? 6.9 : 6.2);
-    const yEnd = cupTop + (style === "fork" ? 2.6 : 2.2);
-    const band = new T.CatmullRomCurve3([
-      new T.Vector3(-xEnd, yEnd, 0), new T.Vector3(-xEnd * 0.92, yTop * 0.78, 0), new T.Vector3(-xEnd * 0.6, yTop * 0.97, 0),
-      new T.Vector3(0, yTop + 0.2, 0),
-      new T.Vector3(xEnd * 0.6, yTop * 0.97, 0), new T.Vector3(xEnd * 0.92, yTop * 0.78, 0), new T.Vector3(xEnd, yEnd, 0),
-    ], false, "centripetal");
-    if (style === "sleek") {
-      g.add(mesh(sweep(band, roundedRect(0.62, 2.5, 0.3, 5), 140), m.matte, "band"));
-      g.add(mesh(sweep(band, roundedRect(0.5, 2.0, 0.24, 5).map(([u, v]) => [u - 0.42, v]), 140, (t) => (t > 0.12 && t < 0.88 ? 1 : 0.001)), m.leather, "pad"));
-    } else if (style === "fork") {
-      g.add(mesh(sweep(band, roundedRect(1.0, 3.2, 0.45, 5), 140), m.shell, "band"));
-      g.add(mesh(sweep(band, roundedRect(1.0, 2.7, 0.48, 6).map(([u, v]) => [u - 0.85, v]), 140, (t) => (t > 0.18 && t < 0.82 ? 1 : 0.001)), m.leather, "pad"));
-    } else {
-      g.add(mesh(sweep(band, roundedRect(0.9, 3.1, 0.42, 5), 140), m.shell, "band"));
-      g.add(mesh(sweep(band, roundedRect(0.8, 2.6, 0.38, 6).map(([u, v]) => [u - 0.72, v]), 140, (t) => (t > 0.16 && t < 0.84 ? 1 : 0.001)), m.leather, "pad"));
-    }
+    // The headband: one sweep from one cup's hinge, up over the top, to the other's; its
+    // cross-section narrows at each end into the arm (the slider, or the XM5's stalk).
+    const xb = xMid + (S.hinge === "fork" ? 0 : 0.05);
+    const top = yHinge + B.top;
+    const back = B.back || 0;
+    const rise = B.rise || 0.25;
+    const half = [
+      new T.Vector3(xb, yHinge, back), new T.Vector3(xb + 0.05, yHinge + B.top * rise * 0.55, back * 0.6),
+      new T.Vector3(xb + (B.bow || 0.14), yHinge + B.top * (rise + 0.12), back * 0.15), new T.Vector3(xb * 0.9 + (B.bow || 0) * 0.5, yHinge + B.top * (0.55 + rise * 0.3), 0),
+      new T.Vector3(xb * 0.66, yHinge + B.top * 0.9, 0), new T.Vector3(xb * 0.33, top - 0.1, 0),
+    ];
+    const pts = [...half.map((p) => new T.Vector3(-p.x, p.y, p.z)), new T.Vector3(0, top, 0),
+      ...half.slice().reverse().map((p) => p.clone())];
+    const curve = new T.CatmullRomCurve3(pts, false, "centripetal");
+    const armEnd = B.armLen, blend = 0.07;
+    const section = (t) => {
+      const d = Math.min(t, 1 - t);
+      if (B.housing) {
+        // XM5: a flat bar into the cup, a short rounded housing, then the round band
+        const H = B.housing;
+        const k1 = smooth(armEnd - 0.005, armEnd + 0.005, d);
+        const k2 = smooth(armEnd + H.len, armEnd + H.len + blend, d);
+        const th = mix(mix(B.armT, H.t, k1), B.t, k2), w = mix(mix(B.armW, H.w, k1), B.w, k2);
+        return rrSection(th, w, mix(mix(0.1, H.t * 0.47, k1), B.t * 0.48, k2), 7);
+      }
+      const k = smooth(armEnd, armEnd + blend, d);
+      const th = mix(B.armT, B.t, k), w = mix(B.armW, B.w, k);
+      return rrSection(th, w, S.hinge === "stalk" ? mix(th / 2, 0.3, k) : th * 0.48, 7);
+    };
+    const bandMat = style === "fork" ? m.shell : m.matte;
+    g.add(mesh(sweepVar(curve, 220, section), bandMat, "band"));
+    // The padding under the band, between the arms.
+    const padCurvePts = [];
+    for (let i = 0; i <= 40; i++) padCurvePts.push(curve.getPointAt(armEnd + blend + 0.03 + (1 - 2 * (armEnd + blend + 0.03)) * (i / 40)));
+    const padCurve = new T.CatmullRomCurve3(padCurvePts);
+    const padSec = (t) => {
+      const e = smooth(0, 0.07, Math.min(t, 1 - t));
+      const th = Math.max(0.05, B.padT * e), w = mix(B.padW * 0.7, B.padW, e);
+      return rrSection(th, w, Math.min(0.3, th / 2), 6).map(([u, v]) => [u - B.t / 2 - th / 2 + 0.06, v]);
+    };
+    g.add(mesh(sweepVar(padCurve, 120, padSec), m.leather, "pad"));
 
-    // Sliders and how the cups hang from them
     ["left", "right"].forEach((side) => {
       const sign = side === "left" ? -1 : 1;
-      const x = sign * xEnd;
-      if (style === "sleek") {
-        // a thin rod into a small hinge on top of the cup
-        const rod = mesh(new T.CylinderGeometry(0.16, 0.16, yEnd - cupTop + 1.4, 18), m.steel, "slider");
-        rod.position.set(x - sign * 0.05, (yEnd + cupTop) / 2 + 0.6, 0);
-        const cap = mesh(new T.CapsuleGeometry(0.42, 1.8, 6, 16), m.matte, "band-end");
-        cap.rotation.x = Math.PI / 2;
-        cap.position.set(x - sign * 0.05, yEnd + 0.15, 0);
-        g.add(cap);
-        g.add(rod);
-        const logo = lettering("SONY", "#" + m.accent.color.getHexString(), 1.4, 0.36, 600);
-        logo.position.set(x - sign * 0.05 + sign * 0.44 * Math.cos(0.6), yEnd + 0.15, 0.44 * Math.sin(0.6));
-        logo.rotation.y = sign * Math.PI / 2 - sign * 0.6;
+      const sw = parts.swivel[side];
+      if (S.hinge === "knuckle") {
+        // XM4: a rounded hinge block on the top of the cup, the arm into it.
+        const mount = mesh(new T.SphereGeometry(0.62, 28, 18), m.shell, "hinge");
+        mount.scale.set(0.95, 0.62, 1.45);
+        mount.position.set(0, -0.42, back);
+        sw.add(mount);
+        // Gold SONY on the band's outer side, just above the cup.
+        const p = curve.getPointAt(side === "left" ? armEnd + blend + 0.035 : 1 - armEnd - blend - 0.035);
+        const logo = lettering("SONY", "#" + m.metal.color.getHexString(), 2.25, 0.56, 800, "Georgia, 'Times New Roman', serif");
+        logo.position.set(p.x + sign * (B.t / 2 + 0.012), p.y, p.z);
+        logo.rotation.y = sign * Math.PI / 2;
         g.add(logo);
-        const hinge = mesh(new T.CapsuleGeometry(0.34, 0.9, 6, 16), m.matte, "hinge");
-        hinge.rotation.x = Math.PI / 2;
-        hinge.position.set(-sign * 0.05, cupTop + 0.15, 0);
-        parts.swivel[side].add(hinge);
-      } else if (style === "fork") {
-        // a U-shaped fork around the cup
-        // the fork comes down both sides of the cup to pins at its middle
-        const fork = new T.CatmullRomCurve3([
-          new T.Vector3(0, 0.1, -(P.R + 0.25)), new T.Vector3(0, cupTop * 0.7, -(P.R + 0.3)), new T.Vector3(0, cupTop + 0.9, -P.R * 0.55),
-          new T.Vector3(0, cupTop + 1.25, 0),
-          new T.Vector3(0, cupTop + 0.9, P.R * 0.55), new T.Vector3(0, cupTop * 0.7, P.R + 0.3), new T.Vector3(0, 0.1, P.R + 0.25),
-        ]);
-        const forkGeo = new T.TubeGeometry(fork, 96, 0.34, 14, false);
-        parts.swivel[side].add(mesh(forkGeo, m.shell, "fork"));
-        const stem = mesh(new T.CylinderGeometry(0.42, 0.42, yEnd - cupTop - 0.4, 18), m.steel, "slider");
-        stem.position.set(x, (yEnd + cupTop) / 2 + 1.0, 0);
-        g.add(stem);
-        [-1, 1].forEach((zs) => {
-          const pin = mesh(new T.CylinderGeometry(0.36, 0.36, 0.7, 16), m.shell);
-          pin.rotation.z = Math.PI / 2;
-          pin.position.set(sign * 0.05, 0.1, zs * (P.R + 0.25));
-          parts.swivel[side].add(pin);
-        });
+      } else if (S.hinge === "stalk") {
+        // XM5: the bar goes into a slot at the back of the cup's top; SONY up the bar, light.
+        const slot = mesh(roundedBox(B.armT + 0.22, 0.2, B.armW + 0.24, 0.08), m.dark, "slot");
+        slot.position.set(0, -0.3, back);
+        sw.add(slot);
+        const p = curve.getPointAt(side === "left" ? armEnd * 0.5 : 1 - armEnd * 0.5);
+        const logo = lettering("SONY", "#d9d9dc", 1.05, 0.3, 600);
+        logo.position.set(p.x + sign * (B.armT / 2 + 0.012), p.y, p.z);
+        logo.rotation.set(0, sign * Math.PI / 2, -Math.PI / 2);
+        g.add(logo);
+        // the housing: a rounded sleeve where the band meets the bar, a shade apart from both
+        const hc = curve.getPointAt(side === "left" ? armEnd + B.housing.len * 0.5 : 1 - armEnd - B.housing.len * 0.5);
+        const ht = curve.getTangentAt(side === "left" ? armEnd + B.housing.len * 0.5 : 1 - armEnd - B.housing.len * 0.5);
+        const hl = curve.getLength() * B.housing.len;
+        const sleeve = mesh(new T.CapsuleGeometry(0.72, hl * 0.82, 8, 24), m.matte, "housing");
+        sleeve.scale.set(1, 1, B.housing.w / 1.44);
+        sleeve.position.copy(hc);
+        sleeve.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), ht.normalize());
+        g.add(sleeve);
+        if (side === "left") {
+          // the red dot on the left housing
+          const q = curve.getPointAt(armEnd + B.housing.len * 0.5);
+          const dot = mesh(new T.CircleGeometry(0.09, 16), new T.MeshBasicMaterial({ color: 0xc0262b }), "L");
+          dot.position.set(q.x - 0.735, q.y, q.z + 0.3);
+          dot.rotation.y = -Math.PI / 2;
+          g.add(dot);
+        }
       } else {
-        // a flat metal slider into a yoke that holds the cup at its top
-        const slide = mesh(roundedBox(0.34, yEnd - cupTop + 1.6, 1.3, 0.14), m.steel, "slider");
-        slide.position.set(x, (yEnd + cupTop) / 2 + 0.75, 0);
-        const cap = mesh(roundedBox(1.25, 1.1, 3.25, 0.4), m.shell, "band-end");
-        cap.position.set(x, yEnd + 0.25, 0);
-        cap.rotation.y = -sign * 0.5;   // (turned toward you a little, like the cups)
-        g.add(cap);
-        g.add(slide);
-        const logo = lettering("SONY", "#" + m.metal.color.getHexString(), 2.3, 0.62);
-        const out = 0.625 + 0.32 + 0.012;   // (half its width plus its rounded edge: roundedBox grows by the bevel)
-        logo.position.set(x + sign * out * Math.cos(0.5), yEnd + 0.25, out * Math.sin(0.5));
-        logo.rotation.y = sign * Math.PI / 2 - sign * 0.5;
-        g.add(logo);
-        const yoke = mesh(new T.CapsuleGeometry(0.42, 1.6, 6, 16), m.shell, "hinge");
-        yoke.rotation.x = Math.PI / 2;
-        yoke.position.set(-sign * 0.1, cupTop + 0.05, 0);
-        parts.swivel[side].add(yoke);
+        // Q30: the arm comes down to a swivel on the cup's top and hugs its top and back edge
+        // down to a pivot at the back.
+        const R = O.a + 0.38, yp = -yHinge + O.b * 0.05;
+        const fk = new T.CatmullRomCurve3([
+          new T.Vector3(0.0, 0.0, 0), new T.Vector3(-R * 0.45, -0.28, 0), new T.Vector3(-R * 0.82, -yHinge + O.b * 0.98, 0),
+          new T.Vector3(-R - 0.04, -yHinge + O.b * 0.55, 0), new T.Vector3(-R, yp, 0),
+        ], false, "centripetal");
+        const forkGeo = sweepVar(fk, 90, (t) => rrSection(0.55, mix(1.05, 0.9, t), 0.24, 5));
+        forkGeo.rotateY(Math.PI / 2);
+        sw.add(mesh(forkGeo, m.shell, "fork"));
+        const pin = mesh(new T.CylinderGeometry(0.5, 0.5, 0.5, 28), m.shell);
+        pin.rotation.x = Math.PI / 2;
+        pin.position.set(0, yp, -(R - 0.02));
+        sw.add(pin);
+        const swivelCap = mesh(new T.CylinderGeometry(0.55, 0.6, 0.42, 28), m.shell);
+        swivelCap.position.set(0, 0.12, 0);
+        sw.add(swivelCap);
       }
     });
 
-    // Controls on the left cup (as on the real kind): power and the noise button on the
-    // back edge; the right cup's outer face is a touch panel.
+    // Controls on the left cup, on its lower back edge (as on the real ones): power and the
+    // noise button, and the light by them.
     const left = parts.left;
-    const pillGeo = new T.CapsuleGeometry(0.2, style === "fork" ? 0.55 : 0.42, 6, 14);
-    const dotGeo = new T.CylinderGeometry(0.28, 0.28, 0.22, 24);
+    const pillGeo = new T.CapsuleGeometry(0.17, 0.42, 6, 14);
+    const dotGeo = new T.CylinderGeometry(0.24, 0.24, 0.2, 24);
     const place = (geo, action, label, a, depthPart) => {
-      const { pos, normal } = rimPoint(P, a, depthPart, -0.02);
+      const { pos, normal } = wallPoint(S, a, depthPart);
       const b = control(action, label, geo, m.button, normal);
       b.position.copy(pos);
       b.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), normal);
@@ -572,88 +812,94 @@ const HP3D = (() => {
       return b;
     };
     place(dotGeo, "power", "Power: battery and connection", Math.PI * 0.72, 0.55);
-    place(pillGeo, "nc", "NC/AMB button: next noise mode", Math.PI * 0.86, 0.55);
-    // LED next to the power button
-    const ledInfo = rimPoint(P, Math.PI * 0.64, 0.55, -0.01);
-    const led = mesh(new T.SphereGeometry(0.09, 12, 8), m.led.clone(), "led");
+    place(pillGeo, "nc", style === "fork" ? "NC button: next noise mode" : "Custom (NC/AMB) button: next noise mode", Math.PI * 0.84, 0.55);
+    const ledInfo = wallPoint(S, Math.PI * 0.64, 0.55);
+    const led = mesh(new T.SphereGeometry(0.075, 12, 8), m.led.clone(), "led");
     led.position.copy(ledInfo.pos);
     left.add(led);
     parts.led = led;
-
-    // Touch panel: the outer face of the right cup (the Life Q30 has buttons instead).
-    const right = parts.right;
-    if (style !== "fork") {
-    const panelGeo = new T.CircleGeometry(P.R * (style === "sleek" ? 0.7 : 0.74), 64);
-    // A satin panel with fine rings, a shade off the shell (not a mirror).
-    const panelMat = m.shell.clone();
-    panelMat.roughness = 0.32;
-    panelMat.clearcoat = 0.5;
-    panelMat.clearcoatRoughness = 0.35;
-    panelMat.color.offsetHSL(0, 0, -0.025);
-    panelMat.map = ringTexture();
-    const touch = control("touch", "Touch panel: tap and swipe for music (GD Quiet doesn't use it)", panelGeo, panelMat, new T.Vector3(-1, 0, 0));
-    touch.rotation.y = -Math.PI / 2;
-    touch.scale.set(1, P.oval, 1);
-    touch.position.x = -0.02;
-    right.add(touch);
-    }
+    // the USB-C port at the bottom of the right cup
+    const port = mesh(roundedBox(0.36, 0.12, 0.9, 0.05), m.dark, "port");
+    port.position.set(S.depth * 0.45, -O.b * 1.0, 0);
+    parts.right.add(port);
 
     parts.waveAnchors = [
-      { side: "left", R: P.R, oval: P.oval, depth: P.depth },
-      { side: "right", R: P.R, oval: P.oval, depth: P.depth },
+      { side: "left", R: O.a, oval: O.b / O.a, depth: S.depth },
+      { side: "right", R: O.a, oval: O.b / O.a, depth: S.depth },
     ];
-    g.position.y = -2.4;
     return { group: g, parts };
   }
 
-  // ---------- earbuds and their case ----------
+  // ---------- earbuds, sitting in their open case ----------
 
-  function bud(def, m, side) {
+  const BUDS = {
+    // Samsung Galaxy Buds2 Pro: a rounded-square case (50 x 50 x 27 mm) with its lid flipped
+    // back; the buds lie in it showing their outsides, each with its dark vent; "Sound by AKG"
+    // on the deck.
+    round: { case: { w: 5.0, d: 5.0, base: 1.6, lid: 1.15, n: 3.6, bevel: 0.5, open: -1.98, deck: 0.42, wall: 0.95,
+      bottom: [[0, 0], [0.72, 0], [0.86, 0.05], [0.94, 0.18], [0.985, 0.42], [1.0, 0.75]] }, bud: 1.58, gap: 0.4, budZ: 0.2, sink: 0.82 },
+    // Sony WF-1000XM5: a low, rounded pill of a case (lid tall when open) with the glossy round
+    // buds sitting up in it, each with its copper microphone ring.
+    disc: { case: { w: 5.8, d: 3.9, base: 2.6, lid: 1.45, n: 2.5, bevel: 0.78, open: -1.72, deck: 0.45, wall: 0.955,
+      bottom: [[0, 0], [0.62, 0], [0.8, 0.06], [0.9, 0.22], [0.96, 0.5], [0.99, 0.9], [1.0, 1.4]] }, bud: 2.0, gap: 0.5, budZ: 0.02, sink: 0.28 },
+  };
+
+  function bud(def, m, side, size) {
     const T = three;
     const g = new T.Group();
+    const s = size / 2;
+    const sign = side === "left" ? -1 : 1;
     if (def.style === "disc") {
-      // WF-1000XM5: a small rounded glossy bud with a matte, gently domed touch face.
-      const body = mesh(new T.SphereGeometry(1.0, 48, 32), m.gloss, "body");
-      body.scale.set(1, 0.96, 0.86);
+      // WF-1000XM5: a glossy, nearly round bud; its top is the touch surface.
+      const sc = new T.Vector3(1.06, 0.8, 0.94);
+      const body = control(`tap-${side}`, side === "left" ? "Left earbud: tap for the next noise mode" : "Right earbud: tap (music; GD Quiet doesn't use it)",
+        new T.SphereGeometry(s, 64, 44), m.gloss, new T.Vector3(0, 1, 0));
+      body.scale.copy(sc);
       g.add(body);
-      const face = control(`tap-${side}`, side === "left" ? "Left earbud: tap for the next noise mode" : "Right earbud: tap (music; GD Quiet doesn't use it)",
-        new T.SphereGeometry(1.0, 48, 20, 0, Math.PI * 2, 0, Math.PI * 0.3), m.matte, new T.Vector3(0, 0, 1));
-      // (The bud's own front cap, a hair bigger: flush with it. Built around +y, turned to face you.)
-      face.rotation.x = Math.PI / 2;
-      face.scale.set(1.008, 0.86 * 1.008, 0.96 * 1.008);
-      g.add(face);
-      // The copper microphone dot on the glossy edge, near the top.
-      const mx = side === "left" ? 0.46 : -0.46, my = 0.52;
-      const mz = 0.86 * Math.sqrt(Math.max(0, 1 - mx * mx - (my / 0.96) ** 2));
-      const mic = mesh(new T.CircleGeometry(0.13, 24), m.metal, "mic");
-      mic.position.set(mx * 1.01, my * 1.01, mz * 1.01);
-      mic.lookAt(mic.position.clone().add(new T.Vector3(mx, my / 0.92, mz / 0.74)));
-      g.add(mic);
+      // the copper microphone disc on its upper outer side, a dark hole in its middle
+      const dir = new T.Vector3(sign * 0.6, 0.45, 0.66).normalize();
+      const at = dir.clone().multiply(sc).multiplyScalar(s * 1.003);
+      const nrm = new T.Vector3(dir.x / sc.x, dir.y / sc.y, dir.z / sc.z).normalize();
+      const disc = mesh(new T.CircleGeometry(s * 0.19, 32), m.metal, "mic");
+      disc.position.copy(at);
+      disc.lookAt(at.clone().add(nrm));
+      g.add(disc);
+      const hole = mesh(new T.CircleGeometry(s * 0.055, 16), m.dark);
+      hole.position.copy(at).addScaledVector(nrm, 0.004);
+      hole.lookAt(hole.position.clone().add(nrm));
+      g.add(hole);
     } else {
-      const body = mesh(new T.SphereGeometry(1.0, 40, 28), m.shell, "body");
-      body.scale.set(1.08, 0.92, 0.78);
+      // Galaxy Buds2 Pro: a soft rounded triangle; its top is the touch surface, with a dark
+      // vent on the outer side.
+      const shape = new T.Shape();
+      const pts = 72;
+      for (let i = 0; i <= pts; i++) {
+        const t = (i / pts) * Math.PI * 2;
+        const r = s * (1 + 0.1 * Math.cos(3 * t + 0.6) + 0.06 * Math.cos(t));
+        const x = Math.cos(t) * r, z = Math.sin(t) * r;
+        if (i === 0) shape.moveTo(x, z); else shape.lineTo(x, z);
+      }
+      const geo = new T.ExtrudeGeometry(shape, { depth: s * 0.35, bevelEnabled: true, bevelThickness: s * 0.42, bevelSize: s * 0.3, bevelSegments: 10, curveSegments: 72 });
+      geo.rotateX(Math.PI / 2);
+      geo.computeVertexNormals();
+      const body = control(`tap-${side}`, side === "left" ? "Left earbud: touch and hold for the next noise mode" : "Right earbud: tap (music; GD Quiet doesn't use it)",
+        geo, m.matte, new T.Vector3(0, 1, 0));
+      body.position.y = s * 0.35 + s * 0.42 - s * 0.2;
       g.add(body);
-      // Galaxy Buds2 Pro: a glossy bean with a flat-ish matte touch area on the outside.
-      body.material = m.gloss;
-      const face = control(`tap-${side}`, side === "left" ? "Left earbud: touch and hold for the next noise mode" : "Right earbud: tap (music; GD Quiet doesn't use it)",
-        new T.SphereGeometry(1.0, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.27), m.matte, new T.Vector3(0, 0, 1));
-      face.rotation.x = Math.PI / 2;
-      face.scale.set(1.08 * 1.008, 0.78 * 1.008, 0.92 * 1.008);
-      g.add(face);
-      const mic = mesh(new T.CircleGeometry(0.09, 14), m.dark);
-      mic.position.set(-0.55, 0.42, 0.62);
+      const vent = mesh(new T.CircleGeometry(s * 0.26, 28, 0, Math.PI), m.dark, "vent");
+      vent.rotation.set(-Math.PI / 2, 0, sign > 0 ? -0.6 : Math.PI + 0.6);
+      vent.scale.set(1, 0.55, 1);
+      vent.position.set(sign * s * 0.46, body.position.y + s * 0.42 + 0.006, -s * 0.46);
+      g.add(vent);
+      const tipM = mesh(new T.SphereGeometry(s * 0.46, 28, 18), m.dark, "eartip");
+      tipM.scale.set(1, 0.7, 1);
+      tipM.position.set(-sign * s * 0.3, body.position.y - s * 0.15, s * 0.98);
+      g.add(tipM);
+      const mic = mesh(new T.CircleGeometry(s * 0.04, 12), m.dark);
+      mic.rotation.x = -Math.PI / 2;
+      mic.position.set(-sign * s * 0.12, body.position.y + s * 0.42 + 0.006, s * 0.6);
       g.add(mic);
     }
-    // the ear tip, toward the ear
-    const tipGeo = new T.LatheGeometry([new T.Vector2(0.01, 0), new T.Vector2(0.5, 0.05), new T.Vector2(0.58, 0.32), new T.Vector2(0.45, 0.62), new T.Vector2(0.22, 0.7), new T.Vector2(0.01, 0.7)], 36);
-    const tipM = mesh(tipGeo, m.tip, "eartip");
-    tipM.rotation.x = -Math.PI / 2 - 0.35;
-    tipM.position.set(side === "left" ? 0.25 : -0.25, -0.15, -0.75);
-    g.add(tipM);
-    const nozzle = mesh(new T.CylinderGeometry(0.3, 0.36, 0.5, 20), m.matte);
-    nozzle.rotation.x = -Math.PI / 2 - 0.35;
-    nozzle.position.set(side === "left" ? 0.2 : -0.2, -0.08, -0.55);
-    g.add(nozzle);
     return g;
   }
 
@@ -661,58 +907,84 @@ const HP3D = (() => {
     const T = three;
     const g = new T.Group();
     const parts = {};
-    // The case, open, behind the buds.
-    const caseGroup = new T.Group();
+    const B = BUDS[def.style], C = B.case;
     const disc = def.style === "disc";
-    const w = disc ? 6.6 : 5.2, h = disc ? 2.4 : 2.7, d = disc ? 3.5 : 5.0;
-    const cr = disc ? 1.18 : 1.35;
-    const base = control("case", "Charging case: battery", roundedBox(w, h, d, cr), m.matte, new T.Vector3(0, 0, 1));
+    // The case: its base, and the lid on a hinge along the back edge, open.
+    const caseGroup = new T.Group();
+    g.add(caseGroup);
+    // the base: rounded underneath, a rim, a thin inner wall down to the deck
+    const H = C.base, Wl = C.wall;
+    const base = control("case", "Charging case: battery",
+      tub(C.w, C.d, C.n, [...C.bottom, [1.0, H], [Wl, H], [Wl - 0.005, H - C.deck], [0, H - C.deck]]), m.matte, new T.Vector3(0, 0, 1));
     caseGroup.add(base);
+    // the deck, a shade darker
+    const deck = mesh(tub(C.w * Wl, C.d * Wl, C.n, [[0, 0], [1, 0]]), m.inside, "deck");
+    deck.position.y = H - C.deck + 0.004;
+    caseGroup.add(deck);
     const lid = new T.Group();
-    const lidMesh = mesh(roundedBox(w, h * 0.62, d, disc ? 1.1 : cr), m.matte, "lid");
-    lidMesh.position.set(0, h * 0.31, d / 2);
-    lid.add(lidMesh);
-    lid.position.set(0, h / 2, -d / 2);
-    lid.rotation.x = -1.95;
+    lid.position.set(0, H, -C.d / 2 + 0.05);
     caseGroup.add(lid);
-    // The two wells the buds sit in.
-    [-1, 1].forEach((sx) => {
-      const well = mesh(new T.CylinderGeometry(disc ? 0.9 : 0.95, disc ? 0.9 : 0.95, 0.06, 40), m.dark);
-      well.scale.set(1, 1, disc ? 1 : 1.22);
-      well.position.set(sx * w * 0.22, h / 2 + 0.01, disc ? 0 : 0.15);
-      caseGroup.add(well);
-    });
-    const caseLed = mesh(new T.SphereGeometry(0.08, 10, 8), m.led.clone(), "led");
-    caseLed.position.set(0, -h * 0.05, d / 2 + 0.02);
+    // the lid: a shallow shell, its inside showing when open
+    const L = C.lid;
+    const lidShell = mesh(tub(C.w, C.d, C.n, [[0, L - 0.16], [Wl - 0.04, L - 0.22], [Wl, 0.04], [Wl, 0], [1.0, 0], [1.0, L * 0.45],
+      [0.975, L * 0.78], [0.9, L * 0.95], [0.7, L], [0, L]]), m.matte, "lid");
+    lidShell.position.set(0, 0, C.d / 2 - 0.05);
+    lid.add(lidShell);
+    lid.rotation.x = C.open;
+    parts.lid = lid;
+    parts.lidOpen = C.open;
+    const caseLed = mesh(new T.SphereGeometry(0.06, 10, 8), m.led.clone(), "led");
     caseGroup.add(caseLed);
     parts.led = caseLed;
-    caseGroup.position.set(0, -4.2, -3.2);
-    caseGroup.rotation.y = 0.08;
-    g.add(caseGroup);
-    parts.lid = lid;
-    parts.lidOpen = -1.95;
+    if (disc) {
+      caseLed.position.set(0, C.base * 0.62, C.d / 2 + 0.01);
+    } else {
+      caseLed.position.set(0, C.base - C.deck + 0.012, C.d / 2 - 0.42);
+      // the raised shelf across the back of the deck, where "Sound by AKG" is printed
+      const shelf = mesh(puck(C.w * 0.86, C.d * 0.36, 0.26, 3.2, 0.08), m.matte, "shelf");
+      shelf.position.set(0, C.base - C.deck, -C.d * 0.2);
+      caseGroup.add(shelf);
+      const akg = printed((c, cw, ch) => {
+        c.fillStyle = "rgba(200,202,206,0.85)";
+        c.textAlign = "right";
+        c.textBaseline = "middle";
+        c.font = `400 ${Math.round(ch * 0.62)}px "Segoe UI", Arial, sans-serif`;
+        c.fillText("Sound by ", cw * 0.73, ch * 0.52);
+        c.font = `700 ${Math.round(ch * 0.66)}px "Segoe UI", Arial, sans-serif`;
+        c.textAlign = "left";
+        c.fillText("AKG", cw * 0.73, ch * 0.52);
+      }, 2.1, 0.3, 512);
+      akg.rotation.x = -Math.PI / 2;
+      akg.position.set(C.w * 0.06, C.base - C.deck + 0.27, -C.d * 0.14);
+      caseGroup.add(akg);
+    }
 
-    // The two buds, floating in front, angled like they'd sit in your ears.
-    [["left", -3.1], ["right", 3.1]].forEach(([side, x]) => {
-      const b = bud(def, m, side);
-      b.position.set(x * 1.05, 0.6, 1.8);
-      // turned so their touch surfaces face you
-      b.rotation.set(0.1, side === "left" ? -0.35 : 0.35, side === "left" ? 0.2 : -0.2);
-      b.scale.setScalar(1.35);
+    // The buds, sitting in their wells.
+    const size = B.bud;
+    [["left", -1], ["right", 1]].forEach(([side, sx]) => {
+      const well = mesh(new T.CircleGeometry(size * 0.58, 40), m.dark, "well");
+      well.rotation.x = -Math.PI / 2;
+      well.position.set(sx * (size / 2 + B.gap / 2), C.base - C.deck + 0.01, C.d * B.budZ);
+      caseGroup.add(well);
+      // the recess in the lid above it
+      const above = mesh(new T.CircleGeometry(size * 0.5, 40), m.dark, "recess");
+      above.rotation.x = Math.PI / 2;
+      above.position.set(well.position.x, C.lid - 0.25, C.d / 2 - 0.05 + well.position.z * 0.4);
+      lid.add(above);
+      const b = bud(def, m, side, size);
+      b.position.set(well.position.x, C.base - B.sink, well.position.z);
+      if (disc) b.rotation.set(0.12, sx * 0.25, -sx * 0.12);
+      else b.rotation.set(0, sx * -0.35, 0);
       g.add(b);
       parts[side] = b;
-      // Where it sits in the case (touch surface up), for the opening animation.
-      b.userData.rest = { pos: b.position.clone(), quat: b.quaternion.clone(), scale: 1.35 };
-      b.userData.seat = {
-        pos: new T.Vector3((side === "left" ? -1 : 1) * w * 0.2, -4.2 + h / 2 + 0.25, -3.2 + 0.15),
-        quat: new T.Quaternion().setFromEuler(new T.Euler(-1.45, side === "left" ? 0.25 : -0.25, 0)),
-        scale: 0.72,
-      };
+      b.userData.rest = { pos: b.position.clone(), quat: b.quaternion.clone(), scale: 1 };
+      b.userData.seat = { pos: b.position.clone(), quat: b.quaternion.clone(), scale: 1 };
     });
-    parts.waveAnchors = [
-      { side: "left", x: -3.25, y: 0.6, z: 1.8, R: 1.5, oval: 1, bud: true },
-      { side: "right", x: 3.25, y: 0.6, z: 1.8, R: 1.5, oval: 1, bud: true },
-    ];
+    parts.bump = disc ? 1.1 : 0.9;
+    parts.waveAnchors = ["left", "right"].map((side) => {
+      const p = parts[side].position;
+      return { side, x: p.x, y: p.y + (disc ? 0.6 : 0.4), z: p.z, R: size * 0.62, oval: 1, bud: true, flat: true };
+    });
     return { group: g, parts };
   }
 
@@ -729,7 +1001,8 @@ const HP3D = (() => {
       const holder = new T.Group();
       if (a.bud) {
         holder.position.set(a.x, a.y, a.z);
-        holder.rotation.y = a.side === "left" ? -0.7 : 0.7;
+        if (a.flat) holder.rotation.x = -Math.PI / 2;
+        else holder.rotation.y = a.side === "left" ? -0.7 : 0.7;
         group.add(holder);
       } else {
         // On the cup itself: its own axis is x (out of the face); toward the head is +x.
@@ -846,7 +1119,6 @@ const HP3D = (() => {
         o.receiveShadow = true;
       }
     });
-    placeFloor();
     intro = null;
     fxGate = 1;
     if (def.kind === "earbuds" && !introPlayed.has(id)) {
@@ -856,7 +1128,17 @@ const HP3D = (() => {
     fxLight = null;   // (the new effects take the page's theme on the next frame)
     stage.add(fx.group);
     setConnected(connected);
-    if (!sameModel) fitView(def.kind);
+    // Leaning a little, as in a product photo; centered, and the camera far enough back for all of it.
+    current.group.rotation.x = (def.view && def.view.tilt) || 0;
+    current.group.position.y = 0;
+    current.group.updateMatrixWorld(true);
+    const box = new three.Box3().setFromObject(current.group);
+    const sphere = box.getBoundingSphere(new three.Sphere());
+    current.baseY = -sphere.center.y;
+    current.radius = sphere.radius;
+    current.group.position.y = current.baseY;
+    placeFloor();   // (after centering: before it, the bottom of the model sank through the floor)
+    if (!sameModel) fitView(def);
     exposure(def.kind);
     frame(true);
   }
@@ -879,11 +1161,17 @@ const HP3D = (() => {
     });
   }
 
-  function fitView(kind) {
-    view.fit = kind === "earbuds" ? 29 : 44;
+  function fitView(def) {
+    const v = def.view || { yaw: 0.6, pitch: 0.15 };
+    // A product-photo lens: a little wide, close in (the near cup big, the far one tucked behind).
+    camera.fov = v.fov || 36;
+    camera.updateProjectionMatrix();
+    const fit = 1.02 / Math.sin((camera.fov * Math.PI) / 360);
+    view.fit = (current ? current.radius : 12) * fit * (v.zoom || (def.kind === "earbuds" ? 0.8 : 0.72));
     view.tDist = view.fit;
-    view.tYaw = kind === "earbuds" ? -0.12 : -0.06;
-    view.tPitch = kind === "earbuds" ? 0.26 : 0.1;
+    view.tYaw = view.yaw = v.yaw;
+    view.tPitch = view.pitch = v.pitch;
+    view.dist = view.tDist;
   }
 
   const ease = {
@@ -917,9 +1205,9 @@ const HP3D = (() => {
       const { rest, seat } = b.userData;
       const k = ease.inOut(ease.clamp((p - 0.36 - i * 0.06) / 0.5));
       b.position.lerpVectors(seat.pos, rest.pos, k);
-      b.position.y += Math.sin(Math.PI * k) * 1.8;            // up out of the case, then down
+      b.position.y += Math.sin(Math.PI * k) * (P.bump || 1.8);   // up out of the case, then back in
       b.quaternion.slerpQuaternions(seat.quat, rest.quat, k);
-      b.rotateY(Math.sin(Math.PI * k) * (side === "left" ? -0.6 : 0.6));   // a little twirl on the way
+      b.rotateY(Math.sin(Math.PI * k) * (side === "left" ? -0.35 : 0.35));   // a little twirl on the way
       b.scale.setScalar(seat.scale + (rest.scale - seat.scale) * k);
     });
     fxGate = ease.clamp((p - 0.86) / 0.14);
@@ -931,7 +1219,7 @@ const HP3D = (() => {
   }
 
   function exposure(kind) {
-    if (renderer) renderer.toneMappingExposure = kind === "earbuds" ? 1.25 : 0.95;
+    if (renderer) renderer.toneMappingExposure = kind === "earbuds" ? 1.15 : 1.45;
   }
 
   function setMode(next, nextLevel) {
@@ -964,7 +1252,7 @@ const HP3D = (() => {
         pointer.x = e.clientX;
         pointer.y = e.clientY;
         view.tYaw -= dx * 0.009;
-        view.tPitch = Math.max(-0.35, Math.min(0.9, view.tPitch + dy * 0.006));
+        view.tPitch = Math.max(-0.35, Math.min(1.3, view.tPitch + dy * 0.006));
         view.vYaw = -dx * 0.009;
         view.idleAt = performance.now();
         if (pointer.moved > 4) setHover(null);
@@ -1063,19 +1351,20 @@ const HP3D = (() => {
     if (!pointer.down) {
       view.tYaw += view.vYaw;
       view.vYaw *= 0.9;
-      if (idle) view.tYaw += (Math.sin(clock * 0.35) * 0.28 - 0.1 - view.tYaw) * Math.min(1, dt * 0.8);
+      const home = current && current.def.view ? current.def.view.yaw : 0;
+      if (idle) view.tYaw += (home + Math.sin(clock * 0.35) * 0.22 - view.tYaw) * Math.min(1, dt * 0.8);
     }
     view.yaw += (view.tYaw - view.yaw) * Math.min(1, dt * 8);
     view.pitch += (view.tPitch - view.pitch) * Math.min(1, dt * 8);
     view.dist += (view.tDist - view.dist) * Math.min(1, dt * 6);
     const cy = Math.cos(view.pitch);
     // A narrow stage needs the camera further back to fit the whole model in.
-    const dist = view.dist * Math.max(1, (current && current.def.kind === "earbuds" ? 1.2 : 1.42) / camera.aspect);
-    camera.position.set(Math.sin(view.yaw) * cy * dist, Math.sin(view.pitch) * dist + 1.2, Math.cos(view.yaw) * cy * dist);
-    camera.lookAt(0, current && current.def.kind === "earbuds" ? -0.6 : -0.3, 0);
+    const dist = view.dist * Math.max(1, 1 / camera.aspect);
+    camera.position.set(Math.sin(view.yaw) * cy * dist, Math.sin(view.pitch) * dist, Math.cos(view.yaw) * cy * dist);
+    camera.lookAt(0, 0, 0);
     if (current) {
       // a gentle float
-      current.group.position.y = (current.def.kind === "earbuds" ? 0 : -2.4) + Math.sin(clock * 1.1) * 0.12;
+      current.group.position.y = (current.baseY || 0) + Math.sin(clock * 1.1) * 0.1;
       // pressed buttons pop back
       picks.forEach((p) => {
         if (p.userData.pressAt === undefined) return;
