@@ -68,9 +68,15 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   breaks any of this.
 - Shortcuts: "P-C" means commit and push the changes. "PCR" means commit,
   push, and make a new release the same way as previous releases.
-- Stable and beta: the beta is the stable version plus the beta feature (right
-  now the Headphones tab) and nothing else. Every other change goes into both
-  branches (`stable` and `main`), and they're released together
-  (`python scripts/release_both.py STABLE BETA`). A beta update only carries the
-  beta feature: it's a beta pack laid on top of the stable app. Before releasing,
-  check `git diff stable main` shows only the beta feature and the version/notes.
+- Stable and beta: the BETA ONLY INCLUDES THE BETA FEATURE (right now the
+  Headphones tab). Everything else comes from the newest stable: a beta update is
+  just a beta pack laid on top of the stable app, so as long as the stable has
+  something, the beta has it too. Nothing but the beta feature is ever made for
+  the beta alone. Every other change is made for stable (the `stable` branch) and
+  copied to `main` too, so the two branches only differ by the beta feature and
+  the version/notes (check `git diff stable main` before releasing).
+  A beta pack only works on the exact stable version it was built for, and beta
+  players stay on the newest beta release, so each stable release gets a new beta
+  pack built on it: `python scripts/release_both.py STABLE BETA` releases both.
+  That beta release is only the pack (a few hundred KB), and its notes just say
+  which stable it's on top of, plus the beta feature's own changes.
