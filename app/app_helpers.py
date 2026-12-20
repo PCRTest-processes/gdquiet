@@ -414,7 +414,11 @@ def _memory_level_on(cfg: dict[str, Any]) -> bool:
 if TYPE_CHECKING:
     class AppPart:
         """For the type checker: a part of GDQuietWebApp (app_*.py) uses everything the
-        whole app has (its settings, locks, readers and the other parts' methods)."""
+        whole app has (its settings, locks, readers and the other parts' methods).
+
+        That means the type checker accepts any name on `self` here, misspelled or not.
+        tests/test_shared_names.py checks them instead: every name a part reads is set or
+        defined by some part, and every name a part sets is read somewhere."""
 
         def __getattr__(self, name: str) -> Any: ...
 
