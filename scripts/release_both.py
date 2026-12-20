@@ -1,6 +1,6 @@
 """Release a stable version and its beta together, in the right order.
 
-  python scripts/release_both.py STABLE BETA [--stable-branch stable-8.2] [--dry-run]
+  python scripts/release_both.py STABLE BETA [--stable-branch stable] [--dry-run]
 
 Each branch's app/updater.py must already say its version and patch notes (committed).
 Then this:
@@ -201,7 +201,7 @@ def check_release(stable: str, beta: str) -> list[str]:
 def main(argv: list[str]) -> int:
     args = [a for a in argv if not a.startswith("--")]
     dry = "--dry-run" in argv
-    stable_branch = "stable-8.2"
+    stable_branch = "stable"
     if "--stable-branch" in argv:
         stable_branch = argv[argv.index("--stable-branch") + 1]
         args = [a for a in args if a != stable_branch]
