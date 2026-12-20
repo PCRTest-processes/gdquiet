@@ -18,12 +18,12 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.9"
+APP_VERSION = "8.4.0"
 PATCH_NOTES = """
-- Settings > Backup > Daily snapshots (off until you turn it on): a backup of your settings, levels and stats every day on this PC, the last 14 kept, and Restore if something goes wrong
-- Show what you're playing on Discord (Settings > Discord & levels, off until you turn it on): the level, your best and attempts, or that you're in the menus
-- Phone remote (Settings, off until you turn it on): a page for your phone on the same Wi-Fi to pause, mute, unmute, change the mute %, save a clip or switch setup profile, with the % live
-- Your own sounds (Settings > Trigger & muting): pick a .wav for a new best, muting and unmuting
+- Phone remote: your phone can't get locked out by its own icon requests any more, the right link always works, and a port another program uses is skipped instead of shared
+- The phone's and the Stream Deck's mute % + and - change the level you're playing from its own % (when each level has its own)
+- Daily snapshots: restoring one keeps its levels even with level sync on (the account's copy used to win), and messages stay on screen
+- Show what I'm playing on Discord: the time in a level starts again after the menus, and one-letter level names show
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
