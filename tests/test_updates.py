@@ -1,0 +1,105 @@
+"""Update checks, and GD Quiet updating its own launcher."""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import threading
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+APP_DIR = Path(__file__).resolve().parent.parent / "app"
+sys.path.insert(0, str(APP_DIR))
+sys.path.insert(0, str(APP_DIR.parent / "scripts"))   # release_tools (packaging the app update)
+import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access, no online calls)
+from _helpers import make_app  # noqa: E402
+
+import updater  # noqa: E402
+
+
+class UpdateCheckTests(unittest.TestCase):
+    def test_1_asking_while_the_automatic_check_runs_still_answers(self) -> None:
+        web_ui, app, done = make_app()
+        try:
+            info = web_ui.UpdateInfo(current_version="1", latest_version="1", tag_name="v1", update_available=False,
+                                     download_url="", release_url="", asset_name="", size_bytes=0, sha256="",
+                                     release_notes="")
+            # (As a stable build, whatever version the release build stamped in: a beta's
+            # message offers the latest stable instead of "up to date".)
+            app._is_beta_build = False
+            app._refresh_latest_stable_locked = lambda: None
+            app._update_check_lock.acquire()           # the automatic check is running
+            threading.Timer(0.3, app._update_check_lock.release).start()
+            with patch("app_updates.check_for_update", return_value=info):
+                app._checking_updates = True
+                app._check_updates_sync(silent=False)
+            self.assertFalse(app._checking_updates)
+            self.assertIn("up to date", app._footer_message)   # was stuck on "Checking for updates..."
+        finally:
+            done()
+
+
+class LauncherSelfUpdateTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        self.installed = self.tmp / "Programs" / "GD Quiet" / "GDQuiet.exe"
+        self.installed.parent.mkdir(parents=True)
+        self.installed.write_bytes(b"MZ old launcher")
+        self.app = self.tmp / "app"
+        (self.app / "launcher").mkdir(parents=True)
+
+    def ship(self, version: int, data: bytes = b"MZ new launcher") -> None:
+        (self.app / "launcher" / "GDQuiet.exe").write_bytes(data)
+        (self.app / "launcher" / "version.txt").write_text(str(version), encoding="utf-8")
+
+    def test_newer_launcher_is_swapped_in_once(self) -> None:
+        self.ship(2)
+        self.assertEqual(updater.update_installed_launcher(self.installed, self.app), "updated")
+        self.assertEqual(self.installed.read_bytes(), b"MZ new launcher")
+        self.assertEqual((self.installed.parent / "launcher_version.txt").read_text(), "2")
+        self.assertEqual(updater.update_installed_launcher(self.installed, self.app), "current")
+
+    def test_same_or_older_is_left_alone(self) -> None:
+        self.ship(1)
+        self.assertEqual(updater.update_installed_launcher(self.installed, self.app), "current")
+        self.assertEqual(self.installed.read_bytes(), b"MZ old launcher")
+
+    def test_running_launcher_is_tried_again_later(self) -> None:
+        self.ship(2)
+        with patch.object(updater.os, "replace", side_effect=PermissionError("in use")):
+            self.assertEqual(updater.update_installed_launcher(self.installed, self.app), "busy")
+        self.assertEqual(self.installed.read_bytes(), b"MZ old launcher")
+        self.assertFalse(self.installed.with_name("GDQuiet.exe.new").exists())
+
+    def test_nothing_shipped_or_not_an_exe(self) -> None:
+        self.assertEqual(updater.update_installed_launcher(self.installed, self.app), "missing")
+        self.ship(3, b"not an exe")
+        self.assertEqual(updater.update_installed_launcher(self.installed, self.app), "missing")
+
+    def test_package_puts_the_launcher_in_the_app_update(self) -> None:
+        import release_tools
+
+        root = self.tmp / "repo"
+        (root / "dist" / "launcher").mkdir(parents=True)
+        (root / "app").mkdir()
+        (root / "dist" / "GDQuietApp.exe").write_bytes(b"MZ app")
+        (root / "dist" / "launcher" / "GDQuiet.exe").write_bytes(b"MZ launcher")
+        (root / "app" / "launcher.py").write_text("LAUNCHER_VERSION = 7\n", encoding="utf-8")
+        with patch.object(release_tools, "ROOT", root):
+            release_tools.package("6.4.2")
+        with zipfile.ZipFile(root / "dist" / "GDQuiet-App.zip") as zf:
+            self.assertEqual(sorted(zf.namelist()),
+                             ["GDQuietApp.exe", "launcher/GDQuiet.exe", "launcher/version.txt", "version.txt"])
+            self.assertEqual(zf.read("launcher/version.txt"), b"7")
+        self.assertTrue((root / "dist" / "bundled" / "launcher" / "GDQuiet.exe").is_file())
+
+    def test_real_launcher_has_a_version(self) -> None:
+        import launcher
+
+        self.assertGreaterEqual(launcher.LAUNCHER_VERSION, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

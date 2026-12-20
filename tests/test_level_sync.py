@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import json
+import math
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
@@ -226,6 +230,63 @@ class SyncThrottleTests(unittest.TestCase):
         edited = {"id:1": {**before["id:1"], "mute_at_percent": 55.0}}
         self.assertEqual(ls.edits_fingerprint(before), ls.edits_fingerprint(played))
         self.assertNotEqual(ls.edits_fingerprint(before), ls.edits_fingerprint(edited))
+
+
+class LevelSyncLogTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.auth = SimpleNamespace(signed_in=True, access_token=lambda: "t", user_id=lambda: "u")
+        self.local = {"id:14": {"name": "Clubstep", "level_id": "14", "mute_at_percent": 40.0, "attempts": 12}}
+        self.remote = {"id:14": {"name": "Clubstep", "level_id": "14", "mute_at_percent": 40.0, "attempts": 10,
+                                 "updated_at": 1.0}}
+        state_dir = Path(tempfile.mkdtemp())
+        (state_dir / "level_sync_u.json").write_text(json.dumps({
+            "baseline": {"id:14": {"fp": level_sync.edit_fingerprint(self.local["id:14"]), "t": 1.0}},
+            "tombstones": {},
+        }), encoding="utf-8")
+        self.sync = level_sync.LevelSync(fake(self.auth), state_dir, lambda: self.local, lambda new, old: True)
+
+    def run_sync(self) -> None:
+        with patch.object(level_sync, "supabase_settings", return_value=("https://x", "k")), \
+                patch.object(level_sync, "fetch_remote", return_value=(self.remote, {}, True)), \
+                patch.object(level_sync, "push_remote"):
+            self.assertTrue(self.sync.sync_once())
+
+    def test_12_only_attempts_going_up_isnt_logged(self) -> None:
+        with self.assertNoLogs("gdquiet", level="INFO"):
+            self.run_sync()
+
+    def test_12_a_real_change_is_still_logged(self) -> None:
+        self.remote["id:14"]["mute_at_percent"] = 55.0
+        self.remote["id:14"]["updated_at"] = time.time() + 60
+        with self.assertLogs("gdquiet", level="INFO") as logs:
+            self.run_sync()
+        self.assertTrue(any("Level sync:" in line for line in logs.output))
+
+
+class SyncTests(unittest.TestCase):
+    def test_7_damaged_cloud_or_state_data_doesnt_break_sync(self) -> None:
+        local = {"id:1": {"name": "a", "attempts": 3}}
+        fp = level_sync.edit_fingerprint(local["id:1"])
+        for baseline, remote, deleted in (
+            (None, {"id:1": {"name": "a", "stats_epoch": float("inf"), "updated_at": 5}}, {}),
+            ({"id:1": {"fp": fp, "t": "abc"}}, {}, {}),
+            ({"id:1": "x"}, {}, {}),
+            (None, {"id:1": {"name": "a", "updated_at": float("nan")}}, {}),
+        ):
+            level_sync.merge_levels(local, fake(baseline), {}, remote, deleted, 1000.0)   # no crash
+
+    def test_7_a_bad_number_from_the_cloud_doesnt_get_into_a_level(self) -> None:
+        local = {"id:1": {"name": "a", "attempts": 3}}
+        remote = {"id:1": {"name": "a", "attempts": float("nan"), "best_percent": "lots", "updated_at": 2000}}
+        levels, _deleted, _t = level_sync.merge_levels(local, None, {}, remote, {}, 1000.0)
+        self.assertEqual(levels["id:1"]["attempts"], 3)
+        self.assertNotIn("best_percent", levels["id:1"])
+        self.assertFalse(any(isinstance(v, float) and math.isnan(v) for v in levels["id:1"].values()))
+
+    def test_7_an_infinite_deletion_doesnt_delete_the_level(self) -> None:
+        local = {"id:1": {"name": "a"}}
+        levels, deleted, _t = level_sync.merge_levels(local, None, {}, {}, {"id:1": float("inf")}, 1000.0)
+        self.assertIn("id:1", levels)
 
 
 if __name__ == "__main__":

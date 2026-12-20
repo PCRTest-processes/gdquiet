@@ -12,11 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _isolation  # noqa: E402,F401
 
+from _helpers import make_app  # noqa: E402
+
 import config  # noqa: E402
 import hp_protocols as H  # noqa: E402
 import rules as R  # noqa: E402
 from hp_manager import HeadphonesManager  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 
 UI = Path(__file__).resolve().parent.parent / "app" / "ui"
 

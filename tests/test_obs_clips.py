@@ -5,19 +5,26 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import socket
 import struct
 import sys
+import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access)
 
+from _helpers import fake  # noqa: E402
+
 import obs_clips  # noqa: E402
+from test_app import web_app  # noqa: E402
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
@@ -522,6 +529,396 @@ class RealVideoCutTests(unittest.TestCase):
     def test_mov_and_flv(self) -> None:
         self.check(".mov")
         self.check(".flv")
+
+
+class ObsCrashTests(unittest.TestCase):
+    class FakeObs:
+        def __init__(self, active: bool, duration_s: float) -> None:
+            self.active, self.duration_s, self.requests = active, duration_s, []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def request(self, kind: str, data=None):
+            self.requests.append(kind)
+            if kind == "GetRecordStatus":
+                return {"outputActive": self.active, "outputDuration": self.duration_s * 1000}
+            if kind == "StopRecord":
+                self.active = False
+                return {"outputPath": "C:/rec/2026-12-05 10-00-00.mkv"}
+            return {}
+
+    def _clipper(self, marker: Path) -> obs_clips.ObsClipper:
+        return obs_clips.ObsClipper(lambda: (4455, ""), marker_path=marker)
+
+    def test_own_recording_is_marked_while_it_runs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "obs-recording.json"
+            c = self._clipper(marker)
+            c._started_own()
+            self.assertTrue(marker.exists())
+            c._own_recording = False
+            c._sync_marker()
+            self.assertFalse(marker.exists())
+
+    def test_after_a_crash_gd_quiets_recording_is_stopped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "obs-recording.json"
+            marker.write_text(json.dumps({"started": time.time() - 600}), encoding="utf-8")
+            obs = self.FakeObs(active=True, duration_s=600)   # running since GD Quiet started it
+            c = self._clipper(marker)
+            with patch.object(c, "_open", return_value=obs):
+                self.assertEqual(c.recover_after_crash(), "stopped")
+            self.assertIn("StopRecord", obs.requests)
+            self.assertFalse(marker.exists())
+
+    def test_a_recording_you_started_later_is_left_alone(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "obs-recording.json"
+            marker.write_text(json.dumps({"started": time.time() - 3600}), encoding="utf-8")
+            obs = self.FakeObs(active=True, duration_s=120)   # started 2 minutes ago: yours
+            c = self._clipper(marker)
+            with patch.object(c, "_open", return_value=obs):
+                self.assertEqual(c.recover_after_crash(), "not ours")
+            self.assertNotIn("StopRecord", obs.requests)
+            self.assertFalse(marker.exists())
+
+    def test_obs_not_answering_tries_again_next_start(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "obs-recording.json"
+            marker.write_text(json.dumps({"started": time.time() - 60}), encoding="utf-8")
+            c = self._clipper(marker)
+            with patch.object(c, "_open", side_effect=obs_clips.ObsError("OBS isn't open")):
+                self.assertEqual(c.recover_after_crash(), "later")
+            self.assertTrue(marker.exists())
+
+
+class ObsClosedTests(unittest.TestCase):
+    def test_entering_levels_with_obs_closed_is_quiet(self) -> None:
+        notes: list[str] = []
+        c = obs_clips.ObsClipper(lambda: (4455, ""), log=lambda fmt, *a: notes.append(fmt % a))
+        with patch.dict(os.environ, {"GDQUIET_ASSUME_OBS_RUNNING": ""}), patch.object(
+            obs_clips, "obs_running", return_value=False
+        ), patch.object(c, "_open", side_effect=AssertionError("tried OBS")) as opened:
+            for _ in range(5):
+                c._enter_level({})
+        opened.assert_not_called()
+        self.assertEqual(len(notes), 1)                  # said once, not on every level
+        self.assertNotEqual(c.status.get("ok"), False)   # no error shown in the app
+
+
+class ClipKeepTests(unittest.TestCase):
+    def test_8_a_new_recording_starts_with_nothing_worth_keeping(self) -> None:
+        clipper = obs_clips.ObsClipper(lambda: (1, ""))
+        clipper.note_run_worth_keeping()       # a new best long before (Replay Buffer mode)
+        clipper._started_own()                  # later, GD Quiet starts its own recording
+        self.assertFalse(clipper._keep_recording)
+
+
+class ClipBugTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.obs = FakeObs()
+        self.addCleanup(self.obs.close)
+        self.dir = Path(tempfile.mkdtemp())
+        self.options = {"trim": True, "long_record": False}
+        self.clipper = obs_clips.ObsClipper(lambda: (self.obs.port, ""), get_options=lambda: self.options)
+        self.trims: list[tuple] = []
+        real_trim = obs_clips.cut_attempt
+        self.trim_result = "cut"
+
+        def fake_trim(path, keep, drop_end=0.0):
+            self.trims.append((round(keep, 1), round(drop_end, 1)))
+            return self.trim_result, ""
+
+        obs_clips.cut_attempt = fake_trim
+        self.addCleanup(setattr, obs_clips, "cut_attempt", real_trim)
+        self.obs.replay_path = str(self.dir / "Replay.mkv")
+        (self.dir / "Replay.mkv").write_bytes(b"x")
+
+    def job(self, late_s: float, attempt_s: float) -> dict:
+        now = time.monotonic()
+        return {"kind": "clip", "due": now - late_s, "reason": "x", "rename_to": None, "folder": None,
+                "started_at": now - late_s - attempt_s}
+
+    def test_5_a_replay_shorter_than_the_attempt_says_so(self) -> None:
+        self.trim_result = "short"
+        self.clipper._save_one(self.job(0.0, 400.0))
+        self.assertIn("shorter than this attempt", self.clipper.status["message"])
+
+    def test_9_recording_clips_work_with_cut_clips_off(self) -> None:
+        self.options.update(trim=False, long_record=True)
+        self.obs.record_on, self.obs.record_seconds = True, 300.0
+        self.clipper._save_one(self.job(0.0, 30.0))
+        self.assertEqual(len(self.clipper._pending), 1)   # from the recording, not the Replay Buffer
+        self.assertNotIn("SaveReplayBuffer", self.obs.requests)
+
+    def test_14_test_connection_leaves_the_replay_buffer_off_in_recording_mode(self) -> None:
+        self.options["long_record"] = True
+        self.obs.replay_on = False
+        status = self.clipper.test()
+        self.assertTrue(status["ok"])
+        self.assertIn("Clips come from your recording", status["message"])
+        self.assertNotIn("StartReplayBuffer", self.obs.requests)
+        self.assertFalse(self.obs.replay_on)
+
+    def test_14_without_recording_mode_test_still_starts_it(self) -> None:
+        self.obs.replay_on = False
+        self.clipper.test()
+        self.assertTrue(self.obs.replay_on)
+
+    def test_15_a_late_clip_from_the_recording_still_ends_at_the_moment(self) -> None:
+        self.options["long_record"] = True
+        self.obs.record_on, self.obs.record_seconds = True, 600.0
+        self.clipper._save_one(self.job(10.0, 30.0))   # waited 10 s in the queue
+        clip = self.clipper._pending[0]
+        self.assertAlmostEqual(clip["end"], 590.0, delta=0.5)
+        self.assertAlmostEqual(clip["start"], 558.0, delta=0.5)   # 590 - (30 + 2)
+
+    def test_15_a_late_replay_clip_has_the_extra_end_cut_off(self) -> None:
+        self.clipper._save_one(self.job(10.0, 30.0))
+        keep, drop_end = self.trims[0]
+        self.assertAlmostEqual(keep, 32.0, delta=0.5)
+        self.assertAlmostEqual(drop_end, 10.0, delta=0.5)
+
+
+class ClipRecordingTests(unittest.TestCase):
+    def test_a_failed_stop_keeps_gd_quiets_recording_and_tries_again(self) -> None:
+        self.obs = FakeObs()
+        clipper = obs_clips.ObsClipper(lambda: (self.obs.port, ""), get_options=lambda: {"long_record": True})
+        clipper.level_entered()
+        self.assertTrue(wait_for(lambda: self.obs.record_on and not clipper._busy))
+        self.assertTrue(clipper._own_recording)
+        first = self.obs
+        first.close()                                  # OBS doesn't answer as you leave
+        clipper.level_left()
+        self.assertTrue(wait_for(lambda: not clipper._busy and clipper.status["ok"] is False))
+        self.assertTrue(clipper._own_recording)        # not forgotten: OBS would record forever
+        self.assertIn("Couldn't stop GD Quiet's recording yet", clipper.status["message"])
+        self.obs = FakeObs()                           # OBS answers again (same recording)
+        self.addCleanup(self.obs.close)
+        self.obs.record_on = True
+        clipper.level_left()
+        self.assertTrue(wait_for(lambda: not self.obs.record_on and not clipper._busy))
+        self.assertFalse(clipper._own_recording)
+
+    def test_a_failed_stop_keeps_the_clips_waiting(self) -> None:
+        self.obs = FakeObs()
+        clipper = obs_clips.ObsClipper(lambda: (self.obs.port, ""), get_options=lambda: {"long_record": True})
+        clipper._pending = [{"reason": "x", "rename_to": None, "folder": None, "start": 0.0, "end": 5.0, "at": time.time()}]
+        clipper._own_recording = True
+        self.obs.close()
+        clipper.level_left()
+        self.assertTrue(wait_for(lambda: not clipper._busy and clipper.status["ok"] is False))
+        self.assertEqual(len(clipper._pending), 1)
+        self.assertIn("tries again when you leave the next level", clipper.status["message"])
+
+
+class YourRecordingTests(unittest.TestCase):
+    """GD Quiet only knew "I started a recording". Stopped in OBS and started
+    again by you mid-level, your recording was then stopped and deleted."""
+
+    def setUp(self) -> None:
+        self.obs = FakeObs()
+        self.addCleanup(self.obs.close)
+        self.dir = Path(tempfile.mkdtemp())
+        self.clipper = obs_clips.ObsClipper(lambda: (self.obs.port, ""), get_options=lambda: {"long_record": True})
+        self.clipper.level_entered()
+        self.assertTrue(wait_for(lambda: self.obs.record_on and not self.clipper._busy))
+        self.assertTrue(self.clipper._own_recording)
+        # Ten minutes later, the recording OBS has running is only 30 s long: it's yours.
+        self.clipper._own_started_at = time.monotonic() - 600.0
+        self.obs.record_seconds = 30.0
+        self.rec = self.dir / "your recording.mkv"
+        self.rec.write_bytes(b"yours")
+        self.obs.record_path = str(self.rec)
+
+    def test_leaving_the_level_leaves_your_recording_alone(self) -> None:
+        self.clipper.level_left()
+        self.assertTrue(wait_for(lambda: not self.clipper._busy and "GetRecordStatus" in self.obs.requests[-2:]))
+        time.sleep(0.1)
+        self.assertTrue(self.obs.record_on)
+        self.assertNotIn("StopRecord", self.obs.requests)
+        self.assertFalse(self.clipper._own_recording)
+        self.assertEqual(self.clipper._to_delete, [])
+        self.assertTrue(self.rec.exists())
+
+    def test_closing_gd_quiet_leaves_your_recording_running(self) -> None:
+        self.clipper._busy = False
+        self.clipper.shutdown(timeout=2.0)
+        self.assertTrue(self.obs.record_on)
+        self.assertNotIn("StopRecord", self.obs.requests)
+
+    def test_gd_quiets_recording_of_a_completion_is_kept_even_without_a_clip(self) -> None:
+        self.clipper._own_started_at = time.monotonic() - 600.0
+        self.obs.record_seconds = 599.0
+        self.clipper.note_run_worth_keeping()   # a completion, with completion clips switched off
+        self.clipper.level_left()
+        self.assertTrue(wait_for(lambda: not self.obs.record_on and not self.clipper._busy))
+        time.sleep(0.2)
+        self.assertEqual(self.clipper._to_delete, [])
+        self.assertTrue(self.rec.exists())       # raw footage for list submissions
+        self.assertFalse(self.clipper._keep_recording)
+
+    def test_gd_quiets_own_recording_is_still_stopped(self) -> None:
+        self.clipper._own_started_at = time.monotonic() - 600.0
+        self.obs.record_seconds = 599.0        # about as long as it's been: still GD Quiet's
+        self.clipper.level_left()
+        self.assertTrue(wait_for(lambda: not self.obs.record_on and not self.clipper._busy))
+        self.assertEqual(self.clipper._to_delete, [])   # deleted (it had no clips waiting)
+        self.assertFalse(self.rec.exists())
+
+
+class PongTests(unittest.TestCase):
+    def test_a_pong_carries_back_the_pings_exact_bytes(self) -> None:
+        payload = b"\xff\x00\xfe ping"       # not text: decoding it changed the bytes sent back
+        message = json.dumps({"op": 2, "d": {}}).encode()
+        incoming = bytes([0x89, len(payload)]) + payload + bytes([0x81, len(message)]) + message
+
+        class Sock:
+            def __init__(self) -> None:
+                self.data, self.sent = incoming, b""
+
+            def recv(self, n: int) -> bytes:
+                chunk, self.data = self.data[:n], self.data[n:]
+                return chunk
+
+            def sendall(self, data: bytes) -> None:
+                self.sent += data
+
+        sock = obs_clips.ObsSocket(4455)
+        fake_sock = Sock()
+        sock._sock = fake_sock  # type: ignore[assignment]
+        self.assertEqual(sock._recv_message(), {"op": 2, "d": {}})
+        frame = fake_sock.sent
+        self.assertEqual(frame[0], 0x8A)                     # a pong
+        n = frame[1] & 0x7F
+        mask = frame[2:6]
+        echoed = bytes(b ^ mask[i % 4] for i, b in enumerate(frame[6:6 + n]))
+        self.assertEqual(echoed, payload)
+
+
+class ClipperBugTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.obs = FakeObs()
+        self.addCleanup(self.obs.close)
+        self.dir = Path(tempfile.mkdtemp())
+        self.options = {"trim": True, "long_record": True}
+        self.clipper = obs_clips.ObsClipper(lambda: (self.obs.port, ""), get_options=lambda: self.options)
+
+    def test_1_closing_mid_cut_still_stops_gd_quiets_recording(self) -> None:
+        self.clipper.level_entered()
+        self.assertTrue(wait_for(lambda: self.obs.record_on and not self.clipper._busy))
+        # A long cut is running (the queue is busy) when GD Quiet closes.
+        self.clipper._save_one = fake(lambda job: time.sleep(3.0))
+        self.clipper.save_clip("slow", delay_s=0, run_started_at=time.monotonic() - 5)
+        self.assertTrue(wait_for(lambda: self.clipper._busy))
+        self.clipper.shutdown(timeout=0.3)
+        self.assertFalse(self.obs.record_on)            # OBS isn't left recording
+        self.assertFalse(self.clipper._own_recording)
+
+    def test_2_a_paused_recording_uses_the_replay_buffer(self) -> None:
+        self.obs.record_on, self.obs.record_paused, self.obs.record_seconds = True, True, 300.0
+        self.obs.replay_path = str(self.dir / "Replay.mkv")
+        (self.dir / "Replay.mkv").write_bytes(b"x")
+        real_trim = obs_clips.cut_attempt
+        obs_clips.cut_attempt = lambda path, keep, drop_end=0.0: ("cut", str(Path(path).with_name("attempt.mkv")))
+        self.addCleanup(setattr, obs_clips, "cut_attempt", real_trim)
+        self.clipper.save_clip("x", delay_s=0, run_started_at=time.monotonic() - 20)
+        self.assertTrue(wait_for(lambda: "SaveReplayBuffer" in self.obs.requests and not self.clipper._busy))
+        self.assertEqual(self.clipper._pending, [])
+
+    def test_5_a_miss_in_recording_mode_starts_recording_not_the_replay_buffer(self) -> None:
+        self.obs.replay_on = False
+        self.clipper.save_clip("Bloodbath complete", delay_s=0, run_started_at=time.monotonic() - 20)
+        self.assertTrue(wait_for(lambda: self.clipper.status["ok"] is False and not self.clipper._busy))
+        self.assertIn("OBS wasn't recording", self.clipper.status["message"])
+        self.assertTrue(self.obs.record_on)
+        self.assertTrue(self.clipper._own_recording)    # so GD Quiet stops it when you leave
+        self.assertNotIn("StartReplayBuffer", self.obs.requests)
+
+    def test_5_without_recording_mode_the_replay_buffer_is_still_started(self) -> None:
+        self.options["long_record"] = False
+        self.obs.replay_on = False
+        self.clipper.save_clip("x", delay_s=0, run_started_at=time.monotonic() - 20)
+        self.assertTrue(wait_for(lambda: "Replay Buffer was off" in self.clipper.status["message"]))
+        self.assertTrue(self.obs.replay_on)
+
+    def test_9_note_skipped_says_so(self) -> None:
+        self.clipper.note_skipped("Bloodbath 87% new best")
+        self.assertFalse(self.clipper.status["ok"])
+        self.assertIn("Skipped the Bloodbath 87% new best clip", self.clipper.status["message"])
+
+
+class AppBugTests(unittest.TestCase):
+    def test_3_turning_recording_clips_on_mid_level_starts_recording(self) -> None:
+        with web_app() as (app, api):
+            told: list[str] = []
+            app.obs_clipper.level_entered = fake(lambda: told.append("enter"))
+            app.obs_clipper.level_left = fake(lambda: told.append("leave"))
+            api.set_setting("obs_clip_enabled", True)
+            app._clip_in_level = True                    # already in a level
+            api.set_setting("obs_clip_long_attempts", True)
+            self.assertEqual(told[-1], "enter")
+            api.set_setting("obs_clip_long_attempts", False)
+            self.assertEqual(told[-1], "leave")          # stops GD Quiet's recording now
+            app._clip_in_level = False
+            count = len(told)
+            api.set_setting("obs_clip_long_attempts", True)
+            self.assertEqual(len(told), count)           # not in a level: nothing to do yet
+
+    def test_7_without_game_memory_the_percent_says_when_youre_in_a_level(self) -> None:
+        with web_app() as (app, api):
+            told: list[str] = []
+            app.obs_clipper.level_entered = fake(lambda: told.append("enter"))
+            app.obs_clipper.level_left = fake(lambda: told.append("leave"))
+            app.watcher = fake(SimpleNamespace(in_level=None))
+            app._follow_runs(fake(SimpleNamespace(percent=3.0)))
+            self.assertEqual(told, ["enter"])
+            app._follow_runs(fake(SimpleNamespace(percent=None)))
+            app._clip_out_since = time.monotonic() - 3.0  # 3 s: not enough without memory
+            app._follow_runs(fake(SimpleNamespace(percent=None)))
+            self.assertEqual(told, ["enter"])
+            app._clip_out_since = time.monotonic() - 7.0
+            app._follow_runs(fake(SimpleNamespace(percent=None)))
+            self.assertEqual(told, ["enter", "leave"])
+
+    def test_9_a_clip_that_doesnt_fit_in_the_queue_says_so(self) -> None:
+        with web_app() as (app, api):
+            api.set_setting("obs_clip_enabled", True)
+            app.obs_clipper.save_clip = fake(lambda reason, **kw: False)
+            app._active_level_name = "Bloodbath (10565740)"
+            app._auto_clip("best", 87.0)
+            self.assertIn("Skipped the Bloodbath 87% new best clip", app.obs_clipper.status["message"])
+
+    def test_10_diagnostics_show_the_clip_settings_and_what_the_clipper_is_doing(self) -> None:
+        with web_app() as (app, api):
+            text = app.get_diagnostics()
+        self.assertIn("obs_clip_on_best:", text)
+        self.assertIn("obs_clip_on_complete:", text)
+        self.assertIn("OBS clips: last:", text)
+        self.assertIn("clips waiting: 0", text)
+
+
+class ClipNameTests(unittest.TestCase):
+    def test_names_are_safe(self) -> None:
+        self.assertEqual(obs_clips.safe_file_name('Blood:bath? <87%>'), "Blood bath 87%")
+        self.assertEqual(obs_clips.safe_file_name("con"), "clip")
+        self.assertEqual(obs_clips.safe_file_name("..."), "clip")
+
+    def test_rename_keeps_the_extension_and_never_overwrites(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            first = Path(tmp) / "Replay 2026-12-01 16-22-01.mkv"
+            first.write_bytes(b"a")
+            out = obs_clips.rename_clip(str(first), "Bloodbath 87% new best", folder="Bloodbath")
+            self.assertEqual(out, Path(tmp) / "Bloodbath" / "Bloodbath 87% new best.mkv")
+            second = Path(tmp) / "Replay 2.mkv"
+            second.write_bytes(b"b")
+            out2 = obs_clips.rename_clip(str(second), "Bloodbath 87% new best", folder="Bloodbath")
+            self.assertEqual(out2.name, "Bloodbath 87% new best (2).mkv")
+            self.assertEqual(out.read_bytes(), b"a")
 
 
 if __name__ == "__main__":

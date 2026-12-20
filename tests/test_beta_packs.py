@@ -25,10 +25,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import _isolation  # noqa: E402,F401
 
+from _helpers import make_app  # noqa: E402
+
 import beta_overlay  # noqa: E402
 import beta_packs  # noqa: E402
 import config  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 
 
 def make_pack(folder: Path, files: dict[str, bytes], version: str = "9.0.0-beta.1", base: str = "8.9.0",
@@ -566,6 +567,122 @@ class PageTests(unittest.TestCase):
                 [node.module or ""] if isinstance(node, ast.ImportFrom) else []
             for name in names:
                 self.assertNotIn(name.split(".")[0], app_modules - {"beta_overlay"})
+
+
+def make(folder: Path, files: dict[str, bytes], version: str, base: str, kind: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    listed = {}
+    for rel, data in files.items():
+        path = folder / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        listed[rel] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+    (folder / "beta.json").write_text(json.dumps({"format": 1, "kind": kind, "version": version, "base": base,
+                                                  "files": listed}), encoding="utf-8")
+
+
+class BackToStableTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.w, self.app, self.done = make_app(dict(config.DEFAULT_CONFIG, beta_updates=True))
+        self.addCleanup(self.done)
+
+    def test_on_a_pack_it_restarts_with_beta_updates_off(self) -> None:
+        import app_betas
+        import beta_overlay
+
+        with patch.dict(beta_overlay.state, {"active": True}), \
+                patch.object(app_betas, "launcher_path", return_value=Path("GDQuiet.exe")), \
+                patch.object(app_betas, "restart_through_launcher") as restart, \
+                patch.object(self.app, "_exit_for_update"):
+            self.app.beta_back_to_stable()
+        self.assertFalse(self.app.cfg["beta_updates"])
+        restart.assert_called_once()
+        self.assertEqual(restart.call_args.kwargs.get("target_tag", ""), "")
+
+    def test_on_a_whole_beta_it_installs_stable(self) -> None:
+        import beta_overlay
+
+        self.app._is_beta_build = True
+        with patch.dict(beta_overlay.state, {"active": False}), \
+                patch.object(self.app, "downgrade_to_stable", return_value={}) as down:
+            self.app.beta_back_to_stable()
+        down.assert_called_once()
+        self.assertFalse(self.app.cfg["beta_updates"])
+
+    def test_on_stable_it_just_turns_betas_off(self) -> None:
+        import beta_overlay
+
+        self.app._is_beta_build = False
+        with patch.dict(beta_overlay.state, {"active": False}):
+            self.app.beta_back_to_stable()
+        self.assertFalse(self.app.cfg["beta_updates"])
+        self.assertEqual(self.app._footer_message, "Beta updates are off.")
+
+
+class StartGuardTests(unittest.TestCase):
+    """6: a pack GD Quiet can't start with is set aside after two starts that never finished."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        env = dict(os.environ)
+        for k in (beta_overlay.PACK_DIR_ENV, beta_overlay.PATCH_DIR_ENV):
+            env.pop(k, None)
+        env.update({"LOCALAPPDATA": str(self.tmp / "local"), "APPDATA": str(self.tmp / "roaming")})
+        self.env = patch.dict(os.environ, env, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.app_dir = self.tmp / "app"
+        self.app_dir.mkdir()
+        (self.app_dir / "version.txt").write_text("8.3.4", encoding="utf-8")
+        for p in (patch.object(beta_overlay, "BUILD_VERSION", "8.3.4"), patch.object(sys, "frozen", True, create=True),
+                  patch.object(sys, "executable", str(self.app_dir / "GDQuietApp.exe"))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.root = self.tmp / "local" / "GDQuiet"
+        make(self.root / "patch", {"app/sg_mod.py": b""}, "8.3.5", "8.3.4", "patch")
+
+    def start(self):
+        with Fresh():
+            beta_overlay.activate()
+            return dict(beta_overlay.state["patch"])
+
+    def test_a_start_that_finishes_is_fine(self) -> None:
+        for _ in range(5):
+            self.assertTrue(self.start()["active"])
+            beta_overlay.started_ok()
+        self.assertEqual((self.app_dir / "version.txt").read_text(encoding="utf-8"), "8.3.5")
+
+    def test_two_unfinished_starts_set_it_aside(self) -> None:
+        self.assertTrue(self.start()["active"])   # never got to started_ok()
+        self.assertTrue(self.start()["active"])   # again
+        third = self.start()
+        self.assertFalse(third["active"])
+        self.assertIn("set aside", third["reason"])
+        self.assertTrue((self.root / "patch.failed").is_dir())
+        self.assertEqual(beta_overlay.failed_versions("patch"), {"8.3.5"})
+        # The launcher downloads the whole app again: version.txt says the app's own version.
+        self.assertEqual((self.app_dir / "version.txt").read_text(encoding="utf-8"), "8.3.4")
+
+    def test_a_new_pack_starts_counting_again(self) -> None:
+        self.start()
+        shutil.rmtree(self.root / "patch")
+        make(self.root / "patch", {"app/sg_mod.py": b"X = 1\n"}, "8.3.6", "8.3.4", "patch")
+        self.assertTrue(self.start()["active"])   # (a different version: only one unfinished start with it)
+        self.assertTrue(self.start()["active"])
+
+    def test_the_app_wont_download_a_set_aside_version(self) -> None:
+        from _helpers import make_app
+
+        (self.root / beta_overlay.FAILED_FILE).write_text(json.dumps({"patch": ["8.3.5"]}), encoding="utf-8")
+        w, app, done = make_app(dict(config.DEFAULT_CONFIG))
+        self.addCleanup(done)
+        with patch.object(beta_packs, "download") as dl:
+            self.assertFalse(app._stage_patch({"version": "8.3.5", "base": "8.3.4", "name": "x"}))
+        dl.assert_not_called()
+
+    def test_the_window_says_the_start_worked(self) -> None:
+        text = (ROOT / "app" / "web_ui.py").read_text(encoding="utf-8")
+        self.assertIn('getattr(beta_overlay, "started_ok", None)', text)
 
 
 if __name__ == "__main__":

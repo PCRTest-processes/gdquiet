@@ -4,6 +4,8 @@ Discord won't take a combo for its keybind, so that one is a single key (7.8.2).
 from __future__ import annotations
 
 import sys
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -14,6 +16,7 @@ import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access
 
 import discord_hotkey  # noqa: E402
 from test_app import web_app  # noqa: E402
+from test_obs_clips import wait_for  # noqa: E402
 
 CTRL_ALT_F5 = {"vk": 0x74, "modifiers": ["ctrl", "alt"], "label": "Ctrl+Alt+F5"}
 
@@ -122,6 +125,32 @@ class RecordingCombosTests(unittest.TestCase):
     def test_recorded_labels_read_like_ctrl_alt_f5(self) -> None:
         js = "\n".join(p.read_text(encoding="utf-8") for p in sorted(self.UI.glob("app*.js")))
         self.assertIn('label: parts.join("+")', js)
+
+
+class HotkeyTests(unittest.TestCase):
+    def test_a_slow_start_doesnt_leave_the_key_registered(self) -> None:
+        """Right after signing in to Windows, the hotkey thread can take over a second.
+        GD Quiet gave up after 1 s but the thread carried on with the key registered."""
+        watcher = discord_hotkey.GlobalHotkeyWatcher(on_trigger=lambda: None)
+        watcher.READY_WAIT_S = 0.2
+        threads: list[threading.Thread] = []
+        unregistered: list[int] = []
+
+        def slow_register(*_args) -> int:
+            threads.append(threading.current_thread())
+            time.sleep(0.6)
+            return 1
+
+        with (
+            patch.object(discord_hotkey.user32, "RegisterHotKey", side_effect=slow_register),
+            patch.object(discord_hotkey.user32, "UnregisterHotKey", side_effect=lambda *_a: unregistered.append(1)),
+        ):
+            ok, msg = watcher.set_hotkey({"modifiers": ["ctrl", "shift", "alt"], "vk": 0x7B})
+            self.assertFalse(ok)
+            self.assertIn("didn't answer in time", msg)
+            self.assertTrue(wait_for(lambda: bool(threads) and not threads[0].is_alive(), timeout=3.0))
+        self.assertEqual(unregistered, [1])               # the key it got late was let go
+        watcher.stop()
 
 
 if __name__ == "__main__":

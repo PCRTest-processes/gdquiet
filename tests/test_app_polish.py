@@ -16,9 +16,10 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import _isolation  # noqa: E402,F401
 
+from _helpers import make_app  # noqa: E402
+
 import app_notify  # noqa: E402
 import config  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 
 UI = ROOT / "app" / "ui"
 HTML = (UI / "index.html").read_text(encoding="utf-8")

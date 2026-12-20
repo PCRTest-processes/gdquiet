@@ -14,7 +14,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _isolation  # noqa: E402,F401
 
+from _helpers import make_app  # noqa: E402
+
+import config  # noqa: E402
 import web_ui  # noqa: E402
+import window_audio  # noqa: E402
+from unittest.mock import MagicMock, patch  # noqa: E402
+from test_app import reading  # noqa: E402
 
 STORAGE = r"C:\Users\Someone\AppData\Roaming\GDQuiet\webview"
 
@@ -94,7 +100,7 @@ class HandoverTests(unittest.TestCase):
     def test_ready_page_allows_the_search_and_times_the_window(self) -> None:
         from unittest.mock import MagicMock, patch
         import memory_reader as mr
-        from test_bug_hunt import make_app
+        from _helpers import make_app
 
         _w, app, done = make_app()
         try:
@@ -114,7 +120,7 @@ class HandoverTests(unittest.TestCase):
 
     def test_a_stuck_window_writes_what_was_running_to_the_log(self) -> None:
         from unittest.mock import MagicMock, patch
-        from test_bug_hunt import make_app
+        from _helpers import make_app
 
         _w, app, done = make_app()
         try:
@@ -141,7 +147,7 @@ class HandoverTests(unittest.TestCase):
 
     def test_the_window_shows_once_its_page_has_drawn(self) -> None:
         from unittest.mock import MagicMock
-        from test_bug_hunt import make_app
+        from _helpers import make_app
 
         src = Path(web_ui.__file__).read_text(encoding="utf-8")
         run = src[src.index("def run_web_app()"):]
@@ -168,6 +174,65 @@ class HandoverTests(unittest.TestCase):
         src = (Path(web_ui.__file__)).read_text(encoding="utf-8")
         run = src[src.index("def run_web_app()"):]
         self.assertLess(run.index("wait_for_old_webview(storage)"), run.index("webview.start("))
+
+
+class ReadyTitleTests(unittest.TestCase):
+    def test_window_gets_its_title_only_when_the_page_is_ready(self) -> None:
+        import single_instance
+
+        web_ui, app, done = make_app()
+        try:
+            titles: list[str] = []
+            window = type("W", (), {"set_title": lambda self, t: titles.append(t),
+                                     "events": type("E", (), {"closing": type("C", (), {"__iadd__": lambda s, f: s})()})()})()
+            with patch.object(web_ui.GDQuietWebApp, "UI_READY_FALLBACK_S", 60.0):
+                app.attach_window(window)  # type: ignore[arg-type]
+            self.assertEqual(titles, [])                 # still "GD Quiet (starting)": the launcher waits
+            web_ui.WebApi(app).ui_ready()
+            web_ui.WebApi(app).ui_ready()
+            self.assertEqual(titles, ["GD Quiet"])       # once, when the page is ready
+            self.assertNotEqual(web_ui.GDQuietWebApp.STARTING_TITLE, "GD Quiet")
+            # A second launch still finds it while it's starting.
+            found = []
+            u32 = type("U", (), {"FindWindowW": lambda self, _c, t: found.append(t) or (7 if "starting" in t else 0),
+                                 "ShowWindow": lambda self, h, n: None, "SetForegroundWindow": lambda self, h: None})()
+            single_instance.show_running_copy(u32)
+            self.assertIn("GD Quiet (starting)", found)
+        finally:
+            app.window = None
+            done()
+
+
+class StartupOrderTests(unittest.TestCase):
+    def test_a_reading_as_soon_as_the_watcher_starts_is_handled(self) -> None:
+        """The watcher (and the OBS overlay) started before the run tracker and its
+        fields existed: 5.4.0 logged "no attribute '_last_menu_at'" and restarted it."""
+        import web_ui
+
+        errors: list[BaseException] = []
+
+        def watcher(**kw):
+            def start() -> None:
+                try:
+                    kw["on_reading"](reading(12.5, False))
+                except BaseException as exc:   # noqa: BLE001  (the test reports it)
+                    errors.append(exc)
+            return MagicMock(start=start, in_level=None)
+
+        with (
+            patch.object(web_ui, "load_config", return_value=dict(config.DEFAULT_CONFIG)),
+            patch.object(web_ui, "save_config"),
+            patch.object(web_ui, "list_mute_targets", return_value=[]),
+            patch.object(web_ui, "list_open_window_processes", return_value=[]),
+            patch.object(web_ui, "ScreenPercentWatcher", side_effect=watcher),
+            patch.object(web_ui.DiscordAuth, "load"),
+            patch.object(window_audio, "_default_output_device", return_value=None),
+            patch.object(window_audio, "_output_device_by_id", return_value=None),
+            patch.object(window_audio.OutputDeviceMuteController, "restore_from_marker", return_value=False),
+        ):
+            app = web_ui.GDQuietWebApp()
+            app._cleanup_sync()
+        self.assertEqual(errors, [])
 
 
 if __name__ == "__main__":

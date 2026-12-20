@@ -9,17 +9,19 @@ import time
 import unittest
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
+from urllib.request import Request
 
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401
 
+from _helpers import fake, make_app  # noqa: E402
+
 import config  # noqa: E402
 import rules as R  # noqa: E402
-from _helpers import fake  # noqa: E402
 from screen_reader import ScreenReading  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 
 CODE = '''rule "Demon focus"   # a note
 when percent_reaches 50
@@ -244,6 +246,226 @@ class TrackerTabTests(unittest.TestCase):
         turned_on = self.load({"alert_new_best_sound": True})
         turned_on["alert_new_best_sound"] = True
         self.assertTrue(self.load(turned_on)["alert_new_best_sound"])   # only once
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+UI = ROOT / "app" / "ui"
+
+
+HOOK = "https://discord.com/api/webhooks/123456789012/abcdefghijklmnopqrstuvwxyz_ABC-123"
+
+
+class RuleTryInListTests(unittest.TestCase):
+    def test_each_rule_has_try_it(self) -> None:
+        js = (UI / "app-rules.js").read_text(encoding="utf-8")
+        self.assertIn('rlSmallBtn("Try it"', js)
+        self.assertIn("function rlTryShow(box, res)", js)
+
+    def test_a_saved_rule_can_be_tried_as_it_is(self) -> None:
+        w, app, done = make_app(dict(config.DEFAULT_CONFIG))
+        self.addCleanup(done)
+        saved = app.save_rule({"name": "Hi", "when": {"event": "died"}, "if": [], "do": [{"do": "alert", "text": "x"}]})
+        rule = saved["rules"][0]   # (as the list has it: with its summary and code)
+        res = app.test_rule(rule)
+        self.assertNotIn("error", res)
+        self.assertEqual(res["branch"], "do")
+
+
+class NewTriggerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        cfg = dict(config.DEFAULT_CONFIG, level_profiles={
+            "id:1": {"name": "Bloodbath", "level_id": "1", "enabled": True, "mute_at_percent": 90.0,
+                     "difficulty": "extreme_demon", "best_percent": 40.0, "attempts": 998}})
+        _web_ui, self.app, self.done = make_app(cfg)
+        self.app._active_level_key, self.app._active_level_name = "id:1", "Bloodbath (1)"
+
+    def tearDown(self) -> None:
+        self.done()
+
+    def add(self, **rule: Any) -> None:
+        out = self.app.save_rule(rule)
+        self.assertNotIn("error", out)
+
+    def logged(self) -> list[str]:
+        return [entry["rule"] for entry in self.app._rule_log]
+
+    def test_numbers_are_kept_in_range_and_read_back(self) -> None:
+        rule = R.clean_rule({"when": {"event": "every_minutes", "value": 0}, "do": [{"do": "sound"}]})
+        self.assertEqual(rule["when"]["value"], 1.0)        # never every 0 minutes
+        rule = R.clean_rule({"when": {"event": "attempts_reach", "value": 50000}, "do": [{"do": "sound"}]})
+        self.assertEqual(rule["when"]["value"], 50000.0)
+        for code in ('when manual\ndo\n  obs_scene "Starting soon"', 'when heart_below 80\ndo\n  obs_source "Cam" on',
+                     'when ping_above 150\ndo\n  discord_post "lag {ping}"'):
+            parsed = R.parse_rule(code)
+            self.assertEqual(R.parse_rule(R.rule_code(parsed))["do"], parsed["do"])
+        with self.assertRaises(R.RuleError):
+            R.parse_rule('when died\ndo\n  obs_source "Cam"')    # needs on or off
+        with self.assertRaises(R.RuleError):
+            R.clean_rule({"when": {"event": "died"}, "do": [{"do": "discord_post", "text": ""}]})
+
+    def test_deaths_without_a_best_fire_every_n_and_a_best_starts_over(self) -> None:
+        self.add(name="break", when={"event": "deaths_without_best", "value": 2}, do=[{"do": "sound"}])
+        with patch("app_rules.play_chime"):
+            for _ in range(4):
+                self.app._rules_on_runs([{"type": "run_end", "level": "id:1", "full": True, "peak": 20.0}], False)
+            settle(self.app, lambda: self.logged().count("break") == 2)
+            self.assertEqual(self.logged().count("break"), 2)
+            self.app._rules_on_runs([{"type": "run_end", "level": "id:1", "full": True, "peak": 50.0,
+                                      "new_best": True}], False)
+            self.assertEqual(self.app._rule_values()["level.deaths_since_best"], 0)
+            # Practice and start-position deaths don't count.
+            self.app._rules_on_runs([{"type": "run_end", "level": "id:1", "full": False, "peak": 60.0}], False)
+            self.assertEqual(self.app._rule_streak["id:1"], 0)
+
+    def test_attempts_reaching_a_number(self) -> None:
+        self.add(name="k", when={"event": "attempts_reach", "value": 1000}, do=[{"do": "sound"}])
+        with patch("app_rules.play_chime"):
+            self.app._rules_tick_attempts()                        # first look: 998
+            self.app.cfg["level_profiles"]["id:1"]["attempts"] = 1001
+            self.app._rules_tick_attempts()
+            settle(self.app, lambda: "k" in self.logged())
+            self.app._rules_tick_attempts()                        # no new attempts: not again
+        self.assertEqual(self.logged().count("k"), 1)
+
+    def test_every_few_minutes(self) -> None:
+        self.add(name="tick", when={"event": "every_minutes", "value": 10}, do=[{"do": "sound"}])
+        with patch("app_rules.play_chime"):
+            self.app._rules_tick_every(1000.0)
+            self.app._rules_tick_every(1000.0 + 9 * 60)
+            self.assertNotIn("tick", self.logged())
+            self.app._rules_tick_every(1000.0 + 10 * 60)
+            settle(self.app, lambda: "tick" in self.logged())
+        self.assertEqual(self.logged().count("tick"), 1)
+
+    def test_heart_rate_dropping_and_ping_rising(self) -> None:
+        self.add(name="calm", when={"event": "heart_below", "value": 90}, do=[{"do": "sound"}])
+        self.add(name="lag", when={"event": "ping_above", "value": 100}, do=[{"do": "sound"}])
+        self.app.cfg["perf_ping_enabled"] = True
+        heart = MagicMock()
+        with patch.object(self.app, "heart", heart), patch("app_rules.play_chime"):
+            heart.live_bpm = None
+            self.app._rules_tick(1.0)       # no reading
+            heart.live_bpm = 80
+            self.app._rules_tick(2.0)       # coming back low isn't "dropping"
+            heart.live_bpm = 120
+            self.app._rules_tick(3.0)
+            heart.live_bpm = 85
+            self.app._rules_tick(4.0)       # dropped below 90
+            self.app.perf.pings.append((time.time(), 40.0))
+            self.app._rules_tick(5.0)
+            self.app.perf.pings.append((time.time() + 1, 180.0))
+            self.app._rules_tick(6.0)
+            settle(self.app, lambda: "calm" in self.logged() and "lag" in self.logged())
+        self.assertEqual(self.logged().count("calm"), 1)
+        self.assertEqual(self.logged().count("lag"), 1)
+
+    def test_by_hand_rules_never_start_on_their_own(self) -> None:
+        self.add(name="hand", when={"event": "manual"}, do=[{"do": "mute"}])
+        for event in R.TRIGGERS:
+            self.app._rules_event(event)
+        self.assertIsNone(self.app._rule_audio_override)
+        self.app.run_rule_now(self.app.cfg["rules"][0]["id"])
+        settle(self.app, lambda: self.app._rule_audio_override is True)
+        self.assertTrue(self.app._rule_audio_override)
+
+
+class TryItTests(unittest.TestCase):
+    def setUp(self) -> None:
+        cfg = dict(config.DEFAULT_CONFIG, level_profiles={
+            "id:1": {"name": "Bloodbath", "level_id": "1", "enabled": True, "difficulty": "extreme_demon"}})
+        _web_ui, self.app, self.done = make_app(cfg)
+        self.app._active_level_key, self.app._active_level_name = "id:1", "Bloodbath (1)"
+
+    def tearDown(self) -> None:
+        self.done()
+
+    def test_try_it_shows_the_plan_and_does_nothing(self) -> None:
+        rule = {"name": "x", "when": {"event": "percent_reaches", "value": 50},
+                "if": [{"var": "level.difficulty", "op": "contains", "value": "demon"}],
+                "do": [{"do": "mute"}, {"do": "discord_post", "text": "{level.name} at {event.percent}%"},
+                       {"do": "obs_source", "source": "Cam", "on": False}],
+                "else": [{"do": "alert", "text": "no"}]}
+        with patch.object(self.app.obs_clipper, "command") as obs, patch("urllib.request.urlopen") as net:
+            out = self.app.test_rule(rule)
+        obs.assert_not_called()
+        net.assert_not_called()
+        self.assertIsNone(self.app._rule_audio_override)
+        self.assertEqual(out["branch"], "do")
+        self.assertTrue(out["conditions"][0]["true"])
+        self.assertEqual(out["conditions"][0]["now"], "extreme_demon")
+        self.assertIn('"Bloodbath at 50%"', out["steps"][1])
+        self.assertIn("Cam", out["steps"][2])
+        self.assertIn("off", out["steps"][2])
+        self.assertIn("error", self.app.test_rule({"when": {"event": "died"}, "do": []}))
+
+
+class DiscordPostTests(unittest.TestCase):
+    def setUp(self) -> None:
+        _web_ui, self.app, self.done = make_app(dict(config.DEFAULT_CONFIG))
+
+    def tearDown(self) -> None:
+        self.done()
+
+    def test_the_webhook_link_is_checked_and_kept_encrypted(self) -> None:
+        self.assertIn("error", self.app.set_rules_webhook("https://example.com/api/webhooks/1/abc"))
+        self.assertIn("No Discord webhook", self.app._post_discord("hi").replace("no Discord", "No Discord"))
+        with patch("auth._dpapi", side_effect=lambda data, protect: data[::-1]):
+            out = self.app.set_rules_webhook(HOOK)
+            self.assertTrue(out["webhook_set"])
+            self.assertNotIn(HOOK, json.dumps(self.app.cfg))
+            self.assertNotIn("rules_webhook_enc", self.app.get_state(slim=True)["cfg"])
+            self.app.set_setting("rules_webhook_enc", "x")          # the page can't set it directly
+            self.assertTrue(self.app.get_rules()["webhook_set"])
+
+            sent: list[Request] = []
+            response = MagicMock()
+            response.__enter__.return_value.read.return_value = b""
+            with patch("app_rules.urllib.request.urlopen", side_effect=lambda req, timeout: sent.append(req) or response):
+                self.assertEqual(self.app._post_discord("@everyone new best"), "posted in Discord")
+                self.assertIn("skipped", self.app._post_discord("again"))    # one every few seconds
+            body = json.loads(fake(sent[0].data))
+            self.assertEqual(body["allowed_mentions"], {"parse": []})
+            self.assertEqual(sent[0].full_url, HOOK)
+            self.app._rule_post_at = -1e9
+            with patch("app_rules.urllib.request.urlopen",
+                       side_effect=HTTPError(HOOK, 404, "gone", {}, None)):   # type: ignore[arg-type]
+                self.assertIn("doesn't work", self.app._post_discord("x"))
+            self.assertEqual(self.app.set_rules_webhook("")["webhook_set"], False)
+
+
+class ObsCommandTests(unittest.TestCase):
+    def test_scene_and_source(self) -> None:
+        from obs_clips import ObsClipper, ObsError
+
+        calls: list[tuple[str, Any]] = []
+
+        class FakeObs:
+            def __enter__(self) -> "FakeObs":
+                return self
+
+            def __exit__(self, *_a: Any) -> None:
+                pass
+
+            def request(self, kind: str, data: Any = None) -> dict[str, Any]:
+                calls.append((kind, data))
+                if kind == "GetCurrentProgramScene":
+                    return {"currentProgramSceneName": "Gameplay"}
+                if kind == "GetSceneItemId":
+                    if data["sourceName"] != "Cam":
+                        raise ObsError("No source")
+                    return {"sceneItemId": 7}
+                return {}
+
+        clipper = ObsClipper(lambda: (4455, ""))
+        with patch.object(clipper, "_open", return_value=FakeObs()):
+            self.assertEqual(clipper.command("scene", "BRB"), "OBS scene: BRB")
+            self.assertEqual(clipper.command("source", "Cam", False), "OBS: hid Cam")
+            self.assertIn("no source named Nope", clipper.command("source", "Nope", True))
+        self.assertIn(("SetSceneItemEnabled", {"sceneName": "Gameplay", "sceneItemId": 7, "sceneItemEnabled": False}), calls)
+        with patch.object(clipper, "_open", side_effect=ObsError("OBS isn't open.")):
+            self.assertEqual(clipper.command("scene", "BRB"), "OBS: OBS isn't open.")
 
 
 if __name__ == "__main__":

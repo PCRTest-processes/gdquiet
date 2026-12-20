@@ -15,9 +15,10 @@ sys.path.insert(0, str(ROOT / "app"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access, no online calls)
 
+from _helpers import make_app  # noqa: E402
+
 import online_api  # noqa: E402
 from app_updates import known_problems_from  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 
 PAGE = "https://gd-quiet-status.instatus.com"
 FLAGGED = {

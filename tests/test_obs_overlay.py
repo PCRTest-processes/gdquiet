@@ -4,6 +4,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -12,8 +13,9 @@ sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access)
 from _helpers import some  # noqa: E402
 
-from obs_overlay import OverlayServer  # noqa: E402
 import config  # noqa: E402
+import obs_overlay  # noqa: E402
+from obs_overlay import OverlayServer  # noqa: E402
 
 
 class ObsOverlayTests(unittest.TestCase):
@@ -115,6 +117,46 @@ class ObsOverlayTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as raised:
             urlopen(request, timeout=2)
         self.assertEqual(raised.exception.code, 403)
+
+
+class OverlayTests(unittest.TestCase):
+    def test_7_no_frozen_bpm_while_offline(self) -> None:
+        catch = obs_overlay.OVERLAY_HTML.split("}catch(error){", 1)[1].split("}", 1)[0]
+        self.assertIn("byId('bpm').hidden=true", catch)
+
+
+class OverlayStyleTests(unittest.TestCase):
+    def test_style_is_cleaned(self) -> None:
+        st = config.clean_overlay_style({"size": "huge", "accent": "red", "background": 250, "show_bar": False, "x": 1})
+        self.assertEqual((st["size"], st["accent"], st["background"], st["show_bar"]), ("full", "#82d1e0", 100, False))
+        self.assertNotIn("x", st)
+        self.assertEqual(config.clean_overlay_style({"accent": "#A78BFA"})["accent"], "#a78bfa")
+
+    def test_api_merges_changes_and_the_overlay_gets_them(self) -> None:
+        import web_ui
+        from test_app import web_app
+
+        with patch.object(web_ui.GDQuietWebApp, "_start_tray_icon"), web_app() as (app, api):
+            api.set_overlay_style({"size": "compact"})
+            st = api.set_overlay_style({"show_controls": False, "accent": "#4fb06d"})
+            self.assertEqual((st["overlay_style"]["size"], st["overlay_style"]["show_controls"]), ("compact", False))
+            self.assertEqual(app._get_obs_overlay_status()["style"]["accent"], "#4fb06d")
+
+    def test_preview_url_serves_the_page(self) -> None:
+        import json
+        import urllib.request
+
+        import obs_overlay
+
+        server = obs_overlay.OverlayServer(get_status=lambda: {"style": {}}, on_control=lambda _p: True, port=0)
+        server.start()
+        try:
+            with urllib.request.urlopen(server.url + "?preview=1", timeout=5) as resp:
+                self.assertIn(b"<title>GD Quiet OBS Overlay</title>", resp.read())
+            with urllib.request.urlopen(server.url + "api/status", timeout=5) as resp:
+                self.assertEqual(json.loads(resp.read()), {"style": {}})
+        finally:
+            server.stop()
 
 
 if __name__ == "__main__":

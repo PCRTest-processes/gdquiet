@@ -85,7 +85,7 @@ console.log(JSON.stringify({ out: ctx.out, rich: ctx.real.rich.size, pats: ctx.r
 
 class SettingTests(unittest.TestCase):
     def test_only_known_languages_are_saved(self) -> None:
-        from test_bug_hunt import make_app
+        from _helpers import make_app
 
         web_ui, app, done = make_app()
         try:
@@ -102,7 +102,7 @@ class SettingTests(unittest.TestCase):
             done()
 
     def test_ui_tabs_default_or_ultimate(self) -> None:
-        from test_bug_hunt import make_app
+        from _helpers import make_app
 
         web_ui, app, done = make_app()
         try:
