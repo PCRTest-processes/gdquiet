@@ -63,3 +63,9 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   comes 7.0.0, not 6.10.0).
 - Shortcuts: "P-C" means commit and push the changes. "PCR" means commit,
   push, and make a new release the same way as previous releases.
+- Stable and beta: the beta is the stable version plus the beta feature (right
+  now the Headphones tab) and nothing else. Every other change goes into both
+  branches (`stable` and `main`), and they're released together
+  (`python scripts/release_both.py STABLE BETA`). A beta update only carries the
+  beta feature: it's a beta pack laid on top of the stable app. Before releasing,
+  check `git diff stable main` shows only the beta feature and the version/notes.

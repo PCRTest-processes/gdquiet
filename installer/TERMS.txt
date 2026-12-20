@@ -50,7 +50,8 @@ storage occur locally on your Windows PC.
 --------------------------------------------------------------------------------
 GD Quiet does NOT collect, transmit, or sell:
   - Gameplay video, screenshots, or OCR text (these never leave your PC;
-    OBS clips are saved and cut on your PC too);
+    OBS clips are saved and cut on your PC too, and are only sent anywhere
+    if you turn on "Post clips in Discord", described in section 4);
   - Audio streams, microphone input, or Discord voice/chat data;
   - Analytics or usage tracking. (The optional "Share lag stats" and
     "Send crash reports" below send only if you turn them on.)
@@ -149,6 +150,16 @@ GD Quiet makes these network requests:
   - Only if you save a Discord webhook link on the Rules tab and a rule of
     yours uses "Post in a Discord channel": that rule's message is sent to
     Discord, to the channel the webhook belongs to. Nothing else is sent.
+  - Only if you turn on "Post clips in Discord" (OBS tab, off by default)
+    and save a Discord webhook link on the Rules tab: each clip GD Quiet
+    saves (the video file) is sent to Discord, to the channel the webhook
+    belongs to. A clip over Discord's 10 MB limit is sent as a line saying
+    so instead. Posts can't ping anyone, and the untouched raw footage is
+    never sent. What happens to it there is up to Discord and that channel.
+  - Only when you pick a language other than English (Settings): that
+    language's text is downloaded from GD Quiet's GitHub repository
+    (raw.githubusercontent.com), once per GD Quiet version, and kept on
+    your PC. The request contains only the language and GD Quiet version.
   - Only if you turn on "Ping Geometry Dash's server" on the Processing tab:
     every 30 seconds GD Quiet opens (and immediately closes) a connection to
     www.boomlings.com, Geometry Dash's server, to time it. Nothing is sent.
