@@ -38,6 +38,15 @@ class VersionTests(unittest.TestCase):
             rb.check_versions("8.9.3", "8.10.0-beta.1")
         rb.check_versions("8.9.3", "9.0.0-beta.1")
 
+    def test_the_last_number_never_reaches_10(self) -> None:
+        with self.assertRaises(rb.ReleaseError) as err:
+            rb.check_versions("8.3.10", "8.4.0-beta.1")        # after 8.3.9 comes 8.4.0
+        self.assertIn("last number", str(err.exception))
+        with self.assertRaises(rb.ReleaseError):
+            rb.check_versions("8.3.9", "8.3.10-beta.1")
+        rb.check_versions("8.3.9", "8.4.0-beta.1")
+        rb.check_versions("8.4.0", "8.5.0-beta.1")
+
     def test_newer(self) -> None:
         self.assertTrue(rb.newer("8.4.0-beta.10", "8.4.0-beta.9"))
         self.assertTrue(rb.newer("8.4.0", "8.4.0-beta.9"))

@@ -58,9 +58,11 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
 - Never make a feature that would directly violate Pointercrate's or AREDL's
   record submission rules. If I ask for something that would, tell me directly
   before proceeding.
-- Version numbers: the middle/last number never reaches 10. When it would, bump the
-  first number instead and reset the middle one to 0 (for example, after 6.9.x
-  comes 7.0.0, not 6.10.0).
+- Version numbers: neither the middle number nor the last number ever reaches 10.
+  When the last one would, bump the middle one instead and reset the last to 0
+  (after 8.3.9 comes 8.4.0, not 8.3.10). When the middle one would, bump the first
+  one instead and reset the middle to 0 (after 6.9.x comes 7.0.0, not 6.10.0).
+  `scripts/release_both.py` refuses a version that breaks this.
 - Shortcuts: "P-C" means commit and push the changes. "PCR" means commit,
   push, and make a new release the same way as previous releases.
 - Stable and beta: the beta is the stable version plus the beta feature (right
