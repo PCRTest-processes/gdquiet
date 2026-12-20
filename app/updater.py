@@ -18,23 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.4.0-beta.5"
+APP_VERSION = "8.4.0-beta.6"
 PATCH_NOTES = """
-- Headphones tab (beta): the 3D models are built to the real size and shape of the Sony WH-1000XM4 and XM5, Soundcore Life Q30, Galaxy Buds2 Pro and Sony WF-1000XM5, with their real buttons, touch areas and charging cases
-- On top of stable 8.3.5, the first stable version that can update with a small update pack
-- Fixes for online backup, updates that keep GD Quiet from starting, rules checking for Geometry Dash, and Restart now (also in 8.3.4)
-- Smaller stable updates, online settings backup, Recent notifications, Go back to stable, Try it on each rule, less CPU with Geometry Dash closed, and waits that say why (also in 8.3.3)
-- With Geometry Dash closed, the sidebar says "Game closed" (with no leftover %), and the Overview shows whether Geometry Dash is running (also in 8.3.2)
-- Betas are now 8.4.0-beta.N, on top of stable 8.3.2
-- Levels: a run from the start of the level shows as starting at 0% (it said 0.03%, like a start position) (also in 8.2.11)
-- The first beta that comes as a small beta pack (about half a MB) on top of stable 8.2.11, instead of the whole app
-- Beta updates: GD Quiet finds the small beta packs (beta.7 couldn't, so betas still came as the whole app). From the next beta on, beta updates are about half a MB (also in 8.2.10)
-- Beta updates only download what the beta changes (about half a MB instead of the whole ~70 MB app): GD Quiet keeps the stable version and adds a small beta pack on top. Settings > Beta updates shows what your copy is made of and what its pack downloaded (also in 8.2.9)
-- Settings > Windows notifications: "Do not disturb while muted" turns on Windows' Do not disturb while GD Quiet mutes you, so no app's notifications pop up during a run (off by default; also in 8.2.8)
-- Processing tab: no more "Waiting for Geometry Dash..." with the game open (it couldn't find the game's FPS on some starts) (also in 8.2.7)
-- Levels: folded and hidden categories stay that way after GD Quiet restarts (so do open sidebar groups, open start position groups and the OBS checklist). Notifications say "GD Quiet" with its icon (also in 8.2.6)
-- Rules: "matches" compares text loosely, so level.name matches Straight Fly also finds "straightfly" and "Straight-Fly Startpos". * for anything, | between choices (also in 8.2.5)
-- Rules can change things in GD Quiet: move the level to a category, switch it on or off, set its mute %, make it a favorite, or check off a start position (also in 8.2.4)
+- Behind the scenes: GD Quiet's tests are sorted by feature, with a new check that catches misspelled names before a release (nothing changes in how GD Quiet works)
+- Headphones tab (beta): the 3D models are built to the real size and shape of the Sony WH-1000XM4 and XM5, Soundcore Life Q30, Galaxy Buds2 Pro and Sony WF-1000XM5, with their real buttons, touch areas and charging cases (beta.5)
+- On top of stable 8.3.5: everything in the stable versions is in this beta too
 - Beta: the Headphones tab: noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, with 3D models and demo pairs
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
