@@ -31,7 +31,6 @@ class TrackerMixin(AppPart):
     _tracker_tabs: list[str] = []
     _tracker_signing_in: threading.Event | None = None
     _tracker_google: sheets_sync.Google | None = None
-    _tracker_dirty = False
     _tracker_synced_sig = ""
     _tracker_failed_sig = ""
     _tracker_retry_at = 0.0
@@ -55,7 +54,6 @@ class TrackerMixin(AppPart):
             profiles[key] = {**profile, "sp_best_start": round(float(start), 2)}
             self.cfg["level_profiles"] = profiles
         self._save_cfg()
-        self._tracker_dirty = True
 
     # ---- the levels, as the sheet sees them ----
 
@@ -286,7 +284,6 @@ class TrackerMixin(AppPart):
             self.cfg["tracker_last_sync"] = time.time()
         self._save_cfg()
         self._tracker_synced_sig = sig
-        self._tracker_dirty = False
         if plan["data"]:
             log().info("Tracker: synced (%d added, %d updated)", plan["added"], plan["updated"])
         parts = []
