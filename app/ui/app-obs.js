@@ -16,6 +16,18 @@ function renderClips(state) {
   msg.classList.toggle("ok", st.ok === true);
   msg.classList.toggle("bad", st.ok === false);
   lastClipState = c;
+  // Post clips in Discord: needs the Rules tab's webhook link; then how the last post went.
+  const post = state.clip_post || {};
+  const ps = $("clip-post-status");
+  let ptxt = "";
+  if (post.enabled && !post.webhook_set) ptxt = "Save a Discord webhook link on the Rules tab first: nothing is posted until then.";
+  else if (post.enabled && post.message) ptxt = `${post.message} (${timeAgo(post.at)})`;
+  if (ps.textContent !== ptxt && !(i18nLang !== "en" && ps.dataset.en === ptxt)) {
+    ps.dataset.en = ptxt;
+    ps.textContent = ptxt;
+  }
+  ps.classList.toggle("ok", post.enabled && post.ok === true);
+  ps.classList.toggle("bad", post.enabled && (post.ok === false || !post.webhook_set));
   // Clips from the recording (beta): the Replay Buffer is only a backup, and Test leaves it alone.
   const fromRec = Boolean(c.from_recording);
   $("clip-test-title").textContent = fromRec ? "Check GD Quiet can reach OBS" : "Also turn on OBS's Replay Buffer";

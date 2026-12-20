@@ -5,6 +5,8 @@
 - No log file is written.
 - GDQUIET_NO_GAME_ACCESS stops background readers (the Processing tab's FPS
   monitor, the difficulty faces) from opening a Geometry Dash that's running.
+- GDQUIET_NO_DOWNLOADS: a language picked in a test is never downloaded from GitHub
+  (languages.py; tests hand it a fake download instead).
 - GDQUIET_NO_ONLINE_API keeps update checks off GD Quiet's Cloudflare helper
   (tests that mock GitHub see only GitHub; online_api tests turn it back on).
 """
@@ -20,6 +22,7 @@ os.environ["LOCALAPPDATA"] = os.path.join(os.environ["GDQUIET_TEST_APPDATA"], "L
 os.environ["GDQUIET_NO_LOG_FILE"] = "1"
 os.environ["GDQUIET_NO_GAME_ACCESS"] = "1"
 os.environ["GDQUIET_NO_ONLINE_API"] = "1"
+os.environ["GDQUIET_NO_DOWNLOADS"] = "1"   # (languages.py)
 os.environ["GDQUIET_ASSUME_OBS_RUNNING"] = "1"   # clip tests use a fake OBS (see obs_clips.obs_running)
 os.environ["GDQUIET_NO_DND"] = "1"   # never Windows' real Do not disturb (dnd.QuietHours)
 os.environ["GDQUIET_NO_SOUNDS"] = "1"   # no chimes from the tests (window_audio.play_chime)

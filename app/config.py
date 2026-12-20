@@ -171,7 +171,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "memory_gd_version": "auto",
     # Game memory options (Game memory tab).
     "memory_read_difficulty": True,     # stars and difficulty for the Levels tab
-    "memory_read_stats": True,          # GD's own best % and attempts
+    "memory_read_stats": True,          # GD's own best % and attempts (memory or the save file)
+    # Settings > Best % and attempts: "memory" (GD's own, from game memory), "save_file" (GD's
+    # own, from its save file: gd_save.py) or "screen" (counted by GD Quiet). memory_read_stats
+    # follows it (on for either of GD's own).
+    "level_stats_source": "memory",
     "memory_instant_unmute": True,      # unmute the moment you leave a level
     "memory_screen_fallback": True,     # read the screen when memory can't be read
     "memory_read_speed": "normal",      # % reads: "fast" (every 10 ms), "normal" (20 ms), "saver" (50 ms)
@@ -207,6 +211,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Buffer from OBS's recording (GD Quiet records while you're in a level).
     "obs_clip_trim": True,
     "obs_clip_long_attempts": False,   # beta: needs OBS recording set up, and disk space
+    # Post each clip in the Discord channel of the Rules tab's webhook link (app_clip_post.py).
+    # Off until turned on.
+    "obs_clip_discord": False,
     # Audio mixer: apps whose music is paused (not just muted) past the %.
     "pause_apps": [],
     # OBS overlay look (OBS tab). See clean_overlay_style for the keys.
@@ -279,6 +286,15 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Settings > Backup > Online backup: the settings saved to the Discord-signed-in
     # account (settings_cloud.py). Only does anything while signed in.
     "cloud_settings_backup": True,
+    # The setup guide (app/ui/app-guide.js): shown on a new install's first start until it's
+    # finished or closed. Settings saved before it existed count as done (see load_config):
+    # someone updating already has GD Quiet set up.
+    "first_guide_done": False,
+    # Settings > Setup profiles (off until turned on there): named sets of settings switched
+    # in one click (setup_profiles.py). The profiles, and the one switched to last.
+    "setup_profiles_enabled": False,
+    "setup_profiles": [],
+    "setup_profile_active": "",
 }
 
 
@@ -311,6 +327,14 @@ def load_config() -> dict[str, Any]:
         if isinstance(loaded, dict) and "level_overall_mute" not in loaded:
             data["level_overall_mute"] = not bool(data.get("level_only_mute"))
         data.pop("level_only_mute", None)
+    # 8.4.0: Best % and attempts can come from the save file too: saved settings keep
+    # what they had (GD's own numbers from memory, or counted by GD Quiet).
+    if isinstance(loaded, dict) and "level_stats_source" not in loaded:
+        data["level_stats_source"] = "memory" if data.get("memory_read_stats", True) else "screen"
+    # 8.4.0: the setup guide is for new installs only. Settings from before it (an update,
+    # or a backup or online copy brought in) mean GD Quiet is already set up.
+    if isinstance(loaded, dict) and "first_guide_done" not in loaded:
+        data["first_guide_done"] = True
     # 7.8.0: tabs moved under others. Someone updating is told once; a new install isn't.
     if isinstance(loaded, dict) and "subtabs_note" not in loaded:
         data["subtabs_note"] = True

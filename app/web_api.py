@@ -61,6 +61,33 @@ class WebApi:
     def restart_for_beta_pack(self) -> dict[str, Any]:
         return self._app.restart_for_beta_pack()
 
+    def save_setup_profile(self, name: Any = "") -> dict[str, Any]:
+        return self._app.save_setup_profile(name)
+
+    def update_setup_profile(self, profile_id: Any = "") -> dict[str, Any]:
+        return self._app.update_setup_profile(_text(profile_id))
+
+    def rename_setup_profile(self, profile_id: Any = "", name: Any = "") -> dict[str, Any]:
+        return self._app.rename_setup_profile(_text(profile_id), name)
+
+    def delete_setup_profile(self, profile_id: Any = "") -> dict[str, Any]:
+        return self._app.delete_setup_profile(_text(profile_id))
+
+    def use_setup_profile(self, profile_id: Any = "") -> dict[str, Any]:
+        return self._app.use_setup_profile(_text(profile_id))
+
+    def read_save_file_now(self) -> dict[str, Any]:
+        return self._app.read_save_file_now()
+
+    def add_levels_from_save_file(self) -> dict[str, Any]:
+        return self._app.add_levels_from_save_file()
+
+    def get_language_pack(self, code: Any = "") -> dict[str, Any]:
+        return self._app.get_language_pack(code)
+
+    def retry_language_download(self) -> dict[str, Any]:
+        return self._app.retry_language_download()
+
     def get_page_prefs(self) -> dict[str, str]:
         return self._app.get_page_prefs()
 

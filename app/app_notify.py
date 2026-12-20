@@ -18,6 +18,7 @@ import re
 import time
 from typing import Any
 
+import languages
 from app_helpers import AppPart
 from common import _resource_path
 from diagnostics import log
@@ -65,24 +66,10 @@ NOTIFY_KINDS = ("update", "best", "goal", "problem")
 NOTIFY_GAP_S = 6.0          # one of each kind at most this often (a quick run of bests is one)
 NOTIFY_LOG_FILE = "notifications.json"   # Settings > Windows notifications > Recent notifications
 NOTIFY_LOG_KEEP = 50
-_TABLES: dict[str, dict[str, str]] = {}
-
-
 def translate(text: str, lang: str, *args: Any) -> str:
-    """`text` in the app's language (the page's own tables, app/ui/app-lang-<lang>.js),
+    """`text` in the app's language (the table downloaded for the page: languages.py),
     with {0}, {1}... filled in. English, or anything not in the table, stays as it is."""
-    table = _TABLES.get(lang)
-    if table is None and lang in ("es", "pt"):
-        try:
-            raw = _resource_path(f"ui/app-lang-{lang}.js").read_text(encoding="utf-8")
-            table = json.loads(raw[raw.index("{"):raw.rindex("}") + 1])
-        except Exception:
-            table = {}
-        _TABLES[lang] = table
-    out = (table or {}).get(text, text)
-    for i, arg in enumerate(args):
-        out = out.replace("{" + str(i) + "}", str(arg))
-    return out
+    return languages.translate(text, lang, *args)
 
 
 class NotifyMixin(AppPart):

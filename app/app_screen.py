@@ -338,7 +338,8 @@ class ScreenMixin(AppPart):
         level being played. They're exact, unlike counting deaths from the screen,
         and include everything played before GD Quiet was installed."""
         with self.cfg_lock:
-            if not self.cfg.get("memory_read_stats", True):
+            # (Only when game memory is where they come from: Settings > Best % and attempts.)
+            if not self.cfg.get("memory_read_stats", True) or self._stats_source() != "memory":
                 return
         watcher = getattr(self, "watcher", None)
         info = getattr(watcher, "memory_level_info", None)

@@ -141,6 +141,8 @@ function applyState(state) {
 
   renderUndo(state.undo);
   renderLanguage(state);
+  renderGuide(state);
+  renderSetups(state);
   renderLook(cfg);
   // Do not disturb while muted: said when this Windows doesn't allow it (only known once tried).
   $("dnd-status").hidden = !(cfg.dnd_while_muted && state.dnd_available === false);
@@ -472,6 +474,7 @@ function applyState(state) {
     const want = on ? sel.dataset.on : sel.dataset.off;
     if (document.activeElement !== sel && sel.value !== want) sel.value = want;
   });
+  renderStatsSource(state, Boolean(mem.accepted));
   $("mem-rescan-btn").disabled = !mem.accepted;
   $("mem-report-btn").disabled = !mem.accepted;
   renderMemoryLive(mem);
@@ -698,4 +701,31 @@ function renderUndo(undo) {
     box.dataset.id = String(undo.id);
     $("undo-text").textContent = undo.text;
   }
+}
+
+// Settings > Where GD Quiet reads from > Best % and attempts: game memory, Geometry Dash's
+// save file, or GD Quiet's own count (and, for the save file, how reading it went).
+function renderStatsSource(state, memoryUnlocked) {
+  const info = state.save_file || {};
+  const sel = $("set-stats-source");
+  const memOpt = sel.querySelector('option[value="memory"]');
+  memOpt.disabled = !memoryUnlocked;
+  // Game memory picked but locked: nothing reads it, so the count is what's shown.
+  let want = info.source || "memory";
+  if (want === "memory" && !memoryUnlocked) want = "screen";
+  if (document.activeElement !== sel && sel.value !== want) sel.value = want;
+  $("savefile-box").hidden = want !== "save_file";
+  if (want !== "save_file") return;
+  let text = "";
+  if (info.busy) text = t("Reading the save file…");
+  else if (info.ok === false) text = info.message || t("Geometry Dash's save file couldn't be read.");
+  else if (info.ok) {
+    text = t("Read {0} levels from it ({1} of them on your Levels tab).")
+      .replace("{0}", String(info.levels || 0)).replace("{1}", String(info.matched || 0));
+  }
+  const status = $("savefile-status");
+  if (status.textContent !== text) status.textContent = text;
+  status.classList.toggle("bad", info.ok === false);
+  $("savefile-read-btn").disabled = Boolean(info.busy);
+  $("savefile-add-btn").hidden = !(info.can_add > 0);
 }

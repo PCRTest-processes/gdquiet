@@ -1638,3 +1638,54 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .keys-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 10px;font-size:12.5px}
 .keys-row + .keys-row{border-top:1px solid var(--line)}
 .keys-row > span:last-child{display:flex;gap:4px;align-items:center;flex:none;color:var(--muted)}
+
+/* Settings > Language: how the download of the language picked is going. */
+.lang-status.bad{color:var(--red)}
+#lang-retry{margin-left:6px}
+
+/* The setup guide (app-guide.js): a card in the corner, over the page but not blocking it. */
+.guide{position:fixed;right:18px;bottom:18px;z-index:90;width:min(380px,calc(100vw - 36px));display:flex;flex-direction:column;gap:10px;padding:14px 16px;background:var(--surface);border:1px solid var(--line2);border-top:2px solid var(--accent);border-radius:2px;box-shadow:0 18px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.04)}
+.guide[hidden]{display:none}
+.guide-head{display:flex;align-items:center;justify-content:space-between;margin:-4px -6px -6px 0}
+.guide-count{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent-ink)}
+.guide-step h2{margin:0 0 6px;font-size:16px;font-weight:600}
+.guide-step p{margin:0 0 8px;color:var(--muted)}
+.guide-step p:last-child{margin-bottom:0}
+.guide-list{margin:0 0 4px;padding-left:18px;color:var(--muted)}
+.guide-list li{margin:2px 0}
+.guide-step b{color:var(--ink);font-weight:600}
+.guide-live{color:var(--ink)!important;font-weight:500}
+.guide-live.ok{color:var(--green)!important}
+.guide-live.bad{color:var(--red)!important}
+.guide-choices{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.guide-choice{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;text-align:left;background:var(--control);border:1px solid var(--line2);border-radius:2px;color:var(--ink)}
+.guide-choice span{font-size:12px;color:var(--muted)}
+.guide-choice:hover{background:var(--control-hover)}
+.guide-choice.on{border-color:var(--accent);background:var(--accent-soft)}
+.guide-pct{display:flex;align-items:center;gap:6px}
+.guide-pct[hidden]{display:none}
+.guide-pct .inp{width:64px}
+.guide-foot{display:flex;justify-content:flex-end;gap:6px}
+.guide-foot [hidden]{display:none}
+
+/* Settings > Best % and attempts > Save file. */
+.savefile-box{display:flex;flex-direction:column;gap:6px;padding:4px 0 8px}
+.savefile-box[hidden]{display:none}
+.savefile-status.bad{color:var(--red)}
+
+/* Settings > Setup profiles, and the Overview's quick switch. */
+.setups-box{display:flex;flex-direction:column;gap:8px;padding:4px 0 6px}
+.setups-box[hidden]{display:none}
+.setups-list{display:flex;flex-direction:column;gap:6px}
+.setup-row{display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--sunken);border:1px solid var(--line);border-radius:2px}
+.setup-row.on{border-color:var(--accent)}
+.setup-row .setup-name{flex:1 1 auto;min-width:0;text-align:left}
+.setup-badge{font-size:11px;color:var(--accent-ink);white-space:nowrap}
+.setup-row .row-btns{display:flex;gap:4px;flex:none}
+.setup-row .hidden-btn{visibility:hidden}
+.setups-new{display:flex;gap:6px}
+.setups-new .inp{text-align:left}
+.ov-setup{display:flex;align-items:center;gap:8px;margin-left:auto;margin-right:12px}
+.ov-setup[hidden]{display:none}
+.ov-setup-l{font-size:12px;color:var(--muted)}
+.ov-setup .select-sm{min-width:150px}

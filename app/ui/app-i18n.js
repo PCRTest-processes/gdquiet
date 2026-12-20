@@ -1,7 +1,9 @@
 // GD Quiet page script: other languages (Settings > Language).
 //
 // The page is written in English. With another language picked, every piece of text
-// on the page is looked up in that language's table (app-lang-*.js) as it appears:
+// on the page is looked up in that language's table as it appears (only English comes
+// with GD Quiet: a language's table is downloaded the first time it's picked, see
+// app/languages.py, and handed over by get_language_pack):
 // the page's own text, text the scripts build, and messages from the app. Anything
 // not in the table stays in English. The English is remembered, so switching back
 // (or to another language) needs no reload.
@@ -16,7 +18,11 @@
 const I18N_ATTRS = ["placeholder", "title", "aria-label"];
 const I18N_INLINE = new Set(["B", "STRONG", "I", "EM", "CODE", "KBD", "A", "SPAN", "SMALL", "BUTTON", "BR", "U", "SUP"]);
 const I18N_SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA", "PRE", "svg"]);
-const I18N_LANGS = { en: "English", es: "Español", pt: "Português (Brasil)" };
+// The languages there are (Settings > Language): filled in from the app (languages.py).
+let I18N_LANGS = { en: "English", es: "Español", pt: "Português (Brasil)" };
+let I18N_LOCALES = { en: undefined, es: "es", pt: "pt-BR" };
+// Downloaded tables the page has loaded: code -> {version, strings}.
+const I18N_PACKS = {};
 
 let i18nLang = "en";
 let i18nTable = null;        // { text: Map, rich: Map, pats: [{re, lit, out}] } for i18nLang
@@ -30,9 +36,8 @@ function i18nNorm(s) {
 }
 
 function i18nData(lang) {
-  if (lang === "es" && typeof LANG_ES !== "undefined") return LANG_ES;
-  if (lang === "pt" && typeof LANG_PT !== "undefined") return LANG_PT;
-  return null;
+  const pack = I18N_PACKS[lang];
+  return pack && pack.strings ? pack.strings : null;
 }
 
 function i18nBuild(data) {
@@ -232,13 +237,13 @@ function i18nObserve() {
   i18nObserver.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS });
 }
 
-function i18nApply(lang) {
+function i18nApply(lang, force = false) {
   const want = I18N_LANGS[lang] && (lang === "en" || i18nData(lang)) ? lang : "en";
-  if (want === i18nLang) return;
+  if (want === i18nLang && !force) return;
   if (i18nLang !== "en") i18nRestore(document.body);
   i18nLang = want;
   i18nTable = want === "en" ? null : i18nBuild(i18nData(want));
-  document.documentElement.lang = want === "pt" ? "pt-BR" : want;
+  document.documentElement.lang = I18N_LOCALES[want] || want;
   try { localStorage.setItem("gdq-lang", want); } catch (_) {}
   if (want !== "en") {
     i18nWalk(document.body);
@@ -255,7 +260,7 @@ function i18nStart() {
 
 // Dates and numbers in the language picked (English: as Windows writes them).
 function i18nLocale() {
-  return i18nLang === "es" ? "es" : i18nLang === "pt" ? "pt-BR" : undefined;
+  return i18nLang === "en" ? undefined : I18N_LOCALES[i18nLang] || i18nLang;
 }
 
 // Text for code that needs a string itself (not on the page yet): t("Saved").
@@ -264,21 +269,89 @@ function t(english) {
   return found === null ? english : found;
 }
 
+// The table for `lang`, from the app (it's on this PC once downloaded). True if it's loaded
+// and new (a different version than the one the page had).
+let i18nLoading = "";
+async function i18nLoadPack(lang, version) {
+  if (lang === "en" || i18nLoading === lang) return false;
+  const have = I18N_PACKS[lang];
+  if (have && have.version === version) return false;
+  const a = api();
+  if (!a || !a.get_language_pack) return false;
+  i18nLoading = lang;
+  try {
+    const pack = await a.get_language_pack(lang);
+    if (!pack || !pack.strings) return false;
+    I18N_PACKS[lang] = { version: pack.version || "", strings: pack.strings };
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    i18nLoading = "";
+  }
+}
+
+// Before the page is first drawn: load the table of the language picked, so it opens in it.
+async function languagePreload(state) {
+  const cfg = (state && state.cfg) || {};
+  const info = (state && state.language_pack) || {};
+  languageList(info);
+  const lang = typeof cfg.language === "string" ? cfg.language : "";
+  if (lang && lang !== "en" && info.status === "ready") await i18nLoadPack(lang, info.version || "");
+}
+
+// The languages GD Quiet has (from languages.py), in Settings > Language's list.
+function languageList(info) {
+  const list = Array.isArray(info.languages) ? info.languages : [];
+  if (!list.length) return;
+  I18N_LANGS = Object.fromEntries(list.map((l) => [l.code, l.name]));
+  I18N_LOCALES = Object.fromEntries(list.map((l) => [l.code, l.locale]));
+  const sel = $("set-language");
+  const sig = list.map((l) => l.code).join(",");
+  if (sel && sel.dataset.sig !== sig) {
+    sel.dataset.sig = sig;
+    sel.replaceChildren(...list.map((l) => {
+      const o = document.createElement("option");
+      o.value = l.code;
+      o.textContent = l.name;
+      return o;
+    }));
+  }
+}
+
 // Settings > Language, and the one-time offer when Windows is in a language GD Quiet has.
 function renderLanguage(state) {
   const cfg = state.cfg || {};
+  const info = state.language_pack || {};
+  languageList(info);
   const lang = typeof cfg.language === "string" ? cfg.language : "";
-  i18nApply(lang || "en");
+  const want = lang || "en";
+  if (want !== "en" && info.status === "ready") {
+    i18nLoadPack(want, info.version || "").then((fresh) => { if (fresh) i18nApply(want, true); });
+  }
+  i18nApply(want);
   const sel = $("set-language");
-  if (sel && document.activeElement !== sel) sel.value = lang || "en";
+  if (sel && document.activeElement !== sel) sel.value = want;
+  const status = $("lang-status");
+  if (status) {
+    const name = I18N_LANGS[want] || want;
+    let text = "";
+    if (want === "en") text = t("Other languages are downloaded when you pick them: only the one you pick, kept on this PC.");
+    else if (info.status === "downloading") text = t("Downloading {0}…").replace("{0}", name);
+    else if (info.status === "failed") text = info.error || t("Couldn't download it.");
+    else text = t("{0} is downloaded on this PC.").replace("{0}", name);
+    if (status.textContent !== text) status.textContent = text;
+    status.classList.toggle("bad", info.status === "failed");
+    $("lang-retry").hidden = info.status !== "failed";
+  }
   const offer = $("lang-offer");
   const win = state.windows_language || "";
-  const show = !lang && win !== "en" && Boolean(I18N_LANGS[win]) && Boolean(i18nData(win));
+  const words = { es: ["GD Quiet está disponible en español.", "Usar español", "No, gracias"],
+    pt: ["O GD Quiet está disponível em português.", "Usar português", "Não, obrigado"] }[win];
+  const show = !lang && win !== "en" && Boolean(I18N_LANGS[win]) && Boolean(words);
   offer.classList.toggle("show", show);
   if (show && offer.dataset.lang !== win) {
     offer.dataset.lang = win;
-    const words = { es: ["GD Quiet está disponible en español.", "Usar español", "No, gracias"],
-      pt: ["O GD Quiet está disponível em português.", "Usar português", "Não, obrigado"] }[win];
     // Written in that language already: kept out of translating.
     $("lang-offer-txt").textContent = words[0];
     $("lang-offer-yes").textContent = words[1];
@@ -291,6 +364,7 @@ function languageBind() {
     await mutate((a) => a.set_setting("language", $("set-language").value));
     flashSaved();
   });
+  $("lang-retry").addEventListener("click", () => mutate((a) => a.retry_language_download()));
   $("lang-offer-yes").addEventListener("click", () => mutate((a) => a.set_setting("language", $("lang-offer").dataset.lang || "en")));
   $("lang-offer-no").addEventListener("click", () => mutate((a) => a.set_setting("language", "en")));
 }

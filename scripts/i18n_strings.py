@@ -9,7 +9,8 @@ Three sources:
 - the page scripts (app*.js): string literals and template literals (as "{0}" patterns);
 - the app's own messages (app/*.py): strings that reach the page (not log lines).
 
-The tables are app/ui/app-lang-<code>.js: `const LANG_XX = { ...JSON... };`.
+The tables are languages/<code>.json: {English: translation}. They don't come with GD Quiet:
+the page downloads the one picked in Settings > Language (app/languages.py).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / "app" / "ui"
+TABLES = ROOT / "languages"
 LANGS = ("es", "pt")
 
 INLINE = {"b", "strong", "i", "em", "code", "kbd", "a", "span", "small", "button", "br", "u", "sup"}
@@ -249,12 +251,21 @@ def py_strings() -> set[str]:
 
 # ---- the tables ----
 
+def table_path(code: str) -> Path:
+    return TABLES / f"{code}.json"
+
+
 def load_table(code: str) -> dict[str, str]:
-    text = (UI / f"app-lang-{code}.js").read_text(encoding="utf-8")
-    m = re.search(r"const LANG_[A-Z]+ = (\{[\s\S]*\});\s*$", text)
-    if not m:
-        raise ValueError(f"app-lang-{code}.js isn't `const LANG_XX = {{...}};`")
-    return json.loads(m.group(1))
+    data = json.loads(table_path(code).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{table_path(code).name} isn't a table of English text to translations")
+    return data
+
+
+def save_table(code: str, table: dict[str, str]) -> None:
+    """Write a table the way it's kept: sorted, one entry per line."""
+    table_path(code).write_text(json.dumps(dict(sorted(table.items())), ensure_ascii=False, indent=1) + "\n",
+                                encoding="utf-8", newline="\n")
 
 
 def all_strings() -> dict[str, set[str]]:
@@ -265,7 +276,7 @@ def all_strings() -> dict[str, set[str]]:
 def main(argv: list[str]) -> int:
     groups = all_strings()
     if len(argv) >= 2 and argv[0] == "missing":
-        table = load_table(argv[1]) if (UI / f"app-lang-{argv[1]}.js").exists() else {}
+        table = load_table(argv[1]) if table_path(argv[1]).exists() else {}
         which = argv[2:] or list(groups)
         missing = sorted(set().union(*(groups[w] for w in which)) - set(table))
         print(json.dumps(missing, ensure_ascii=False, indent=1))
