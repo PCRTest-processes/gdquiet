@@ -184,6 +184,21 @@ class QrReadBackTests(unittest.TestCase):
                 drawn[int(y) - 4][int(x) - 4 + i] = True
         self.assertEqual(drawn, modules)
 
+    def test_the_corner_squares_can_be_colored_on_their_own(self) -> None:
+        text = "http://192.168.1.23:8765/r/abcdefghijklmnopqrstuvwxyzAB/"
+        out = qr.svg(text, border=0)
+        n = len(qr.matrix(text))
+        eyes = re.search(r'<path class="qr-eye" d="([^"]*)"', out).group(1)
+        rest = re.search(r'<path class="qr-on" d="([^"]*)"', out).group(1)
+        self.assertIn('<rect class="qr-bg"', out)
+        cells = lambda d: {(int(x) + i, int(y)) for x, y, run in re.findall(r"M(\d+),(\d+)h(\d+)v1h-\3z", d) for i in range(int(run))}
+        corners = [(0, 0), (n - 7, 0), (0, n - 7)]
+        self.assertEqual(len(cells(eyes)), 3 * 33)                   # each finder: 24 + 9 dark modules
+        for x, y in cells(eyes):
+            self.assertTrue(any(cx <= x < cx + 7 and cy <= y < cy + 7 for cx, cy in corners))
+        for x, y in cells(rest):
+            self.assertFalse(any(cx <= x < cx + 7 and cy <= y < cy + 7 for cx, cy in corners))
+
 
 if __name__ == "__main__":
     unittest.main()

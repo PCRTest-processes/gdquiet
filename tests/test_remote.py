@@ -153,7 +153,7 @@ class RemoteAppTests(unittest.TestCase):
             first = self.api.get_remote_qr()
             second = self.api.get_remote_qr(links[1])
             other = self.api.get_remote_qr("http://evil.example/")                  # not one of them: the first
-        self.assertEqual(first, {"link": links[0], "svg": qr.svg(links[0])})
+        self.assertEqual(first, {"link": links[0], "svg": qr.svg(links[0], border=3)})
         self.assertEqual(second["link"], links[1])
         self.assertTrue(second["svg"].startswith("<svg "))
         self.assertEqual(other["link"], links[0])
