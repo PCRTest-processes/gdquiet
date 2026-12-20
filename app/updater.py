@@ -18,12 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.4.0"
+APP_VERSION = "8.4.1"
 PATCH_NOTES = """
-- Phone remote: your phone can't get locked out by its own icon requests any more, the right link always works, and a port another program uses is skipped instead of shared
-- The phone's and the Stream Deck's mute % + and - change the level you're playing from its own % (when each level has its own)
-- Daily snapshots: restoring one keeps its levels even with level sync on (the account's copy used to win), and messages stay on screen
-- Show what I'm playing on Discord: the time in a level starts again after the menus, and one-letter level names show
+- Phone remote: scan a QR code in Settings > Phone remote to open it on your phone (made on your PC: the link never goes to a QR website)
+- The phone page now looks like GD Quiet, in your theme (dark, light, or your phone's own for Match Windows), with a progress bar marking the mute %, the level's difficulty and this session's attempts, deaths and minutes
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
