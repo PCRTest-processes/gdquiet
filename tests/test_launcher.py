@@ -306,15 +306,18 @@ class InstallTests(unittest.TestCase):
             def poll(self):
                 return self.code
 
-        with patch.object(L, "app_window_open", return_value=False):
+        # (app_window is patched: the real one would find a GD Quiet open on this PC.)
+        with patch.object(L, "app_window", return_value=0):
             started = L.time.monotonic()
-            L.wait_for_app_window(Proc(0), timeout_s=5)        # exited: don't hang
+            self.assertFalse(L.wait_for_app_window(Proc(0), timeout_s=5))       # exited: don't hang
             self.assertLess(L.time.monotonic() - started, 1)
-            L.wait_for_app_window(Proc(None), timeout_s=0.3)   # still starting: up to the timeout
-        with patch.object(L, "app_window_open", return_value=True):
+            self.assertFalse(L.wait_for_app_window(Proc(None), timeout_s=0.3))  # still starting: up to the timeout
+        fronted = []
+        with patch.object(L, "app_window", return_value=4242), patch.object(L, "bring_to_front", fronted.append):
             started = L.time.monotonic()
-            L.wait_for_app_window(Proc(None), timeout_s=5)
+            self.assertTrue(L.wait_for_app_window(Proc(None), timeout_s=5))
             self.assertLess(L.time.monotonic() - started, 1)
+        self.assertEqual(fronted, [4242])                                        # and put in front
 
     def test_wrong_checksum_keeps_the_installed_version(self) -> None:
         make_app(self.base / "app", "6.0.0")
