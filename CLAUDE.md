@@ -58,7 +58,7 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
 - Never make a feature that would directly violate Pointercrate's or AREDL's
   record submission rules. If I ask for something that would, tell me directly
   before proceeding.
-- Version numbers: the middle number never reaches 10. When it would, bump the
+- Version numbers: the middle/last number never reaches 10. When it would, bump the
   first number instead and reset the middle one to 0 (for example, after 6.9.x
   comes 7.0.0, not 6.10.0).
 - Shortcuts: "P-C" means commit and push the changes. "PCR" means commit,
