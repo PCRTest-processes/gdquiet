@@ -49,5 +49,29 @@ class VersionTests(unittest.TestCase):
             rb.parse("installer")
 
 
+class WaitBuildTests(unittest.TestCase):
+    def test_only_the_run_of_the_tagged_commit_counts(self) -> None:
+        # A tag pushed again after a failed build: GitHub lists the old failed run under the
+        # same name first. It stopped the release before the new build had even started.
+        import json
+        from unittest.mock import patch
+
+        runs = [
+            [{"databaseId": 2, "headBranch": "v9.0.1", "headSha": "old", "status": "completed", "conclusion": "failure"}],
+            [{"databaseId": 3, "headBranch": "v9.0.1", "headSha": "new", "status": "in_progress", "conclusion": ""},
+             {"databaseId": 2, "headBranch": "v9.0.1", "headSha": "old", "status": "completed", "conclusion": "failure"}],
+            [{"databaseId": 3, "headBranch": "v9.0.1", "headSha": "new", "status": "completed", "conclusion": "success"}],
+        ]
+
+        def fake_run(*args, **_kw):
+            if args[:2] == ("git", "rev-list"):
+                return "new\n"
+            return json.dumps(runs.pop(0) if len(runs) > 1 else runs[0])
+
+        with patch.object(rb, "run", fake_run), patch.object(rb.time, "sleep"), patch.object(rb, "say") as said:
+            rb.wait_build("v9.0.1")
+        said.assert_called_with("  v9.0.1 built (run 3)")
+
+
 if __name__ == "__main__":
     unittest.main()
