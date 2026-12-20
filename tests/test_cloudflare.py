@@ -384,5 +384,120 @@ class HelperNotesTests(unittest.TestCase):
         many = [{"version": f"7.{i}.0", "notes": ""} for i in range(updater.NOTES_MAX, 0, -1)]
         self.assertIsNone(self.ask("7.1.0", f"7.{updater.NOTES_MAX}.0", many))
 
+
+ROOT = APP_DIR.parent
+
+
+HAVE_NODE = shutil.which("node") is not None
+
+
+def node(script: str) -> str:
+    out = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT / "cloudflare",
+                         capture_output=True, text=True, timeout=60)
+    if out.returncode:
+        raise AssertionError(out.stderr)
+    return out.stdout.strip()
+
+
+class HelperTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._env = os.environ.pop("GDQUIET_NO_ONLINE_API", None)
+        online_api.note_success()
+        (launcher.data_dir() / launcher.API_DOWN_FILE).unlink(missing_ok=True)
+
+    def tearDown(self) -> None:
+        if self._env is not None:
+            os.environ["GDQUIET_NO_ONLINE_API"] = self._env
+        online_api.note_success()
+        (launcher.data_dir() / launcher.API_DOWN_FILE).unlink(missing_ok=True)
+
+    def test_app_skips_an_unreachable_helper_for_a_while(self) -> None:
+        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("blocked")):
+            with self.assertRaises(urllib.error.URLError):
+                online_api.get_json(online_api.LATEST_URL, "t")
+        self.assertFalse(online_api.enabled())
+        self.assertTrue(online_api.allowed())     # reports are still sent when asked
+
+    def test_launcher_skips_an_unreachable_helper_for_hours(self) -> None:
+        seen: list[str] = []
+
+        class Resp:
+            def __init__(self, data: bytes) -> None:
+                self.data = data
+
+            def read(self) -> bytes:
+                return self.data
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def urlopen(req, timeout=None):
+            seen.append(req.full_url)
+            if req.full_url.startswith(launcher.API_BASE):
+                self.assertLessEqual(float(timeout or 0), launcher.API_TIMEOUT_S)
+                raise urllib.error.URLError("blocked")
+            return Resp(b"[]")
+
+        with patch("urllib.request.urlopen", side_effect=urlopen):
+            launcher.fetch_releases()
+            launcher.fetch_releases()   # the next start: straight to GitHub
+        self.assertEqual(sum(u.startswith(launcher.API_BASE) for u in seen), 1)
+        self.assertEqual(sum(u == launcher.RELEASES_URL for u in seen), 2)
+
+
+class WorkerTagOrderTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node.js isn't installed")
+    def test_7_beta_10_is_after_beta_2(self) -> None:
+        script = ("import('./src/index.js').then(m => { const c = m.compareTags;"
+                  " console.log([c('v6.8.0-beta.10','v6.8.0-beta.2') > 0, c('v6.8.0','v6.8.0-beta.9') > 0,"
+                  " c('v6.8.0-rc-2','v6.8.0-rc-1') > 0, c('v6.7.10','v6.7.9') > 0].join(',')); })")
+        out = subprocess.run(["node", "-e", script], cwd=APP_DIR.parent / "cloudflare", capture_output=True, text=True,
+                             timeout=60)
+        self.assertEqual(out.stdout.strip(), "true,true,true,true", out.stderr)
+
+
+@unittest.skipUnless(HAVE_NODE, "Node.js isn't installed")
+class WorkerSourceTests(unittest.TestCase):
+    def test_1_and_2_missing_values_stay_missing(self) -> None:
+        # cleanHeart and num aren't exported: check the source does what the fix says,
+        # and run the same expressions.
+        src = (ROOT / "cloudflare" / "src" / "index.js").read_text(encoding="utf-8")
+        self.assertEqual(src.count('if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;'), 2)
+        got = node('const num=(v,lo,hi)=>{if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;'
+                   ' const n=Number(v); return Number.isFinite(n)&&n>=lo&&n<=hi?n:null;};'
+                   ' console.log(JSON.stringify([num(null,0,9),num(undefined,0,9),num(0,0,9),num("5",0,9)]))')
+        self.assertEqual(got, "[null,null,0,5]")
+
+    def test_12_download_link_checks_the_installer(self) -> None:
+        got = node("import('./src/index.js').then(m => console.log(JSON.stringify(m.COMPONENTS.find(c => c[0] === 'download-link'))))")
+        self.assertEqual(json.loads(got)[2], ["installer"])
+
+    def test_13_and_15_and_8_in_the_source(self) -> None:
+        src = (ROOT / "cloudflare" / "src" / "index.js").read_text(encoding="utf-8")
+        self.assertIn("row.updated_at > now - HEART_UPDATE_GAP_S", src)                     # 13
+        self.assertIn("status=INVESTIGATING,IDENTIFIED,MONITORING", src)                    # 15
+        self.assertIn("releases/tags/installer", src)                                       # 8 (Worker)
+
+
+@unittest.skipUnless(HAVE_NODE, "Node.js isn't installed")
+class WorkerErrorTests(unittest.TestCase):
+    def test_an_unexpected_error_says_internal_and_nothing_more(self) -> None:
+        # What went wrong goes to the Worker's log, never to whoever asked: the message can
+        # name tables, bindings and other inner workings.
+        got = node(
+            "globalThis.caches = { get default() { throw new Error('D1_ERROR: no such table: secret_things'); } };"
+            "const m = await import('./src/index.js');"
+            "console.error = () => {};"
+            "const r = await m.default.fetch(new Request('https://x/v1/releases'), {}, { waitUntil() {} });"
+            "console.log(JSON.stringify([r.status, await r.text()]));")
+        status, body = json.loads(got)
+        self.assertEqual(status, 500)
+        self.assertEqual(json.loads(body), {"error": "internal"})
+        self.assertNotIn("secret_things", body)
+
+
 if __name__ == "__main__":
     unittest.main()

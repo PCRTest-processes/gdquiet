@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -9,9 +11,13 @@ from unittest.mock import patch
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access)
-from _helpers import some  # noqa: E402
+from _helpers import make_app, some  # noqa: E402
 
+import config  # noqa: E402
 import run_tracker as rt  # noqa: E402
+from run_stats import RunStats  # noqa: E402
+from run_tracker import RunTracker  # noqa: E402
+from test_rules import reading  # noqa: E402
 
 
 def play(tracker, values, level="id:14", t=100.0, step=0.016, entered=False):
@@ -120,6 +126,207 @@ class AutostartTests(unittest.TestCase):
             self.assertTrue(autostart.set_autostart(False, None))
             self.assertIsNone(autostart.current_command())
             self.assertTrue(autostart.set_autostart(False, None))   # already gone: fine
+
+
+class RunTests(unittest.TestCase):
+    def test_5_a_completed_run_is_one_attempt_not_a_death(self) -> None:
+        web_ui, app, done = make_app()
+        try:
+            saved = []
+            app._heart_on = lambda: True                              # type: ignore[method-assign]
+            app.heart.bpm, app.heart.measured_at = 120, time.time()
+            app.heart_store.add_attempt = lambda *a, **k: saved.append(a)  # type: ignore[method-assign]
+            tracker = RunTracker()
+            t = 1000.0
+            for pct in [0.0, 30.0, 70.0, 100.0, 100.0, 100.0, 0.0, 0.0]:   # beat it, then restart
+                t += 0.5
+                for event in tracker.update("id:9", pct, t):
+                    app._heart_attempt(event)
+            self.assertEqual(len(saved), 1)
+            self.assertTrue(saved[0][7])             # completed
+            self.assertEqual(saved[0][4], 0.0)       # where it started is known now
+        finally:
+            done()
+
+    def test_10_a_first_best_keeps_gd_quiets_recording(self) -> None:
+        web_ui, app, done = make_app()
+        try:
+            kept = []
+            app.obs_clipper.note_run_worth_keeping = lambda: kept.append(1)   # type: ignore[method-assign]
+            app._run_best_before = 0.0
+            app._on_run_end({"level": "id:5", "peak": 42.0, "full": True, "completed": False, "started_at": 1.0})
+            self.assertEqual(kept, [1])
+        finally:
+            done()
+
+
+class DeathStatsSaveTests(unittest.TestCase):
+    def test_1_a_failed_save_is_tried_again_not_lost(self) -> None:
+        folder = Path(tempfile.mkdtemp())
+        stats = rt.DeathStats(folder / "deaths.json")
+        stats.add("id:14", "Clubstep", 40.0)
+        stats._path = folder / "missing-folder" / "deaths.json"   # can't be written
+        stats.save()
+        self.assertTrue(stats._dirty)                  # still needs saving
+        stats._path = folder / "deaths.json"
+        stats.save()
+        data = json.loads((folder / "deaths.json").read_text(encoding="utf-8"))
+        self.assertEqual(sum(data["levels"]["id:14"]["bins"]), 1)
+
+    def test_1_saving_while_deaths_are_added_never_breaks(self) -> None:
+        import threading
+
+        stats = rt.DeathStats(Path(tempfile.mkdtemp()) / "deaths.json")
+        stop = threading.Event()
+
+        def add_lots() -> None:
+            i = 0
+            while not stop.is_set():
+                stats.add(f"id:{i % 60}", "x", float(i % 99))
+                i += 1
+
+        worker = threading.Thread(target=add_lots)
+        worker.start()
+        try:
+            for _ in range(80):
+                stats.save()                           # used to raise "dictionary changed size"
+        finally:
+            stop.set()
+            worker.join()
+        stats.save()
+        self.assertFalse(stats._dirty)
+
+
+class RunTrackerGapTests(unittest.TestCase):
+    def test_6_the_same_run_carries_on_after_the_percent_goes_unreadable(self) -> None:
+        tr = rt.RunTracker()
+        t = 100.0
+        for i in range(60):                              # 0% to 29.5%
+            tr.update("id:14", i * 0.5, t)
+            t += 0.05
+        started_at, start = tr.started_at, tr.start
+        tr.update("id:14", 34.0, t + 8.0)               # 8 s without a % (alt-tab), then further on
+        self.assertEqual(tr.started_at, started_at)     # still the same attempt
+        self.assertEqual(tr.start, start)
+        self.assertTrue(tr.full_run)
+
+    def test_6_a_lower_percent_after_a_gap_is_still_a_new_run(self) -> None:
+        tr = rt.RunTracker()
+        t = 100.0
+        for i in range(60):
+            tr.update("id:14", i * 0.5, t)
+            t += 0.05
+        tr.update("id:14", 10.0, t + 8.0)               # died during the gap: can't know where it started
+        self.assertIsNone(tr.full_run)
+        self.assertEqual(tr.started_at, t + 8.0)
+
+    def test_6_a_very_long_gap_starts_fresh(self) -> None:
+        tr = rt.RunTracker()
+        tr.update("id:14", 0.0, 100.0)
+        tr.update("id:14", 5.0, 101.0)
+        tr.update("id:14", 6.0, 101.0 + rt.CONTINUE_MAX_S + 5)
+        self.assertEqual(tr.started_at, 101.0 + rt.CONTINUE_MAX_S + 5)
+
+
+class RunStatsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dir = tempfile.TemporaryDirectory()
+        self.day = ["2026-12-10"]
+        self.stats = RunStats(Path(self.dir.name) / "runs.json", today=lambda: self.day[0])
+
+    def tearDown(self) -> None:
+        self.dir.cleanup()
+
+    def test_best_runs_drop_the_ones_an_earlier_start_beats(self) -> None:
+        for start, end in ((0, 67), (32, 100), (40, 90), (55, 100), (0, 12), (70, 85)):
+            self.stats.add("k", "Bloodbath", start, end, completed=end == 100)
+        s = some(self.stats.summary("k"))
+        self.assertEqual([(r["from"], r["to"]) for r in s["best_runs"]], [(0, 67), (32, 100)])
+        self.assertEqual(s["to_end"], [{"from": 32, "count": 1}, {"from": 55, "count": 1}])
+        self.assertEqual(s["best_from_0"], 67)
+        self.assertEqual(s["completions"], 2)
+        self.assertEqual(self.stats.completions("k"), 2)
+
+    def test_how_often_each_part_is_passed(self) -> None:
+        for _ in range(6):
+            self.stats.add("k", "L", 0, 47)          # die at 47: get past 0-45, not 45-50
+        for _ in range(2):
+            self.stats.add("k", "L", 0, 60)
+        s = some(self.stats.summary("k"))
+        part = next(p for p in s["sections"] if p["from"] == 45)
+        self.assertEqual((part["tries"], part["passed"]), (8, 2))
+        self.assertEqual(part["rate"], 0.25)
+        self.assertEqual(s["hardest"]["from"], 45)
+        early = s["sections"][0]
+        self.assertEqual((early["tries"], early["rate"]), (8, 1.0))
+        self.assertIsNone(s["sections"][-1]["rate"])      # nobody got there: no rate
+
+    def test_start_positions_only_count_from_their_part_on(self) -> None:
+        for _ in range(3):
+            self.stats.add("k", "L", 42.0, 52.0)          # starts inside 40-45: not a try at 40-45
+        s = some(self.stats.summary("k"))
+        self.assertEqual(s["sections"][8]["tries"], 0)    # 40-45
+        self.assertEqual(s["sections"][9]["tries"], 3)    # 45-50
+        self.assertEqual(s["from_start"], 0)
+
+    def test_days_keep_the_best_from_zero_and_the_runs(self) -> None:
+        self.stats.add("k", "L", 0, 30)
+        self.stats.add("k", "L", 50, 100, completed=True)
+        self.day[0] = "2026-12-11"
+        self.stats.add("k", "L", 0, 44)
+        days = some(self.stats.summary("k"))["days"]
+        self.assertEqual(days, [{"day": "2026-12-10", "best": 30, "runs": 2, "completions": 1},
+                                {"day": "2026-12-11", "best": 44, "runs": 1, "completions": 0}])
+
+    def test_saved_and_loaded_and_a_damaged_file_is_survived(self) -> None:
+        self.stats.add("k", "L", 0, 30)
+        self.stats.save()
+        again = RunStats(Path(self.dir.name) / "runs.json")
+        self.assertEqual(some(again.summary("k"))["runs"], 1)
+        path = Path(self.dir.name) / "runs.json"
+        path.write_text('{"levels": {"k": {"runs": [["x", 3], [5, 2], [1, 9]], "ends": {"a": 1, "40": -2}, '
+                        '"top": {"0": "nan"}, "days": {"bad": 1}}, "j": 7}}', encoding="utf-8")
+        loaded = RunStats(path)
+        s = some(loaded.summary("k"))
+        self.assertEqual(s["runs"], 1)             # only [1, 9] was a real run
+        self.assertEqual(s["to_end"], [])
+        path.write_text("not json", encoding="utf-8")
+        self.assertEqual(RunStats(path).levels(), [])
+
+    def test_a_line_for_chat(self) -> None:
+        self.assertIn("no runs", self.stats.text("k", "Bloodbath"))
+        self.stats.add("k", "L", 0, 67)
+        self.stats.add("k", "L", 32, 100, completed=True)
+        self.assertEqual(self.stats.text("k", "Bloodbath"),
+                         "Bloodbath: best 67% from 0; runs 32-100; to the end 32-100 x1")
+
+
+class AppRunsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        cfg = dict(config.DEFAULT_CONFIG, level_profiles={
+            "id:9": {"name": "Runs Test", "level_id": "9", "enabled": True, "mute_at_percent": 90.0,
+                     "best_percent": 10.0}})
+        _web_ui, self.app, self.done = make_app(cfg)
+        self.app._active_level_key, self.app._active_level_name = "id:9", "Runs Test (9)"
+        self.app.run_stats.reset("id:9")
+
+    def tearDown(self) -> None:
+        self.done()
+
+    def play(self, values: list[float]) -> None:
+        for p in values:
+            self.app._on_screen_reading(reading(p))
+
+    def test_playing_records_runs_from_zero_and_from_a_start_position(self) -> None:
+        self.play([i * 0.5 for i in range(41)])    # 0-20%
+        self.play([0.0, 0.0])                      # died at 20
+        self.play([0.5, 1.0, 1.5])
+        out = self.app.get_deaths("id:9")
+        self.assertEqual(out["runs"]["runs"], 1)
+        self.assertEqual(out["runs"]["best_runs"], [{"from": 0, "to": 20.0}])
+        self.assertIn("id:9", [lv["key"] for lv in out["levels"]])
+        json.dumps(out, allow_nan=False)
+        self.assertIsNone(self.app.reset_runs("id:9")["runs"])
 
 
 if __name__ == "__main__":

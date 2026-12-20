@@ -198,7 +198,7 @@ class CloudTests(unittest.TestCase):
 
 class AppTests(unittest.TestCase):
     def test_wired_in(self) -> None:
-        from test_bug_hunt import make_app
+        from _helpers import make_app
 
         w, app, done = make_app(dict(config.DEFAULT_CONFIG))
         self.addCleanup(done)
@@ -207,6 +207,66 @@ class AppTests(unittest.TestCase):
         self.assertFalse(res["ok"])
         html = (Path(__file__).resolve().parent.parent / "app" / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertIn('data-bool-key="cloud_settings_backup"', html)
+
+
+class OnlineBackupTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dir = Path(tempfile.mkdtemp())
+        self.cfg = dict(config.DEFAULT_CONFIG, mute_at_percent=62)
+        self.t = [1000.0]
+        self.server = Server()
+        self.auth = FakeAuth()
+        for p in (patch.object(sc.level_sync, "_request", side_effect=self.request),
+                  patch.object(sc, "supabase_settings", return_value=("https://x.supabase.co", "anon"))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.get_fails = False
+        self.cloud = sc.SettingsCloud(self.auth, self.dir, lambda: dict(self.cfg), "8.3.4", clock=lambda: self.t[0])
+
+    def request(self, method, *a, **k):
+        if method == "GET" and self.get_fails:
+            raise sc.level_sync.SyncError("Supabase returned HTTP 503")
+        return self.server.request(method, *a, **k)
+
+    def test_1_a_failed_look_at_the_online_copy_never_saves_over_it(self) -> None:
+        self.server.row = {"settings": {"mute_at_percent": 33}, "app_version": "8.3.3", "saved_at": "x"}
+        self.get_fails = True
+        self.cloud.tick()
+        self.t[0] += sc.SETTLE_S * 3
+        self.cloud.tick()
+        self.assertEqual(self.server.row["settings"], {"mute_at_percent": 33})   # the old PC's copy is still there
+        self.get_fails = False
+        self.t[0] += sc.CHECK_EVERY_S
+        self.cloud.tick()                         # now it can look: a new PC, so it waits for you
+        self.assertEqual(self.server.row["settings"], {"mute_at_percent": 33})
+        self.assertEqual(self.cloud.status, "choose")
+
+    def test_3_restoring_lets_this_pc_save_by_itself(self) -> None:
+        self.server.row = {"settings": {"mute_at_percent": 33}, "app_version": "8.3.3", "saved_at": "x"}
+        self.cloud.stage_restore()
+        # After the restart, a newer GD Quiet has settings the online copy doesn't: not an exact match.
+        cloud = sc.SettingsCloud(self.auth, self.dir, lambda: dict(self.cfg, mute_at_percent=33, new_setting=1),
+                                 "8.3.4", clock=lambda: self.t[0])
+        cloud.tick()
+        self.assertNotEqual(cloud.status, "choose")
+        self.assertEqual(self.server.row["settings"].get("new_setting"), 1)
+
+    def test_4_another_account_starts_fresh(self) -> None:
+        self.server.row = {"settings": {"mute_at_percent": 33}, "app_version": "8.3.3", "saved_at": "x"}
+        self.cloud.tick()
+        self.assertIsNotNone(self.cloud.online)
+        self.auth.user_id = lambda: "user-2"
+        self.server.row = None   # (account B has no copy)
+        self.cloud.tick()
+        self.assertEqual(self.server.row["settings"]["mute_at_percent"], 62)   # B's own first copy, saved
+        self.assertEqual(self.cloud.to_state()["online"]["app_version"], "8.3.4")
+
+    def test_4_signing_out_forgets_the_online_copy(self) -> None:
+        self.server.row = {"settings": {"theme": "light"}, "app_version": "8.3.3", "saved_at": "x"}
+        self.cloud.tick()
+        self.auth.signed_in = False
+        self.cloud.tick()
+        self.assertIsNone(self.cloud.to_state()["online"])
 
 
 if __name__ == "__main__":

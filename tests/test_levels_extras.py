@@ -14,9 +14,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _isolation  # noqa: E402,F401
 
+from _helpers import make_app  # noqa: E402
+
 import app_undo  # noqa: E402
 import config  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
+from test_app import web_app  # noqa: E402
 
 
 def levels(**named: dict) -> dict:
@@ -267,6 +269,39 @@ class UndoTests(Base):
         self.api.undo_last(state["id"])
         self.assertEqual(self.app.cfg["level_profiles"]["id:4"]["mute_at_percent"], 33.0)
 
+
+class LevelTests(unittest.TestCase):
+    def test_3_save_setup_keeps_the_levels_stats_and_extras(self) -> None:
+        with web_app() as (app, api):
+            app.cfg["level_profiles"] = {"id:14": {
+                "name": "Clubstep", "level_id": "14", "enabled": True, "mute_at_percent": 40.0,
+                "best_percent": 71.2, "attempts": 705, "gd_best": 72, "favorite": True,
+                "mute_until_percent": 80.0, "app_mute_volumes": {"spotify.exe": 20}, "difficulty": "easy_demon",
+            }}
+            app._active_level_key, app._active_level_name = "id:14", "Clubstep (14)"
+            api.set_threshold(45)
+            api.save_setup()
+            saved = app.cfg["level_profiles"]["id:14"]
+            self.assertEqual(saved["mute_at_percent"], 45.0)            # the setup is saved...
+            for key, value in {"best_percent": 71.2, "attempts": 705, "gd_best": 72, "favorite": True,
+                               "mute_until_percent": 80.0, "difficulty": "easy_demon"}.items():
+                self.assertEqual(saved[key], value, key)                # ...and nothing else is lost
+            self.assertEqual(saved["app_mute_volumes"], {"spotify.exe": 20})
+
+    def test_4_adding_an_existing_level_with_a_percent_switches_it_on_and_uses_it(self) -> None:
+        with web_app() as (app, api):
+            app.cfg["level_profiles"] = {"id:14": {"name": "Clubstep", "level_id": "14", "enabled": False}}
+            app._active_level_key = "id:14"
+            api.add_level("Clubstep", 63, "14")
+            self.assertTrue(app.cfg["level_profiles"]["id:14"]["enabled"])
+            self.assertEqual(app.cfg["mute_at_percent"], 63.0)          # in use right away
+
+    def test_4_a_percent_that_isnt_a_number_says_so(self) -> None:
+        with web_app() as (app, api):
+            app.cfg["level_profiles"] = {"id:14": {"name": "Clubstep", "level_id": "14", "mute_at_percent": 40.0}}
+            api.add_level("Clubstep", "abc", "14")
+            self.assertEqual(app._footer_message, "That needs to be a number.")
+            self.assertEqual(app.cfg["level_profiles"]["id:14"]["mute_at_percent"], 40.0)
 
 
 if __name__ == "__main__":

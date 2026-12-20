@@ -17,8 +17,10 @@ sys.path.insert(0, str(ROOT / "app"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access, no online calls)
 
+from _helpers import BASE_CONFIG, make_app  # noqa: E402
+
+import json  # noqa: E402
 import online_api  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
 JPG = b"\xff\xd8\xff\xe0" + b"\x01" * 40
@@ -192,6 +194,56 @@ class WorkerTests(unittest.TestCase):
                              capture_output=True, text=True, timeout=120)
         self.assertEqual(out.returncode, 0, out.stderr[-4000:])
         self.assertEqual(out.stdout.strip(), "ok")
+
+
+class ReportFitTests(unittest.TestCase):
+    def test_reports_fit_and_drop_the_whole_discord_name(self) -> None:
+        web_ui, app, done = make_app()
+        sent: list[dict] = []
+        diag = "Settings: top\n" + "Levels:\n" + ("  some level 12345678 ...\n" * 20000) + "Discord sign-in: Signed in as J. Smith.\nRecent: end"
+        try:
+            with patch.dict(os.environ, {}, clear=False), patch.object(app, "get_diagnostics", return_value=diag), \
+                    patch.object(online_api, "post_json", side_effect=lambda u, b, ua, timeout_s=15.0: sent.append(b) or {"id": "x"}):
+                os.environ.pop("GDQUIET_NO_ONLINE_API", None)
+                try:
+                    self.assertTrue(app.send_report("bug", "")["ok"])
+                finally:
+                    os.environ["GDQUIET_NO_ONLINE_API"] = "1"
+        finally:
+            done()
+        report = sent[0]["report"]
+        self.assertLessEqual(len(report.encode()), app.REPORT_MAX_BYTES)
+        self.assertTrue(report.startswith("Settings: top"))
+        self.assertTrue(report.endswith("Recent: end"))     # the recent events are kept
+        self.assertNotIn("Smith", report)
+
+    def test_lookup_respects_stars_and_difficulty_off(self) -> None:
+        cfg = dict(BASE_CONFIG)
+        cfg["memory_read_difficulty"] = False
+        _web_ui, app, done = make_app(cfg)
+        try:
+            with patch.object(app.level_lookup, "request") as req:
+                app._look_up_level_online("id:1", "10565740", None, None)
+            self.assertEqual(req.call_count, 0)
+        finally:
+            done()
+
+
+class ReportJsonSizeTests(unittest.TestCase):
+    def test_3_a_big_report_fits_once_sent_as_json(self) -> None:
+        web_ui, app, done = make_app()
+        try:
+            with app.cfg_lock:
+                app.cfg["level_profiles"] = {
+                    f"id:{100000 + i}": {"name": f'Ünïcödé "Level" №{i}', "level_id": str(100000 + i), "enabled": True,
+                                         "mute_at_percent": 50.0, "selected_apps": ["a.exe"], "attempts": 3}
+                    for i in range(2500)}
+            text = web_ui.fit_report_for_json(app.get_diagnostics(), app.REPORT_MAX_BYTES)
+            body = json.dumps({"kind": "bug", "app_version": "x", "note": "n" * 2000, "report": text}).encode()
+            self.assertLess(len(body), 200 * 1024)            # was 217 KB: refused by the server
+            self.assertIn("taken out here", text)
+        finally:
+            done()
 
 
 if __name__ == "__main__":

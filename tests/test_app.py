@@ -5,24 +5,24 @@ import email.message
 import os
 import sys
 import tempfile
+import time
 import unittest
-from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
 from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
-
-from PIL import Image, ImageDraw, ImageFont
 
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access)
-from _helpers import fake, some  # noqa: E402
+from _helpers import fake, make_app, some  # noqa: E402
 
+import app_screen  # noqa: E402
 import common  # noqa: E402
 import config  # noqa: E402
 import discord_hotkey  # noqa: E402
 import profiles  # noqa: E402
-import app_screen  # noqa: E402
 import screen_reader  # noqa: E402
 import updater  # noqa: E402
 import window_audio  # noqa: E402
@@ -4165,6 +4165,240 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("test.exe muted=False", text)
         self.assertIn("crash-safety files:", text)
         self.assertIn("mute zone now:", text)
+
+
+class AppMiscFixTests(unittest.TestCase):
+    def test_levels_list_is_reused_until_the_levels_change(self) -> None:
+        cfg = dict(BASE_CONFIG)
+        cfg["level_profiles"] = {"id:1": {"name": "A", "level_id": "1", "enabled": True, "mute_at_percent": 50.0}}
+        web_ui, app, done = make_app(cfg)
+        try:
+            first = app.get_state()["levels"]
+            self.assertIs(app.get_state()["levels"], first)            # nothing changed: same list
+            with app.cfg_lock:   # any change swaps in a new dict
+                app.cfg["level_profiles"] = {**app.cfg["level_profiles"], "id:2": {"name": "B", "level_id": "2"}}
+            self.assertEqual(len(app.get_state()["levels"]), 2)
+        finally:
+            done()
+
+    def test_settings_are_written_outside_the_settings_lock_and_in_order(self) -> None:
+        import web_ui
+
+        _web_ui, app, done = make_app()
+        try:
+            seen: list[tuple[bool, int]] = []
+
+            def fake_save(cfg):
+                # The settings lock must be free while the file is written.
+                got = app.cfg_lock.acquire(blocking=False)
+                if got:
+                    app.cfg_lock.release()
+                seen.append((got, cfg.get("mute_at_percent")))
+
+            with patch.object(web_ui, "save_config", side_effect=fake_save):
+                with app.cfg_lock:
+                    app.cfg["mute_at_percent"] = 61.0
+                app._save_cfg()
+                self.assertEqual(seen[-1], (True, 61.0))
+                # An older copy never overwrites a newer one.
+                app._saved_seq = app._save_seq + 5
+                app._save_cfg()
+                self.assertEqual(len(seen), 1)
+        finally:
+            done()
+
+    def test_a_deafen_left_on_by_a_crash_is_reported_once(self) -> None:
+        from discord_hotkey import DiscordDeafenController
+
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "discord_deafened.json"
+            ctrl = DiscordDeafenController(0.0, marker_path=marker)
+            with patch("discord_hotkey.send_hotkey", return_value=True):
+                ctrl.set_deafened(True, {"vk": 0x7B}, True)
+                self.assertTrue(marker.exists())
+                ctrl.set_deafened(False, {"vk": 0x7B}, True)
+                self.assertFalse(marker.exists())
+                ctrl.set_deafened(True, {"vk": 0x7B}, True)
+            # "Crash": a new controller finds the marker, says so once, and never presses the key itself.
+            again = DiscordDeafenController(0.0, marker_path=marker)
+            with patch("discord_hotkey.send_hotkey") as press:
+                self.assertTrue(again.left_deafened())
+                self.assertFalse(again.left_deafened())
+                press.assert_not_called()
+
+    def test_online_lookup_for_a_misread_id_is_ignored(self) -> None:
+        _web_ui, app, done = make_app()
+        key = "id:10565748"
+        try:
+            with app.cfg_lock:
+                app.cfg["level_profiles"] = {key: {"name": "Bloodbath", "level_id": "10565748", "enabled": True,
+                                                   "mute_at_percent": 50.0}}
+            app._on_level_looked_up(key, {"found": True, "name": "Some Easy Level", "difficulty": "easy", "stars": 2})
+            self.assertNotIn("difficulty", app.cfg["level_profiles"][key])
+            app._on_level_looked_up(key, {"found": True, "name": "BIoodbath", "difficulty": "extreme_demon", "stars": 10})
+            self.assertEqual(app.cfg["level_profiles"][key]["difficulty"], "extreme_demon")   # an OCR-ish match is fine
+        finally:
+            done()
+
+    def test_label_is_read_less_often_mid_level(self) -> None:
+        import screen_reader as sr
+
+        w = sr.ScreenPercentWatcher(get_settings=dict, on_reading=lambda _r: None)
+        now = time.monotonic()
+        w._debouncer.last_seen_at = now - 0.1                      # playing
+        self.assertEqual(w._level_scan_wait(now - 0.1), w.PLAYING_LABEL_WAIT_S)   # label just read
+        self.assertEqual(w._level_scan_wait(now - 20), 1.0)       # not read yet in this level
+
+    def test_sprite_sheet_isnt_decoded_again_and_again(self) -> None:
+        import difficulty_icons as di
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"GDQUIET_NO_GAME_ACCESS": ""}):
+            icons = di.DifficultyIcons(Path(tmp))
+            with patch("font_reader.game_folder_for_process", return_value=Path(tmp)), patch.object(
+                di, "icons_from_game_folder", return_value={"easy": "x"}
+            ) as cut:
+                for _ in range(5):
+                    icons.get()
+            self.assertEqual(cut.call_count, 1)
+
+    def test_sync_change_check_doesnt_copy_unchanged_levels(self) -> None:
+        import level_sync
+
+        profiles = {"id:1": {"name": "A"}}
+        copies = []
+        sync = level_sync.LevelSync(
+            auth=None, state_dir=Path(tempfile.gettempdir()),  # type: ignore[arg-type]
+            get_profiles=lambda: copies.append(1) or dict(profiles), replace_profiles=lambda n, e: True,
+            get_profiles_ref=lambda: profiles,
+        )
+        with patch.object(level_sync, "edits_fingerprint", wraps=level_sync.edits_fingerprint) as fp:
+            for _ in range(10):
+                sync._current_edits()
+            self.assertEqual(fp.call_count, 1)   # same dict: fingerprinted once
+        self.assertEqual(copies, [])             # and never copied
+
+
+class InputErrorTests(unittest.TestCase):
+    def test_an_input_error_goes_away_after_a_good_value(self) -> None:
+        cfg = dict(BASE_CONFIG)
+        cfg["level_profiles"] = {"id:1": {"name": "A", "level_id": "1", "enabled": True, "mute_at_percent": 50.0}}
+        web_ui, app, done = make_app(cfg)
+        try:
+            api = web_ui.WebApi(app)
+            api.set_level_threshold("id:1", "abc")
+            self.assertEqual(app._footer_message, "That needs to be a number.")
+            api.set_level_threshold("id:1", "45")
+            self.assertEqual(app._footer_message, "")
+            api.set_level_mute_until("id:1", "30")       # below the mute %: refused
+            self.assertTrue(app._footer_message.startswith("Unmute at needs"))
+            api.set_level_mute_until("id:1", "80")
+            self.assertEqual(app._footer_message, "")
+            app._footer_message = "Level detected: A"   # other messages are left alone
+            api.set_threshold(60)
+            self.assertEqual(app._footer_message, "Level detected: A")
+        finally:
+            done()
+
+
+class SettingTypeTests(unittest.TestCase):
+    def test_4_wrong_kinds_of_values_are_refused(self) -> None:
+        web_ui, app, done = make_app()
+        try:
+            api = web_ui.WebApi(app)
+            for key, value in [("watch_enabled", "false"), ("always_on_top", "yes"), ("memory_gd_version", ["x"]),
+                               ("selected_apps", "chrome.exe"), ("level_difficulty_start_pct", "x")]:
+                before = app.cfg.get(key)
+                api.set_setting(key, value)             # the list for memory_gd_version raised TypeError
+                self.assertEqual(app.cfg.get(key), before, key)
+            levels = app.cfg.get("level_profiles")
+            api.set_setting("level_profiles", {})
+            self.assertEqual(app.cfg.get("level_profiles"), levels)   # never set from the page
+            api.get_state(False, True)
+            api.set_setting("always_on_top", 1)
+            self.assertIs(app.cfg["always_on_top"], True)          # stored as a real True
+            api.set_setting("always_on_top", False)
+            self.assertIs(app.cfg["always_on_top"], False)
+        finally:
+            done()
+
+
+class AppRunInfoTests(unittest.TestCase):
+    def test_2_the_overlay_shows_the_saved_best(self) -> None:
+        with web_app() as (app, api):
+            app.cfg["level_profiles"] = {"id:14": {"name": "Clubstep", "level_id": "14", "best_percent": 42.5}}
+            app._active_level_key = "id:14"
+            self.assertEqual(app._overlay_best(), 42.5)
+            app.cfg["level_profiles"]["id:14"]["gd_best"] = 47
+            self.assertEqual(app._overlay_best(), 47.0)
+
+    def test_4_the_checklist_knows_when_clips_come_from_the_recording(self) -> None:
+        with web_app() as (app, api):
+            self.assertFalse(app.get_state()["obs_clips"]["from_recording"])
+            api.set_setting("obs_clip_long_attempts", True)
+            self.assertTrue(app.get_state()["obs_clips"]["from_recording"])
+
+    def test_6_resetting_or_deleting_a_level_forgets_this_sessions_best(self) -> None:
+        with web_app() as (app, api):
+            app.cfg["level_profiles"] = {"id:14": {"name": "Clubstep", "level_id": "14", "best_percent": 60.0}}
+            app._active_level_key = "id:14"
+            app._session_bests["id:14"] = 60.0
+            app._run_best_before = 60.0
+            api.reset_level_stats("id:14")
+            self.assertNotIn("id:14", app._session_bests)
+            self.assertEqual(app._best_to_beat("id:14"), 0.0)
+            self.assertEqual(app._run_best_before, 0.0)
+            app._session_bests["id:14"] = 50.0
+            api.delete_level("id:14")
+            self.assertNotIn("id:14", app._session_bests)
+
+    def test_7_alerts_dont_show_the_level_id(self) -> None:
+        with web_app() as (app, api):
+            app._active_level_name = "StriGhtFly (47961892)"
+            app._run_best_before = 30.0
+            app._on_run_end({"level": "id:47961892", "peak": 40.82, "full": True, "completed": False})
+            self.assertEqual(app._alert["text"], "New best on StriGhtFly: 40.82%")
+
+    def test_10_copying_uses_the_windows_clipboard(self) -> None:
+        import web_ui
+
+        buf = ctypes.create_string_buffer(256)
+        calls: list = []
+        user32 = SimpleNamespace(
+            OpenClipboard=lambda _h: 1, EmptyClipboard=lambda: 1, CloseClipboard=lambda: calls.append("close") or 1,
+            SetClipboardData=lambda fmt, h: calls.append(("set", fmt)) or 1,
+        )
+        kernel32 = SimpleNamespace(
+            GlobalAlloc=lambda flags, size: 1, GlobalLock=lambda h: ctypes.addressof(buf),
+            GlobalUnlock=lambda h: 1, GlobalFree=lambda h: 0,
+        )
+        self.assertTrue(web_ui.set_clipboard_text("GD Quiet diagnostics", fake(user32), fake(kernel32)))
+        self.assertEqual(buf.raw[:40].decode("utf-16-le"), "GD Quiet diagnostics")
+        self.assertIn(("set", 13), calls)
+        self.assertEqual(calls[-1], "close")
+
+    def test_10_a_failed_copy_says_so(self) -> None:
+        import web_ui
+
+        busy = SimpleNamespace(OpenClipboard=lambda _h: 0)
+        self.assertFalse(web_ui.set_clipboard_text("x", fake(busy), fake(SimpleNamespace())))
+        with web_app() as (app, api), patch.object(web_ui, "set_clipboard_text", return_value=False):
+            api.copy_obs_url()
+            self.assertIn("Couldn't copy", app._footer_message)
+
+    def test_11_geometry_dash_goes_back_only_after_the_audio_worker_stopped(self) -> None:
+        seen: list[bool] = []
+        with web_app() as (app, api):
+            app.audio_ctrl.show_game = fake(lambda: seen.append(app._apply_thread.is_alive()))
+        self.assertTrue(seen)
+        self.assertEqual(seen, [False] * len(seen))   # never while the worker could still move it
+
+    def test_12_saving_the_best_mid_run_isnt_logged_every_time(self) -> None:
+        with web_app() as (app, api):
+            app.cfg["level_profiles"] = {"id:14": {"name": "Clubstep", "level_id": "14"}}
+            app._stats_pending = {"id:14": {"best": 37.5, "attempts": 0}}
+            with self.assertNoLogs("gdquiet", level="INFO"):
+                app._flush_stats(force=True)
+            self.assertEqual(app.cfg["level_profiles"]["id:14"]["best_percent"], 37.5)
 
 
 if __name__ == "__main__":

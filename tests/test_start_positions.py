@@ -21,11 +21,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _isolation  # noqa: E402,F401
 
+from _helpers import make_app  # noqa: E402
+
 import config  # noqa: E402
 import memory_reader as mr  # noqa: E402
 import screen_reader as sr  # noqa: E402
 import start_positions as SP  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 from test_rules import reading, settle  # noqa: E402
 
 UI = Path(__file__).resolve().parent.parent / "app" / "ui"

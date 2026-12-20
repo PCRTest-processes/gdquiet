@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import http.server
 import io
+import os
 import sys
 import tempfile
 import threading
@@ -16,6 +17,7 @@ sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access)
 from _helpers import some  # noqa: E402
 
+import launcher  # noqa: E402
 import launcher as L  # noqa: E402
 
 FAKE_EXE = b"MZ" + b"\0" * 64
@@ -404,6 +406,43 @@ class HandOffTests(unittest.TestCase):
         with patch.object(L.subprocess, "Popen") as popen:
             L.start_app(Path("C:/x"), [])
         self.assertIn("GDQUIET_LAUNCHER", popen.call_args.kwargs["env"])
+
+
+class UpdateRestartTests(unittest.TestCase):
+    def test_launcher_waits_for_the_process_that_ends_last(self) -> None:
+        import updater
+
+        started: list[list[str]] = []
+        with patch.object(updater, "_resolve_bootloader_parent_pid", return_value=9120), \
+                patch.object(updater.subprocess, "Popen", side_effect=lambda args, **k: started.append(args)):
+            updater.restart_through_launcher(Path("C:/GD Quiet/GDQuiet.exe"), 5864)
+        self.assertEqual(started[0][1:3], ["--relaunch-after", "9120"])   # the PyInstaller parent, not 5864
+        with patch.object(updater, "_resolve_bootloader_parent_pid", return_value=0), \
+                patch.object(updater.subprocess, "Popen", side_effect=lambda args, **k: started.append(args)):
+            updater.restart_through_launcher(Path("C:/GD Quiet/GDQuiet.exe"), 5864)
+        self.assertEqual(started[1][1:3], ["--relaunch-after", "5864"])   # not packaged: this process
+
+
+class LauncherWindowTests(unittest.TestCase):
+    def test_only_the_started_apps_visible_window_counts(self) -> None:
+        import tkinter as tk
+
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest("no display")
+        try:
+            root.title("GD Quiet")
+            root.geometry("200x100+-3000+-3000")   # off screen: still "visible" to Windows
+            root.update()
+            me = os.getpid()
+            self.assertTrue(launcher.app_window_open(me))          # our process's visible "GD Quiet"
+            self.assertFalse(launcher.app_window_open(4))          # another process: doesn't count
+            root.withdraw()
+            root.update()
+            self.assertFalse(launcher.app_window_open(me))         # hidden: doesn't count
+        finally:
+            root.destroy()
 
 
 if __name__ == "__main__":

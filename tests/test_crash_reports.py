@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import faulthandler
 import sys
+import tempfile
 import threading
 import unittest
 from pathlib import Path
@@ -12,9 +14,11 @@ APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401
 
+from _helpers import make_app  # noqa: E402
+
 import config  # noqa: E402
 import diagnostics  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
+from test_app import web_app  # noqa: E402
 
 
 def _reset() -> None:
@@ -145,6 +149,72 @@ class SendTests(unittest.TestCase):
     def test_the_switch_is_in_settings(self) -> None:
         html = (APP_DIR / "ui" / "index.html").read_text(encoding="utf-8")
         self.assertIn('data-bool-key="send_crash_reports"', html)
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class HardCrashLogTests(unittest.TestCase):
+    def test_a_hard_crash_last_time_shows_up_in_the_log(self) -> None:
+        was_enabled = faulthandler.is_enabled()
+        folder = Path(tempfile.mkdtemp())
+        (folder / "crash.log").write_text("Fatal Python error: Segmentation fault\n  File obs_clips.py", encoding="utf-8")
+        try:
+            with self.assertLogs("gdquiet", level="ERROR") as logs:
+                diagnostics._enable_fault_log(folder)
+            self.assertIn("Segmentation fault", "\n".join(logs.output))
+            self.assertTrue(faulthandler.is_enabled())
+            self.assertEqual((folder / "crash.log").read_text(encoding="utf-8"), "")   # ready for a new one
+        finally:
+            diagnostics.mark_clean_exit()
+            if was_enabled:
+                faulthandler.enable()
+
+    def test_closing_is_logged(self) -> None:
+        with self.assertLogs("gdquiet", level="INFO") as logs:
+            with web_app() as (app, _api):
+                pass
+        self.assertTrue(any("GD Quiet closing" in line for line in logs.output))
+
+
+class CleanExitLogTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.was_enabled = faulthandler.is_enabled()
+        self.folder = Path(tempfile.mkdtemp())
+
+    def tearDown(self) -> None:
+        diagnostics.mark_clean_exit()
+        if self.was_enabled:
+            faulthandler.enable()
+
+    def test_a_normal_close_doesnt_count_as_a_crash(self) -> None:
+        """faulthandler also writes down errors Windows catches and survives (COM, .NET):
+        after a normal close they mustn't be reported as a crash next time."""
+        diagnostics._enable_fault_log(self.folder)
+        diagnostics._crash_file.write("Windows fatal exception: code 0x8001010d\n")   # survived
+        diagnostics._crash_file.flush()
+        diagnostics.mark_clean_exit()
+        self.assertFalse((self.folder / "crash.log").exists())
+        self.assertFalse(faulthandler.is_enabled())
+        with self.assertNoLogs("gdquiet", level="ERROR"):
+            diagnostics._enable_fault_log(self.folder)
+
+    def test_not_closing_normally_is_reported_with_what_was_written(self) -> None:
+        (self.folder / "crash.log").write_text("Fatal Python error: Segmentation fault", encoding="utf-8")
+        with self.assertLogs("gdquiet", level="ERROR") as logs:
+            diagnostics._enable_fault_log(self.folder)
+        text = "\n".join(logs.output)
+        self.assertIn("didn't close normally", text)
+        self.assertIn("Segmentation fault", text)
+
+
+class CrashSpikeTests(unittest.TestCase):
+    def test_2_only_published_versions_count(self) -> None:
+        src = (ROOT / "cloudflare" / "src" / "index.js").read_text(encoding="utf-8")
+        body = src[src.index("async function crashSpike(env"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn('String(r.tag_name || "") === `v${version}`', body)
+        self.assertIn("if (!published || !best) return { counted: false };", body)
 
 
 if __name__ == "__main__":

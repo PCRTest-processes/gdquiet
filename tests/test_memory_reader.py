@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -8,8 +9,10 @@ from unittest.mock import patch
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access)
-from _helpers import some  # noqa: E402
+from _helpers import BASE_CONFIG, make_app, some  # noqa: E402
 
+import config  # noqa: E402
+import memory_reader  # noqa: E402
 import memory_reader as mr  # noqa: E402
 import screen_reader as sr  # noqa: E402
 
@@ -419,6 +422,173 @@ class OlderVersionTests(unittest.TestCase):
             second = watcher._memory_reader({**on, "memory_gd_version": "2.113"}, "gd.exe")
             self.assertIsNot(second, first)
             self.assertEqual(second.version, "2.113")
+
+
+class SharedGameSearchTests(unittest.TestCase):
+    def setUp(self) -> None:
+        memory_reader.forget_game_pid()
+        self.addCleanup(memory_reader.forget_game_pid)
+
+    class Proc:
+        def __init__(self, name, pid):
+            self.info, self.pid = {"name": name}, pid
+
+    def test_one_search_is_shared_for_a_moment(self) -> None:
+        calls = []
+
+        def procs(_attrs):
+            calls.append(1)
+            return iter([self.Proc("explorer.exe", 1), self.Proc("GeometryDash.exe", 42)])
+
+        with patch.object(memory_reader.psutil, "process_iter", side_effect=procs):
+            for _ in range(50):   # the watcher's readers, many times a second
+                self.assertEqual(memory_reader.find_game_pid("geometrydash.exe"), 42)
+        self.assertEqual(len(calls), 1)
+
+    def test_closed_is_shared_too_and_noticed_when_it_opens(self) -> None:
+        running = []
+        with patch.object(memory_reader.psutil, "process_iter",
+                          side_effect=lambda _a: iter([self.Proc(n, 7) for n in running])), \
+                patch.object(memory_reader, "PID_CACHE_S", 0.05):
+            self.assertIsNone(memory_reader.find_game_pid("GeometryDash.exe"))
+            running.append("GeometryDash.exe")
+            self.assertIsNone(memory_reader.find_game_pid("GeometryDash.exe"))   # (within the moment)
+            time.sleep(0.25)   # (well past it: Windows' clock ticks every ~16 ms)
+            self.assertEqual(memory_reader.find_game_pid("GeometryDash.exe"), 7)
+
+    def test_a_reader_with_the_game_closed_doesnt_search_every_pass(self) -> None:
+        calls = []
+        with patch.object(memory_reader.psutil, "process_iter", side_effect=lambda _a: calls.append(1) or iter([])):
+            reader = memory_reader.GameLevelReader("geometrydash.exe")
+            for _ in range(30):
+                self.assertFalse(reader._ensure_process())
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(reader.message, "Geometry Dash isn't running.")
+
+
+class MemoryStatsTests(unittest.TestCase):
+    def test_a_lower_number_from_memory_doesnt_flip_back_and_forth(self) -> None:
+        from types import SimpleNamespace
+
+        cfg = dict(BASE_CONFIG)
+        cfg["level_profiles"] = {"id:9": {"name": "ToE 2 StartPos", "level_id": "9", "gd_best": 12, "gd_attempts": 1858}}
+        _web_ui, app, done = make_app(cfg)
+        try:
+            app._active_level_key = app._active_memory_key = "id:9"
+            app._active_memory_label = "ToE 2 StartPos (9)"
+            app.watcher = SimpleNamespace(  # type: ignore[assignment]
+                memory_level_label="ToE 2 StartPos (9)",
+                memory_level_info=SimpleNamespace(attempts=1859, best=0, practice_best=0),
+            )
+            with patch.object(app, "_save_cfg") as save:
+                for _ in range(3):
+                    app._apply_memory_stats()
+            p = app.cfg["level_profiles"]["id:9"]
+            self.assertEqual((p["gd_best"], p["gd_attempts"]), (12, 1859))   # best kept, attempts up
+            self.assertLessEqual(save.call_count, 1)
+        finally:
+            done()
+
+
+class GameSearchTests(unittest.TestCase):
+    def setUp(self) -> None:
+        memory_reader.forget_game_pid()
+        self.addCleanup(memory_reader.forget_game_pid)
+
+    def test_7_a_failed_search_isnt_not_running_for_the_rules(self) -> None:
+        with patch.object(memory_reader.psutil, "process_iter", side_effect=OSError("access denied")):
+            with self.assertRaises(OSError):
+                memory_reader.find_game_pid("geometrydash.exe", strict=True)
+            self.assertIsNone(memory_reader.find_game_pid("geometrydash.exe"))   # (the readers: just "not yet")
+
+    def test_7_a_failed_search_isnt_remembered(self) -> None:
+        class Proc:
+            info, pid = {"name": "GeometryDash.exe"}, 9
+
+        calls = iter([OSError("vanished"), [Proc()]])
+
+        def procs(_a):
+            nxt = next(calls)
+            if isinstance(nxt, Exception):
+                raise nxt
+            return iter(nxt)
+
+        with patch.object(memory_reader.psutil, "process_iter", side_effect=procs):
+            self.assertIsNone(memory_reader.find_game_pid("geometrydash.exe"))
+            self.assertEqual(memory_reader.find_game_pid("geometrydash.exe"), 9)
+
+    def test_7_the_rules_keep_what_they_knew(self) -> None:
+        from _helpers import make_app
+
+        w, app, done = make_app(dict(config.DEFAULT_CONFIG))
+        self.addCleanup(done)
+        app._rule_edges["game"] = True
+        app._rule_edges["game_checked"] = -1e9
+        with patch.object(memory_reader, "find_game_pid", side_effect=OSError("access denied")), \
+                patch.object(app, "_rules_event") as event:
+            app._rules_tick(time.monotonic())
+        self.assertTrue(app._rule_edges["game"])
+        self.assertNotIn("game_closes", [c.args[0] for c in event.call_args_list])
+
+
+class MemorySearchTests(unittest.TestCase):
+    def tearDown(self) -> None:
+        mr.forget_found_layouts()
+
+    def test_failed_searches_back_off(self) -> None:
+        delays = [mr.retry_delay(n) for n in range(1, 10)]
+        self.assertEqual(delays[:4], [5.0, 10.0, 20.0, 40.0])
+        self.assertEqual(delays[-1], mr.RETRY_MAX_S)
+        self.assertEqual(delays, sorted(delays))
+
+    def test_a_reader_waits_longer_after_each_failed_search(self) -> None:
+        with patch.object(mr, "_kernel32"):
+            reader = mr.GameLevelReader()
+        with patch.object(reader, "_ensure_process", return_value=True), patch.object(
+            reader, "_find_layout", return_value=False
+        ) as find:
+            reader._play_layer()
+            reader._play_layer()               # straight after: no second search
+            self.assertEqual(find.call_count, 1)
+            reader._failed_at = time.monotonic() - 6.0
+            reader._play_layer()               # 5 s passed: searches again
+            self.assertEqual(find.call_count, 2)
+            reader._failed_at = time.monotonic() - 6.0
+            reader._play_layer()               # 2 failures: now waits 10 s
+            self.assertEqual(find.call_count, 2)
+
+    def test_readers_of_the_same_game_share_one_search(self) -> None:
+        readers = []
+        for _ in range(2):
+            with patch.object(mr, "_kernel32"):
+                reader = mr.GameLevelReader()
+            reader._pid = 42
+            readers.append(reader)
+        gm_static, vt = 0x1400, {"GameManager": 0xAAA, "PlayLayer": 0xBBB, "GJGameLevel": 0xCCC}
+
+        def search(self_: mr.GameLevelReader, _base: int, _size: int) -> bool:
+            self_._vt, self_._gm_static = dict(vt), gm_static
+            return True
+
+        # Real layout: the static slot holds the GameManager's address; the object starts with its vtable.
+        gm = 0x7FF6_1234_0000
+        memory = {gm_static: gm, gm: 0xAAA}
+        with patch.object(mr.GameLevelReader, "_module", return_value=(0x1000, 0x800)), patch.object(
+            mr.GameLevelReader, "_search_layout", autospec=True, side_effect=search
+        ) as searching, patch.object(mr.GameLevelReader, "_qword", autospec=True, side_effect=lambda _s, a: memory.get(a)):
+            self.assertTrue(readers[0]._find_layout())
+            self.assertTrue(readers[1]._find_layout())
+        self.assertEqual(searching.call_count, 1)
+        self.assertEqual(readers[1]._gm_static, gm_static)
+        self.assertEqual(readers[1]._vt, vt)
+
+        # The game moved things: the shared result is dropped and searched for again.
+        with patch.object(mr.GameLevelReader, "_module", return_value=(0x1000, 0x800)), patch.object(
+            mr.GameLevelReader, "_search_layout", autospec=True, side_effect=search
+        ) as searching, patch.object(mr.GameLevelReader, "_qword", return_value=0):
+            readers[1]._gm_static = None
+            readers[1]._find_layout()
+        self.assertEqual(searching.call_count, 1)
 
 
 if __name__ == "__main__":

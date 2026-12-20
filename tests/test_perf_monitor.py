@@ -3,6 +3,7 @@ from __future__ import annotations
 import struct
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -11,6 +12,7 @@ APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access)
 
+import perf_monitor  # noqa: E402
 import perf_monitor as pm  # noqa: E402
 
 
@@ -146,6 +148,85 @@ class MonitorTests(unittest.TestCase):
             self.assertIsInstance(pm.measure_ping(), float)
         with patch.object(pm.socket, "getaddrinfo", side_effect=OSError("offline")):
             self.assertIsNone(pm.measure_ping())
+
+
+class StuckWatchTests(unittest.TestCase):
+    def setUp(self) -> None:
+        from diagnostics import StuckWatch
+
+        self.t = [0.0]
+        self.watch = StuckWatch("Part", after_s=30.0, clock=lambda: self.t[0])
+
+    def test_written_once_after_30_s_with_why_and_again_when_working(self) -> None:
+        with self.assertLogs("gdquiet", level="INFO") as logs:
+            self.watch.update(True, "Looking for the frame counter...")
+            self.t[0] = 29
+            self.watch.update(True, "Looking for the frame counter...")
+            self.assertFalse(self.watch.stuck)
+            self.t[0] = 31
+            self.watch.update(True, "Looking for the frame counter...")
+            self.t[0] = 60
+            self.watch.update(True, "Looking for the frame counter...")   # (not again)
+            self.watch.update(True, "Couldn't read it.")                  # a new reason: once more
+            self.watch.update(False)
+        text = "\n".join(logs.output)
+        self.assertEqual(text.count("still waiting"), 2)
+        self.assertIn("Looking for the frame counter...", text)
+        self.assertIn("working again", text)
+
+    def test_no_reason_says_so(self) -> None:
+        with self.assertLogs("gdquiet", level="WARNING") as logs:
+            self.watch.update(True, "")
+            self.t[0] = 40
+            self.watch.update(True, "")
+        self.assertIn("no reason given", logs.output[0])
+
+    def test_processing_waits_always_say_why(self) -> None:
+        import perf_monitor as pm
+
+        fc = pm.FrameCounter.__new__(pm.FrameCounter)
+
+        class Reader:
+            message = ""
+            _pid = 5
+
+            def _ensure_process(self):
+                return True
+
+            def _qword(self, _a):
+                return 1   # not the director's vtable any more
+
+        fc.reader = Reader()
+        fc._director, fc._vtable, fc._offset, fc.message = 100, 2, 0, ""
+        self.assertIsNone(fc.frames())
+        self.assertIn("looking for its frame counter again", fc.message)
+
+
+class PerformanceSaveTests(unittest.TestCase):
+    def test_11_a_failed_save_is_tried_again(self) -> None:
+        import tempfile
+
+        import perf_monitor
+
+        folder = Path(tempfile.mkdtemp())
+        monitor = perf_monitor.PerformanceMonitor(folder / "missing" / "performance.json", lambda: {})
+        monitor.stats.add(1.0, 60.0, 0.25, "id:14", "Clubstep", in_level=True)
+        monitor.save()
+        self.assertTrue(monitor.stats.changed)        # couldn't be written: still to save
+        monitor._path = folder / "performance.json"
+        monitor.save()
+        self.assertFalse(monitor.stats.changed)
+        self.assertIn("id:14", (folder / "performance.json").read_text(encoding="utf-8"))
+
+
+class FpsHistoryTests(unittest.TestCase):
+    def test_history_uses_a_clock_that_cant_jump(self) -> None:
+        mon = perf_monitor.PerformanceMonitor(Path(tempfile.mkdtemp()) / "performance.json", lambda: {})
+        mon.stats.add(time.monotonic() - 10.0, 240.0, 0.25)
+        with patch.object(perf_monitor.time, "time", return_value=time.time() - 3600.0):   # clock set back an hour
+            snap = mon.snapshot()
+        age = snap["history"][0][0]
+        self.assertTrue(-11.0 < age < -9.0, age)
 
 
 if __name__ == "__main__":

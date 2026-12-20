@@ -11,9 +11,10 @@ APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401
 
+from _helpers import make_app  # noqa: E402
+
 import config  # noqa: E402
 import sheets_sync as ss  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 
 # The header row of the developer's own sheet (typos and line breaks included).
 THEIR_HEADER = ["Level", "Best from 0  \n(link video if \npossible)", "StartPOS Best\n (link video if \npossible)",

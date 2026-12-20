@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -14,10 +16,11 @@ APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access, no online calls)
 
+from _helpers import make_app, some  # noqa: E402
+
 import config  # noqa: E402
 import heart_rate as hr  # noqa: E402
 import online_api  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 
 
 class PulsoidTests(unittest.TestCase):
@@ -358,6 +361,185 @@ class AppTests(unittest.TestCase):
             self.assertIsNone(app._get_obs_overlay_status()["bpm"])
         finally:
             done()
+
+
+class PulsoidLoginTests(unittest.TestCase):
+    def test_1_slow_down_keeps_waiting(self) -> None:
+        answers = [(200, {"device_code": "d", "user_code": "U", "verification_uri": "https://pulsoid.net/x", "interval": 0.01}),
+                   (400, {"error": "slow_down"}), (400, {"error": "authorization_pending"}), (200, {"access_token": "tok"})]
+        got = []
+        with patch.object(hr, "_request", side_effect=lambda *a, **k: answers.pop(0)), \
+                patch.object(hr.threading.Event, "wait", lambda self, t=None: self.is_set()):
+            login = hr.DeviceLogin(client_id="c")
+            login.start(got.append)
+            deadline = time.monotonic() + 3
+            while login.status == "waiting" and time.monotonic() < deadline:
+                time.sleep(0.01)
+        self.assertEqual(login.status, "done")      # "slow_down" used to end it as "expired"
+        self.assertEqual(got, ["tok"])
+
+    def test_1_a_denied_login_says_so(self) -> None:
+        answers = [(200, {"device_code": "d", "interval": 0.01}), (400, {"error": "access_denied"})]
+        with patch.object(hr, "_request", side_effect=lambda *a, **k: answers.pop(0)), \
+                patch.object(hr.threading.Event, "wait", lambda self, t=None: self.is_set()):
+            login = hr.DeviceLogin(client_id="c")
+            login.start(lambda _t: None)
+            deadline = time.monotonic() + 3
+            while login.status == "waiting" and time.monotonic() < deadline:
+                time.sleep(0.01)
+        self.assertEqual(login.message, "Not approved on Pulsoid.")
+
+
+class MonitorStopTests(unittest.TestCase):
+    def test_3_no_reader_is_opened_once_stopping(self) -> None:
+        opened = []
+        store = hr.HeartRateStore(Path(tempfile.mkdtemp()) / "hr.db")
+        self.addCleanup(store.close)
+        mon = hr.HeartRateMonitor(store, lambda: ("widget", "https://x.example/w"), lambda: True,
+                                  lambda: ("", "", None, False), open_page=lambda url: opened.append(url))
+        mon._stop.set()
+        self.assertIsNone(mon._reader("widget", "https://x.example/w"))
+        self.assertIsNone(mon._ble)
+
+    def test_3_the_loop_closes_its_reader_when_it_ends(self) -> None:
+        class Page:
+            closed = threading.Event()
+
+            def evaluate(self, js):
+                return 80
+
+            def close(self):
+                Page.closed.set()
+
+        store = hr.HeartRateStore(Path(tempfile.mkdtemp()) / "hr.db")
+        self.addCleanup(store.close)
+        mon = hr.HeartRateMonitor(store, lambda: ("widget", "https://x.example/w"), lambda: True,
+                                  lambda: ("", "", None, False), open_page=lambda url: Page())
+        with patch.object(hr, "POLL_S", 0.02), patch.object(hr.WidgetHeartRate, "READ_S", 0.02):
+            mon.start()
+            deadline = time.monotonic() + 3
+            while mon.live_bpm is None and time.monotonic() < deadline:
+                time.sleep(0.02)
+            mon._stop.set()                 # the loop ends on its own (not through stop())
+            some(mon._thread).join(2)
+        self.assertTrue(Page.closed.wait(2))
+        self.assertIsNone(mon._ble)
+
+    def test_9_waits_for_gd_quiet_to_start_without_an_error(self) -> None:
+        calls = []
+
+        def open_page(url):
+            calls.append(url)
+            if len(calls) < 3:
+                raise hr.NotReady("starting")
+
+            class Page:
+                def evaluate(self, js):
+                    return 77
+
+                def close(self):
+                    pass
+            return Page()
+
+        statuses = []
+        with patch.object(hr.WidgetHeartRate, "READ_S", 0.02), \
+                patch.object(hr.threading.Event, "wait", lambda self, t=None: self.is_set() or time.sleep(0.01)):
+            w = hr.WidgetHeartRate("https://x.example/w", open_page)
+            deadline = time.monotonic() + 3
+            while w.latest() is None and time.monotonic() < deadline:
+                statuses.append(w.status)
+                time.sleep(0.005)
+            w.stop()
+        self.assertEqual(some(w.latest())[0], 77)
+        self.assertNotIn("lost", statuses)       # it said "Couldn't open your widget link" and backed off
+
+
+class HeartTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        self.store = hr.HeartRateStore(self.dir / "hr.db")
+        self.addCleanup(self.store.close)
+
+    def test_10_a_levels_name_not_its_id(self) -> None:
+        t0 = time.time() - 300
+        for i in range(30):
+            self.store.add_sample(t0 + i, 90, "id:7", float(i), True)
+        self.store.add_attempt("id:7", "", t0, t0 + 5, 0.0, 5.0, True, False)            # name not known yet
+        self.store.add_attempt("id:7", "Bloodbath", t0 + 6, t0 + 12, 0.0, 9.0, True, False)
+        self.assertEqual(self.store.levels()[0]["name"], "Bloodbath")              # was "id:7"
+
+    def test_11_readings_at_100_percent_count(self) -> None:
+        t0 = time.time() - 300
+        for i in range(5):
+            self.store.add_sample(t0 + i, 180, "id:8", 100.0, True)
+        detail = self.store.level_detail("id:8", bucket=5.0)
+        self.assertEqual([b["from"] for b in detail["by_pct"]], [95.0])           # was a 100-100 group nothing drew
+        self.assertEqual(detail["by_pct"][0]["max"], 180)
+
+    def test_5_and_14_app_side(self) -> None:
+        web_ui, app, done = make_app()
+        try:
+            api = web_ui.WebApi(app)
+            api.heart_accept(True)
+            h = api.get_heart("id:gone")
+            self.assertIsNone(h["level"])                       # 5: a deleted level isn't shown
+            saved = []
+            app._heart_on = lambda: True                        # type: ignore[method-assign]
+            app.heart.bpm, app.heart.measured_at = None, 0.0    # the reading blipped right at the death
+            app.heart_store.add_attempt = lambda *a, **k: saved.append(a)   # type: ignore[method-assign]
+            app._heart_attempt({"type": "run_end", "level": "id:1", "started_at": time.monotonic() - 20,
+                                "start": 0.0, "peak": 40.0, "full": True, "completed": False})
+            self.assertEqual(len(saved), 1)                     # 14: it was dropped
+        finally:
+            done()
+
+    def test_4_each_source_in_its_own_words(self) -> None:
+        js = "\n".join(p.read_text(encoding="utf-8") for p in sorted((APP_DIR / "ui").glob("app*.js")))
+        self.assertIn('widget: "Live from your widget link"', js)
+        self.assertNotIn('const ble = h.source !== "pulsoid";', js)
+
+
+class PulsoidClockTests(unittest.TestCase):
+    def _run(self, skew_s: float) -> tuple[hr.HeartRateMonitor, hr.HeartRateStore]:
+        store = hr.HeartRateStore(Path(tempfile.mkdtemp()) / "hr.db")
+        self.addCleanup(store.close)
+        ticks = iter(range(1, 100_000))
+        # Pulsoid's clock is `skew_s` off this PC's, and a new reading arrives each poll.
+        reading = lambda _t: (95, time.time() + skew_s + next(ticks) * 0.001)  # noqa: E731
+        mon = hr.HeartRateMonitor(store, lambda: ("pulsoid", "tok"), lambda: True, lambda: ("id:1", "L", 10.0, True))
+        with patch.object(hr, "latest_bpm", side_effect=reading), patch.object(hr, "POLL_S", 0.03):
+            mon.start()
+            deadline = time.monotonic() + 3
+            while mon.live_bpm is None and time.monotonic() < deadline:
+                time.sleep(0.03)
+            time.sleep(0.15)
+            mon.stop()
+            time.sleep(0.1)
+        return mon, store
+
+    def test_4_a_pc_clock_ahead_of_pulsoid(self) -> None:
+        mon, store = self._run(-120.0)          # this PC is 2 minutes ahead
+        self.assertEqual(mon.live_bpm, 95)      # every reading looked 2 minutes old
+        rows = store.recent(60)
+        self.assertTrue(rows)                   # stored on this PC's clock
+        self.assertTrue(all(-60 <= r[0] <= 1 for r in rows))
+
+    def test_4_a_pc_clock_behind_pulsoid(self) -> None:
+        mon, store = self._run(+300.0)
+        self.assertEqual(mon.live_bpm, 95)
+        self.assertTrue(all(r[0] <= 1 for r in store.recent(600)))   # not stored 5 minutes in the future
+
+    def test_4_one_old_reading_alone_isnt_live(self) -> None:
+        store = hr.HeartRateStore(Path(tempfile.mkdtemp()) / "hr.db")
+        self.addCleanup(store.close)
+        mon = hr.HeartRateMonitor(store, lambda: ("pulsoid", "tok"), lambda: True, lambda: ("", "", None, False))
+        with patch.object(hr, "latest_bpm", return_value=(80, 1_000.0)), patch.object(hr, "POLL_S", 0.03):
+            mon.start()
+            time.sleep(0.3)
+            mon.stop()
+        self.assertIsNone(mon.live_bpm)          # the monitor stopped sending long ago
+        self.assertEqual(store.recent(600), [])
 
 
 if __name__ == "__main__":

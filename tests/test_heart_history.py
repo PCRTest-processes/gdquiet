@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -13,8 +14,9 @@ APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401
 
+from _helpers import make_app  # noqa: E402
+
 import heart_rate as hr  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 
 
 class StoreTests(unittest.TestCase):
@@ -81,6 +83,38 @@ class AppTests(unittest.TestCase):
             self.assertIsNone(getattr(app, "_heart_history_cache", None))
         finally:
             done()
+
+
+class HeartStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        self.store = hr.HeartRateStore(self.dir / "hr.db")
+        self.addCleanup(self.store.close)
+
+    def test_2_old_attempts_are_deleted_too(self) -> None:
+        old = time.time() - 70 * 86400
+        for i in range(5):
+            self.store.add_sample(old + i, 90, "id:1", float(i), True)
+        self.store.add_attempt("id:1", "Old level", old, old + 4, 0.0, 4.0, True, False)
+        self.store.prune()
+        self.assertEqual(self.store.levels(), [])     # attempts were kept forever
+
+    def test_2_pruned_while_switched_off(self) -> None:
+        pruned = threading.Event()
+        self.store.prune = lambda now=None: pruned.set()   # type: ignore[method-assign]
+        mon = hr.HeartRateMonitor(self.store, lambda: ("", ""), lambda: False, lambda: ("", "", None, False))
+        mon.start()
+        self.assertTrue(pruned.wait(2))
+        mon.stop()
+
+    def test_6_best_only_counts_runs_from_the_start(self) -> None:
+        t0 = time.time() - 200
+        for i in range(30):
+            self.store.add_sample(t0 + i, 100, "id:2", float(i), True)
+        self.store.add_attempt("id:2", "L", t0, t0 + 10, 0.0, 40.0, True, False)      # from 0%: 40%
+        self.store.add_attempt("id:2", "L", t0 + 11, t0 + 20, 60.0, 100.0, False, True)  # start position: 100%
+        self.assertEqual(self.store.levels()[0]["best_pct"], 40.0)
 
 
 if __name__ == "__main__":

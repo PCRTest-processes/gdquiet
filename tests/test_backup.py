@@ -16,9 +16,10 @@ sys.path.insert(0, str(ROOT / "app"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _isolation  # noqa: E402,F401
 
+from _helpers import make_app  # noqa: E402
+
 import backup  # noqa: E402
 from heart_rate import HeartRateStore  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 
 
 def write_json(path: Path, data) -> None:
@@ -226,6 +227,18 @@ class AppTests(unittest.TestCase):
         self.assertEqual(res, {"ok": True, "restarting": True})
         restart.assert_called_once()
         timer.assert_called_once()
+
+
+class SafetyCopyTests(unittest.TestCase):
+    def test_8_both_restores_at_one_start_keep_the_settings_from_before(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "config.json").write_text(json.dumps({"mute_at_percent": 50}), encoding="utf-8")
+        (tmp / backup.PENDING_SETTINGS).write_text(json.dumps({"settings": {"mute_at_percent": 33}}), encoding="utf-8")
+        self.assertTrue(backup.apply_pending_settings(tmp))
+        copies = [p for p in tmp.iterdir() if p.is_dir() and p.name.startswith("before-restore-")]
+        self.assertEqual(len(copies), 1)
+        self.assertTrue(copies[0].name.endswith("-online"))   # (not the folder a file import uses in the same second)
+        self.assertEqual(json.loads((copies[0] / "config.json").read_text(encoding="utf-8")), {"mute_at_percent": 50})
 
 
 if __name__ == "__main__":

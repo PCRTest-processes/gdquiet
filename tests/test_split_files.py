@@ -68,7 +68,7 @@ class PageScriptTests(unittest.TestCase):
 
 class SidebarTests(unittest.TestCase):
     def test_hidden_tabs_are_cleaned(self) -> None:
-        from test_bug_hunt import make_app
+        from _helpers import make_app
 
         _web_ui, app, done = make_app()
         try:

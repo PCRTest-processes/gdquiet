@@ -13,10 +13,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _isolation  # noqa: E402,F401
 
+from _helpers import make_app  # noqa: E402
+
 import config  # noqa: E402
 import rules as R  # noqa: E402
 import start_positions as SP  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 from test_start_positions import DEADLOCK  # noqa: E402
 
 

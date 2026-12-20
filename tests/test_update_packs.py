@@ -22,11 +22,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import _isolation  # noqa: E402,F401
 
+from _helpers import make_app  # noqa: E402
+
 import beta_overlay  # noqa: E402
 import beta_packs  # noqa: E402
 import config  # noqa: E402
 from test_beta_packs import Fresh  # noqa: E402
-from test_bug_hunt import make_app  # noqa: E402
 
 
 def make(folder: Path, files: dict[str, bytes], version: str, base: str, kind: str) -> None:
@@ -227,6 +228,27 @@ class AppTests(unittest.TestCase):
                     zf.write(path, path.relative_to(tmp / "src").as_posix())
         with self.assertRaises(beta_packs.PackError):
             beta_packs.stage(z, "8.3.4", "8.3.3", root=tmp, kind="patch")
+
+
+class RestartNowTests(unittest.TestCase):
+    def test_5_a_downloaded_update_pack_means_no_whole_app(self) -> None:
+        from _helpers import make_app
+        import app_betas
+
+        w, app, done = make_app(dict(config.DEFAULT_CONFIG))
+        self.addCleanup(done)
+
+        def staged(root=None, kind="beta"):
+            return {"version": "8.4.0-beta.3", "base": "8.3.5"} if kind == "beta" else {"version": "8.3.5", "base": "8.3.4"}
+
+        with patch.object(beta_packs, "staged", side_effect=staged), \
+                patch.object(beta_overlay, "running_version", return_value="8.3.4"), \
+                patch.object(beta_overlay, "built_version", return_value="8.3.4"), \
+                patch.object(app_betas, "launcher_path", return_value=Path("GDQuiet.exe")), \
+                patch.object(app_betas, "restart_through_launcher") as restart, \
+                patch.object(app, "_exit_for_update"):
+            app.restart_for_beta_pack()
+        self.assertEqual(restart.call_args.kwargs["target_tag"], "")
 
 
 if __name__ == "__main__":
