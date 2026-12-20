@@ -18,11 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.5.0-beta.1"
+APP_VERSION = "8.5.0-beta.2"
 PATCH_NOTES = """
 - Beta: the Headphones tab: noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, with 3D models built to the real headphones' size and shape, and demo pairs
-- Betas are now 8.5.0-beta.N (a beta's count rolls over at 9, like the version's other numbers)
-- On top of stable 8.3.8: everything in it is in this beta too
+- On top of stable 8.3.9: everything in it is in this beta too (daily snapshots, Rich Presence on Discord, the phone remote and your own sounds)
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
