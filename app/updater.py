@@ -18,12 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.7"
+APP_VERSION = "8.3.8"
 PATCH_NOTES = """
-- Opening GD Quiet: the updater's bar shows the real steps. With no update it's just opening, from 0 to 100% (it started at 88%); with an update it's downloading, installing, then opening. 100% is when GD Quiet's window appears
-- GD Quiet's window comes to the front when it opens (it could end up behind your other windows after the updater)
-- The installer checks for 64-bit Windows 10 or 11, and says (with Microsoft's download page) when Microsoft Edge WebView2, which GD Quiet's window needs, is missing. Windows' Installed apps links to GD Quiet's website
-- This update downloads the whole app once (about 70 MB), because it brings the new updater
+- For GD Quiet's developer: a Creator tools tab under Settings (releases, builds, GD Quiet's online services and reports in one place). It only shows for the developer's Discord account, so nothing changes for anyone else
+- A small update again (an update pack) for anyone on 8.3.7
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
