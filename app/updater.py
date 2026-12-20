@@ -18,10 +18,12 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.8"
+APP_VERSION = "8.3.9"
 PATCH_NOTES = """
-- For GD Quiet's developer: a Creator tools tab under Settings (releases, builds, GD Quiet's online services and reports in one place). It only shows for the developer's Discord account, so nothing changes for anyone else
-- A small update again (an update pack) for anyone on 8.3.7
+- Settings > Backup > Daily snapshots (off until you turn it on): a backup of your settings, levels and stats every day on this PC, the last 14 kept, and Restore if something goes wrong
+- Show what you're playing on Discord (Settings > Discord & levels, off until you turn it on): the level, your best and attempts, or that you're in the menus
+- Phone remote (Settings, off until you turn it on): a page for your phone on the same Wi-Fi to pause, mute, unmute, change the mute %, save a clip or switch setup profile, with the % live
+- Your own sounds (Settings > Trigger & muting): pick a .wav for a new best, muting and unmuting
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
