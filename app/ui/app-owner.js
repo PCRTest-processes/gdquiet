@@ -77,7 +77,10 @@ function renderOwner() {
       const what = [r.has_app ? "whole app" : "", r.beta_pack ? "beta pack" : "",
         r.patches.length ? `${r.patches.length} update pack${r.patches.length > 1 ? "s" : ""}` : ""].filter(Boolean).join(" + ");
       const mine = r.tag === `v${l.version}`;
+      // The version under an active beta or update pack: installing it brings the pack back.
+      const under = Boolean(l.under_pack) && r.tag === `v${l.under_pack}`;
       const btn = mine ? '<span class="own-tag">this copy</span>'
+        : under ? '<span class="own-tag" title="Under this copy\'s pack: Settings › Beta updates › Go back to stable tests it">under the pack</span>'
         : r.has_app ? `<button type="button" class="btn ghost sm" data-own-install="${escapeHtml(r.tag)}">${ownerArmed === r.tag ? "Click to install" : "Install"}</button>` : "";
       return `<div class="own-row"><span class="own-main"><b>${escapeHtml(r.tag)}</b>${r.prerelease ? ' <span class="own-tag beta">beta</span>' : ""}<span class="sub-desc"> ${escapeHtml(ownAgo(r.published_at))} · ${escapeHtml(what || "—")}${r.setup ? ` · Setup ${escapeHtml(r.setup)}…` : ""}</span></span>${btn}<button type="button" class="link-btn" data-own-url="${escapeHtml(r.url)}">GitHub</button></div>`;
     }).join("");
@@ -97,10 +100,12 @@ function renderOwner() {
     return `<div class="own-row"><span class="own-main"><b class="${cls}">${escapeHtml(state)}</b> ${escapeHtml(r.name || "")}<span class="sub-desc"> · ${escapeHtml(r.title || r.branch || "")} · ${escapeHtml(ownAgo(r.at))}</span></span><button type="button" class="link-btn" data-own-url="${escapeHtml(r.url || "")}">Open</button></div>`;
   }).join("");
   const pullRows = pulls.map((p) => `<div class="own-row"><span class="own-main">#${escapeHtml(String(p.number))} ${escapeHtml(p.title || "")}<span class="sub-desc"> · ${escapeHtml(p.by || "")}</span></span><button type="button" class="link-btn" data-own-url="${escapeHtml(p.url || "")}">Open</button></div>`).join("");
-  $("own-github").innerHTML = ownErr(d.runs) +
-    `<div class="dev-kvs">${ownKv("Open issues + pull requests", repo.open_issues_count)}${ownKv("Stars", repo.stargazers_count)}</div>` +
-    `<div class="own-sub">Latest builds</div>${runRows || '<p class="sub-desc">None</p>'}` +
-    `<div class="own-sub">Open pull requests</div>${pullRows || '<p class="sub-desc">None</p>'}`;
+  // An error says so (GitHub's rate limit used to look like "None": no builds, no pull requests).
+  const none = '<p class="sub-desc">None</p>';
+  $("own-github").innerHTML =
+    (ownErr(d.repo) || `<div class="dev-kvs">${ownKv("Open issues + pull requests", repo.open_issues_count)}${ownKv("Stars", repo.stargazers_count)}</div>`) +
+    `<div class="own-sub">Latest builds</div>${ownErr(d.runs) || runRows || none}` +
+    `<div class="own-sub">Open pull requests</div>${ownErr(d.pulls) || pullRows || none}`;
 
   // Online services
   const h = d.health && !d.health.error ? d.health : null;
@@ -113,6 +118,7 @@ function renderOwner() {
   } else {
     svc += ownErr(d.health);
   }
+  if (!st) svc += ownErr(d.status);
   if (st) {
     const flagged = (st.flagged || []).map((f) => `${f.name}: ${f.status}`).join(", ");
     svc += ownKv("Flagged parts", flagged || "none", flagged ? "own-bad" : "own-ok");

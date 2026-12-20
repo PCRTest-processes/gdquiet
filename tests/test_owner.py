@@ -26,7 +26,7 @@ def account(username: str) -> dict:
 
 
 def fake_get_json(asked: list):
-    def get(url, headers=None, timeout=0):
+    def get(url, headers=None, timeout=0, **_kw):
         asked.append((url, dict(headers or {})))
         if url.endswith("/health"):
             return {"ok": True, "latest": "v9.0.1", "checks": {"database": "ok"}}
@@ -116,10 +116,10 @@ class OwnerTests(unittest.TestCase):
         self.sign_in("couskody")
         get = fake_get_json([])
 
-        def flaky(url, headers=None, timeout=0):
+        def flaky(url, headers=None, timeout=0, **kw):
             if "api.github.com" in url:
                 raise RuntimeError("HTTP 403")
-            return get(url, headers, timeout)
+            return get(url, headers, timeout, **kw)
 
         with patch.object(app_owner, "get_json", flaky):
             info = self.api.get_owner_info(True)
@@ -151,6 +151,104 @@ class OwnerTests(unittest.TestCase):
             self.api.owner_install("v9.0.1")
         restart.assert_called_once()
         self.assertEqual(restart.call_args.kwargs["target_tag"], "v9.0.1")
+
+
+class OwnerFixTests(unittest.TestCase):
+    """The code review's findings: errors that looked like "None", Install under a pack,
+    Install during an update, and admin key files saved by PowerShell."""
+
+    def setUp(self) -> None:
+        self.web_ui, self.app, done = make_app()
+        self.addCleanup(done)
+        self.api = self.web_ui.WebApi(self.app)
+        self.home = Path(tempfile.mkdtemp())
+        for p in (patch.dict(os.environ, {"USERPROFILE": str(self.home)}),
+                  patch.object(self.app.auth, "to_state", return_value=account("couskody"))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.app._owner_cache = None
+
+    def http_error(self, code: int, body: bytes):
+        import io
+        import urllib.error
+
+        def opener(request, timeout=None):
+            raise urllib.error.HTTPError(request.full_url, code, "error", {}, io.BytesIO(body))
+        return opener
+
+    def test_an_error_answer_raises_with_what_it_said(self) -> None:
+        with patch.object(app_owner.urllib.request, "urlopen",
+                          self.http_error(403, b'{"message": "API rate limit exceeded for 1.2.3.4."}')):
+            with self.assertRaises(RuntimeError) as err:
+                app_owner.get_json("https://api.github.com/repos/x/y/actions/runs")
+        self.assertIn("HTTP 403: API rate limit exceeded", str(err.exception))
+        # Only the helper's health check is data even when it says 503.
+        with patch.object(app_owner.urllib.request, "urlopen", self.http_error(503, b'{"ok": false, "checks": {"files": "down"}}')):
+            self.assertEqual(app_owner.get_json("https://x/health", error_body_is_data=True)["ok"], False)
+
+    def test_a_rate_limited_github_shows_as_an_error_not_as_none(self) -> None:
+        good = fake_get_json([])
+
+        def limited(url, headers=None, timeout=0, **kw):
+            if "api.github.com" in url:
+                raise RuntimeError("HTTP 403: API rate limit exceeded")
+            if "/v1/releases" in url:
+                return {"error": "not a list"}        # something odd from the helper
+            return good(url, headers, timeout, **kw)
+
+        with patch.object(app_owner, "get_json", limited):
+            info = self.api.get_owner_info(True)
+        for part in ("runs", "pulls", "repo"):
+            self.assertEqual(info[part], {"error": "HTTP 403: API rate limit exceeded"}, part)
+        self.assertEqual(info["releases"], {"error": "unexpected answer for the releases"})
+        js = (APP_DIR / "ui" / "app-owner.js").read_text(encoding="utf-8")
+        for part in ("d.runs", "d.pulls", "d.repo", "d.releases", "d.status"):
+            self.assertIn(f"ownErr({part})", js)
+
+    def test_install_refuses_the_version_under_an_active_pack(self) -> None:
+        with patch.object(app_owner, "get_json", fake_get_json([])):
+            self.api.get_owner_info(True)
+        state = {"active": True, "version": "9.0.2-beta.1", "running_base": "9.0.1", "patch": {"active": False}}
+        with patch.dict(app_owner.beta_overlay.state, state), \
+                patch.object(self.app, "_restart_for_packs") as restart, \
+                patch.object(app_owner, "launcher_path", return_value=Path("C:/x/GDQuiet.exe")):
+            self.assertEqual(self.app._owner_local()["under_pack"], "9.0.1")
+            self.api.owner_install("v9.0.1")
+        restart.assert_not_called()
+        self.assertIn("bring the pack straight back", self.app._footer_message)
+        self.assertIn("l.under_pack", (APP_DIR / "ui" / "app-owner.js").read_text(encoding="utf-8"))   # (its button hidden)
+
+    def test_install_waits_for_an_update_already_running_and_marks_one(self) -> None:
+        with patch.object(app_owner, "get_json", fake_get_json([])):
+            self.api.get_owner_info(True)
+        with patch.object(self.app, "_restart_for_packs") as restart, \
+                patch.object(app_owner, "launcher_path", return_value=Path("C:/x/GDQuiet.exe")):
+            self.app._updating = True
+            self.api.owner_install("v9.0.1")
+            restart.assert_not_called()
+            self.assertIn("already running", self.app._footer_message)
+            self.app._updating = False
+            seen = []
+            restart.side_effect = lambda *a, **k: seen.append(self.app._updating)
+            self.api.owner_install("v9.0.1")
+        self.assertEqual(seen, [True])          # marked as updating before the restart starts
+
+    def test_key_files_saved_by_powershell_or_notepad_are_read(self) -> None:
+        path = self.home / ".gdquiet-admin-key"
+        for data in (KEY.encode("utf-16"),                       # Windows PowerShell's > and Out-File
+                     b"\xef\xbb\xbf" + KEY.encode() + b"\r\n",    # UTF-8 with a BOM
+                     f"  {KEY}\n".encode()):
+            path.write_bytes(data)
+            self.assertEqual(app_owner.read_admin_key(), KEY)
+        for bad in (b"\xff\xfe\x00\xd8", b"key with \xe9 in it", b"", "κλειδί".encode()):
+            path.write_bytes(bad)
+            self.assertEqual(app_owner.read_admin_key(), "")
+        path.write_bytes(KEY.encode("utf-16"))
+        asked: list = []
+        with patch.object(app_owner, "get_json", fake_get_json(asked)):
+            info = self.api.get_owner_info(True)        # (it raised UnicodeDecodeError: stuck on Loading…)
+        self.assertTrue(info["local"]["admin_key"])
+        self.assertIn({"Authorization": f"Bearer {KEY}"}, [h for _u, h in asked])
 
 
 class OwnerPageTests(unittest.TestCase):

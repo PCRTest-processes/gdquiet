@@ -60,15 +60,26 @@ def admin_key_file() -> Path:
 
 
 def read_admin_key() -> str:
+    """The key in the developer's file, or "". Windows PowerShell's `>` and Out-File save
+    UTF-16 with a byte-order mark, Notepad can add a UTF-8 one: both are read. Anything
+    that isn't plain printable text (it goes in an HTTP header) counts as no key."""
     try:
-        return "".join(admin_key_file().read_text(encoding="utf-8").split())
+        raw = admin_key_file().read_bytes()
     except OSError:
         return ""
+    try:
+        text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8-sig")
+    except (UnicodeError, ValueError):
+        return ""
+    key = "".join(text.replace("\ufeff", "").split())
+    return key if key and all(33 <= ord(c) < 127 for c in key) else ""
 
 
-def get_json(url: str, headers: dict[str, str] | None = None, timeout: float = OWNER_TIMEOUT_S) -> Any:
-    """GET `url` as JSON. A non-200 answer with a JSON body (the helper's /health says 503
-    with its checks) is returned too; anything else raises."""
+def get_json(url: str, headers: dict[str, str] | None = None, timeout: float = OWNER_TIMEOUT_S,
+             error_body_is_data: bool = False) -> Any:
+    """GET `url` as JSON. An error answer raises, saying what the server said (GitHub's
+    "API rate limit exceeded" was shown as no builds and no pull requests). Only where an
+    error answer IS the data (the helper's /health: 503 with its checks) is it returned."""
     request = urllib.request.Request(url, headers={"User-Agent": "GDQuiet (creator tools)", "Accept": "application/json",
                                                    **(headers or {})})
     try:
@@ -76,9 +87,20 @@ def get_json(url: str, headers: dict[str, str] | None = None, timeout: float = O
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         try:
-            return json.loads(exc.read().decode("utf-8"))
+            body = json.loads(exc.read().decode("utf-8"))
         except Exception:
-            raise RuntimeError(f"HTTP {exc.code}") from exc
+            body = None
+        if error_body_is_data and isinstance(body, dict):
+            return body
+        said = body.get("message") or body.get("error") if isinstance(body, dict) else ""
+        raise RuntimeError(f"HTTP {exc.code}" + (f": {str(said)[:120]}" if said else "")) from exc
+
+
+def expect(value: Any, kind: type, what: str) -> Any:
+    """`value` if it's the kind of answer expected, else an error saying so."""
+    if not isinstance(value, kind):
+        raise RuntimeError(f"unexpected answer for {what}")
+    return value
 
 
 def release_row(r: dict[str, Any]) -> dict[str, Any]:
@@ -124,6 +146,7 @@ class OwnerMixin(AppPart):
             "beta_pack": beta_overlay.state.get("version") if beta_overlay.state.get("active") else "",
             "update_pack": patch.get("version") if patch.get("active") else "",
             "base": beta_overlay.state.get("running_base") or "",
+            "under_pack": self._owner_under_pack(),   # (its Install would bring the pack back: hidden)
             "launcher": launcher_version,
             "launcher_path": str(launcher) if launcher else "",
             "packaged": launcher is not None,
@@ -137,24 +160,27 @@ class OwnerMixin(AppPart):
         """Everything the tab shows from the internet, asked for at the same time."""
         key = read_admin_key()
         jobs = {
-            "health": lambda: get_json(f"{API_BASE}/health"),
-            "status": lambda: get_json(f"{API_BASE}/v1/status"),
-            "releases": lambda: [release_row(r) for r in get_json(f"{API_BASE}/v1/releases?per_page=12&lite=1&links=2")
-                                 if isinstance(r, dict)],
+            "health": lambda: expect(get_json(f"{API_BASE}/health", error_body_is_data=True), dict, "the helper's health"),
+            "status": lambda: expect(get_json(f"{API_BASE}/v1/status"), dict, "the status"),
+            "releases": lambda: [release_row(r) for r in expect(
+                get_json(f"{API_BASE}/v1/releases?per_page=12&lite=1&links=2"), list, "the releases") if isinstance(r, dict)],
             "runs": lambda: [{
                 "name": run.get("name"), "title": run.get("display_title"), "branch": run.get("head_branch"),
                 "status": run.get("status"), "conclusion": run.get("conclusion"),
                 "at": run.get("created_at"), "url": run.get("html_url"),
-            } for run in (get_json(f"{GITHUB_API}/actions/runs?per_page=8") or {}).get("workflow_runs", [])],
+            } for run in expect(expect(get_json(f"{GITHUB_API}/actions/runs?per_page=8"), dict, "the builds")
+                                .get("workflow_runs"), list, "the builds") if isinstance(run, dict)],
             "pulls": lambda: [{
                 "number": p.get("number"), "title": p.get("title"), "by": (p.get("user") or {}).get("login"),
                 "url": p.get("html_url"),
-            } for p in get_json(f"{GITHUB_API}/pulls?state=open&per_page=10") or []],
+            } for p in expect(get_json(f"{GITHUB_API}/pulls?state=open&per_page=10"), list, "the pull requests")
+                if isinstance(p, dict)],
             "repo": lambda: (lambda repo: {k: repo.get(k) for k in ("open_issues_count", "stargazers_count", "forks_count")})(
-                get_json(GITHUB_API) or {}),
+                expect(get_json(GITHUB_API), dict, "the repo")),
         }
         if key:
-            jobs["admin"] = lambda: get_json(f"{API_BASE}/v1/admin/summary", headers={"Authorization": f"Bearer {key}"})
+            jobs["admin"] = lambda: expect(get_json(f"{API_BASE}/v1/admin/summary", headers={"Authorization": f"Bearer {key}"}),
+                                           dict, "the reports")
         out: dict[str, Any] = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(jobs)) as pool:
             futures = {name: pool.submit(job) for name, job in jobs.items()}
@@ -186,6 +212,14 @@ class OwnerMixin(AppPart):
         test it. Only versions whose release has the whole app."""
         if not self._is_owner() or not isinstance(tag, str):
             return self.get_state()
+        if self._updating or self._checking_updates:
+            self._footer_message = "An update is already running: install from here once it's done."
+            return self.get_state()
+        under = self._owner_under_pack()
+        if under and tag.lstrip("vV") == under:
+            self._footer_message = (f"v{under} is already under this copy, with a pack on top: installing it would bring the pack "
+                                    "straight back. To test plain stable, use Settings > Beta updates > Go back to stable.")
+            return self.get_state()
         releases = ((self._owner_cache or (0.0, {}))[1]).get("releases")
         row = next((r for r in releases if r.get("tag") == tag), None) if isinstance(releases, list) else None
         if row is None or not row.get("has_app"):
@@ -195,8 +229,18 @@ class OwnerMixin(AppPart):
             self._footer_message = "Installing a version needs GD Quiet installed with its launcher (not run from the code)."
             return self.get_state()
         log().info("Creator tools: installing %s", tag)
+        self._updating = True   # (like every update: no second one starts meanwhile)
         self._restart_for_packs(tag.lstrip("vV"), self._update_btn_text, target_tag=tag)
         return self.get_state()
+
+    @staticmethod
+    def _owner_under_pack() -> str:
+        """The installed app's version while a beta or update pack runs on top of it, else ""
+        (reinstalling that version puts the same pack back: beta_overlay.activate())."""
+        patch = beta_overlay.state.get("patch") or {}
+        if beta_overlay.state.get("active") or patch.get("active"):
+            return str(beta_overlay.state.get("running_base") or patch.get("base") or "")
+        return ""
 
     def owner_open(self, what: Any) -> bool:
         """Open one of the tab's links or folders (a fixed list), or a page of GD Quiet's own
