@@ -18,10 +18,13 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.5"
+APP_VERSION = "8.3.6"
 PATCH_NOTES = """
-- Smaller updates are here: with GD Quiet 8.3.4 open, this update downloads as a small update pack (a few KB) instead of the whole ~70 MB app, and so will the next ones
-- The help page (Settings > Troubleshooting > Help & FAQ) covers the newest features: online backup, Recent notifications, Do not disturb while muted, Rules, Beta updates and more
+- A setup guide when GD Quiet is first installed: Geometry Dash's settings, the apps to quiet, when to mute, and a test that it reads your %. Updating never shows it; Settings > Troubleshooting > Setup guide shows it again
+- Best % and attempts can come from Geometry Dash's save file (Settings > Where GD Quiet reads from), only ever read. "Add my levels from it" puts every level you've played on the Levels tab
+- Setup profiles (off until you turn them on in Settings): save how GD Quiet is set under a name like Streaming or Practice, and switch in one click there or at the top of the Overview
+- Post clips in Discord (OBS tab, off by default): each auto-clip goes to the channel of the Rules tab's webhook link, up to Discord's 10 MB. Posts can't ping anyone
+- Only English comes with GD Quiet now; the language you pick is downloaded the first time you pick it. Using Spanish or Portuguese? It shows in English for a moment after this update while it downloads
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
