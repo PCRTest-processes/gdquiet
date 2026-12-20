@@ -154,6 +154,18 @@ class DeckMixin(AppPart):
     def _deck_json(status: int, ok: bool, message: str) -> DeckAnswer:
         return status, json.dumps({"ok": ok, "message": message}).encode("utf-8"), "application/json; charset=utf-8"
 
+    def _current_mute_pct(self) -> float:
+        """The mute % in use now: the playing level's own % when each level has its own
+        (set_threshold then changes that level's), else the overall %. Stepping from the
+        overall % jumped the level's own % to it."""
+        with self.cfg_lock:
+            cfg = dict(self.cfg)
+        if self._own_level_pct_only(cfg):
+            own = self._active_level_pct(cfg)
+            if own is not None:
+                return float(own)
+        return float(cfg.get("mute_at_percent", 50.0))
+
     def _deck_do(self, action: str, arg: str) -> tuple[bool | None, str]:
         """(worked, what happened); worked is None for an unknown action."""
         if action in ("pause", "resume", "toggle"):
@@ -173,8 +185,7 @@ class DeckMixin(AppPart):
             self.force_restore_all()
             return True, "Unmuted and undeafened everything"
         if action == "threshold":
-            with self.cfg_lock:
-                current = float(self.cfg.get("mute_at_percent", 50.0))
+            current = self._current_mute_pct()
             if arg == "up":
                 value = min(100.0, current + THRESHOLD_STEP)
             elif arg == "down":

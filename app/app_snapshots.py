@@ -73,6 +73,7 @@ class SnapshotsMixin(AppPart):
             part = dest.with_name(dest.name + ".part")
             backup.export_backup(part, cfg, app_data_dir(), APP_VERSION, copy_heart=self.heart_store.backup_to)
             os.replace(part, dest)
+            self._snapshot_message = {"kind": "", "text": ""}   # (an earlier failure is over)
             for old in snapshot_files()[SNAPSHOT_KEEP:]:
                 try:
                     old.unlink()
@@ -125,7 +126,9 @@ class SnapshotsMixin(AppPart):
         if path is None:
             return {"ok": False, "error": "That snapshot isn't there any more."}
         try:
-            backup.stage_restore(path, app_data_dir())
+            # This PC's own earlier levels: they win over the account's copy at the next sync
+            # (an import from elsewhere defers to the account, as its own text says).
+            backup.stage_restore(path, app_data_dir(), levels_win=True)
         except backup.BackupError as exc:
             return {"ok": False, "error": str(exc)}
         except OSError as exc:

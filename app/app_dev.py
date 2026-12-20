@@ -16,7 +16,7 @@ from diagnostics import log, recent_lines
 
 LOG_LINES = 250
 # Settings that are (or unlock) a sign-in, key or password: never shown, even here.
-_SECRET_KEYS = ("deck_token", "stats_install_id", "heart_online_id")
+_SECRET_KEYS = ("deck_token", "remote_token", "stats_install_id", "heart_online_id")
 
 
 def _is_secret(key: str) -> bool:

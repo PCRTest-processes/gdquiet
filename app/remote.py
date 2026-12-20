@@ -22,6 +22,19 @@ import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class _ExclusiveServer(ThreadingHTTPServer):
+    """A port another program already listens on is refused (so the next one is tried).
+    The standard server sets SO_REUSEADDR, which on Windows lets two programs share a port:
+    the phone's requests could then reach the other one."""
+
+    allow_reuse_address = False
+
+    def server_bind(self) -> None:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):   # (Windows)
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 from typing import Any, Callable
 
 DEFAULT_PORT = 8766
@@ -128,21 +141,28 @@ class RemoteServer:
                 self._send(status, json.dumps(data).encode("utf-8"), "application/json")
 
             def _route(self) -> str | None:
-                """What's asked for after /r/<key>/, or None (already answered)."""
+                """What's asked for after /r/<key>/, or None (already answered).
+
+                Only a wrong key under /r/ counts against an address: phones ask for
+                /favicon.ico and /apple-touch-icon*.png by themselves on every load, and
+                those shut the real phone out. The right key always gets through."""
                 address = self.client_address[0]
                 if not lan_allowed(address):
                     self._send(403, b"GD Quiet's phone remote only answers your home network.", "text/plain")
                     return None
+                parts = self.path.split("?", 1)[0].split("/")
+                if len(parts) < 3 or parts[1] != "r":
+                    self._send(404, b"Not found. Open the link shown in GD Quiet (Settings > Phone remote).", "text/plain")
+                    return None
+                key = owner._get_key()
+                if key and hmac.compare_digest(parts[2].encode(), key.encode()):
+                    return "/".join(parts[3:])
                 if owner._shut_out(address):
                     self._send(429, b"Too many wrong links: wait a few minutes.", "text/plain")
                     return None
-                parts = self.path.split("?", 1)[0].split("/")
-                key = owner._get_key()
-                if len(parts) < 3 or parts[1] != "r" or not key or not hmac.compare_digest(parts[2].encode(), key.encode()):
-                    owner._note_bad(address)
-                    self._send(404, b"Not found. Open the link shown in GD Quiet (Settings > Phone remote).", "text/plain")
-                    return None
-                return "/".join(parts[3:])
+                owner._note_bad(address)
+                self._send(404, b"Not found. Open the link shown in GD Quiet (Settings > Phone remote).", "text/plain")
+                return None
 
             def do_GET(self) -> None:
                 what = self._route()
@@ -190,7 +210,7 @@ class RemoteServer:
         host = os.environ.get("GDQUIET_REMOTE_HOST") or "0.0.0.0"
         for p in range(port, port + max(1, tries)):
             try:
-                server = ThreadingHTTPServer((host, p), Handler)
+                server = _ExclusiveServer((host, p), Handler)
             except OSError as exc:
                 last = exc
                 continue

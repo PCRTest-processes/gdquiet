@@ -47,6 +47,36 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(listed["snapshots"][0]["counts"]["levels"], 1)  # each one is a real backup
         self.assertEqual(listed["newest"], "2026-12-17")
 
+    def test_an_old_error_goes_once_a_snapshot_saves(self) -> None:
+        self.app._snapshot_message = {"kind": "error", "text": "Couldn't save today's snapshot: disk full"}
+        self.app._make_snapshot(today="2026-12-02")
+        self.assertEqual(self.app.get_state(False, True)["snapshots"]["message"]["text"], "")
+
+    def test_restored_levels_win_at_the_next_sync(self) -> None:
+        import level_sync
+
+        self.app._make_snapshot(today="2026-12-03")
+        with patch.object(self.app, "_restart_to_import", return_value={"ok": True, "restarting": True}):
+            self.api.restore_snapshot(app_snapshots.snapshot_files()[0].name)
+        self.assertTrue((app_data_dir() / backup.PENDING_LEVELS_WIN).is_file())
+        self.assertEqual(backup.RESTORED_WINS_FLAG, level_sync.RESTORED_WINS_FLAG)
+        # Applied at the next start (in a folder of its own: this app has its files open).
+        import tempfile
+
+        start = Path(tempfile.mkdtemp())
+        backup.stage_restore(app_snapshots.snapshot_files()[0], start, levels_win=True)
+        backup.apply_pending_restore(start)
+        self.assertTrue((start / backup.RESTORED_WINS_FLAG).is_file())
+        self.assertFalse((start / backup.PENDING_LEVELS_WIN).exists())
+        backup.stage_restore(app_snapshots.snapshot_files()[0], start)          # an import: no flag
+        self.assertFalse((start / backup.PENDING_LEVELS_WIN).exists())
+        local = {"id:1": {"name": "Bloodbath", "mute_at_percent": 60.0}}
+        remote = {"id:1": {"name": "Bloodbath", "mute_at_percent": 99.0, "updated_at": 5.0}}
+        merged, _d, _s = level_sync.merge_levels(local, None, {}, remote, {}, 100.0)
+        self.assertEqual(merged["id:1"]["mute_at_percent"], 99.0)                # an import: the account wins
+        merged, _d, _s = level_sync.merge_levels(local, None, {}, remote, {}, 100.0, local_wins=True)
+        self.assertEqual(merged["id:1"]["mute_at_percent"], 60.0)                # a snapshot restore: this PC's
+
     def test_turning_it_on_makes_todays_straight_away(self) -> None:
         with patch.object(self.app, "snapshot_now") as now:
             self.api.set_setting("auto_snapshots", True)

@@ -95,6 +95,9 @@ def _stat(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
+RESTORED_WINS_FLAG = "level_sync_restored_wins.flag"   # (backup.py writes it after a snapshot restore)
+
+
 def merge_levels(
     local: dict[str, dict[str, Any]],
     baseline: dict[str, dict[str, Any]] | None,
@@ -102,6 +105,7 @@ def merge_levels(
     remote_levels: dict[str, dict[str, Any]],
     remote_deleted: dict[str, float],
     now: float,
+    local_wins: bool = False,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, float], dict[str, float]]:
     """Merge local and cloud levels.
 
@@ -121,8 +125,8 @@ def merge_levels(
         # Older versions stored the full fingerprint; accept either.
         if isinstance(prev, dict) and prev.get("fp") in (edit_fingerprint(profile), fingerprint(profile)):
             local_t[key] = _time(prev.get("t"))
-        elif first_sync and key in remote_levels:
-            local_t[key] = 0.0  # first sync on this PC: the cloud copy wins
+        elif first_sync and key in remote_levels and not local_wins:
+            local_t[key] = 0.0  # first sync on this PC: the cloud copy wins (not after a snapshot restore)
         else:
             local_t[key] = now
 
@@ -367,9 +371,12 @@ class LevelSync:
             return False
 
         now = time.time()
+        # Just after a snapshot restore (backup.py): this PC's restored levels win this once.
+        wins_flag = self._state_dir / RESTORED_WINS_FLAG
+        local_wins = wins_flag.is_file() and not isinstance(baseline, dict)
         levels, deleted, stamps = merge_levels(
             local, baseline if isinstance(baseline, dict) else None, local_tombstones,
-            remote_levels, remote_deleted, now,
+            remote_levels, remote_deleted, now, local_wins=local_wins,
         )
 
         if levels != local and not self._replace_profiles(levels, local):
@@ -393,6 +400,7 @@ class LevelSync:
                 "tombstones": deleted,
             },
         )
+        wins_flag.unlink(missing_ok=True)   # (used up: later syncs are as usual)
         with self._lock:
             self._last_sync_at = time.time()
             self._last_synced_fp = fingerprint(levels)

@@ -158,6 +158,26 @@ class LevelSyncTests(unittest.TestCase):
         sync = level_sync.LevelSync(fake(FakeAuth()), state_dir or Path(self.tmp.name), lambda: store["profiles"], replace)
         return sync, store
 
+    def test_after_a_snapshot_restore_this_pcs_levels_win_once(self) -> None:
+        # The account holds a bad change; a snapshot restore put the good one back on this PC.
+        self.cloud = {"levels": {"id:1": {**lvl("A", 99), "updated_at": 5.0}}, "deleted": {}}
+        pc_dir = Path(self.tmp.name) / "restored"
+        pc_dir.mkdir()
+        (pc_dir / level_sync.RESTORED_WINS_FLAG).write_text("1", encoding="utf-8")
+        pc, store = self.make_pc({"id:1": lvl("A", 60)}, pc_dir)
+        self.assertTrue(pc.sync_once())
+        self.assertEqual(store["profiles"]["id:1"]["mute_at_percent"], 60)             # kept
+        self.assertEqual(self.cloud["levels"]["id:1"]["mute_at_percent"], 60)          # and sent to the account
+        self.assertFalse((pc_dir / level_sync.RESTORED_WINS_FLAG).exists())            # used up
+
+    def test_without_the_flag_a_first_sync_takes_the_accounts_copy(self) -> None:
+        self.cloud = {"levels": {"id:1": {**lvl("A", 99), "updated_at": 5.0}}, "deleted": {}}
+        pc_dir = Path(self.tmp.name) / "imported"
+        pc_dir.mkdir()
+        pc, store = self.make_pc({"id:1": lvl("A", 60)}, pc_dir)
+        self.assertTrue(pc.sync_once())
+        self.assertEqual(store["profiles"]["id:1"]["mute_at_percent"], 99)
+
     def test_two_pcs_converge(self) -> None:
         pc1_dir = Path(self.tmp.name) / "pc1"
         pc2_dir = Path(self.tmp.name) / "pc2"
