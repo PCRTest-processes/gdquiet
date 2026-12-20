@@ -18,12 +18,15 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.4.0-beta.6"
+APP_VERSION = "8.4.0-beta.7"
 PATCH_NOTES = """
-- Behind the scenes: GD Quiet's tests are sorted by feature, with a new check that catches misspelled names before a release (nothing changes in how GD Quiet works)
-- Headphones tab (beta): the 3D models are built to the real size and shape of the Sony WH-1000XM4 and XM5, Soundcore Life Q30, Galaxy Buds2 Pro and Sony WF-1000XM5, with their real buttons, touch areas and charging cases (beta.5)
+- Beta: a setup guide when GD Quiet is first installed: Geometry Dash's settings, the apps to quiet, when to mute, and a test that it reads your %. Updating never shows it; Settings > Troubleshooting > Setup guide shows it again
+- Beta: Best % and attempts can come from Geometry Dash's save file (Settings > Where GD Quiet reads from), only ever read. "Add my levels from it" puts every level you've played on the Levels tab
+- Beta: Setup profiles (off until you turn them on in Settings): save how GD Quiet is set under a name like Streaming or Practice, and switch in one click there or at the top of the Overview
+- Beta: Post clips in Discord (OBS tab, off by default): each auto-clip goes to the channel of the Rules tab's webhook link, up to Discord's 10 MB. Posts can't ping anyone
+- Beta: only English comes with GD Quiet now; the language you pick is downloaded the first time you pick it. Using Spanish or Portuguese? It shows in English for a moment after this update while it downloads
+- Beta: the Headphones tab: noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, with 3D models built to the real headphones' size and shape, and demo pairs
 - On top of stable 8.3.5: everything in the stable versions is in this beta too
-- Beta: the Headphones tab: noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, with 3D models and demo pairs
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
