@@ -153,6 +153,10 @@ from app_savefile import STATS_SOURCES, SaveFileMixin
 from app_setups import SetupsMixin
 from app_clip_post import ClipPostMixin
 from app_owner import OwnerMixin
+from app_sounds import SoundsMixin
+from app_snapshots import SnapshotsMixin
+from app_presence import PresenceMixin
+from app_remote import RemoteMixin
 import languages
 from web_api import WebApi  # noqa: F401 (web_ui.WebApi: tests and run_web_app)
 from app_controls import ControlsMixin
@@ -212,7 +216,7 @@ class GDQuietWebApp(
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
     DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
-    LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin,
+    LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -490,6 +494,12 @@ class GDQuietWebApp(
         threading.Thread(target=self._rules_loop, daemon=True, name="GDQuiet-Rules").start()
         # Settings > Best % and attempts > Save file: read when Geometry Dash saves it.
         threading.Thread(target=self._savefile_loop, daemon=True, name="GDQuiet-SaveFile").start()
+        # Settings > Backup > Daily snapshots (only does anything while it's on).
+        threading.Thread(target=self._snapshot_loop, daemon=True, name="GDQuiet-Snapshots").start()
+        # Discord Rich Presence (only does anything while it's on).
+        threading.Thread(target=self._presence_loop, daemon=True, name="GDQuiet-Presence").start()
+        if self.cfg.get("remote_enabled", False):
+            threading.Thread(target=self._start_remote, daemon=True).start()   # (Settings > Phone remote)
         if self._stats_source() == "save_file":
             self._stats_source_changed("save_file")
 
@@ -763,7 +773,7 @@ class GDQuietWebApp(
     PAGE_SKIPS_CFG = ("level_profiles", "goals", "practice_sections", "recording_output_history", "routed_apps_history", "obs_ws_password_enc",
                       "pulsoid_token_enc", "heart_online_key_enc", "heart_widget_url_enc", "google_refresh_enc",
                       "tracker_memory", "rules", "rules_webhook_enc", "deck_token",
-                      "discord_app_secret_enc", "discord_app_tokens_enc", "setup_profiles")   # (the Rules tab asks for its rules itself)
+                      "discord_app_secret_enc", "discord_app_tokens_enc", "setup_profiles", "remote_token")   # (the Rules tab asks for its rules itself)
 
     def get_state(self, want_preview: bool = True, slim: bool = False) -> dict[str, Any]:
         """Everything the page shows. `want_preview`: the Screen capture page (the only
@@ -1000,6 +1010,10 @@ class GDQuietWebApp(
             "save_file": self._save_file_state(cfg_copy),
             "setups": self._setups_state(cfg_copy),
             "clip_post": self._clip_post_state(cfg_copy),
+            "sounds": self._sounds_state(cfg_copy),
+            "snapshots": self._snapshots_state(cfg_copy),
+            "presence": self._presence_state(cfg_copy),
+            "remote": self._remote_state(cfg_copy),
             "owner": self._is_owner(),   # (Settings > Creator tools shows)
             "backup": self._backup_state(),
             "pending_update": pending_upd,
@@ -1110,7 +1124,7 @@ class GDQuietWebApp(
                        "rules_webhook_enc", "deck_token", "level_categories", "mute_here_hotkey",
                        "level_category_settings", "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc",
                        "discord_deafen_mode", "startpos_done", "page_prefs",
-                       "setup_profiles", "setup_profile_active")
+                       "setup_profiles", "setup_profile_active", "custom_sounds", "remote_token")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
         self._clear_input_error()
@@ -1170,7 +1184,9 @@ class GDQuietWebApp(
         if key == "obs_ws_password_enc":
             return self.get_state()   # only set_obs_password() stores it (encrypted)
         if key == "deck_enabled":
-            return self.set_deck_enabled(value)   # (makes the links' key, starts the local server)
+            return self.set_deck_enabled(value)
+        if key == "remote_enabled":
+            return self.set_remote_enabled(value)   # (makes the link's key, starts the server)   # (makes the links' key, starts the local server)
         if key in ("pulsoid_token_enc", "heart_online_id", "heart_online_key_enc", "heart_rate_accepted",
                    "heart_widget_url_enc", "heart_widget_host"):
             return self.get_state()   # only the Heart rate tab's own actions set these
@@ -1263,6 +1279,11 @@ class GDQuietWebApp(
             self._refresh_windows()
         elif key == "rules_enabled" and not value:
             self._rules_clear_attempt()   # a rule's mute for this attempt ends with the switch
+        elif key == "remote_port" and self._remote_server is not None and self._remote_server.running:
+            self._stop_remote()   # (on the new port)
+            self._start_remote()
+        elif key == "auto_snapshots" and value:
+            self.snapshot_now()   # today's straight away
         elif key in ("level_stats_source", "memory_read_stats"):
             self._stats_source_changed(str(self.cfg.get("level_stats_source") or ""))
         elif key == "language":

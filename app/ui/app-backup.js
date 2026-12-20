@@ -189,3 +189,62 @@ function backupBind() {
     bkMsg("The import was cancelled. Nothing changed.");
   });
 }
+
+// ---- Daily snapshots (app_snapshots.py) ----
+let snapSig = "";
+let snapArmed = "";
+let snapRows = [];
+
+function renderSnapshots(state) {
+  const info = state.snapshots || {};
+  $("snap-box").hidden = !info.enabled && !info.count;
+  const msg = info.message && info.message.text ? info.message.text : "";
+  if ($("snap-msg").textContent !== msg) $("snap-msg").textContent = msg;
+  // The list is read from the files only when it changes (a new day's snapshot).
+  const sig = `${info.count}|${info.newest}`;
+  if (sig !== snapSig && navCurrent() === "backup") {
+    snapSig = sig;
+    snapLoad();
+  }
+}
+
+async function snapLoad() {
+  const a = api();
+  if (!a || !a.get_snapshots) return;
+  try {
+    const data = await a.get_snapshots();
+    snapRows = (data && data.snapshots) || [];
+    snapDraw();
+  } catch (_) {}
+}
+
+function snapDraw() {
+  const rows = snapRows.map((s) => {
+    const c = s.counts || {};
+    const bits = s.broken ? "can't be read" : `${bkNum(c.levels || 0)} levels · ${bkNum(c.runs || 0)} runs · ${(s.size / 1048576).toFixed(1)} MB`;
+    const armed = snapArmed === s.name;
+    return `<div class="snap-row"><span class="snap-date">${escapeHtml(s.date)}</span><span class="sub-desc">${escapeHtml(bits)}</span>` +
+      (s.broken ? "" : `<button type="button" class="btn ${armed ? "danger" : "ghost"} sm" data-snap="${escapeHtml(s.name)}">${armed ? "Restore and restart" : "Restore"}</button>`) + "</div>";
+  });
+  $("snap-list").innerHTML = rows.join("") || '<p class="sub-desc">No snapshots yet: today\'s is saved in a moment.</p>';
+}
+
+function snapshotsBind() {
+  $("snap-folder").addEventListener("click", () => { const a = api(); if (a && a.open_snapshot_folder) a.open_snapshot_folder(); });
+  $("snap-list").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-snap]");
+    if (!b) return;
+    const name = b.dataset.snap;
+    if (snapArmed !== name) {   // first click arms it: restoring restarts GD Quiet
+      snapArmed = name;
+      snapDraw();
+      setTimeout(() => { if (snapArmed === name) { snapArmed = ""; snapDraw(); } }, 5000);
+      return;
+    }
+    snapArmed = "";
+    b.disabled = true;
+    const res = await api().restore_snapshot(name);
+    if (res && !res.ok) $("snap-msg").textContent = res.error || "Couldn't restore it.";
+    else if (res && !res.restarting) $("snap-msg").textContent = "Close GD Quiet and open it again to finish restoring.";
+  });
+}

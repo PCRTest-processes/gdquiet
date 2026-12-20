@@ -580,7 +580,7 @@ class ScreenMixin(AppPart):
                 self._last_audio_enforce_at = now_m
             self._apply_mute_state(effective_mute, fade_volume=fade_volume, stage_volume=stage_volume)
             if mute_changed and sound_feedback:
-                play_chime("mute" if effective_mute else "unmute")
+                play_chime("mute" if effective_mute else "unmute", self._custom_sound("mute" if effective_mute else "unmute"))
             if mute_changed and effective_mute and reading.percent is not None and rule_mute is None:
                 self._raise_alert(f"Past {threshold:g}%: {'ducked' if audio_mode == 'duck' else 'muted'}")
             if mute_changed:

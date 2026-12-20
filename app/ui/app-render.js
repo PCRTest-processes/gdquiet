@@ -44,6 +44,7 @@ function showPage(page) {
   navRender();
   if (page === "betas") betasLoop();
   if (page === "owner") ownerLoad(false);
+  if (page === "backup") { snapSig = ""; if (latestState) renderSnapshots(latestState); }
   if (page === "dev") {
     if (latestState) renderDev(latestState);
     devLoop();

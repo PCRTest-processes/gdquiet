@@ -1,0 +1,131 @@
+<!doctype html>
+<!-- GD Quiet's phone remote (app/remote.py): served at /r/<key>/ on your home network. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>GD Quiet remote</title>
+<style>
+  :root{--bg:#1a1b1e;--panel:#212327;--line:#2e3138;--ink:#eceff4;--muted:#a5abb8;--accent:#2d7e8f;--green:#4fb06d;--red:#d9625d;--amber:#d9a441}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Segoe UI",system-ui,-apple-system,sans-serif;padding:16px 14px calc(20px + env(safe-area-inset-bottom))}
+  h1{font-size:15px;font-weight:600;margin:0 0 12px;color:var(--muted);letter-spacing:.02em}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+  .pct{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+  .level{font-size:16px;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sub{color:var(--muted);font-size:13px;margin-top:2px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .chip{font-size:12px;padding:3px 9px;border-radius:12px;border:1px solid var(--line);color:var(--muted)}
+  .chip.on{color:var(--green);border-color:rgba(79,176,109,.5)}
+  .chip.bad{color:var(--red);border-color:rgba(217,98,93,.5)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  button,select{font:inherit;color:var(--ink);background:#2a2d33;border:1px solid #3b3f48;border-radius:10px;padding:14px 10px;min-height:52px;width:100%}
+  button:active{background:#343840}
+  button.main{background:var(--accent);border-color:#256674;color:#fff}
+  button.warn{border-color:rgba(217,98,93,.6)}
+  .row{display:flex;align-items:center;gap:10px}
+  .row b{flex:1;text-align:center;font-size:20px;font-variant-numeric:tabular-nums}
+  .row button{width:64px;flex:none}
+  #msg{min-height:20px;color:var(--muted);font-size:13px;text-align:center;margin-top:6px}
+  .off{opacity:.5}
+</style>
+</head>
+<body>
+<h1>GD QUIET REMOTE</h1>
+<div class="card" id="now">
+  <div class="pct" id="pct">--%</div>
+  <div class="level" id="level">Connecting…</div>
+  <div class="sub" id="best"></div>
+  <div class="chips"><span class="chip" id="watching">Watching</span><span class="chip" id="muted">Not muted</span></div>
+</div>
+<div class="card">
+  <div class="grid">
+    <button type="button" class="main" id="toggle">Pause watching</button>
+    <button type="button" id="clip">Save a clip</button>
+    <button type="button" id="mute">Mute now</button>
+    <button type="button" class="warn" id="unmute">Unmute all</button>
+  </div>
+</div>
+<div class="card">
+  <div class="sub" style="margin:0 0 8px">Mute %</div>
+  <div class="row"><button type="button" id="down">−</button><b id="threshold">--%</b><button type="button" id="up">+</button></div>
+</div>
+<div class="card" id="profiles-card" hidden>
+  <div class="sub" style="margin:0 0 8px">Setup profile</div>
+  <select id="profiles" aria-label="Setup profile"></select>
+</div>
+<div id="msg" role="status"></div>
+<script>
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  let last = null;
+  let failures = 0;
+
+  function show(s) {
+    last = s;
+    const pct = typeof s.percent === "number" ? `${s.percent.toFixed(2)}%` : "--%";
+    $("pct").textContent = pct;
+    $("level").textContent = s["level.name"] ? s["level.name"] : (s.in_level ? "In a level" : "Not in a level");
+    const best = s["level.best"], att = s["level.attempts"];
+    $("best").textContent = s["level.name"] ? [best ? `Best ${Number(best).toFixed(2).replace(/\.?0+$/, "")}%` : "", att ? `${Number(att).toLocaleString()} attempts` : ""].filter(Boolean).join(" · ") : "";
+    $("watching").textContent = s.watching ? "Watching" : "Paused";
+    $("watching").className = "chip " + (s.watching ? "on" : "bad");
+    $("muted").textContent = s.muted ? "Muted" : "Not muted";
+    $("muted").className = "chip " + (s.muted ? "on" : "");
+    $("toggle").textContent = s.watching ? "Pause watching" : "Resume watching";
+    $("threshold").textContent = typeof s.threshold === "number" ? `${Number(s.threshold).toFixed(2).replace(/\.?0+$/, "")}%` : "--%";
+    const profiles = Array.isArray(s.profiles) ? s.profiles : [];
+    $("profiles-card").hidden = profiles.length === 0;
+    const sel = $("profiles");
+    const sig = JSON.stringify([s.active_profile, profiles]);
+    if (sel.dataset.sig !== sig && document.activeElement !== sel) {
+      sel.dataset.sig = sig;
+      sel.replaceChildren(...(s.active_profile ? [] : [new Option("Choose…", "")]),
+        ...profiles.map((p) => new Option(p.name, p.id)));
+      sel.value = s.active_profile || "";
+    }
+  }
+
+  async function poll() {
+    try {
+      const r = await fetch("state", { cache: "no-store" });
+      if (!r.ok) throw new Error(String(r.status));
+      show(await r.json());
+      failures = 0;
+      document.body.classList.remove("off");
+      if ($("msg").dataset.lost) { $("msg").textContent = ""; delete $("msg").dataset.lost; }
+    } catch (_) {
+      failures += 1;
+      if (failures >= 3) {
+        document.body.classList.add("off");
+        $("msg").textContent = "Can't reach GD Quiet. Is it open, with the phone remote on?";
+        $("msg").dataset.lost = "1";
+      }
+    }
+    setTimeout(poll, document.hidden ? 4000 : 1000);
+  }
+
+  async function act(what, arg) {
+    try {
+      const r = await fetch("do", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ do: what, arg: arg || "" }) });
+      const res = await r.json();
+      $("msg").textContent = res.message || "";
+    } catch (_) {
+      $("msg").textContent = "Couldn't reach GD Quiet.";
+    }
+    setTimeout(() => { if (!$("msg").dataset.lost) $("msg").textContent = ""; }, 3000);
+  }
+
+  $("toggle").addEventListener("click", () => act(last && last.watching ? "pause" : "resume"));
+  $("clip").addEventListener("click", () => act("clip"));
+  $("mute").addEventListener("click", () => act("mute"));
+  $("unmute").addEventListener("click", () => act("unmute"));
+  $("up").addEventListener("click", () => act("threshold", "up"));
+  $("down").addEventListener("click", () => act("threshold", "down"));
+  $("profiles").addEventListener("change", () => { if ($("profiles").value) act("profile", $("profiles").value); });
+  poll();
+</script>
+</body>
+</html>

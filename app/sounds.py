@@ -48,9 +48,34 @@ def _write_chime(path: Path, notes: tuple[float, float], amplitude: float = 0.12
         wav.writeframes(bytes(frames))
 
 
-def play_chime(kind: str) -> None:
-    """Play one of GD Quiet's chimes without waiting. Never Windows' error sound:
-    with SND_NODEFAULT a missing file plays nothing instead of the default beep."""
+SOUND_KINDS = ("best", "mute", "unmute")
+MAX_SOUND_BYTES = 10 * 1024 * 1024
+
+
+def wav_problem(path: Path) -> str:
+    """Why `path` can't be one of GD Quiet's sounds, or "" if it can. Windows plays plain
+    (PCM) .wav files only, so an MP3 renamed to .wav, or a compressed WAV, is refused."""
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return "That file couldn't be opened."
+    if path.suffix.lower() != ".wav":
+        return "Pick a .wav file (Windows plays sounds from .wav files only)."
+    if size > MAX_SOUND_BYTES:
+        return "That sound is too big (10 MB at most): a short clip works best."
+    try:
+        with wave.open(str(path), "rb") as wav:
+            if wav.getnframes() <= 0 or wav.getcomptype() != "NONE":
+                return "That .wav can't be played by Windows (it's empty or compressed)."
+    except (wave.Error, EOFError, OSError):
+        return "That isn't a .wav file Windows can play (try saving it again as 16-bit PCM WAV)."
+    return ""
+
+
+def play_chime(kind: str, custom: Path | None = None) -> None:
+    """Play one of GD Quiet's chimes, or the player's own sound for it (`custom`, already
+    checked), without waiting. Never Windows' error sound: with SND_NODEFAULT a missing
+    file plays nothing instead of the default beep."""
     notes = _CHIMES.get(kind)
     if notes is None or os.environ.get("GDQUIET_NO_SOUNDS"):
         return   # (the tests: no sounds on the developer's PC)
@@ -58,9 +83,12 @@ def play_chime(kind: str) -> None:
         import tempfile
         import winsound
 
-        path = Path(tempfile.gettempdir()) / f"gdquiet_chime_{kind}.wav"
-        if not path.is_file():
-            _write_chime(path, notes)
+        if custom is not None and custom.is_file():
+            path = custom
+        else:
+            path = Path(tempfile.gettempdir()) / f"gdquiet_chime_{kind}.wav"
+            if not path.is_file():
+                _write_chime(path, notes)
         winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
     except Exception:
         pass

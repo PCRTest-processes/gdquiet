@@ -28,5 +28,7 @@ jobs:
           cache: pip
           cache-dependency-path: app/requirements.txt
       - run: pip install -r app/requirements.txt
+      # The page tests (tests/test_page_smoke.py) run the page in jsdom: Node's own package.
+      - run: npm ci --prefix tests/page
       - name: Tests
         run: python -m unittest discover -s tests

@@ -57,7 +57,7 @@ class LookTests(unittest.TestCase):
         self.assertIn('>${armed ? "Click again to remove" : "Remove level"}</button>', JS)
 
     def test_settings_save_themselves(self) -> None:
-        self.assertEqual(len(re.findall(r'class="apply-state" data-state-for="', HTML)), 13)
+        self.assertEqual(len(re.findall(r'class="apply-state" data-state-for="', HTML)), 14)   # (14: Phone remote's port)
         self.assertNotIn('class="apply" data-apply-key=', HTML)
         self.assertIn('inp.addEventListener("change"', JS)
         self.assertIn('if (e.key === "Enter") inp.blur();', JS)

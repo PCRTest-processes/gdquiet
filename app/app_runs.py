@@ -86,7 +86,7 @@ class RunsMixin(AppPart):
         log().info("Alert: %s", text)
         self._raise_alert(text)
         if beep:
-            play_chime("best")
+            play_chime("best", self._custom_sound("best"))
 
     def _raise_alert(self, text: str) -> None:
         with self.cfg_lock:
