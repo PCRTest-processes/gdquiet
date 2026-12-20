@@ -1,6 +1,8 @@
 #ifndef MyAppVersion
   #define MyAppVersion "3.1.0"
 #endif
+; The file version needs numbers only: 8.3.7 (a "-beta" part is left off).
+#define MyAppNumVersion Copy(MyAppVersion, 1, Pos("-", MyAppVersion + "-") - 1)
 
 [Setup]
 AppId={{D9C6E4A2-8F3B-4A9E-B1F2-9B83C745D109}
@@ -8,6 +10,19 @@ AppName=GD Quiet
 AppVersion={#MyAppVersion}
 AppVerName=GD Quiet {#MyAppVersion}
 AppPublisher=GD Quiet
+; Shown in Windows' Installed apps (Support link, Update link) and the Setup file's details.
+AppPublisherURL=https://plugtopower.com/gdquiet
+AppSupportURL=https://plugtopower.com/gdquiet
+AppUpdatesURL=https://plugtopower.com/gdquiet
+VersionInfoProductName=GD Quiet
+VersionInfoDescription=GD Quiet Setup
+VersionInfoCompany=GD Quiet
+VersionInfoVersion={#MyAppNumVersion}
+; GD Quiet is a 64-bit Windows 10/11 app (WebView2 window, Windows OCR): say so up front
+; instead of installing something that can't run.
+MinVersion=10.0
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 DefaultDirName={autopf}\GD Quiet
 DefaultGroupName=GD Quiet
 PrivilegesRequired=lowest
@@ -32,6 +47,8 @@ Compression=lzma2/max
 SolidCompression=yes
 OutputDir=..\dist
 OutputBaseFilename=GDQuiet-Setup
+; Setup writes a log to %TEMP% (Setup Log *.txt): for a bug report when installing fails.
+SetupLogging=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -69,3 +86,35 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\GDQuiet.exe"; Description: "{cm:LaunchProgram,GD Quiet}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// GD Quiet's window is Microsoft Edge WebView2. Windows 11 always has it, and almost every
+// Windows 10 PC does (Edge installs it), but a PC without it can't show GD Quiet at all:
+// say so, and offer Microsoft's download page, instead of GD Quiet just not opening.
+const
+  WebView2Client = 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+function WebView2At(RootKey: Integer): Boolean;
+var
+  Version: String;
+begin
+  Result := RegQueryStringValue(RootKey, WebView2Client, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0');
+end;
+
+function WebView2Installed(): Boolean;
+begin
+  Result := WebView2At(HKLM32) or WebView2At(HKLM) or WebView2At(HKCU);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ErrorCode: Integer;
+begin
+  if (CurStep = ssPostInstall) and (not WizardSilent) and (not WebView2Installed()) then
+  begin
+    if MsgBox('GD Quiet needs Microsoft Edge WebView2 Runtime to show its window, and this PC doesn''t have it yet (Windows 11 always does).' + #13#10#13#10 +
+              'Open Microsoft''s download page now? Install the "Evergreen Bootstrapper", then open GD Quiet.',
+              mbConfirmation, MB_YESNO) = IDYES then
+      ShellExec('open', 'https://developer.microsoft.com/microsoft-edge/webview2/', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+  end;
+end;

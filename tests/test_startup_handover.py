@@ -203,6 +203,34 @@ class ReadyTitleTests(unittest.TestCase):
             done()
 
 
+class InFrontTests(unittest.TestCase):
+    """GD Quiet's window comes to the front when it's ready (it opened behind the windows
+    that were open before the launcher), unless it starts minimized on purpose."""
+
+    def ready(self, minimized: bool) -> list[str]:
+        web_ui, app, done = make_app()
+        calls: list[str] = []
+        try:
+            window = MagicMock()
+            window.show.side_effect = lambda: calls.append("show")
+            window.minimize.side_effect = lambda: calls.append("minimize")
+            app.window = window
+            app._ui_ready = False
+            app._show_on_ready, app._minimize_on_ready = True, minimized
+            with patch.object(app, "_bring_to_front", lambda: calls.append("front") or True):
+                app.ui_ready()
+        finally:
+            app.window = None
+            done()
+        return calls
+
+    def test_brought_to_the_front_once_shown(self) -> None:
+        self.assertEqual(self.ready(minimized=False), ["show", "front"])
+
+    def test_left_minimized_when_it_starts_minimized(self) -> None:
+        self.assertEqual(self.ready(minimized=True), ["show", "minimize"])
+
+
 class StartupOrderTests(unittest.TestCase):
     def test_a_reading_as_soon_as_the_watcher_starts_is_handled(self) -> None:
         """The watcher (and the OBS overlay) started before the run tracker and its
