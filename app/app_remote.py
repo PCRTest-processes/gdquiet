@@ -41,7 +41,7 @@ class RemoteMixin(AppPart):
         out = dict(self._deck_status())
         with self.cfg_lock:
             cfg = dict(self.cfg)
-        out["threshold"] = cfg.get("mute_at_percent")
+        out["threshold"] = self._current_mute_pct()   # (the playing level's own %, when it has one)
         setups = self._setups_state(cfg)
         out["profiles"] = [{"id": p["id"], "name": p["name"]} for p in setups["profiles"]] if setups["enabled"] else []
         out["active_profile"] = setups["active"]

@@ -87,7 +87,10 @@ def level_activity(name: str, best: float | None, attempts: int | None, since: i
         bits.append("Beaten" if best >= 100 else f"Best {best:g}%")
     if attempts:
         bits.append(f"{attempts:,} attempt{'s' if attempts != 1 else ''}")
-    activity: dict[str, Any] = {"details": (name or "A level")[:128], "instance": False}
+    name = (name or "").strip()
+    # Discord refuses a status line shorter than 2 characters (a level called "X").
+    details = name if len(name) >= 2 else f"Playing {name}" if name else "A level"
+    activity: dict[str, Any] = {"details": details[:128], "instance": False}
     if bits:
         activity["state"] = " · ".join(bits)[:128]
     if since:

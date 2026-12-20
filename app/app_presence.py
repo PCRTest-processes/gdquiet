@@ -46,6 +46,7 @@ class PresenceMixin(AppPart):
             return None
         key = self._active_level_key
         if not key or not self._in_level_now():
+            self._presence_level = ("", 0)   # (coming back to a level starts its timer again)
             return presence.menu_activity()
         if self._presence_level[0] != key:
             self._presence_level = (key, int(time.time()))

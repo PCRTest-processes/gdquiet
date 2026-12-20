@@ -194,11 +194,14 @@ function backupBind() {
 let snapSig = "";
 let snapArmed = "";
 let snapRows = [];
+// What the last Restore said (an error, or "close and open GD Quiet again"): kept here so the
+// page's next refresh doesn't wipe it before it can be read.
+let snapNote = "";
 
 function renderSnapshots(state) {
   const info = state.snapshots || {};
   $("snap-box").hidden = !info.enabled && !info.count;
-  const msg = info.message && info.message.text ? info.message.text : "";
+  const msg = snapNote || (info.message && info.message.text ? info.message.text : "");
   if ($("snap-msg").textContent !== msg) $("snap-msg").textContent = msg;
   // The list is read from the files only when it changes (a new day's snapshot).
   const sig = `${info.count}|${info.newest}`;
@@ -243,8 +246,11 @@ function snapshotsBind() {
     }
     snapArmed = "";
     b.disabled = true;
+    snapNote = "";
     const res = await api().restore_snapshot(name);
-    if (res && !res.ok) $("snap-msg").textContent = res.error || "Couldn't restore it.";
-    else if (res && !res.restarting) $("snap-msg").textContent = "Close GD Quiet and open it again to finish restoring.";
+    if (res && !res.ok) snapNote = res.error || "Couldn't restore it.";
+    else if (res && !res.restarting) snapNote = "Close GD Quiet and open it again to finish restoring.";
+    $("snap-msg").textContent = snapNote;
+    if (res && !res.ok) snapLoad();   // (it may be gone: the list catches up)
   });
 }

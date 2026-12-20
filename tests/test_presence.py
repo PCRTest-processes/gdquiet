@@ -57,6 +57,9 @@ class PresenceTextTests(unittest.TestCase):
         self.assertEqual(presence.level_activity("Stereo Madness", 100.0, 1, None)["state"], "Beaten · 1 attempt")
         self.assertNotIn("state", presence.level_activity("New level", 0.0, 0, None))
         self.assertEqual(presence.menu_activity()["details"], "In the menus")
+        # Discord refuses a status line under 2 characters.
+        self.assertEqual(presence.level_activity("X", None, None, None)["details"], "Playing X")
+        self.assertEqual(presence.level_activity("", None, None, None)["details"], "A level")
 
 
 class PresenceClientTests(unittest.TestCase):
@@ -129,6 +132,19 @@ class PresenceAppTests(unittest.TestCase):
         with patch.object(self.app, "_game_open", return_value=False):
             self.app._presence_tick(now=1017.0)              # cleared at once (no waiting to show nothing)
         self.assertEqual(self.sent[-1], "closed")
+
+    def test_the_levels_timer_starts_again_after_the_menus(self) -> None:
+        self.app.cfg["discord_presence"] = True
+        self.app._active_level_key, self.app._active_level_name = "id:1", "Bloodbath (1)"
+        with patch.object(self.app, "_game_open", return_value=True), \
+                patch.object(presence.time if hasattr(presence, "time") else __import__("time"), "time", return_value=1000.0):
+            with patch.object(self.app, "_in_level_now", return_value=True), patch("app_presence.time.time", return_value=1000.0):
+                first = self.app._presence_wanted()["timestamps"]["start"]
+            with patch.object(self.app, "_in_level_now", return_value=False):
+                self.app._presence_wanted()                       # the menus
+            with patch.object(self.app, "_in_level_now", return_value=True), patch("app_presence.time.time", return_value=5000.0):
+                again = self.app._presence_wanted()["timestamps"]["start"]
+        self.assertEqual((first, again), (1000, 5000))
 
 
 if __name__ == "__main__":

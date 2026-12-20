@@ -31,6 +31,11 @@ FORMAT = "gdquiet-backup"
 VERSION = 1
 EXTENSION = ".gdqbackup"
 PENDING = "restore-pending.gdqbackup"
+# A snapshot restore (app_snapshots.py): its levels win over the account's copy at the next
+# sync. PENDING_LEVELS_WIN goes with the pending backup; once applied it becomes
+# level_sync.RESTORED_WINS_FLAG (the same name, kept here so this file imports nothing).
+PENDING_LEVELS_WIN = "restore-pending.levels-win"
+RESTORED_WINS_FLAG = "level_sync_restored_wins.flag"
 KEEP_SAFETY_COPIES = 3
 
 JSON_FILES = ("runs.json", "deaths.json", "performance.json")
@@ -267,17 +272,24 @@ def _json_member(z: zipfile.ZipFile, name: str) -> Any:
         return None
 
 
-def stage_restore(path: Path, data_dir: Path) -> dict[str, Any]:
-    """Check the backup and put it aside to be applied when GD Quiet next starts."""
+def stage_restore(path: Path, data_dir: Path, levels_win: bool = False) -> dict[str, Any]:
+    """Check the backup and put it aside to be applied when GD Quiet next starts.
+    `levels_win`: its levels win over the account's copy at the next level sync."""
     info = read_backup(path)
     target = data_dir / PENDING
     part = target.with_name(target.name + ".part")
     shutil.copyfile(path, part)
     part.replace(target)
+    flag = data_dir / PENDING_LEVELS_WIN
+    if levels_win:
+        flag.write_text("1", encoding="utf-8")
+    else:
+        flag.unlink(missing_ok=True)
     return info
 
 
 def cancel_restore(data_dir: Path) -> bool:
+    (data_dir / PENDING_LEVELS_WIN).unlink(missing_ok=True)
     try:
         (data_dir / PENDING).unlink()
         return True
@@ -345,6 +357,11 @@ def apply_pending_restore(data_dir: Path, log: Callable[[str], None] = lambda _m
     # only in the backup are added, nothing is deleted).
     for state in data_dir.glob("level_sync_*.json"):
         state.unlink(missing_ok=True)
+    # A snapshot of this PC: its levels win at that first sync instead (they were what the
+    # player had; the account may hold the very change being undone).
+    wins = data_dir / PENDING_LEVELS_WIN
+    if wins.is_file():
+        wins.replace(data_dir / RESTORED_WINS_FLAG)
     pending.unlink(missing_ok=True)
     _prune_safety_copies(data_dir)
     log(f"Backup imported; the files it replaced are in {safety.name}")

@@ -71,10 +71,30 @@ class ServerTests(unittest.TestCase):
             urllib.request.urlopen(bad, timeout=5)
         self.assertEqual(err.exception.code, 400)                     # too big: refused
 
-    def test_guessing_the_key_gets_shut_out(self) -> None:
+    def test_guessing_the_key_gets_shut_out_but_the_right_key_still_works(self) -> None:
         for _ in range(remote.BAD_KEY_LIMIT):
             self.get("/r/guess/")
-        self.assertEqual(self.get(f"/r/{self.KEY}/")[0], 429)        # even the right key, for a while
+        self.assertEqual(self.get("/r/another-guess/")[0], 429)       # wrong keys: shut out for a while
+        self.assertEqual(self.get(f"/r/{self.KEY}/state")[0], 200)    # the real phone isn't
+
+    def test_a_phones_own_icon_requests_never_count(self) -> None:
+        # iPhones ask for these on every load: they shut the real phone out after a few reloads.
+        for _ in range(remote.BAD_KEY_LIMIT * 2):
+            for path in ("/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):
+                self.assertEqual(self.get(path)[0], 404)
+        self.assertEqual(self.get("/r/one-wrong-guess/")[0], 404)     # not 429: none of those counted
+
+    def test_a_port_in_use_is_skipped_not_shared(self) -> None:
+        import socket
+
+        taken = socket.socket()
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        self.addCleanup(taken.close)
+        port = taken.getsockname()[1]
+        other = remote.RemoteServer(lambda: self.KEY, dict, lambda w, a: (True, ""), "")
+        self.addCleanup(other.stop)
+        self.assertNotEqual(other.start(port=port, tries=5), port)
 
     def test_outside_addresses_are_refused(self) -> None:
         with patch.object(remote, "lan_allowed", return_value=False):
@@ -115,9 +135,39 @@ class RemoteAppTests(unittest.TestCase):
         self.assertIn("threshold", status)
         self.assertEqual(status["profiles"], [])
 
-    def test_kept_on_this_pc(self) -> None:
+    def test_kept_on_this_pc_and_hidden_on_the_developer_page(self) -> None:
         for key in ("remote_enabled", "remote_token", "remote_port"):
             self.assertIn(key, backup.THIS_PC_KEYS)
+        import app_dev
+
+        self.app.cfg["remote_token"] = "s3cret-phone-key-value"
+        self.assertNotIn("s3cret-phone-key-value", app_dev.dev_settings_text(dict(self.app.cfg)))
+
+    def test_the_mute_pct_is_the_levels_own_when_it_has_one(self) -> None:
+        cfg = self.app.cfg
+        cfg.update({"level_label_enabled": True, "level_overall_mute": False, "mute_at_percent": 50.0,
+                    "level_profiles": {"id:1": {"name": "Bloodbath", "level_id": "1", "enabled": True, "mute_at_percent": 80.0}}})
+        self.app._active_level_key, self.app._active_level_name = "id:1", "Bloodbath (1)"
+        self.assertEqual(self.app._remote_status()["threshold"], 80.0)
+        with patch.object(self.app, "set_threshold") as set_pct:
+            self.app._deck_do("threshold", "up")
+        import app_deck
+
+        self.assertEqual(set_pct.call_args.args[0], 80.0 + app_deck.THRESHOLD_STEP)   # from the level's 80, not the overall 50
+
+    def test_a_new_port_restarts_it_even_after_it_failed(self) -> None:
+        self.app.cfg["remote_enabled"], self.app.cfg["remote_token"] = True, "k" * 32
+        with patch.object(self.app, "_start_remote") as start, patch.object(self.app, "_stop_remote"):
+            self.api.set_setting("remote_port", 19100)
+        start.assert_called_once()
+
+    def test_reset_all_settings_stops_it(self) -> None:
+        with patch.object(sys.modules["remote"], "lan_addresses", return_value=[]):
+            self.api.set_setting("remote_enabled", True)
+        self.assertTrue(self.app._remote_server.running)
+        self.app.cfg["remote_enabled"] = False                      # (what a reset leaves)
+        self.app._apply_after_settings_change()
+        self.assertFalse(self.app._remote_server.running)
 
 
 if __name__ == "__main__":

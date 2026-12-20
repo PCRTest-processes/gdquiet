@@ -1279,8 +1279,8 @@ class GDQuietWebApp(
             self._refresh_windows()
         elif key == "rules_enabled" and not value:
             self._rules_clear_attempt()   # a rule's mute for this attempt ends with the switch
-        elif key == "remote_port" and self._remote_server is not None and self._remote_server.running:
-            self._stop_remote()   # (on the new port)
+        elif key == "remote_port" and self.cfg.get("remote_enabled", False):
+            self._stop_remote()   # (on the new port: also when it couldn't start on the old one)
             self._start_remote()
         elif key == "auto_snapshots" and value:
             self.snapshot_now()   # today's straight away
@@ -1645,6 +1645,12 @@ class GDQuietWebApp(
         self._apply_window_preferences()
         self._apply_watch_toggle_hotkey()
         self._apply_mute_here_hotkey()
+        with self.cfg_lock:
+            remote_on = bool(self.cfg.get("remote_enabled", False)) and bool(self.cfg.get("remote_token"))
+        if remote_on:
+            self._start_remote()
+        else:
+            self._stop_remote()   # (a reset turned it off: stop listening on the network)
         self._refresh_windows()
         self._refresh_target_windows()
 
