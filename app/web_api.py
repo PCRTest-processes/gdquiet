@@ -64,6 +64,9 @@ class WebApi:
     def new_remote_link(self) -> dict[str, Any]:
         return self._app.new_remote_link()
 
+    def get_remote_qr(self, link: Any = "") -> dict[str, Any]:
+        return self._app.get_remote_qr(link)
+
     def get_snapshots(self) -> dict[str, Any]:
         return self._app.get_snapshots()
 

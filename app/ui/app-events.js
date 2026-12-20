@@ -710,8 +710,14 @@ function bindEvents() {
   });
   $("savefile-read-btn").addEventListener("click", () => mutate((a) => a.read_save_file_now()));
   $("remote-new").addEventListener("click", () => mutate((a) => a.new_remote_link()));
+  $("remote-links").addEventListener("click", (e) => {
+    const c = e.target.closest("code[data-link]");
+    if (!c || c.dataset.link === remoteQrLink) return;
+    remoteQrLink = c.dataset.link;
+    if (latestState) renderRemote(latestState);
+  });
   $("remote-copy").addEventListener("click", async () => {
-    const link = ((latestState && latestState.remote && latestState.remote.links) || [])[0];
+    const link = remoteQrLink || ((latestState && latestState.remote && latestState.remote.links) || [])[0];
     if (link && api() && api().copy_text) {
       await api().copy_text(link);
       flashSaved();

@@ -13,6 +13,7 @@ import secrets
 import time
 from typing import Any
 
+import qr
 import remote
 from app_helpers import AppPart
 from common import _resource_path
@@ -25,6 +26,7 @@ class RemoteMixin(AppPart):
     _remote_server: remote.RemoteServer | None = None
     _remote_error = ""
     _remote_addrs: tuple[float, list[str]] = (0.0, [])   # (looked up at, this PC's addresses)
+    _remote_qr: tuple[str, str] = ("", "")                 # (link, its QR code's SVG)
 
     def _remote_key(self) -> str:
         with self.cfg_lock:
@@ -36,6 +38,12 @@ class RemoteMixin(AppPart):
         except OSError:
             return "<!doctype html><title>GD Quiet</title><p>The remote page is missing from this GD Quiet.</p>"
 
+    def _remote_logo(self) -> bytes:
+        try:
+            return _resource_path("ui/logo.png").read_bytes()
+        except OSError:
+            return b""
+
     def _remote_status(self) -> dict[str, Any]:
         """What the phone shows (the Stream Deck status, plus the setup profiles)."""
         out = dict(self._deck_status())
@@ -45,6 +53,7 @@ class RemoteMixin(AppPart):
         setups = self._setups_state(cfg)
         out["profiles"] = [{"id": p["id"], "name": p["name"]} for p in setups["profiles"]] if setups["enabled"] else []
         out["active_profile"] = setups["active"]
+        out["theme"] = cfg.get("theme") if cfg.get("theme") in ("dark", "light", "system") else "dark"
         return out
 
     def _remote_do(self, action: str, arg: str) -> tuple[bool, str]:
@@ -65,7 +74,7 @@ class RemoteMixin(AppPart):
     def _start_remote(self) -> bool:
         if self._remote_server is None:
             self._remote_server = remote.RemoteServer(self._remote_key, self._remote_status, self._remote_do,
-                                                      self._remote_page())
+                                                      self._remote_page(), self._remote_logo())
         if self._remote_server.running:
             return True
         with self.cfg_lock:
@@ -104,6 +113,19 @@ class RemoteMixin(AppPart):
             self.cfg["remote_token"] = secrets.token_urlsafe(24)
         self._save_cfg()
         return self.get_state()
+
+    def get_remote_qr(self, link: Any = "") -> dict[str, Any]:
+        """The QR code of one of the links shown (the first unless another is asked for),
+        made on this PC: the link's key never leaves it."""
+        with self.cfg_lock:
+            cfg = dict(self.cfg)
+        links = self._remote_state(cfg)["links"]
+        want = link if isinstance(link, str) and link in links else (links[0] if links else "")
+        if not want:
+            return {"link": "", "svg": ""}
+        if self._remote_qr[0] != want:
+            self._remote_qr = (want, qr.svg(want))
+        return {"link": want, "svg": self._remote_qr[1]}
 
     def _remote_state(self, cfg: dict[str, Any]) -> dict[str, Any]:
         server = self._remote_server

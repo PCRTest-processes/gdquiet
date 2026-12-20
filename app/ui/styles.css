@@ -1727,3 +1727,10 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .remote-links{display:flex;flex-direction:column;gap:4px}
 .remote-links code{font-size:12px;padding:4px 6px;background:var(--sunken);border:1px solid var(--line);border-radius:2px;word-break:break-all;user-select:all}
 .remote-err{color:var(--amber)}
+.remote-qr-row{display:flex;align-items:center;gap:12px}
+.remote-qr-row[hidden]{display:none}
+/* (Always dark on white, in both themes: phone cameras read that best.) */
+.remote-qr{flex:none;width:148px;height:148px;background:#fff;border:1px solid var(--line);border-radius:2px}
+.remote-qr svg{display:block;width:100%;height:100%}
+.remote-links code.on{border-color:var(--accent);color:var(--accent-ink)}
+.remote-links:has(code + code) code{cursor:pointer}
