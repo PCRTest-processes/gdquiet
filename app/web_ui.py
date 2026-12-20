@@ -153,6 +153,7 @@ from app_languages import LanguagesMixin
 from app_savefile import STATS_SOURCES, SaveFileMixin
 from app_setups import SetupsMixin
 from app_clip_post import ClipPostMixin
+from app_owner import OwnerMixin
 import languages
 from web_api import WebApi  # noqa: F401 (web_ui.WebApi: tests and run_web_app)
 from app_controls import ControlsMixin
@@ -212,7 +213,7 @@ class GDQuietWebApp(
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
     DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin, HeadphonesMixin,
-    LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin,
+    LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -1001,6 +1002,7 @@ class GDQuietWebApp(
             "save_file": self._save_file_state(cfg_copy),
             "setups": self._setups_state(cfg_copy),
             "clip_post": self._clip_post_state(cfg_copy),
+            "owner": self._is_owner(),   # (Settings > Creator tools shows)
             "backup": self._backup_state(),
             "pending_update": pending_upd,
             "show_update_banner": show_banner,
