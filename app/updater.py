@@ -18,13 +18,12 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.3.6"
+APP_VERSION = "8.3.7"
 PATCH_NOTES = """
-- A setup guide when GD Quiet is first installed: Geometry Dash's settings, the apps to quiet, when to mute, and a test that it reads your %. Updating never shows it; Settings > Troubleshooting > Setup guide shows it again
-- Best % and attempts can come from Geometry Dash's save file (Settings > Where GD Quiet reads from), only ever read. "Add my levels from it" puts every level you've played on the Levels tab
-- Setup profiles (off until you turn them on in Settings): save how GD Quiet is set under a name like Streaming or Practice, and switch in one click there or at the top of the Overview
-- Post clips in Discord (OBS tab, off by default): each auto-clip goes to the channel of the Rules tab's webhook link, up to Discord's 10 MB. Posts can't ping anyone
-- Only English comes with GD Quiet now; the language you pick is downloaded the first time you pick it. Using Spanish or Portuguese? It shows in English for a moment after this update while it downloads
+- Opening GD Quiet: the updater's bar shows the real steps. With no update it's just opening, from 0 to 100% (it started at 88%); with an update it's downloading, installing, then opening. 100% is when GD Quiet's window appears
+- GD Quiet's window comes to the front when it opens (it could end up behind your other windows after the updater)
+- The installer checks for 64-bit Windows 10 or 11, and says (with Microsoft's download page) when Microsoft Edge WebView2, which GD Quiet's window needs, is missing. Windows' Installed apps links to GD Quiet's website
+- This update downloads the whole app once (about 70 MB), because it brings the new updater
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
