@@ -47,6 +47,13 @@ class VersionTests(unittest.TestCase):
         rb.check_versions("8.3.9", "8.4.0-beta.1")
         rb.check_versions("8.4.0", "8.5.0-beta.1")
 
+    def test_a_betas_count_rolls_over_too(self) -> None:
+        with self.assertRaises(rb.ReleaseError) as err:
+            rb.check_versions("8.3.8", "8.4.0-beta.10")
+        self.assertIn("8.5.0-beta.1", str(err.exception))
+        rb.check_versions("8.3.8", "8.4.0-beta.9")
+        rb.check_versions("8.3.8", "8.5.0-beta.1")
+
     def test_newer(self) -> None:
         self.assertTrue(rb.newer("8.4.0-beta.10", "8.4.0-beta.9"))
         self.assertTrue(rb.newer("8.4.0", "8.4.0-beta.9"))

@@ -62,7 +62,10 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   When the last one would, bump the middle one instead and reset the last to 0
   (after 8.3.9 comes 8.4.0, not 8.3.10). When the middle one would, bump the first
   one instead and reset the middle to 0 (after 6.9.x comes 7.0.0, not 6.10.0).
-  `scripts/release_both.py` refuses a version that breaks this.
+  A beta's count rolls over the same way: after -beta.9, the next beta moves the
+  version's middle number up and starts again at beta.1 (after 8.4.0-beta.9 comes
+  8.5.0-beta.1, not 8.4.0-beta.10). `scripts/release_both.py` refuses a version that
+  breaks any of this.
 - Shortcuts: "P-C" means commit and push the changes. "PCR" means commit,
   push, and make a new release the same way as previous releases.
 - Stable and beta: the beta is the stable version plus the beta feature (right

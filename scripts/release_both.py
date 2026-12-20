@@ -7,7 +7,8 @@ Then this:
 
 1. Checks the versions: stable has no "-", the beta does, the beta is newer than the
    stable (or launchers would move beta users onto the stable), the middle and last
-   numbers stay under 10, neither tag exists yet, and the working tree is clean.
+   numbers and the beta's count stay under 10, neither tag exists yet, and the working
+   tree is clean.
 2. Runs each branch's tests the way the release build does (the version written in
    first, from a copy of the committed files).
 3. Tags and pushes the stable version, and waits until its release is out with the
@@ -92,6 +93,10 @@ def check_versions(stable: str, beta: str) -> None:
             raise ReleaseError(f"{version}: the middle number never reaches 10 (bump the first one instead)")
         if last >= 10:
             raise ReleaseError(f"{version}: the last number never reaches 10 (bump the middle one instead)")
+    count = re.search(r"(\d+)$", pb)
+    if count and int(count[1]) >= 10:
+        raise ReleaseError(f"{beta}: a beta's count never reaches 10 (after -beta.9, move the middle number up and "
+                           "start again at beta.1: 8.4.0-beta.9 is followed by 8.5.0-beta.1)")
     if not newer(beta, stable):
         raise ReleaseError(f"The beta {beta} has to be newer than the stable {stable}, "
                            "or launchers move beta users onto the stable version")
