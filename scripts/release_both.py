@@ -6,8 +6,8 @@ Each branch's app/updater.py must already say its version and patch notes (commi
 Then this:
 
 1. Checks the versions: stable has no "-", the beta does, the beta is newer than the
-   stable (or launchers would move beta users onto the stable), the middle number stays
-   under 10, neither tag exists yet, and the working tree is clean.
+   stable (or launchers would move beta users onto the stable), the middle and last
+   numbers stay under 10, neither tag exists yet, and the working tree is clean.
 2. Runs each branch's tests the way the release build does (the version written in
    first, from a copy of the committed files).
 3. Tags and pushes the stable version, and waits until its release is out with the
@@ -87,9 +87,11 @@ def check_versions(stable: str, beta: str) -> None:
         raise ReleaseError(f"The stable version {stable} can't have a '-' part")
     if pb is None:
         raise ReleaseError(f"The beta version {beta} needs a '-' part (like -beta.4)")
-    for version, (_major, middle, _patch) in ((stable, ns), (beta, nb)):
+    for version, (_major, middle, last) in ((stable, ns), (beta, nb)):
         if middle >= 10:
             raise ReleaseError(f"{version}: the middle number never reaches 10 (bump the first one instead)")
+        if last >= 10:
+            raise ReleaseError(f"{version}: the last number never reaches 10 (bump the middle one instead)")
     if not newer(beta, stable):
         raise ReleaseError(f"The beta {beta} has to be newer than the stable {stable}, "
                            "or launchers move beta users onto the stable version")
