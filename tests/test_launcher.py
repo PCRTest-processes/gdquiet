@@ -131,14 +131,16 @@ class InstallTests(unittest.TestCase):
                   "size": len(data)}
         at_launch = []
         updater = L.Updater(self.base, self.base / "bundled",
-                            launch=lambda: at_launch.append((updater.fraction, updater.status, L.read_version(self.base / "app"))))
+                            launch=lambda: at_launch.append((updater.step, updater.status, L.read_version(self.base / "app"))))
         with patch.object(L, "fetch_releases", return_value=[]), patch.object(L, "pick_release", return_value=update):
             updater.run()
         # Opened once, updated, with the bar not yet full: 100% is when GD Quiet's window shows.
-        self.assertEqual(at_launch, [(L.OPEN_START, "Opening GD Quiet", "6.0.1")])
+        self.assertEqual(at_launch, [("open", "Opening GD Quiet", "6.0.1")])
+        self.assertIs(updater.plan, L.UPDATE_PLAN)
         self.assertTrue(updater.launched and updater.downloading and not updater.failed)
 
-    def test_bar_fills_while_gd_quiet_starts_and_is_full_once_it_opens(self) -> None:
+    def test_with_no_update_the_bar_is_only_opening_from_0_to_100(self) -> None:
+        # It started at 88% before (the share opening had after a download): it looked random.
         make_app(self.base / "app", "6.0.0")
         updater = L.Updater(self.base, self.base / "bundled", check=False, launch=lambda: None)
         updater.shown = True
@@ -146,11 +148,11 @@ class InstallTests(unittest.TestCase):
         seen = []
 
         def opens(_proc, timeout_s=0):
-            start = updater.opening_since
-            assert start is not None
+            start = updater.step_since
             seen.append(updater.display_fraction(now=start))
-            seen.append(updater.display_fraction(now=start + 2.0))
+            seen.append(updater.display_fraction(now=start + 4.0))
             seen.append(updater.display_fraction(now=start + 60.0))
+            self.assertTrue(updater.showing_percent())
             return True
 
         saved = []
@@ -160,11 +162,36 @@ class InstallTests(unittest.TestCase):
             patch.object(L, "save_open_time", lambda base, secs: saved.append(secs)),
         ):
             updater.run()
-        self.assertAlmostEqual(seen[0], L.OPEN_START)
-        self.assertTrue(L.OPEN_START < seen[1] < 0.99)
-        self.assertEqual(seen[2], 0.99)              # never 100% before the window is there
+        self.assertIs(updater.plan, L.OPEN_ONLY_PLAN)
+        self.assertEqual(seen[0], 0.0)
+        self.assertAlmostEqual(seen[1], L.TIMED_AT_USUAL, places=3)   # at the usual opening time
+        self.assertEqual(seen[2], L.TIMED_CAP)                         # never 100% before the window is there
         self.assertEqual(updater.display_fraction(), 1.0)
         self.assertEqual(len(saved), 1)   # how long it took is remembered for next time
+
+    def test_with_an_update_each_step_carries_on_from_the_last(self) -> None:
+        updater = L.Updater(self.base, self.base / "bundled")
+        updater.plan = L.UPDATE_PLAN
+        self.assertFalse(updater.showing_percent())          # checking: no % yet
+        reads = [updater.display_fraction()]
+        updater._go("download")
+        for done in (0, 25, 50, 100):
+            updater._progress(done, 100)
+            reads.append(updater.display_fraction())
+        self.assertIn("Downloading: ", updater.detail)
+        updater._unpacking()
+        t0 = updater.step_since
+        reads += [updater.display_fraction(now=t0), updater.display_fraction(now=t0 + 2), updater.display_fraction(now=t0 + 99)]
+        updater._go("open")
+        t1 = updater.step_since
+        reads += [updater.display_fraction(now=t1), updater.display_fraction(now=t1 + 99)]
+        updater._go("done")
+        reads.append(updater.display_fraction())
+        self.assertEqual(reads, sorted(reads), reads)          # never backwards, no jumps down
+        self.assertEqual(reads[4], 0.75)                       # downloaded: 75%
+        self.assertEqual(reads[5], 0.75)                       # installing starts there (it jumped to 86% before)
+        self.assertLess(reads[7], 0.85)                        # and stays within its share
+        self.assertEqual(reads[-1], 1.0)
 
     def test_bar_never_dips_back_at_the_end(self) -> None:
         # The window reads display_fraction() from another thread at any moment,
@@ -177,12 +204,11 @@ class InstallTests(unittest.TestCase):
 
         def spy(obj, name, value):
             original(obj, name, value)
-            if obj is updater and name in ("fraction", "opening_since") and updater.launched:
+            if obj is updater and name == "step_state" and updater.launched:
                 reads.append(updater.display_fraction())
 
         def opened_after_a_while(_proc, timeout_s=0):
-            assert updater.opening_since is not None
-            updater.opening_since -= 10.0      # GD Quiet took 10 s: the bar is near 99%
+            updater.step_since -= 10.0      # GD Quiet took 10 s: the bar is near its cap
             return True
 
         with (
@@ -193,7 +219,56 @@ class InstallTests(unittest.TestCase):
         ):
             updater.run()
         self.assertEqual(reads[-1], 1.0)
-        self.assertEqual(reads, sorted(reads), reads)   # never backwards (it used to dip to 88%)
+        self.assertEqual(reads, sorted(reads), reads)
+
+    def test_how_long_installing_took_is_remembered(self) -> None:
+        make_app(self.base / "app", "6.0.0")
+        data = app_zip("6.0.1")
+        update = {"version": "6.0.1", "url": self._serve(data), "sha256": hashlib.sha256(data).hexdigest(),
+                  "size": len(data)}
+        saved = []
+        updater = L.Updater(self.base, self.base / "bundled", launch=lambda: None)
+        with patch.object(L, "fetch_releases", return_value=[]), patch.object(L, "pick_release", return_value=update), \
+                patch.object(L, "save_seconds", lambda base, name, default, secs: saved.append(name)):
+            updater.run()
+        self.assertEqual(saved, [L.INSTALL_TIME_FILE])
+        self.assertEqual(L.read_seconds(self.base, L.INSTALL_TIME_FILE, 4.0), 4.0)   # nothing saved yet: the usual
+
+    def test_gd_quiet_is_let_forward_and_brought_to_the_front(self) -> None:
+        make_app(self.base / "app", "6.0.0")
+        order = []
+        updater = L.Updater(self.base, self.base / "bundled", check=False, launch=lambda: order.append("launch"))
+        updater.shown = True
+        with (
+            patch.object(L, "let_app_come_forward", lambda: order.append("allowed")),
+            patch.object(L, "app_window", return_value=4242),
+            patch.object(L, "bring_to_front", lambda hwnd: order.append(("front", hwnd))),
+            patch.object(L.time, "sleep"),
+            patch.object(L, "save_open_time"),
+        ):
+            updater.run()
+        self.assertEqual(order, ["allowed", "launch", ("front", 4242)])   # allowed before it starts
+
+    def test_a_minimized_window_is_left_minimized(self) -> None:
+        class User32:
+            def __init__(self, iconic):
+                self.iconic, self.front = iconic, []
+
+            def IsIconic(self, hwnd):
+                return self.iconic
+
+            def SetForegroundWindow(self, hwnd):
+                self.front.append(hwnd)
+                return 1
+
+        import ctypes
+
+        for iconic, want in ((True, []), (False, [77])):
+            fake = User32(iconic)
+            with patch.object(ctypes.windll, "user32", fake, create=True):
+                L.bring_to_front(77)
+            self.assertEqual(fake.front, want)
+        self.assertFalse(L.bring_to_front(0))
 
     def test_open_time_is_remembered_and_averaged(self) -> None:
         self.assertEqual(L.read_open_time(self.base), L.DEFAULT_OPEN_S)
@@ -421,6 +496,30 @@ class UpdateRestartTests(unittest.TestCase):
                 patch.object(updater.subprocess, "Popen", side_effect=lambda args, **k: started.append(args)):
             updater.restart_through_launcher(Path("C:/GD Quiet/GDQuiet.exe"), 5864)
         self.assertEqual(started[1][1:3], ["--relaunch-after", "5864"])   # not packaged: this process
+
+
+class InstallerScriptTests(unittest.TestCase):
+    """installer/gdquiet.iss: what the permanent Setup checks and says about itself."""
+
+    def setUp(self) -> None:
+        self.iss = (Path(__file__).resolve().parent.parent / "installer" / "gdquiet.iss").read_text(encoding="utf-8")
+
+    def test_windows_10_or_11_64_bit_only(self) -> None:
+        self.assertIn("MinVersion=10.0", self.iss)
+        self.assertIn("ArchitecturesAllowed=x64compatible", self.iss)
+        self.assertIn("ArchitecturesInstallIn64BitMode=x64compatible", self.iss)
+
+    def test_details_logging_and_no_admin(self) -> None:
+        for line in ("VersionInfoProductName=GD Quiet", "VersionInfoDescription=GD Quiet Setup",
+                     "VersionInfoVersion={#MyAppNumVersion}", "AppSupportURL=https://plugtopower.com/gdquiet",
+                     "SetupLogging=yes", "PrivilegesRequired=lowest", "AppMutex=Local\\GDQuiet.SingleInstance"):
+            self.assertIn(line, self.iss)
+        self.assertNotIn("workers.dev", self.iss)
+
+    def test_it_says_when_webview2_is_missing(self) -> None:
+        self.assertIn("{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}", self.iss)   # WebView2 Runtime's client ID
+        self.assertIn("ssPostInstall", self.iss)
+        self.assertIn("not WizardSilent", self.iss)                        # never asks in a silent install
 
 
 class LauncherWindowTests(unittest.TestCase):

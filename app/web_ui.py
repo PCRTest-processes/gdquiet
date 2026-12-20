@@ -556,6 +556,10 @@ class GDQuietWebApp(
                 self.window.show()   # (made hidden: see run_web_app)
                 if getattr(self, "_minimize_on_ready", False):
                     self.window.minimize()
+                else:
+                    # In front: it used to open behind whatever was open before the
+                    # launcher (the launcher had the focus, and gives it to GD Quiet).
+                    self._bring_to_front()
             except Exception:
                 pass
         busy = time.monotonic() - asked
@@ -574,6 +578,20 @@ class GDQuietWebApp(
                 log().warning("The window took %.1f s to open (it didn't respond for %.1f s of that)", took, busy)
             else:
                 log().info("Window ready in %.1f s", took)
+
+    def _bring_to_front(self) -> bool:
+        """Put GD Quiet's window in front of the others (Windows allows it when the
+        launcher said it may, or GD Quiet was just opened by you). True if it moved."""
+        hwnd = self._own_window()
+        if not hwnd:
+            return False
+        try:
+            user32 = ctypes.windll.user32
+            if user32.IsIconic(hwnd):
+                return False
+            return bool(user32.SetForegroundWindow(hwnd))
+        except Exception:
+            return False
 
     # ---- if the window ever stops responding, say what GD Quiet was doing ----
 
