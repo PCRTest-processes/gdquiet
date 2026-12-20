@@ -1933,6 +1933,23 @@
               </div>
             </div>
             <div class="panel-group">
+              <div class="panel-title">Phone remote</div>
+              <div class="panel pad-rows">
+                <div class="togrow">
+                  <div><span>Phone remote</span><span class="sub-desc">A page for your phone, on the same Wi-Fi: pause watching, mute or unmute, change the mute %, save a clip or switch setup profile, and see the % live. Only devices on your home network with the link (it has a random key) can use it. Windows may ask whether GD Quiet can use your network: allow private networks. Off until you turn it on.</span></div>
+                  <button type="button" class="toggle" data-bool-key="remote_enabled" aria-label="Phone remote"></button>
+                </div>
+                <div class="remote-box" id="remote-box" hidden>
+                  <span class="sub-desc">Open this on your phone (type it in its browser, or send it to yourself):</span>
+                  <div class="remote-links" id="remote-links" data-no-i18n></div>
+                  <span class="sub-desc remote-err" id="remote-err" role="status"></span>
+                  <div class="setrow"><span class="l">Port</span><div class="val"><input class="inp" data-num-key="remote_port" inputmode="numeric" /></div><span class="apply-state" data-state-for="remote_port" role="status"></span></div>
+                  <div class="row-btns"><button type="button" class="btn ghost sm" id="remote-copy">Copy the link</button><button type="button" class="btn ghost sm" id="remote-new">New link</button></div>
+                  <span class="sub-desc">New link makes a new key: the old link stops working (if someone else has it).</span>
+                </div>
+              </div>
+            </div>
+            <div class="panel-group">
               <div class="panel-title">Trigger &amp; muting</div>
               <div class="panel pad-rows">
                 <div class="setrow"><span class="l">Audio action threshold</span><div class="val"><input class="inp" data-num-key="mute_at_percent" /><span class="unit">%</span></div><span class="apply-state" data-state-for="mute_at_percent" role="status"></span></div>
@@ -1959,6 +1976,12 @@
                   <div><span>Sound on a new best</span><span class="sub-desc">A short sound when a run beats your best on that level, or you complete it.</span></div>
                   <button type="button" class="toggle" data-bool-key="alert_new_best_sound" aria-label="Sound on a new best"></button>
                 </div>
+                <div class="sound-picks">
+                  <span class="sub-desc">Your own sounds: a .wav file for each (it's copied into GD Quiet, so the original can move). "Play a sound" in Rules uses them too.</span>
+                  <div class="sound-row" data-sound="best"><span class="l">New best</span><span class="sound-file" data-no-i18n></span><button type="button" class="btn ghost sm" data-sound-do="choose">Choose…</button><button type="button" class="btn ghost sm" data-sound-do="test">Play</button><button type="button" class="link-btn" data-sound-do="clear">Default</button></div>
+                  <div class="sound-row" data-sound="mute"><span class="l">Muting</span><span class="sound-file" data-no-i18n></span><button type="button" class="btn ghost sm" data-sound-do="choose">Choose…</button><button type="button" class="btn ghost sm" data-sound-do="test">Play</button><button type="button" class="link-btn" data-sound-do="clear">Default</button></div>
+                  <div class="sound-row" data-sound="unmute"><span class="l">Unmuting</span><span class="sound-file" data-no-i18n></span><button type="button" class="btn ghost sm" data-sound-do="choose">Choose…</button><button type="button" class="btn ghost sm" data-sound-do="test">Play</button><button type="button" class="link-btn" data-sound-do="clear">Default</button></div>
+                </div>
                 <div class="togrow">
                   <div><span>Pop-ups on the OBS overlay</span><span class="sub-desc">The overlay shows a pop-up for new bests, completions and when you pass your mute %.</span></div>
                   <button type="button" class="toggle" data-bool-key="alert_overlay" aria-label="Pop-ups on the OBS overlay"></button>
@@ -1970,6 +1993,10 @@
               <div class="panel-title">Discord &amp; levels</div>
               <div class="panel pad-rows">
                 <div class="togrow"><span>Enable Discord auto-deafen</span><button type="button" class="toggle" data-bool-key="auto_deafen" aria-label="Enable Discord auto-deafen"></button></div>
+                <div class="togrow" id="set-presence-row" hidden>
+                  <div><span>Show what I'm playing on Discord</span><span class="sub-desc">Your Discord profile shows the level you're in, your best and attempts (or that you're in the menus) while Geometry Dash is open. Needs the Discord app open on this PC. Off until you turn it on.</span><span class="sub-desc presence-status" id="presence-status" role="status"></span></div>
+                  <button type="button" class="toggle" data-bool-key="discord_presence" aria-label="Show what I'm playing on Discord"></button>
+                </div>
                 <div class="setrow"><span class="l">Discord hotkey toggle cooldown</span><div class="val"><input class="inp" data-num-key="discord_cooldown_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="discord_cooldown_ms" role="status"></span></div>
                 <div class="togrow">
                   <div><span>Per-level profiles from Eclipse label</span><span class="sub-desc">Reads the Eclipse {levelName} ({levelID}) label to load each level's settings. Adds a Levels tab to the sidebar.</span></div>
@@ -2189,6 +2216,20 @@
                 <div class="bk-pending" id="bk-pending" hidden>
                   <span>A backup will be imported the next time GD Quiet starts.</span>
                   <button type="button" class="btn ghost sm" id="bk-undo-btn">Don't import it</button>
+                </div>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">Daily snapshots</div>
+              <div class="panel pad-rows">
+                <div class="togrow">
+                  <div><span>Daily snapshots</span><span class="sub-desc">Once a day, GD Quiet saves a backup of your settings, levels and stats on this PC, and keeps the last 14 days. If something goes wrong (a level removed by mistake, a bad sync), restore a day from before it. Off until you turn it on.</span></div>
+                  <button type="button" class="toggle" data-bool-key="auto_snapshots" aria-label="Daily snapshots"></button>
+                </div>
+                <div class="snap-box" id="snap-box" hidden>
+                  <div class="snap-list" id="snap-list"></div>
+                  <p class="sub-desc snap-msg" id="snap-msg" role="status"></p>
+                  <div class="row-btns"><button type="button" class="btn ghost sm" id="snap-folder">Open the snapshots folder</button></div>
                 </div>
               </div>
             </div>

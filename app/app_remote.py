@@ -1,0 +1,119 @@
+"""Settings > Phone remote (off until turned on): see remote.py for who it answers.
+
+What the phone can do is what the Stream Deck links already do (app_deck.py: pause or
+resume watching, mute this attempt, unmute everything, the mute % up or down, save a clip)
+plus switching setup profiles; what it shows is the same live status. The link's key is
+random, kept on this PC only, and "New link" replaces it (the old link stops working).
+
+Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
+
+from __future__ import annotations
+
+import secrets
+import time
+from typing import Any
+
+import remote
+from app_helpers import AppPart
+from common import _resource_path
+from diagnostics import log
+
+REMOTE_ACTIONS = ("pause", "resume", "toggle", "mute", "unmute", "threshold", "clip")
+
+
+class RemoteMixin(AppPart):
+    _remote_server: remote.RemoteServer | None = None
+    _remote_error = ""
+    _remote_addrs: tuple[float, list[str]] = (0.0, [])   # (looked up at, this PC's addresses)
+
+    def _remote_key(self) -> str:
+        with self.cfg_lock:
+            return str(self.cfg.get("remote_token") or "")
+
+    def _remote_page(self) -> str:
+        try:
+            return _resource_path("ui/remote.html").read_text(encoding="utf-8")
+        except OSError:
+            return "<!doctype html><title>GD Quiet</title><p>The remote page is missing from this GD Quiet.</p>"
+
+    def _remote_status(self) -> dict[str, Any]:
+        """What the phone shows (the Stream Deck status, plus the setup profiles)."""
+        out = dict(self._deck_status())
+        with self.cfg_lock:
+            cfg = dict(self.cfg)
+        out["threshold"] = cfg.get("mute_at_percent")
+        setups = self._setups_state(cfg)
+        out["profiles"] = [{"id": p["id"], "name": p["name"]} for p in setups["profiles"]] if setups["enabled"] else []
+        out["active_profile"] = setups["active"]
+        return out
+
+    def _remote_do(self, action: str, arg: str) -> tuple[bool, str]:
+        if action in REMOTE_ACTIONS:
+            worked, message = self._deck_do(action, arg)
+            return bool(worked), message or "Done"
+        if action == "profile":
+            with self.cfg_lock:
+                on = bool(self.cfg.get("setup_profiles_enabled", False))
+            if not on:
+                return False, "Setup profiles are off (GD Quiet's Settings)"
+            if not any(p["id"] == arg for p in self._setups()):
+                return False, "That setup profile isn't there any more"
+            self.use_setup_profile(arg)
+            return True, self._footer_message or "Switched"
+        return False, "Unknown action"
+
+    def _start_remote(self) -> bool:
+        if self._remote_server is None:
+            self._remote_server = remote.RemoteServer(self._remote_key, self._remote_status, self._remote_do,
+                                                      self._remote_page())
+        if self._remote_server.running:
+            return True
+        with self.cfg_lock:
+            port = int(self.cfg.get("remote_port") or remote.DEFAULT_PORT)
+        try:
+            got = self._remote_server.start(port)
+        except OSError as exc:
+            self._remote_error = f"Couldn't start the phone remote: {exc.strerror or exc}"
+            log().warning("Phone remote: %s", exc)
+            return False
+        self._remote_error = ""
+        log().info("Phone remote: on, port %d", got)
+        return True
+
+    def _stop_remote(self) -> None:
+        if self._remote_server is not None and self._remote_server.running:
+            self._remote_server.stop()
+            log().info("Phone remote: off")
+
+    def set_remote_enabled(self, enabled: Any) -> dict[str, Any]:
+        on = bool(enabled) and not isinstance(enabled, str)
+        with self.cfg_lock:
+            self.cfg["remote_enabled"] = on
+            if on and not self.cfg.get("remote_token"):
+                self.cfg["remote_token"] = secrets.token_urlsafe(24)
+        self._save_cfg()
+        if on:
+            self._start_remote()
+        else:
+            self._stop_remote()
+        return self.get_state()
+
+    def new_remote_link(self) -> dict[str, Any]:
+        """A new key: the old link stops working straight away."""
+        with self.cfg_lock:
+            self.cfg["remote_token"] = secrets.token_urlsafe(24)
+        self._save_cfg()
+        return self.get_state()
+
+    def _remote_state(self, cfg: dict[str, Any]) -> dict[str, Any]:
+        server = self._remote_server
+        running = bool(server is not None and server.running)
+        key = str(cfg.get("remote_token") or "")
+        links: list[str] = []
+        if running and key and server is not None:
+            # (Looked up every 30 s at most: the page asks 4 times a second.)
+            if time.monotonic() - self._remote_addrs[0] > 30.0:
+                self._remote_addrs = (time.monotonic(), remote.lan_addresses())
+            links = [f"http://{addr}:{server.port}/r/{key}/" for addr in self._remote_addrs[1]]
+        return {"enabled": bool(cfg.get("remote_enabled", False)), "running": running, "links": links,
+                "error": self._remote_error}

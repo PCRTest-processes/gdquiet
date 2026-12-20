@@ -61,6 +61,27 @@ class WebApi:
     def restart_for_beta_pack(self) -> dict[str, Any]:
         return self._app.restart_for_beta_pack()
 
+    def new_remote_link(self) -> dict[str, Any]:
+        return self._app.new_remote_link()
+
+    def get_snapshots(self) -> dict[str, Any]:
+        return self._app.get_snapshots()
+
+    def restore_snapshot(self, name: Any = "") -> dict[str, Any]:
+        return self._app.restore_snapshot(_text(name))
+
+    def open_snapshot_folder(self) -> bool:
+        return self._app.open_snapshot_folder()
+
+    def choose_custom_sound(self, kind: Any = "") -> dict[str, Any]:
+        return self._app.choose_custom_sound(_text(kind))
+
+    def clear_custom_sound(self, kind: Any = "") -> dict[str, Any]:
+        return self._app.clear_custom_sound(_text(kind))
+
+    def test_sound(self, kind: Any = "") -> bool:
+        return self._app.test_sound(_text(kind))
+
     # ---- Settings > Creator tools (the developer's account only) ----
     def get_owner_info(self, refresh: Any = False) -> dict[str, Any]:
         return self._app.get_owner_info(bool(refresh))

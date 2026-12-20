@@ -1,0 +1,9 @@
+{
+  "name": "gdquiet-page-tests",
+  "private": true,
+  "description": "Runs GD Quiet's page (app/ui) in jsdom with a fake app behind it: tests/test_page_smoke.py",
+  "type": "module",
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}

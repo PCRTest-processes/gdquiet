@@ -709,6 +709,25 @@ function bindEvents() {
     flashSaved();
   });
   $("savefile-read-btn").addEventListener("click", () => mutate((a) => a.read_save_file_now()));
+  $("remote-new").addEventListener("click", () => mutate((a) => a.new_remote_link()));
+  $("remote-copy").addEventListener("click", async () => {
+    const link = ((latestState && latestState.remote && latestState.remote.links) || [])[0];
+    if (link && api() && api().copy_text) {
+      await api().copy_text(link);
+      flashSaved();
+    }
+  });
+  document.querySelectorAll(".sound-row[data-sound]").forEach((row) => {
+    const kind = row.dataset.sound;
+    row.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-sound-do]");
+      if (!b) return;
+      const what = b.dataset.soundDo;
+      if (what === "choose") mutate((a) => a.choose_custom_sound(kind));
+      else if (what === "clear") mutate((a) => a.clear_custom_sound(kind));
+      else if (api() && api().test_sound) api().test_sound(kind);
+    });
+  });
   $("savefile-add-btn").addEventListener("click", () => mutate((a) => a.add_levels_from_save_file()));
   $("release-stuck-btn").addEventListener("click", async () => {
     await mutate((a) => a.release_stuck_apps());

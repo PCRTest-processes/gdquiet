@@ -376,7 +376,8 @@ class RulesMixin(AppPart):
             self._footer_message = text
             return f"alert: {text}"
         if kind == "sound":
-            play_chime(str(action.get("sound") or "best"))
+            kind = str(action.get("sound") or "best")
+            play_chime(kind, self._custom_sound(kind))
             return "sound"
         if kind in R.LEVEL_ACTIONS:
             return self._rule_level_action(action, values)

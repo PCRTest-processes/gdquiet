@@ -1785,3 +1785,25 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .own-ok{color:var(--green)!important}
 .own-bad{color:var(--red)!important}
 .own-run{color:var(--amber)!important}
+
+/* Settings > Sounds: the player's own .wav files. */
+.sound-picks{display:flex;flex-direction:column;gap:6px;padding:6px 0 4px}
+.sound-row{display:flex;align-items:center;gap:8px}
+.sound-row .l{min-width:84px}
+.sound-file{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--faint)}
+.sound-file.custom{color:var(--ink)}
+
+/* Settings > Backup > Daily snapshots. */
+.snap-box{display:flex;flex-direction:column;gap:6px;padding:4px 0 6px}
+.snap-box[hidden]{display:none}
+.snap-row{display:flex;align-items:center;gap:10px;padding:4px 0;border-top:1px solid var(--line)}
+.snap-row:first-child{border-top:none}
+.snap-date{font-weight:600;min-width:88px;font-variant-numeric:tabular-nums}
+.snap-row .sub-desc{flex:1 1 auto}
+
+/* Settings > Phone remote. */
+.remote-box{display:flex;flex-direction:column;gap:6px;padding:4px 0 6px}
+.remote-box[hidden]{display:none}
+.remote-links{display:flex;flex-direction:column;gap:4px}
+.remote-links code{font-size:12px;padding:4px 6px;background:var(--sunken);border:1px solid var(--line);border-radius:2px;word-break:break-all;user-select:all}
+.remote-err{color:var(--amber)}

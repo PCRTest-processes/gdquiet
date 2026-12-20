@@ -302,6 +302,20 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "setup_profiles_enabled": False,
     "setup_profiles": [],
     "setup_profile_active": "",
+    # Settings > Sounds: the player's own .wav for "best", "mute" and "unmute" (app_sounds.py):
+    # kind -> the original file's name (the copy is in GD Quiet's sounds folder). This PC only.
+    "custom_sounds": {},
+    # Settings > Backup > Daily snapshots (app_snapshots.py): a backup a day, the newest 14
+    # kept, on this PC. Off until turned on.
+    "auto_snapshots": False,
+    # Settings > Discord & levels > Show what I'm playing on Discord (Rich Presence,
+    # app_presence.py). Off until turned on.
+    "discord_presence": False,
+    # Settings > Phone remote (remote.py, off until turned on): a page for your phone on the
+    # same Wi-Fi. Its link's random key, and the port it listens on. This PC only.
+    "remote_enabled": False,
+    "remote_token": "",
+    "remote_port": 8766,
 }
 
 
@@ -424,6 +438,7 @@ def _fixed_value(value: Any, default: Any) -> tuple[bool, Any]:
 # or old file can't set a mute % of 500 (never mutes) or a scan interval of 0
 # (a CPU core busy all the time).
 NUMERIC_BOUNDS: dict[str, tuple[float, float, bool]] = {
+    "remote_port": (1024.0, 65535.0, True),
     "mute_at_percent": (0.0, 100.0, False),
     "mute_until_percent": (0.0, 100.0, False),
     "ducking_volume": (0.0, 100.0, False),

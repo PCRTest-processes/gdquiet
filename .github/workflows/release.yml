@@ -34,6 +34,7 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: python -c "import json, os, re; from pathlib import Path; p = Path('app/google_config.py'); s = p.read_text(encoding='utf-8'); s = re.sub(r'^GOOGLE_CLIENT_ID = .*$', 'GOOGLE_CLIENT_ID = ' + json.dumps(os.environ.get('GOOGLE_CLIENT_ID', '').strip()), s, flags=re.M); s = re.sub(r'^GOOGLE_CLIENT_SECRET = .*$', 'GOOGLE_CLIENT_SECRET = ' + json.dumps(os.environ.get('GOOGLE_CLIENT_SECRET', '').strip()), s, flags=re.M); p.write_text(s, encoding='utf-8'); print('Google configured:', bool(os.environ.get('GOOGLE_CLIENT_ID')))"
+      - run: npm ci --prefix tests/page   # (the page tests run the page in jsdom)
       - run: python -m unittest discover -s tests -v
       # ---- The app: GDQuiet-App.zip, what the launcher downloads every release ----
       - name: Build the app (GDQuietApp.exe)

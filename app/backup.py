@@ -50,6 +50,8 @@ MAX_FILE_BYTES = sum(MAX_BYTES.values()) + 1024 * 1024
 # IDs made for this PC, and the Windows startup entry. Left out of a backup, and
 # kept from this PC when one is imported.
 THIS_PC_KEYS = (
+    "custom_sounds",   # (the sound files themselves stay in this PC's GD Quiet folder)
+    "remote_enabled", "remote_token", "remote_port",   # (the phone remote: this PC's network)
     "pulsoid_token_enc", "heart_widget_url_enc", "heart_widget_host", "rules_webhook_enc", "deck_token",
     "google_refresh_enc", "heart_online_id", "heart_online_key_enc", "obs_ws_password_enc",
     "stats_install_id", "recording_output_id", "recording_output_renamed", "recording_output_history",

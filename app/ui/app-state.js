@@ -144,6 +144,10 @@ function applyState(state) {
   renderGuide(state);
   renderSetups(state);
   renderOwnerNav(state);
+  renderSounds(state);
+  renderSnapshots(state);
+  renderPresence(state);
+  renderRemote(state);
   renderLook(cfg);
   // Do not disturb while muted: said when this Windows doesn't allow it (only known once tried).
   $("dnd-status").hidden = !(cfg.dnd_while_muted && state.dnd_available === false);
@@ -729,4 +733,41 @@ function renderStatsSource(state, memoryUnlocked) {
   status.classList.toggle("bad", info.ok === false);
   $("savefile-read-btn").disabled = Boolean(info.busy);
   $("savefile-add-btn").hidden = !(info.can_add > 0);
+}
+
+// Settings > Sounds: the file each one plays (or GD Quiet's own chime).
+function renderSounds(state) {
+  const names = state.sounds || {};
+  document.querySelectorAll(".sound-row[data-sound]").forEach((row) => {
+    const name = names[row.dataset.sound] || "";
+    const file = row.querySelector(".sound-file");
+    const text = name || t("GD Quiet's chime");
+    if (file.textContent !== text) file.textContent = text;
+    file.classList.toggle("custom", Boolean(name));
+    row.querySelector('[data-sound-do="clear"]').hidden = !name;
+  });
+}
+
+// Settings > Show what I'm playing on Discord (Rich Presence): only once GD Quiet has its
+// Discord app (app/presence.py), and how it's going while it's on.
+function renderPresence(state) {
+  const p = state.presence || {};
+  $("set-presence-row").hidden = !p.available;
+  const text = p.enabled ? p.status || "Waiting for Geometry Dash and the Discord app." : "";
+  if ($("presence-status").textContent !== text) $("presence-status").textContent = text;
+}
+
+// Settings > Phone remote: its link (one per network this PC is on) while it's on.
+function renderRemote(state) {
+  const r = state.remote || {};
+  $("remote-box").hidden = !r.enabled;
+  const links = Array.isArray(r.links) ? r.links : [];
+  const sig = links.join("|");
+  const box = $("remote-links");
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
+    box.replaceChildren(...links.map((l) => { const c = document.createElement("code"); c.textContent = l; return c; }));
+  }
+  const err = r.error || (r.enabled && r.running && !links.length ? "This PC doesn't seem to be on a home network." : "");
+  if ($("remote-err").textContent !== err) $("remote-err").textContent = err;
 }

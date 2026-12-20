@@ -45,11 +45,11 @@ class BackupMixin(AppPart):
             except Exception as exc:
                 log().warning("Couldn't save before the backup: %s", exc)
 
-    def _file_dialog(self, kind: int, **kwargs: Any) -> str:
+    def _file_dialog(self, kind: int, file_types: tuple[str, ...] = BACKUP_FILE_TYPES, **kwargs: Any) -> str:
         if self.window is None:
             return ""
         try:
-            picked = self.window.create_file_dialog(kind, file_types=BACKUP_FILE_TYPES, **kwargs)
+            picked = self.window.create_file_dialog(kind, file_types=file_types, **kwargs)
         except Exception as exc:
             log().warning("File dialog failed: %s", exc)
             return ""
@@ -107,6 +107,10 @@ class BackupMixin(AppPart):
         except OSError as exc:
             return {"ok": False, "error": f"Couldn't get the backup ready: {exc}"}
         log().info("Backup ready to import at the next start")
+        return self._restart_to_import()
+
+    def _restart_to_import(self) -> dict[str, Any]:
+        """A backup is put aside (backup.stage_restore): restart GD Quiet to apply it."""
         launcher = launcher_path()
         if launcher is None:
             self._backup_message = {"kind": "pending", "text": "Close GD Quiet and open it again to finish importing."}
