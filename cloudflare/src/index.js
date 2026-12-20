@@ -60,7 +60,10 @@ export default {
     try {
       return await route(request, env, ctx);
     } catch (err) {
-      return json({ error: "internal", detail: String(err && err.message || err) }, 500);
+      // What went wrong goes to the Worker's log (wrangler tail, the dashboard), not to
+      // whoever asked: the message can name tables, bindings or other inner workings.
+      console.error("unhandled error:", request.method, new URL(request.url).pathname, err && err.stack || String(err));
+      return json({ error: "internal" }, 500);
     }
   },
 };
