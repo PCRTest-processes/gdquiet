@@ -146,13 +146,17 @@ def push_tag(tag: str, ref: str, also_main: bool = False) -> None:
 
 
 def wait_build(tag: str) -> None:
-    """Wait for the "Build and Release" run of `tag` to finish; raise if it failed."""
+    """Wait for the "Build and Release" run of `tag` to finish; raise if it failed.
+
+    Only a run of the commit the tag is on counts: a tag pushed again after a failed build
+    (no release was made) has the old run under the same name, and that one was taken."""
     deadline = time.monotonic() + BUILD_WAIT_S
     run_id = ""
+    sha = run("git", "rev-list", "-n", "1", tag).strip()
     while time.monotonic() < deadline:
         runs = json.loads(run("gh", "run", "list", "--repo", REPO, "--workflow", "Build and Release", "--limit", "10",
-                              "--json", "databaseId,headBranch,status,conclusion"))
-        mine = [r for r in runs if r.get("headBranch") == tag]
+                              "--json", "databaseId,headBranch,headSha,status,conclusion"))
+        mine = [r for r in runs if r.get("headBranch") == tag and r.get("headSha") == sha]
         if mine:
             run_id = str(mine[0]["databaseId"])
             if mine[0].get("status") == "completed":
