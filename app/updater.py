@@ -18,10 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.4.1"
+APP_VERSION = "8.4.2"
 PATCH_NOTES = """
-- Phone remote: scan a QR code in Settings > Phone remote to open it on your phone (made on your PC: the link never goes to a QR website)
-- The phone page now looks like GD Quiet, in your theme (dark, light, or your phone's own for Match Windows), with a progress bar marking the mute %, the level's difficulty and this session's attempts, deaths and minutes
+- Phone remote: the QR code in Settings now matches GD Quiet's colors (dark or light), with the same padding as the rest of the window
+- If your phone can't read it, click the code to show it in black and white
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
