@@ -192,7 +192,7 @@ ACTIONS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "discord_post": ("Post in a Discord channel (webhook)", [("text", "text", "message")]),
     # 8.3.0 (Headphones tab, beta)
     "headphones": ("Set my headphones' noise mode (Headphones tab)", [("mode", "noise", "mode")]),
-    # 8.3.0: change things in GD Quiet (the level being played, as on the Levels tab)
+    # 8.2.4: change things in GD Quiet (the level being played, as on the Levels tab)
     "level_category": ("Move this level to a category", [("category", "text", "category (empty: no category; {variables} work)")]),
     "level_on": ("Switch this level on or off", [("on", "on/off", "")]),
     "level_mute_at": ("Set this level's mute % (kept)", [("value", "number", "%")]),
