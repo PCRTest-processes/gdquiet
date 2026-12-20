@@ -1,0 +1,158 @@
+"""Geometry Dash's save file: each level's best %, attempts and practice best, as the game
+itself keeps them (Settings > Where GD Quiet reads from > Best % and attempts > Save file).
+
+Only reads the file, never writes it, and never touches the game: Geometry Dash keeps the
+file in %LOCALAPPDATA%\\GeometryDash\\CCGameManager.dat and rewrites it when it saves
+(when you close it, and at times while you play). GD Quiet reads its own copy of the
+numbers from it when it changes.
+
+The file, on Windows: every byte XORed with 11, then URL-safe base64, of a gzip of an XML
+plist in Geometry Dash's own short form (<d> dict, <k> key, <s> text, <i> whole number,
+<r> number, <t /> true). The levels are dictionaries keyed by level ID, under:
+
+  GLM_01  the official levels        GLM_03  online levels you've saved or played
+  GLM_10  daily and weekly levels    GLM_16  gauntlet levels
+
+and in each level: k1 level ID, k2 name, k18 attempts, k19 best % (normal mode),
+k20 best % in practice, k26 stars. Your own levels (in CCLocalLevels.dat) have no ID and
+aren't read."""
+
+from __future__ import annotations
+
+import base64
+import io
+import os
+import xml.etree.ElementTree as ET
+import zlib
+from dataclasses import dataclass
+from pathlib import Path
+
+SAVE_NAME = "CCGameManager.dat"
+LEVEL_LISTS = ("GLM_01", "GLM_03", "GLM_10", "GLM_16")
+MAX_FILE_BYTES = 400 * 1024 * 1024
+_XOR_11 = bytes(b ^ 11 for b in range(256))   # (bytes.translate: one pass in C, not one per byte)
+
+
+class SaveFileError(RuntimeError):
+    pass
+
+
+@dataclass
+class SavedLevel:
+    level_id: int
+    name: str
+    attempts: int
+    best: int
+    practice_best: int
+    stars: int | None = None
+
+
+def save_path() -> Path:
+    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    return Path(base) / "GeometryDash" / SAVE_NAME
+
+
+def decode(raw: bytes) -> bytes:
+    """The save file's bytes -> its XML."""
+    data = raw.translate(_XOR_11).rstrip(b"\0")
+    data = data.replace(b"-", b"+").replace(b"_", b"/")
+    data += b"=" * (-len(data) % 4)
+    try:
+        return zlib.decompress(base64.b64decode(data), 15 | 32)
+    except Exception as exc:
+        raise SaveFileError("Geometry Dash's save file couldn't be read (it may be from a Mac, or damaged)") from exc
+
+
+def encode(xml: bytes) -> bytes:
+    """XML -> save file bytes (only for tests: GD Quiet never writes Geometry Dash's file)."""
+    import gzip
+
+    data = base64.b64encode(gzip.compress(xml)).replace(b"+", b"-").replace(b"/", b"_")
+    return data.translate(_XOR_11)
+
+
+def _number(el: ET.Element | None) -> int | None:
+    if el is None or el.tag not in ("i", "r", "s"):
+        return None
+    try:
+        return int(float(el.text or "0"))
+    except ValueError:
+        return None
+
+
+def _level(el: ET.Element) -> SavedLevel | None:
+    kids = list(el)
+    values: dict[str, ET.Element] = {}
+    for key, value in zip(kids[0::2], kids[1::2]):
+        if key.tag == "k" and key.text:
+            values[key.text] = value
+    level_id = _number(values.get("k1"))
+    if not level_id or level_id <= 0:
+        return None
+    name_el = values.get("k2")
+    stars = _number(values.get("k26"))
+    return SavedLevel(
+        level_id=level_id,
+        name=(name_el.text or "").strip() if name_el is not None and name_el.tag == "s" else "",
+        attempts=max(0, _number(values.get("k18")) or 0),
+        best=max(0, min(100, _number(values.get("k19")) or 0)),
+        practice_best=max(0, min(100, _number(values.get("k20")) or 0)),
+        stars=stars if stars is not None and stars >= 0 else None,
+    )
+
+
+def parse(xml: bytes) -> dict[int, SavedLevel]:
+    """Every level with an ID in the save's level lists, by ID. A level in more than one
+    list (a daily you also saved) keeps the higher numbers."""
+    out: dict[int, SavedLevel] = {}
+    depth = 0
+    in_list = 0          # depth of the level list being read (0: not in one)
+    want_list = False    # the top-level key just read names a level list
+    try:
+        for event, el in ET.iterparse(io.BytesIO(xml), events=("start", "end")):
+            if event == "start":
+                depth += 1
+                if el.tag == "d" and want_list and depth == 3:
+                    in_list = depth
+                continue
+            # "end"
+            if depth == 3 and el.tag == "k":
+                want_list = (el.text or "") in LEVEL_LISTS
+            elif in_list and depth == in_list + 1 and el.tag == "d":
+                level = _level(el)
+                if level is not None:
+                    old = out.get(level.level_id)
+                    if old is not None:
+                        level = SavedLevel(level.level_id, level.name or old.name, max(level.attempts, old.attempts),
+                                           max(level.best, old.best), max(level.practice_best, old.practice_best),
+                                           level.stars if level.stars is not None else old.stars)
+                    out[level.level_id] = level
+                el.clear()
+            elif depth == in_list and el.tag == "d":
+                in_list = 0
+                want_list = False
+                el.clear()
+            elif depth == 3:
+                if el.tag != "k":
+                    want_list = False
+                el.clear()   # top-level values GD Quiet doesn't need: let them go as they're read
+            depth -= 1
+    except ET.ParseError as exc:
+        raise SaveFileError("Geometry Dash's save file is incomplete (it may be saving right now)") from exc
+    return out
+
+
+def read_levels(path: Path | None = None) -> dict[int, SavedLevel]:
+    """Read and decode the save file. Raises SaveFileError with a sentence for the player."""
+    path = path or save_path()
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        raise SaveFileError("Geometry Dash's save file wasn't found (open Geometry Dash once, then try again)") from exc
+    if size > MAX_FILE_BYTES:
+        raise SaveFileError("Geometry Dash's save file is too big to read")
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise SaveFileError(f"Geometry Dash's save file couldn't be opened: {exc.strerror or exc}") from exc
+    return parse(decode(raw))

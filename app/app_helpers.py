@@ -171,6 +171,10 @@ RESET_KEEPS_KEYS = (
     # checked off, and the Discord app you set up for deafening.
     "goals", "practice_sections", "level_categories", "level_category_settings", "startpos_done",
     "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc", "discord_deafen_mode",
+    # Already set up: Reset all settings doesn't bring the setup guide back.
+    "first_guide_done",
+    # Your setup profiles (Settings > Setup profiles) are kept too.
+    "setup_profiles",
 )
 
 # Keys Geometry Dash reacts to while you play: jump, move, restart, pause and the

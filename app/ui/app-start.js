@@ -25,9 +25,14 @@ window.addEventListener("pywebviewready", async () => {
   balanceBind();
   dappBind();
   sideBind();
+  guideBind();
+  setupsBind();
   try {
     if (api()) {
-      applyState(await api().get_state(wantPreview(), true));
+      const first = await api().get_state(wantPreview(), true);
+      // The language picked is on this PC once downloaded: load it before the first draw.
+      await languagePreload(first);
+      applyState(first);
     }
   } catch (_) {}
   // Shown and filled in: the window takes its real title, which is what the

@@ -236,6 +236,10 @@
       <section class="view on" id="view-overview">
         <div class="page-head">
           <h1>Overview</h1>
+          <div class="ov-setup" id="ov-setup" hidden>
+            <span class="ov-setup-l">Setup</span>
+            <div class="select-sm"><select class="inp" id="ov-setup-sel" aria-label="Setup profile" data-no-i18n></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
+          </div>
           <span class="saved"><span class="saved-txt">Saved</span></span>
         </div>
 
@@ -1347,6 +1351,10 @@
                       <span class="beta-warn"><b>Needs:</b> OBS recording set up in <b>OBS › Settings › Output › Recording</b>: a <b>Recording Path</b> on a drive with room for a whole level's recording (a 6-hour level at normal quality is around 15-30 GB) and a format of MKV or Hybrid MP4 (so a crash doesn't lose the file). Clips are only cut when you leave the level (not straight away), and only while OBS stays open.</span></div>
                     <button type="button" class="toggle" data-bool-key="obs_clip_long_attempts" aria-label="Clip attempts from your recording"></button>
                   </div>
+                  <div class="togrow">
+                    <div><span>Post clips in Discord</span><span class="sub-desc">Posts each clip in the Discord channel of your webhook link (saved on the <button type="button" class="link-btn" data-nav="rules">Rules</button> tab), so your server sees your new bests right away. Discord takes clips up to 10 MB from a webhook: a bigger one is posted as a line saying so, and stays on this PC. Posts can't ping anyone, and the untouched raw footage is never posted. Off until you turn it on.</span><span class="sub-desc clip-status" id="clip-post-status" role="status"></span></div>
+                    <button type="button" class="toggle" data-bool-key="obs_clip_discord" aria-label="Post clips in Discord"></button>
+                  </div>
                   <div class="setrow clip-row"><span class="l">OBS WebSocket port<span class="sub-desc">OBS: Tools &rsaquo; WebSocket Server Settings &rsaquo; Enable WebSocket server. The port is shown there (4455 unless you changed it).</span></span><div class="val"><input class="inp" data-num-key="obs_ws_port" inputmode="numeric" /></div><span class="apply-state" data-state-for="obs_ws_port" role="status"></span></div>
                   <div class="setrow clip-row"><span class="l">OBS WebSocket password<span class="sub-desc" id="clip-pass-desc">From Show Connect Info in the same window. Saved encrypted to your Windows account.</span></span><div class="val"><input class="inp clip-pass" id="clip-pass" type="password" autocomplete="off" placeholder="Not set" aria-label="OBS WebSocket password" /></div><button type="button" class="apply" id="clip-pass-btn">Save</button></div>
                   <div class="clip-test">
@@ -1893,7 +1901,7 @@
             <div class="panel-group">
               <div class="panel-title">Language</div>
               <div class="panel pad-rows">
-                <div class="setrow langrow"><span class="l">Language<span class="sub-desc">Spanish and Portuguese are new: a few parts may still be in English.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-language" aria-label="Language" data-no-i18n><option value="en">English</option><option value="es">Español</option><option value="pt">Português (Brasil)</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="setrow langrow"><span class="l"><span>Language</span><span class="sub-desc lang-status" id="lang-status" role="status"></span><button type="button" class="link-btn" id="lang-retry" hidden>Try again</button></span><div class="val"><div class="select-sm"><select class="inp" id="set-language" aria-label="Language" data-no-i18n><option value="en">English</option><option value="es">Español</option><option value="pt">Português (Brasil)</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
               </div>
             </div>
             <div class="panel-group">
@@ -1901,6 +1909,23 @@
               <div class="panel pad-rows">
                 <div class="setrow langrow"><span class="l">Theme<span class="sub-desc">Match Windows follows Windows' light or dark mode.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-theme" aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Match Windows</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
                 <div class="setrow langrow"><span class="l">Text size<span class="sub-desc">Makes everything in GD Quiet bigger.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-text-size" aria-label="Text size"><option value="100">100%</option><option value="110">110%</option><option value="125">125%</option><option value="150">150%</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">Setup profiles</div>
+              <div class="panel pad-rows">
+                <div class="togrow">
+                  <div><span>Setup profiles</span><span class="sub-desc">Save how GD Quiet is set (when and how apps are muted, Discord, recording, OBS and alerts) under a name, like Streaming or Practice, and switch between them in one click, here or at the top of the Overview. Your levels, accounts and GD Quiet's look aren't part of them. Off until you turn it on.</span></div>
+                  <button type="button" class="toggle" data-bool-key="setup_profiles_enabled" aria-label="Setup profiles"></button>
+                </div>
+                <div class="setups-box" id="setups-box" hidden>
+                  <div class="setups-list" id="setups-list"></div>
+                  <p class="sub-desc" id="setups-empty">No setup profiles yet. Set GD Quiet up the way you want, then save it below.</p>
+                  <div class="setups-new">
+                    <input class="inp" id="setup-name" type="text" maxlength="40" placeholder="Name, like Streaming" aria-label="Name of the new setup profile" />
+                    <button type="button" class="btn ghost sm" id="setup-save-btn">Save as a new profile</button>
+                  </div>
+                </div>
               </div>
             </div>
             <div class="panel-group">
@@ -2006,7 +2031,7 @@
               <div class="panel-title">Where GD Quiet reads from</div>
               <div class="panel pad-rows" id="src-panel">
                 <div class="src-lock" id="src-lock" hidden>
-                  <span class="sub-desc">Game memory is locked, so everything is read from the screen. Unlock it on the Game memory tab first (read its warning: records made with it may not be approved).</span>
+                  <span class="sub-desc">Game memory is locked, so everything is read from the screen (Best % and attempts can still come from Geometry Dash's save file). Unlock it on the Game memory tab first (read its warning: records made with it may not be approved).</span>
                   <button type="button" class="btn ghost sm" id="src-open-memory">Open Game memory</button>
                 </div>
                 <div class="togrow">
@@ -2026,8 +2051,13 @@
                   <div class="select-sm src-sel"><select class="inp" data-source-key="memory_read_difficulty" data-on="memory" data-off="off" aria-label="Stars and difficulty"><option value="memory">Game memory</option><option value="off">Off</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
                 </div>
                 <div class="togrow">
-                  <div><span>Best % and attempts</span><span class="sub-desc">Geometry Dash's own numbers, or GD Quiet counting your runs itself.</span></div>
-                  <div class="select-sm src-sel"><select class="inp" data-source-key="memory_read_stats" data-on="memory" data-off="screen" aria-label="Best % and attempts"><option value="memory">From the game</option><option value="screen">Counted by GD Quiet</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
+                  <div><span>Best % and attempts</span><span class="sub-desc">Geometry Dash's own numbers (read from game memory as you play, or from its save file), or GD Quiet counting your runs itself.</span></div>
+                  <div class="select-sm src-sel"><select class="inp" id="set-stats-source" aria-label="Best % and attempts"><option value="memory">Game memory</option><option value="save_file">Geometry Dash's save file</option><option value="screen">Counted by GD Quiet</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
+                </div>
+                <div class="savefile-box" id="savefile-box" hidden>
+                  <span class="sub-desc">GD Quiet reads Geometry Dash's save file when the game saves it (when you close it, and now and then while you play). It only reads the file: nothing is changed in Geometry Dash.</span>
+                  <span class="sub-desc savefile-status" id="savefile-status" role="status"></span>
+                  <div class="row-btns"><button type="button" class="btn ghost sm" id="savefile-read-btn">Read it now</button><button type="button" class="btn ghost sm" id="savefile-add-btn">Add my levels from it</button></div>
                 </div>
                 <div class="togrow">
                   <div><span>If game memory can't be read</span><span class="sub-desc">For example after a Geometry Dash update. Applies to the parts set to Game memory.</span></div>
@@ -2075,6 +2105,7 @@
               <div class="panel pad-rows">
                 <div class="setrow trouble-row"><span class="l">Help &amp; FAQ<span class="sub-desc">Answers to common questions: Windows' warning, apps not muting, game memory and list rules, and more.</span></span><button type="button" class="btn ghost sm" id="trouble-help-btn">Open</button></div>
                 <div class="setrow trouble-row"><span class="l">Copy diagnostic info<span class="sub-desc">GD Quiet's settings, your levels and recent events, for a bug report. Folder paths and sign-ins are left out.</span></span><button type="button" class="btn ghost sm" id="trouble-diag-btn">Copy</button></div>
+                <div class="setrow trouble-row"><span class="l">Setup guide<span class="sub-desc">The steps GD Quiet showed when it was first opened: Geometry Dash's settings, the apps to quiet, when to mute, and a test.</span></span><button type="button" class="btn ghost sm" id="trouble-guide-btn">Show</button></div>
                 <div class="setrow trouble-row"><span class="l">Keyboard shortcuts<span class="sub-desc">GD Quiet's hotkeys and the keys that work in its window. Press <kbd>Ctrl</kbd> + <kbd>/</kbd> anywhere.</span></span><button type="button" class="btn ghost sm" id="trouble-keys-btn">Show</button></div>
                 <div class="setrow trouble-row"><span class="l">Reset all settings<span class="sub-desc">Back to how GD Quiet starts. Your levels, rules, goals, practice parts, categories and accounts are kept, and you can undo it for 30 seconds.</span></span><button type="button" class="btn danger sm" id="trouble-reset-btn">Reset</button></div>
                 <p class="sub-desc trouble-note" id="trouble-msg" role="status"></p>
@@ -2345,6 +2376,63 @@
   </div>
 </div>
 
+<!-- The setup guide: shown once, on a new install's first start (Settings > Troubleshooting
+     shows it again). A card in the corner, so the tabs it opens can be used underneath it. -->
+<div class="guide" id="guide" role="dialog" aria-labelledby="guide-title" hidden>
+  <div class="guide-head">
+    <span class="guide-count" id="guide-count"></span>
+    <button type="button" class="modal-x" id="guide-skip" aria-label="Close the setup guide" title="Close the setup guide"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+  </div>
+  <div class="guide-step" data-step="welcome">
+    <h2 id="guide-title">Welcome to GD Quiet</h2>
+    <p>GD Quiet turns your other apps down while you play Geometry Dash, once you get past the % you pick, and back up when the run ends.</p>
+    <p class="sub-desc">Four quick steps get it ready (about a minute). You can close this and come back to it from Settings &rsaquo; Troubleshooting.</p>
+  </div>
+  <div class="guide-step" data-step="game" hidden>
+    <h2>Set up Geometry Dash</h2>
+    <p>GD Quiet reads the % from Geometry Dash's window, so in Geometry Dash:</p>
+    <ul class="guide-list">
+      <li>Settings &rsaquo; Graphics: <b>Windowed</b> or <b>Borderless</b>, not Fullscreen.</li>
+      <li>Options: turn on <b>Show Percentage</b>.</li>
+    </ul>
+  </div>
+  <div class="guide-step" data-step="apps" hidden>
+    <h2>Pick the apps to quiet</h2>
+    <p>On the <b>Apps to mute</b> tab (open now), tick the apps you want quiet while you play: your music, a browser with a video, Discord... Apps you don't tick are left alone.</p>
+    <p class="guide-live" id="guide-apps-count"></p>
+  </div>
+  <div class="guide-step" data-step="pct" hidden>
+    <h2>When should it mute?</h2>
+    <div class="guide-choices">
+      <button type="button" class="guide-choice" data-guide-mode="overall"><b>One % for every level</b><span>The simplest: apps go quiet past the same % on any level.</span></button>
+      <button type="button" class="guide-choice" data-guide-mode="each"><b>Each level its own %</b><span>For levels you set up one by one. GD Quiet has to know which level you're playing.</span></button>
+    </div>
+    <div class="guide-pct" id="guide-pct-overall">
+      <span>Mute past</span><input class="inp" id="guide-pct-input" type="number" min="0" max="100" step="1" aria-label="Mute past this %" /><span>%</span>
+    </div>
+    <p class="sub-desc" id="guide-pct-each" hidden>Play a level, then set its % with the slider on the Overview or on the Levels tab. To know the level, GD Quiet reads the Eclipse label <code>{levelName} ({levelID})</code>, or game memory once you turn it on (read its warning first).</p>
+  </div>
+  <div class="guide-step" data-step="test" hidden>
+    <h2>Check it can read your %</h2>
+    <p>Start the test, switch to Geometry Dash and play a level for a few seconds.</p>
+    <p class="guide-live" id="guide-test-status"></p>
+    <p class="sub-desc" id="guide-test-help" hidden>Not read? Check Show Percentage is on and Geometry Dash isn't in Fullscreen. You can also pick where the % is on the Screen capture tab.</p>
+    <button type="button" class="btn ghost sm" id="guide-test-btn">Start the test</button>
+  </div>
+  <div class="guide-step" data-step="done" hidden>
+    <h2>You're set</h2>
+    <p>Leave GD Quiet open (or in the tray) while you play.</p>
+    <ul class="guide-list">
+      <li>Deafen Discord too: the <b>Discord deafen</b> tab.</li>
+      <li>Streaming? The <b>OBS</b> tab has an overlay and clips.</li>
+    </ul>
+  </div>
+  <div class="guide-foot">
+    <button type="button" class="btn ghost sm" id="guide-back">Back</button>
+    <button type="button" class="btn primary sm" id="guide-next">Next</button>
+  </div>
+</div>
+
 <!-- Chart tooltip (Processing and Levels tabs): outside the pages so it shows on either. -->
 <div class="perf-tip" id="perf-tip" role="tooltip" hidden></div>
 
@@ -2449,9 +2537,9 @@
 <script src="app-balance.js"></script>
 <script src="app-discord.js"></script>
 <script src="app-betas.js"></script>
-<script src="app-lang-es.js"></script>
-<script src="app-lang-pt.js"></script>
 <script src="app-i18n.js"></script>
+<script src="app-guide.js"></script>
+<script src="app-setups.js"></script>
 <script src="app-start.js"></script>
 </body>
 </html>

@@ -92,6 +92,14 @@ class NotifyTests(unittest.TestCase):
                                  "Screen reading: Mutes early. Update to 9.0.1."])
 
     def test_in_your_language(self) -> None:
+        # Spanish downloaded (languages.py): the notification is in Spanish.
+        import languages
+
+        table = json.loads((Path(__file__).resolve().parent.parent / "languages" / "es.json").read_text(encoding="utf-8"))
+        languages.pack_dir().mkdir(parents=True, exist_ok=True)
+        languages.pack_path("es").write_text(json.dumps({"format": 1, "code": "es", "version": "x", "strings": table}),
+                                             encoding="utf-8")
+        self.addCleanup(languages.pack_path("es").unlink)
         self.app.cfg["language"] = "es"
         with patch.object(self.app, "_window_out_of_sight", return_value=True):
             self.app._notify("update", "GD Quiet update ready", "Version {0} is ready to install. Open GD Quiet to update.", "9.0.0")

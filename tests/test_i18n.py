@@ -1,4 +1,4 @@
-"""Settings > Language: the Spanish and Portuguese tables (app/ui/app-lang-*.js)."""
+"""Settings > Language: the Spanish and Portuguese tables (languages/*.json, downloaded when picked)."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ class TableTests(unittest.TestCase):
         wanted = (page["text"] | page["attr"] | page["rich"]) - NOT_TRANSLATED
         for code in LANGS:
             missing = sorted(wanted - set(I.load_table(code)))
-            self.assertEqual(missing, [], f"{code}: translate these in app/ui/app-lang-{code}.js "
+            self.assertEqual(missing, [], f"{code}: translate these in languages/{code}.json "
                                           f"(python scripts/i18n_strings.py missing {code} html rich)")
 
     def test_the_same_keys_in_both_languages(self) -> None:
@@ -60,7 +60,8 @@ class TranslatorTests(unittest.TestCase):
 const fs = require("fs"), vm = require("vm");
 const ctx = { console };
 vm.createContext(ctx);
-for (const f of ["app-lang-es.js", "app-i18n.js"]) vm.runInContext(fs.readFileSync(process.argv[1] + "/" + f, "utf8"), ctx);
+vm.runInContext(fs.readFileSync(process.argv[1] + "/app-i18n.js", "utf8"), ctx);
+ctx.LANG_ES = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 vm.runInContext(`
   i18nTable = i18nBuild({ "Completed": "Completado", "Attempt {0} · {1}": "Intento {0} · {1}",
     "Died at {0}%": "Murió al {0}%", "{0}% of {1}%": "{0}% de {1}%", "Got through {0} of {1} ({2}%)": "Pasaste {0} de {1} ({2}%)",
@@ -72,7 +73,7 @@ vm.runInContext(`
 `, ctx);
 console.log(JSON.stringify({ out: ctx.out, rich: ctx.real.rich.size, pats: ctx.real.pats.length, text: ctx.real.text.size }));
 """
-        res = subprocess.run(["node", "-e", script, str(ROOT / "app" / "ui")], capture_output=True, text=True,
+        res = subprocess.run(["node", "-e", script, str(ROOT / "app" / "ui"), str(ROOT / "languages" / "es.json")], capture_output=True, text=True,
                              timeout=60, encoding="utf-8")
         self.assertEqual(res.returncode, 0, res.stderr)
         data = json.loads(res.stdout)

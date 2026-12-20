@@ -149,6 +149,11 @@ from app_notify import NotifyMixin
 from app_betas import BetasMixin
 from app_headphones import HP_AFTER, HP_ON_MUTE, HeadphonesMixin
 from app_window import WindowMixin
+from app_languages import LanguagesMixin
+from app_savefile import STATS_SOURCES, SaveFileMixin
+from app_setups import SetupsMixin
+from app_clip_post import ClipPostMixin
+import languages
 from web_api import WebApi  # noqa: F401 (web_ui.WebApi: tests and run_web_app)
 from app_controls import ControlsMixin
 from app_screen import ScreenMixin
@@ -157,7 +162,7 @@ from app_worker import WorkerMixin
 from app_categories import LevelCategoriesMixin, categories_of, category_settings, effective_profile, level_category
 
 
-UI_LANGUAGES = ("", "en", "es", "pt")
+UI_LANGUAGES = ("", *languages.LANGUAGES)   # (only English comes with GD Quiet: languages.py)
 UI_TABS = ("default", "ultimate")
 THEMES = ("dark", "light", "system")
 TEXT_SIZES = ("100", "110", "125", "150")
@@ -207,6 +212,7 @@ class GDQuietWebApp(
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
     DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin, HeadphonesMixin,
+    LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -434,6 +440,7 @@ class GDQuietWebApp(
         self.obs_clipper = ObsClipper(
             self._obs_clip_settings, log=log().info, get_options=self._obs_clip_options,
             marker_path=app_data_dir() / "obs-recording.json",
+            on_saved=self._clip_saved,   # (OBS tab > Post clips in Discord)
         )
         # GD Quiet closed unexpectedly while its own recording ran: stop that recording now.
         if (app_data_dir() / "obs-recording.json").exists():
@@ -482,6 +489,10 @@ class GDQuietWebApp(
         threading.Thread(target=self._crash_loop, daemon=True, name="GDQuiet-CrashReports").start()
         threading.Thread(target=self._tracker_loop, daemon=True, name="GDQuiet-Tracker").start()
         threading.Thread(target=self._rules_loop, daemon=True, name="GDQuiet-Rules").start()
+        # Settings > Best % and attempts > Save file: read when Geometry Dash saves it.
+        threading.Thread(target=self._savefile_loop, daemon=True, name="GDQuiet-SaveFile").start()
+        if self._stats_source() == "save_file":
+            self._stats_source_changed("save_file")
 
         self._start_tray_icon()
         atexit.register(self._cleanup_sync)
@@ -490,6 +501,9 @@ class GDQuietWebApp(
             cleanup_stale_update_files(current_executable_path())
             self._sync_autostart()
             threading.Thread(target=self._keep_launcher_current, daemon=True).start()
+
+        # The language picked in Settings: downloaded if it isn't on this PC (or is for an older version).
+        self._want_language(str(self.cfg.get("language") or ""))
 
         self._update_thread = threading.Thread(target=self._update_scheduler_loop, daemon=True)
         self._update_thread.start()
@@ -732,7 +746,7 @@ class GDQuietWebApp(
     PAGE_SKIPS_CFG = ("level_profiles", "goals", "practice_sections", "recording_output_history", "routed_apps_history", "obs_ws_password_enc",
                       "pulsoid_token_enc", "heart_online_key_enc", "heart_widget_url_enc", "google_refresh_enc",
                       "tracker_memory", "rules", "rules_webhook_enc", "deck_token",
-                      "discord_app_secret_enc", "discord_app_tokens_enc")   # (the Rules tab asks for its rules itself)
+                      "discord_app_secret_enc", "discord_app_tokens_enc", "setup_profiles")   # (the Rules tab asks for its rules itself)
 
     def get_state(self, want_preview: bool = True, slim: bool = False) -> dict[str, Any]:
         """Everything the page shows. `want_preview`: the Screen capture page (the only
@@ -965,6 +979,10 @@ class GDQuietWebApp(
             "memory_reading": self._memory_reading_state(cfg_copy),
             "known_problems": self._known_problems_state(cfg_copy),
             "windows_language": windows_language(),
+            "language_pack": self._language_state(cfg_copy),
+            "save_file": self._save_file_state(cfg_copy),
+            "setups": self._setups_state(cfg_copy),
+            "clip_post": self._clip_post_state(cfg_copy),
             "backup": self._backup_state(),
             "pending_update": pending_upd,
             "show_update_banner": show_banner,
@@ -1073,7 +1091,8 @@ class GDQuietWebApp(
                        "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
                        "rules_webhook_enc", "deck_token", "level_categories", "mute_here_hotkey",
                        "level_category_settings", "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc",
-                       "discord_deafen_mode", "startpos_done", "page_prefs", "hp_device_id", "hp_device_name", "hp_colors")
+                       "discord_deafen_mode", "startpos_done", "page_prefs", "hp_device_id", "hp_device_name", "hp_colors",
+                       "setup_profiles", "setup_profile_active")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
         self._clear_input_error()
@@ -1121,6 +1140,8 @@ class GDQuietWebApp(
         if key == "side_card_extra" and value not in SIDE_CARD_KINDS:
             return self.get_state()
         if key == "audio_mode" and value not in ("mute", "duck"):
+            return self.get_state()
+        if key == "level_stats_source" and value not in STATS_SOURCES:
             return self.get_state()
         if key == "fade_in_mode" and value not in ("off", "slow", "fast"):
             return self.get_state()
@@ -1180,6 +1201,11 @@ class GDQuietWebApp(
             self.cfg[key] = value
             if key == "keep_audio_in_recordings":
                 self.cfg["keep_audio_in_recordings_chosen"] = True
+            # Best % and attempts: GD's own numbers (memory or the save file) or GD Quiet's count.
+            if key == "level_stats_source":
+                self.cfg["memory_read_stats"] = value != "screen"
+            if key == "memory_read_stats":
+                self.cfg["level_stats_source"] = "memory" if value else "screen"
             if key == "recording_output_id" and value:
                 self._remember_recording_output(str(value))
             turn_on_levels = (
@@ -1223,6 +1249,10 @@ class GDQuietWebApp(
             self._refresh_windows()
         elif key == "rules_enabled" and not value:
             self._rules_clear_attempt()   # a rule's mute for this attempt ends with the switch
+        elif key in ("level_stats_source", "memory_read_stats"):
+            self._stats_source_changed(str(self.cfg.get("level_stats_source") or ""))
+        elif key == "language":
+            self._want_language(str(value), force=True)
         elif key == "watch_enabled":
             self._watch_auto_on = False
             self._tray_audio_override = None

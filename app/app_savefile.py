@@ -1,0 +1,200 @@
+"""Settings > Where GD Quiet reads from > Best % and attempts: where the numbers on the Levels
+tab come from. "memory" (Geometry Dash's own, read from game memory as you play), "save_file"
+(Geometry Dash's own, read from its save file: gd_save.py) or "screen" (counted by GD Quiet
+from the % it reads).
+
+Game memory and the save file both fill in Geometry Dash's numbers on each saved level
+(gd_best, gd_attempts, gd_practice_best), so everything that shows them (the Levels tab, the
+overlay, rules, the Tracker) works the same with either. Only the one picked writes them.
+Like game memory, the save file only raises them: a lower number is never written over a
+higher one (level sync keeps the higher one too).
+
+Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
+
+from __future__ import annotations
+
+import threading
+import time
+from typing import Any
+
+import gd_save
+from app_helpers import AppPart
+from diagnostics import log
+from profiles import clean_level_id, new_auto_added_profile
+
+STATS_SOURCES = ("memory", "save_file", "screen")
+
+
+def level_id_of(key: str, profile: dict[str, Any]) -> int | None:
+    lid = clean_level_id(profile.get("level_id")) or (clean_level_id(key[3:]) if key.startswith("id:") else None)
+    return int(lid) if lid else None
+
+
+class SaveFileMixin(AppPart):
+    SAVE_FILE_CHECK_S = 20.0      # how often the save file's time is looked at (reading it only when it changed)
+
+    _savefile_lock = threading.Lock()
+    _savefile_busy = False
+    _savefile_mtime = 0.0
+    _savefile_levels: dict[int, gd_save.SavedLevel] = {}
+    _savefile_status: dict[str, Any] = {"ok": None, "message": "", "at": 0.0, "levels": 0, "matched": 0}
+
+    def _stats_source(self, cfg: dict[str, Any] | None = None) -> str:
+        cfg = self.cfg if cfg is None else cfg
+        source = cfg.get("level_stats_source")
+        return source if source in STATS_SOURCES else ("memory" if cfg.get("memory_read_stats", True) else "screen")
+
+    def _savefile_loop(self) -> None:
+        """While the save file is picked: read it whenever Geometry Dash has saved it."""
+        while not self._closing:
+            for _ in range(int(self.SAVE_FILE_CHECK_S)):
+                if self._closing:
+                    return
+                time.sleep(1.0)
+            with self.cfg_lock:
+                wanted = self._stats_source() == "save_file"
+            if not wanted:
+                continue
+            try:
+                mtime = gd_save.save_path().stat().st_mtime
+            except OSError:
+                continue
+            if mtime != self._savefile_mtime:
+                self._read_save_file()
+
+    def _read_save_file(self) -> bool:
+        """Read the save file and put Geometry Dash's numbers on the saved levels. True if read."""
+        with self._savefile_lock:
+            if self._savefile_busy:
+                return False
+            self._savefile_busy = True
+        try:
+            try:
+                mtime = gd_save.save_path().stat().st_mtime
+                levels = gd_save.read_levels()
+            except gd_save.SaveFileError as exc:
+                self._savefile_status = {**self._savefile_status, "ok": False, "message": str(exc), "at": time.time()}
+                return False
+            except Exception as exc:   # never let a bad file stop GD Quiet
+                log().warning("Couldn't read Geometry Dash's save file: %s", exc)
+                self._savefile_status = {**self._savefile_status, "ok": False, "at": time.time(),
+                                         "message": "Geometry Dash's save file couldn't be read."}
+                return False
+            self._savefile_mtime = mtime
+            self._savefile_levels = levels
+            matched, changed = self._apply_save_file_stats(levels)
+            self._savefile_status = {
+                "ok": True, "at": time.time(), "levels": len(levels), "matched": matched,
+                "message": "",
+            }
+            if changed:
+                log().info("Save file: Geometry Dash's numbers updated on %d levels", changed)
+            return True
+        finally:
+            with self._savefile_lock:
+                self._savefile_busy = False
+
+    def _apply_save_file_stats(self, levels: dict[int, gd_save.SavedLevel]) -> tuple[int, int]:
+        """Put the save file's numbers on the saved levels (only higher ones). Returns
+        (levels found in the save, levels changed)."""
+        matched = changed = 0
+        with self.cfg_lock:
+            if self._stats_source() != "save_file":
+                return 0, 0   # (switched away while it was being read)
+            profiles = dict(self.cfg.get("level_profiles") or {})
+            for key, profile in list(profiles.items()):
+                if not isinstance(profile, dict):
+                    continue
+                lid = level_id_of(key, profile)
+                saved = levels.get(lid) if lid else None
+                if saved is None:
+                    continue
+                matched += 1
+                values: dict[str, Any] = {"gd_attempts": saved.attempts, "gd_best": saved.best,
+                                          "gd_practice_best": saved.practice_best}
+                values = {k: v for k, v in values.items()
+                          if not isinstance(profile.get(k), (int, float)) or isinstance(profile.get(k), bool) or v > profile[k]}
+                if saved.stars is not None and profile.get("stars") is None:
+                    values["stars"] = saved.stars
+                if values:
+                    profiles[key] = {**profile, **values}
+                    changed += 1
+            if changed:
+                self.cfg["level_profiles"] = profiles
+        if changed:
+            self._save_cfg()
+        return matched, changed
+
+    def _save_file_state(self, cfg: dict[str, Any]) -> dict[str, Any]:
+        status = dict(self._savefile_status)
+        profiles = cfg.get("level_profiles") or {}
+        known = {level_id_of(k, p) for k, p in profiles.items() if isinstance(p, dict)}
+        return {
+            "source": self._stats_source(cfg),
+            "busy": self._savefile_busy,
+            "ok": status.get("ok"),
+            "message": status.get("message") or "",
+            "levels": status.get("levels") or 0,
+            "matched": status.get("matched") or 0,
+            "at": status.get("at") or 0.0,
+            # Played levels (with a name) that aren't on the Levels tab: "Add my levels from it".
+            "can_add": sum(1 for lid, lv in self._savefile_levels.items() if lv.attempts > 0 and lv.name and lid not in known),
+        }
+
+    def _stats_source_changed(self, source: str) -> None:
+        """Settings > Best % and attempts was changed: the save file is read right away."""
+        if source == "save_file":
+            self._savefile_mtime = 0.0
+            threading.Thread(target=self._read_save_file, daemon=True, name="GDQuiet-SaveFile").start()
+
+    def read_save_file_now(self) -> dict[str, Any]:
+        with self.cfg_lock:
+            wanted = self._stats_source() == "save_file"
+        if wanted:
+            self._read_save_file()
+        return self.get_state()
+
+    def add_levels_from_save_file(self) -> dict[str, Any]:
+        """Add every level you've played (in the save file) that isn't on the Levels tab yet,
+        like levels added as you play them: switched off, with no % until you set one."""
+        with self.cfg_lock:
+            wanted = self._stats_source() == "save_file"
+        if not wanted:
+            return self.get_state()
+        if not self._savefile_levels and not self._read_save_file():
+            return self.get_state()
+        levels = dict(self._savefile_levels)
+        added: list[str] = []
+        with self.cfg_lock:
+            profiles = dict(self.cfg.get("level_profiles") or {})
+            known = {level_id_of(k, p) for k, p in profiles.items() if isinstance(p, dict)}
+            for lid, saved in sorted(levels.items()):
+                if saved.attempts <= 0 or lid in known or not saved.name:
+                    continue
+                key = f"id:{lid}"
+                profile = new_auto_added_profile(saved.name, lid)
+                profile.update({"gd_attempts": saved.attempts, "gd_best": saved.best,
+                                "gd_practice_best": saved.practice_best})
+                if saved.stars is not None:
+                    profile["stars"] = saved.stars
+                profiles[key] = profile
+                added.append(key)
+            if added:
+                self.cfg["level_profiles"] = profiles
+        if not added:
+            self._footer_message = "Every level you've played is on the Levels tab already."
+            return self.get_state()
+        self._save_cfg()
+        log().info("Save file: added %d levels to the Levels tab", len(added))
+
+        def put_back() -> bool:
+            current = dict(self.cfg.get("level_profiles") or {})
+            gone = [k for k in added if k in current]
+            for k in gone:
+                current.pop(k, None)
+            self.cfg["level_profiles"] = current
+            return bool(gone)
+
+        self._remember_undo(f"added {len(added)} levels from the save file", put_back)
+        self._footer_message = f"Added {len(added)} levels from Geometry Dash's save file (switched off, with no % yet)."
+        return self.get_state()

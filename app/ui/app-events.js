@@ -704,6 +704,12 @@ function bindEvents() {
     });
   });
   $("src-open-memory").addEventListener("click", () => showPage("memory"));
+  $("set-stats-source").addEventListener("change", async () => {
+    await mutate((a) => a.set_setting("level_stats_source", $("set-stats-source").value));
+    flashSaved();
+  });
+  $("savefile-read-btn").addEventListener("click", () => mutate((a) => a.read_save_file_now()));
+  $("savefile-add-btn").addEventListener("click", () => mutate((a) => a.add_levels_from_save_file()));
   $("release-stuck-btn").addEventListener("click", async () => {
     await mutate((a) => a.release_stuck_apps());
   });

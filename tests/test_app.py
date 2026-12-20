@@ -412,8 +412,12 @@ class GDQuietTests(unittest.TestCase):
         self.assertEqual(
             [k for k, _on, _off in picks],
             ["memory_read_percent", "memory_read_level_id", "memory_read_level_name",
-             "memory_read_difficulty", "memory_read_stats", "memory_screen_fallback"],
+             "memory_read_difficulty", "memory_screen_fallback"],
         )
+        # Best % and attempts has three places to come from (its own setting, not on/off).
+        stats = panel[panel.index('id="set-stats-source"'):]
+        stats = stats[:stats.index("</select>")]
+        self.assertEqual(re.findall(r'<option value="([a-z_]+)">', stats), ["memory", "save_file", "screen"])
         for key, on, off in picks:
             self.assertIsInstance(config.DEFAULT_CONFIG[key], bool)
             self.assertIn(f'<option value="{on}">', panel)

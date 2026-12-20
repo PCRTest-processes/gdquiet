@@ -450,11 +450,14 @@ class ObsClipper:
         log: Callable[..., Any] | None = None,
         get_options: Callable[[], dict[str, Any]] | None = None,
         marker_path: Path | None = None,
+        on_saved: Callable[[Path, str], Any] | None = None,
     ) -> None:
         """`get_settings()` returns (port, password); `get_options()` returns
         {"trim": bool, "long_record": bool}. `marker_path` remembers, across a crash,
-        that GD Quiet's own recording is running (see recover_after_crash)."""
+        that GD Quiet's own recording is running (see recover_after_crash). `on_saved(path,
+        reason)` is told about each clip once its file is finished (cut and named)."""
         self._marker_path = marker_path
+        self._on_saved = on_saved
         self._get_settings = get_settings
         self._get_options = get_options or (lambda: {})
         self._log = log
@@ -475,6 +478,15 @@ class ObsClipper:
         # What the last talk with OBS found, for the OBS tab's setup checklist:
         # None = not known yet (no test or clip since GD Quiet started).
         self.checks: dict[str, Any] = {"connected": None, "auth": None, "replay": None, "version": "", "at": 0.0}
+
+    def _saved(self, path: Path | str, reason: str) -> None:
+        """A clip's file is finished: tell whoever asked (never stops the clips)."""
+        if self._on_saved is None:
+            return
+        try:
+            self._on_saved(Path(path), reason)
+        except Exception:
+            pass
 
     def _check(self, **found: Any) -> None:
         self.checks = {**self.checks, **found, "at": time.time()}
@@ -879,6 +891,7 @@ class ObsClipper:
                 n += 1
             _retry(lambda: cut_video(src, target, clip["start"], clip["end"], cancel=self._cancel))
             self._set(True, f"Saved a clip: {target.name}")
+            self._saved(target, clip["reason"])
             return True
         except Exception as exc:
             try:
@@ -967,6 +980,7 @@ class ObsClipper:
             raw_note = " The untouched replay is kept for list submissions (raw footage)." if clip else ""
             if not rename_to:
                 self._set(True, f"Saved a clip: {Path(clip or saved).name}{note}.{raw_note}")
+                self._saved(clip or saved, reason)
                 return
             stamp = time.strftime("%Y-%m-%d %H-%M")
             try:
@@ -976,6 +990,7 @@ class ObsClipper:
                 else:
                     final = rename_clip(saved, f"{rename_to} {stamp}", folder)
                 self._set(True, f"Saved a clip: {final.name}{note}.{raw_note}")
+                self._saved(final, reason)
             except OSError as exc:
                 self._set(True, f"Saved a clip: {reason}, but couldn't rename it ({exc}).{note}{raw_note}")
         except ObsError as exc:
