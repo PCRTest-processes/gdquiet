@@ -143,6 +143,7 @@ function applyState(state) {
   renderLanguage(state);
   renderGuide(state);
   renderSetups(state);
+  renderOwnerNav(state);
   renderLook(cfg);
   // Do not disturb while muted: said when this Windows doesn't allow it (only known once tried).
   $("dnd-status").hidden = !(cfg.dnd_while_muted && state.dnd_available === false);

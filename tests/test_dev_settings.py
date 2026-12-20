@@ -70,7 +70,7 @@ class DevPageTests(unittest.TestCase):
     def test_developer_tab_sits_under_settings_and_starts_hidden(self) -> None:
         nav = self.html[self.html.index("<nav>"):self.html.index("</nav>")]
         buttons = re.findall(r'data-page="(\w+)"[^>]*', nav)
-        self.assertEqual(buttons[-1], "dev")
+        self.assertEqual(buttons[-2:], ["dev", "owner"])   # (Creator tools, the developer's account only, after it)
         self.assertRegex(nav, r'<button[^>]*data-page="dev"[^>]*data-parent="settings"[^>]*\bhidden\b')
         self.assertIn('id="view-dev"', self.html)
 

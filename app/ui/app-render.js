@@ -43,6 +43,7 @@ function showPage(page) {
   if (page === "settings") ntLoad();   // (Recent notifications: its count)
   navRender();
   if (page === "betas") betasLoop();
+  if (page === "owner") ownerLoad(false);
   if (page === "dev") {
     if (latestState) renderDev(latestState);
     devLoop();

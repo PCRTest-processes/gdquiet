@@ -26,6 +26,7 @@ window.addEventListener("pywebviewready", async () => {
   sideBind();
   guideBind();
   setupsBind();
+  ownerBind();
   try {
     if (api()) {
       const first = await api().get_state(wantPreview(), true);

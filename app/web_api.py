@@ -61,6 +61,16 @@ class WebApi:
     def restart_for_beta_pack(self) -> dict[str, Any]:
         return self._app.restart_for_beta_pack()
 
+    # ---- Settings > Creator tools (the developer's account only) ----
+    def get_owner_info(self, refresh: Any = False) -> dict[str, Any]:
+        return self._app.get_owner_info(bool(refresh))
+
+    def owner_install(self, tag: Any = "") -> dict[str, Any]:
+        return self._app.owner_install(_text(tag))
+
+    def owner_open(self, what: Any = "") -> bool:
+        return self._app.owner_open(_text(what))
+
     def save_setup_profile(self, name: Any = "") -> dict[str, Any]:
         return self._app.save_setup_profile(name)
 

@@ -1689,3 +1689,19 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .ov-setup[hidden]{display:none}
 .ov-setup-l{font-size:12px;color:var(--muted)}
 .ov-setup .select-sm{min-width:150px}
+
+/* Settings > Creator tools (app-owner.js): the developer's account only. */
+#view-owner .page-head{gap:10px}
+.own-when{margin-left:auto;font-size:11.5px;color:var(--faint)}
+.own-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.own-note{margin-top:6px}
+.own-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px}
+.own-row:first-child{border-top:none}
+.own-main{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.own-main .sub-desc{display:inline}
+.own-sub{margin:10px 0 2px;font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+.own-tag{font-size:10.5px;padding:1px 6px;border-radius:8px;border:1px solid var(--line2);color:var(--muted);white-space:nowrap}
+.own-tag.beta{color:var(--amber);border-color:rgba(217,164,65,.45)}
+.own-ok{color:var(--green)!important}
+.own-bad{color:var(--red)!important}
+.own-run{color:var(--amber)!important}

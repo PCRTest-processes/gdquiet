@@ -28,7 +28,7 @@ GROUPS = {
     "apps": ["mixer"],
     "detection": ["capture", "memory"],
     "levels": ["startpos", "practice", "goals"],
-    "settings": ["recording", "backup", "report", "betas", "dev"],
+    "settings": ["recording", "backup", "report", "betas", "dev", "owner"],
 }
 
 
