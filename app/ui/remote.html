@@ -1,81 +1,190 @@
 <!doctype html>
-<!-- GD Quiet's phone remote (app/remote.py): served at /r/<key>/ on your home network. -->
-<html lang="en">
+<!-- GD Quiet's phone remote (app/remote.py): served at /r/<key>/ on your home network.
+     Drawn like GD Quiet's own window (styles.css: the same colors, panels and buttons), in
+     the theme picked in its Settings > Look (dark, light, or the phone's own for "Match Windows"). -->
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#141518">
 <title>GD Quiet remote</title>
+<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
 <style>
-  :root{--bg:#1a1b1e;--panel:#212327;--line:#2e3138;--ink:#eceff4;--muted:#a5abb8;--accent:#2d7e8f;--green:#4fb06d;--red:#d9625d;--amber:#d9a441}
+  :root{
+    --bg:#1a1b1e;--sidebar:#141518;--surface:#212327;--sunken:#16171a;--control:#2a2d33;--control-hover:#343840;
+    --line:#2e3138;--line2:#3b3f48;--ink:#eceff4;--muted:#a5abb8;--faint:#767c8a;
+    --accent:#2d7e8f;--accent-hover:#3591a4;--accent-ink:#82d1e0;--green:#4fb06d;--amber:#d9a441;--red:#d9625d;
+    --danger-bg:#342021;--danger-line:#5b3133;--danger-ink:#efb0ae;
+    --mono:"Cascadia Mono",Consolas,ui-monospace,SFMono-Regular,Menlo,monospace;
+    color-scheme:dark;
+  }
+  :root[data-theme="light"]{
+    --bg:#f2f3f5;--sidebar:#e8eaee;--surface:#ffffff;--sunken:#eceef2;--control:#e3e6eb;--control-hover:#d7dbe2;
+    --line:#d6dae1;--line2:#c2c7d0;--ink:#1b1e24;--muted:#4a5160;--faint:#6b7282;
+    --accent-hover:#256674;--accent-ink:#1c6878;--green:#2b8a49;--amber:#a8740f;--red:#c13c37;
+    --danger-bg:#fbe9e8;--danger-line:#e6b4b1;--danger-ink:#a5302b;
+    color-scheme:light;
+  }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Segoe UI",system-ui,-apple-system,sans-serif;padding:16px 14px calc(20px + env(safe-area-inset-bottom))}
-  h1{font-size:15px;font-weight:600;margin:0 0 12px;color:var(--muted);letter-spacing:.02em}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
-  .pct{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
-  .level{font-size:16px;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .sub{color:var(--muted);font-size:13px;margin-top:2px}
-  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-  .chip{font-size:12px;padding:3px 9px;border-radius:12px;border:1px solid var(--line);color:var(--muted)}
-  .chip.on{color:var(--green);border-color:rgba(79,176,109,.5)}
-  .chip.bad{color:var(--red);border-color:rgba(217,98,93,.5)}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  button,select{font:inherit;color:var(--ink);background:#2a2d33;border:1px solid #3b3f48;border-radius:10px;padding:14px 10px;min-height:52px;width:100%}
-  button:active{background:#343840}
-  button.main{background:var(--accent);border-color:#256674;color:#fff}
-  button.warn{border-color:rgba(217,98,93,.6)}
-  .row{display:flex;align-items:center;gap:10px}
-  .row b{flex:1;text-align:center;font-size:20px;font-variant-numeric:tabular-nums}
-  .row button{width:64px;flex:none}
-  #msg{min-height:20px;color:var(--muted);font-size:13px;text-align:center;margin-top:6px}
-  .off{opacity:.5}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.42 "Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+  .titlebar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:var(--sidebar);border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+  .titlebar img{width:18px;height:18px;border-radius:2px;object-fit:contain;display:block}
+  .titlebar b{font-weight:600;color:var(--ink);letter-spacing:.01em}
+  .titlebar .conn{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:12px}
+  main{padding:12px 12px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;max-width:520px;margin:0 auto}
+  .dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none;display:inline-block}
+
+  .status-box{background:var(--sunken);border:1px solid var(--line);border-left:3px solid var(--green);border-radius:2px;padding:12px 12px 11px;box-shadow:inset 0 1px 2px rgba(0,0,0,.22)}
+  .status-box.paused{border-left-color:var(--amber)}
+  .status-box.muted{border-left-color:var(--red)}
+  .status-box.closed{border-left-color:var(--muted)}
+  .status-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .watcher-head{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--green)}
+  .paused .watcher-head{color:var(--amber)}
+  .muted .watcher-head{color:var(--red)}
+  .closed .watcher-head{color:var(--muted)}
+  .pct{font-family:var(--mono);font-size:40px;font-weight:600;line-height:1.1;margin-top:6px;font-variant-numeric:tabular-nums}
+  .bar{position:relative;height:6px;margin-top:8px;background:var(--control);border:1px solid var(--line);border-radius:2px;overflow:hidden}
+  .bar i{position:absolute;inset:0 auto 0 0;width:0;background:var(--accent)}
+  .bar u{position:absolute;top:-1px;bottom:-1px;width:2px;margin-left:-1px;background:var(--red);left:0;display:none}
+  .level{font-size:15px;font-weight:600;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sub{font-size:12.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sub:empty{display:none}
+
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 1px 3px rgba(0,0,0,.22)}
+  .panel-head{padding:10px 12px 0}
+  .panel-title{font-size:12px;font-weight:600;color:var(--muted)}
+  .panel-body{padding:10px 12px 12px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);background:var(--sunken);border-top:1px solid var(--line)}
+  .stats>div{padding:8px 12px;border-right:1px solid var(--line)}
+  .stats>div:last-child{border-right:0}
+  .stats span{display:block;font-size:11px;color:var(--faint)}
+  .stats b{display:block;font-size:14px;font-weight:600;margin-top:1px;font-variant-numeric:tabular-nums}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:50px;padding:8px 10px;width:100%;border-radius:2px;font:inherit;font-size:14px;font-weight:500;border:1px solid transparent;cursor:pointer;transition:background .1s ease,border-color .1s ease,transform .05s ease}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--accent);border-color:#256674;box-shadow:inset 0 1px 0 rgba(255,255,255,.18);color:#fff}
+  .btn.primary:active{background:var(--accent-hover)}
+  .btn.ghost{background:var(--control);border-color:var(--line2);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);color:var(--ink)}
+  .btn.ghost:active{background:var(--control-hover)}
+  .btn.danger{background:var(--danger-bg);border-color:var(--danger-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);color:var(--danger-ink)}
+  .btn svg{width:16px;height:16px;flex:none}
+  .stepper{display:flex;align-items:center;gap:8px}
+  .stepper .btn{width:64px;flex:none;font-size:22px;font-weight:400}
+  .stepper b{flex:1;text-align:center;font-family:var(--mono);font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+  select{width:100%;min-height:46px;padding:0 10px;font:inherit;color:var(--ink);background:var(--sunken);border:1px solid var(--line2);border-radius:2px}
+  select:focus,.btn:focus-visible{outline:1px solid var(--accent-ink);outline-offset:1px}
+  #msg{min-height:20px;color:var(--muted);font-size:13px;text-align:center}
+  body.off main>:not(#msg){opacity:.45;pointer-events:none}
 </style>
 </head>
 <body>
-<h1>GD QUIET REMOTE</h1>
-<div class="card" id="now">
-  <div class="pct" id="pct">--%</div>
-  <div class="level" id="level">Connecting…</div>
-  <div class="sub" id="best"></div>
-  <div class="chips"><span class="chip" id="watching">Watching</span><span class="chip" id="muted">Not muted</span></div>
-</div>
-<div class="card">
-  <div class="grid">
-    <button type="button" class="main" id="toggle">Pause watching</button>
-    <button type="button" id="clip">Save a clip</button>
-    <button type="button" id="mute">Mute now</button>
-    <button type="button" class="warn" id="unmute">Unmute all</button>
+<header class="titlebar">
+  <img src="logo.png" alt="">
+  <b>GD Quiet</b><span>Phone remote</span>
+  <span class="conn" id="conn"><span class="dot"></span><span id="conn-text">Connecting…</span></span>
+</header>
+<main>
+  <div class="status-box closed" id="now">
+    <div class="status-top">
+      <span class="watcher-head"><span class="dot"></span><span id="state">Connecting…</span></span>
+      <span class="sub" id="threshold-note" style="margin:0"></span>
+    </div>
+    <div class="pct" id="pct">--%</div>
+    <div class="bar" aria-hidden="true"><i id="bar-fill"></i><u id="bar-mark"></u></div>
+    <div class="level" id="level">Not in a level</div>
+    <div class="sub" id="best"></div>
   </div>
-</div>
-<div class="card">
-  <div class="sub" style="margin:0 0 8px">Mute %</div>
-  <div class="row"><button type="button" id="down">−</button><b id="threshold">--%</b><button type="button" id="up">+</button></div>
-</div>
-<div class="card" id="profiles-card" hidden>
-  <div class="sub" style="margin:0 0 8px">Setup profile</div>
-  <select id="profiles" aria-label="Setup profile"></select>
-</div>
-<div id="msg" role="status"></div>
+
+  <section class="panel">
+    <div class="panel-head"><div class="panel-title">Controls</div></div>
+    <div class="panel-body grid">
+      <button type="button" class="btn primary" id="toggle">Pause watching</button>
+      <button type="button" class="btn ghost" id="clip">Save a clip</button>
+      <button type="button" class="btn ghost" id="mute">Mute now</button>
+      <button type="button" class="btn danger" id="unmute">Unmute all</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><div class="panel-title">Mute %</div></div>
+    <div class="panel-body stepper">
+      <button type="button" class="btn ghost" id="down" aria-label="Lower the mute %">−</button>
+      <b id="threshold">--%</b>
+      <button type="button" class="btn ghost" id="up" aria-label="Raise the mute %">+</button>
+    </div>
+  </section>
+
+  <section class="panel" id="profiles-card" hidden>
+    <div class="panel-head"><div class="panel-title">Setup profile</div></div>
+    <div class="panel-body"><select id="profiles" aria-label="Setup profile"></select></div>
+  </section>
+
+  <section class="panel" id="session-card">
+    <div class="panel-head"><div class="panel-title">This session</div></div>
+    <div class="stats" style="margin-top:10px">
+      <div><span>Attempts</span><b id="s-att">0</b></div>
+      <div><span>Deaths</span><b id="s-deaths">0</b></div>
+      <div><span>Minutes</span><b id="s-min">0</b></div>
+    </div>
+  </section>
+
+  <div id="msg" role="status"></div>
+</main>
 <script>
   "use strict";
   const $ = (id) => document.getElementById(id);
+  const phoneLight = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
   let last = null;
   let failures = 0;
+  let theme = "dark";
+
+  const pctText = (n) => `${Number(n).toFixed(2).replace(/\.?0+$/, "")}%`;
+  const count = (n) => (typeof n === "number" && isFinite(n) ? Math.round(n).toLocaleString() : "0");
+
+  // GD Quiet's Settings > Look: dark, light, or "system" (here: the phone's own setting).
+  function applyTheme() {
+    const want = theme === "system" ? (phoneLight && phoneLight.matches ? "light" : "dark") : theme === "light" ? "light" : "dark";
+    if (document.documentElement.dataset.theme !== want) {
+      document.documentElement.dataset.theme = want;
+      document.querySelector('meta[name="theme-color"]').content = want === "light" ? "#e8eaee" : "#141518";
+    }
+  }
+  if (phoneLight && phoneLight.addEventListener) phoneLight.addEventListener("change", applyTheme);
 
   function show(s) {
     last = s;
-    const pct = typeof s.percent === "number" ? `${s.percent.toFixed(2)}%` : "--%";
-    $("pct").textContent = pct;
+    if (typeof s.theme === "string" && s.theme !== theme) { theme = s.theme; applyTheme(); }
+    const has = typeof s.percent === "number";
+    $("pct").textContent = has ? `${s.percent.toFixed(2)}%` : "--%";
+    $("bar-fill").style.width = has ? `${Math.max(0, Math.min(100, s.percent))}%` : "0";
+    const th = typeof s.threshold === "number" ? s.threshold : null;
+    $("bar-mark").style.display = th === null ? "none" : "block";
+    if (th !== null) $("bar-mark").style.left = `${Math.max(0, Math.min(100, th))}%`;
+    $("threshold").textContent = th === null ? "--%" : pctText(th);
+    $("threshold-note").textContent = th === null ? "" : `Mutes at ${pctText(th)}`;
+
     $("level").textContent = s["level.name"] ? s["level.name"] : (s.in_level ? "In a level" : "Not in a level");
-    const best = s["level.best"], att = s["level.attempts"];
-    $("best").textContent = s["level.name"] ? [best ? `Best ${Number(best).toFixed(2).replace(/\.?0+$/, "")}%` : "", att ? `${Number(att).toLocaleString()} attempts` : ""].filter(Boolean).join(" · ") : "";
-    $("watching").textContent = s.watching ? "Watching" : "Paused";
-    $("watching").className = "chip " + (s.watching ? "on" : "bad");
-    $("muted").textContent = s.muted ? "Muted" : "Not muted";
-    $("muted").className = "chip " + (s.muted ? "on" : "");
+    const best = s["level.best"], att = s["level.attempts"], diff = s["level.difficulty_name"];
+    $("best").textContent = s["level.name"]
+      ? [diff || "", best ? `Best ${pctText(best)}` : "", att ? `${Number(att).toLocaleString()} attempts` : ""].filter(Boolean).join(" · ")
+      : "";
+
+    const kind = s.muted ? "muted" : s.watching ? "" : "paused";
+    $("now").className = "status-box " + kind;
+    $("state").textContent = s.muted ? "Muted" : s.watching ? "Watching" : "Paused";
     $("toggle").textContent = s.watching ? "Pause watching" : "Resume watching";
-    $("threshold").textContent = typeof s.threshold === "number" ? `${Number(s.threshold).toFixed(2).replace(/\.?0+$/, "")}%` : "--%";
+
+    $("s-att").textContent = count(s["session.attempts"]);
+    $("s-deaths").textContent = count(s["session.deaths"]);
+    $("s-min").textContent = count(s["session.minutes"]);
+
     const profiles = Array.isArray(s.profiles) ? s.profiles : [];
     $("profiles-card").hidden = profiles.length === 0;
     const sel = $("profiles");
@@ -88,17 +197,24 @@
     }
   }
 
+  function connected(ok) {
+    $("conn").style.color = ok ? "var(--green)" : "var(--red)";
+    $("conn-text").textContent = ok ? "Connected" : "Not connected";
+  }
+
   async function poll() {
     try {
       const r = await fetch("state", { cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
       show(await r.json());
       failures = 0;
+      connected(true);
       document.body.classList.remove("off");
       if ($("msg").dataset.lost) { $("msg").textContent = ""; delete $("msg").dataset.lost; }
     } catch (_) {
       failures += 1;
       if (failures >= 3) {
+        connected(false);
         document.body.classList.add("off");
         $("msg").textContent = "Can't reach GD Quiet. Is it open, with the phone remote on?";
         $("msg").dataset.lost = "1";
@@ -107,6 +223,7 @@
     setTimeout(poll, document.hidden ? 4000 : 1000);
   }
 
+  let msgTimer = 0;
   async function act(what, arg) {
     try {
       const r = await fetch("do", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ do: what, arg: arg || "" }) });
@@ -115,7 +232,8 @@
     } catch (_) {
       $("msg").textContent = "Couldn't reach GD Quiet.";
     }
-    setTimeout(() => { if (!$("msg").dataset.lost) $("msg").textContent = ""; }, 3000);
+    clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => { if (!$("msg").dataset.lost) $("msg").textContent = ""; }, 3000);
   }
 
   $("toggle").addEventListener("click", () => act(last && last.watching ? "pause" : "resume"));

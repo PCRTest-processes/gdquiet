@@ -85,11 +85,12 @@ def lan_addresses() -> list[str]:
 
 class RemoteServer:
     def __init__(self, get_key: Callable[[], str], get_state: Callable[[], dict[str, Any]],
-                 do: Callable[[str, str], tuple[bool, str]], page: str) -> None:
+                 do: Callable[[str, str], tuple[bool, str]], page: str, logo: bytes = b"") -> None:
         self._get_key = get_key
         self._get_state = get_state
         self._do = do
         self._page = page.encode("utf-8")
+        self._logo = logo   # (the page's header and the phone's icon for it)
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._bad: dict[str, list[float]] = {}
@@ -133,7 +134,9 @@ class RemoteServer:
                 self.send_header("X-Frame-Options", "DENY")
                 self.send_header("Referrer-Policy", "no-referrer")
                 self.send_header("Content-Security-Policy",
-                                 "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'")
+                                 "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                                 "connect-src 'self'; img-src 'self'")
+                self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 self.wfile.write(body)
 
@@ -178,6 +181,8 @@ class RemoteServer:
                     self._send(200, owner._page, "text/html; charset=utf-8")
                 elif what == "state":
                     self._json(200, owner._get_state())
+                elif what == "logo.png" and owner._logo:
+                    self._send(200, owner._logo, "image/png")
                 else:
                     self._send(404, b"Not found.", "text/plain")
 

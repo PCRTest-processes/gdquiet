@@ -16,6 +16,7 @@ import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access
 from _helpers import make_app  # noqa: E402
 
 import backup  # noqa: E402
+import qr  # noqa: E402
 import remote  # noqa: E402
 
 
@@ -33,7 +34,8 @@ class ServerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.done: list = []
         self.server = remote.RemoteServer(lambda: self.KEY, lambda: {"percent": 42.5, "watching": True},
-                                          lambda what, arg: (self.done.append((what, arg)) or True, "Done"), "<p>remote</p>")
+                                          lambda what, arg: (self.done.append((what, arg)) or True, "Done"), "<p>remote</p>",
+                                          b"\x89PNG-logo")
         self.port = self.server.start(port=18766, tries=20)
         self.addCleanup(self.server.stop)
 
@@ -55,6 +57,14 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(json.loads(self.get(f"/r/{self.KEY}/state")[1])["percent"], 42.5)
         self.assertEqual(self.get("/r/wrong-key/state")[0], 404)
         self.assertEqual(self.get("/")[0], 404)
+
+    def test_the_logo_needs_the_key_too(self) -> None:
+        status, body, headers = self.get(f"/r/{self.KEY}/logo.png")
+        self.assertEqual((status, body, headers.get("Content-Type")), (200, b"\x89PNG-logo", "image/png"))
+        self.assertEqual(headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertIn("img-src 'self'", self.get(f"/r/{self.KEY}/")[2].get("Content-Security-Policy", ""))
+        self.assertEqual(self.get("/r/wrong-key/logo.png")[0], 404)
+        self.assertEqual(self.get("/logo.png")[0], 404)
 
     def test_a_link_without_the_slash_is_sent_to_the_page(self) -> None:
         status, body, _h = self.get(f"/r/{self.KEY}")
@@ -134,6 +144,31 @@ class RemoteAppTests(unittest.TestCase):
         status = self.app._remote_status()
         self.assertIn("threshold", status)
         self.assertEqual(status["profiles"], [])
+
+    def test_the_qr_code_is_of_a_link_shown(self) -> None:
+        self.assertEqual(self.api.get_remote_qr(), {"link": "", "svg": ""})          # off: nothing to show
+        with patch.object(sys.modules["remote"], "lan_addresses", return_value=["192.168.1.5", "10.0.0.7"]):
+            self.api.set_setting("remote_enabled", True)
+            links = self.app.get_state(False, True)["remote"]["links"]
+            first = self.api.get_remote_qr()
+            second = self.api.get_remote_qr(links[1])
+            other = self.api.get_remote_qr("http://evil.example/")                  # not one of them: the first
+        self.assertEqual(first, {"link": links[0], "svg": qr.svg(links[0])})
+        self.assertEqual(second["link"], links[1])
+        self.assertTrue(second["svg"].startswith("<svg "))
+        self.assertEqual(other["link"], links[0])
+
+    def test_the_phone_page_follows_the_theme(self) -> None:
+        for theme, shown in (("light", "light"), ("system", "system"), ("dark", "dark"), ("neon", "dark")):
+            self.app.cfg["theme"] = theme
+            self.assertEqual(self.app._remote_status()["theme"], shown)
+
+    def test_the_real_page_and_logo(self) -> None:
+        page = self.app._remote_page()
+        self.assertIn('data-theme="light"', page)              # GD Quiet's light colors are in it
+        self.assertIn("s.theme", page)                         # ... and it follows the setting
+        self.assertNotRegex(page, r"(?:src|href)=\"(?:https?:)?//")   # nothing from the internet
+        self.assertTrue(self.app._remote_logo().startswith(b"\x89PNG"))
 
     def test_kept_on_this_pc_and_hidden_on_the_developer_page(self) -> None:
         for key in ("remote_enabled", "remote_token", "remote_port"):

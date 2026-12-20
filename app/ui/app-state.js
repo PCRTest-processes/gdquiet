@@ -758,16 +758,55 @@ function renderPresence(state) {
 }
 
 // Settings > Phone remote: its link (one per network this PC is on) while it's on.
+// The QR code of the link picked (the first, unless another is clicked): made by GD Quiet
+// itself (app/qr.py), fetched once per link.
+let remoteQrLink = "";
+let remoteQrShown = null;
+
+async function remoteQrShow(link) {
+  if (link === remoteQrShown) return;
+  remoteQrShown = link;
+  const row = $("remote-qr-row");
+  if (!link || !api() || !api().get_remote_qr) {
+    row.hidden = true;
+    $("remote-qr").replaceChildren();
+    return;
+  }
+  let res = null;
+  try {
+    res = await api().get_remote_qr(link);
+  } catch (_) {
+    res = null;
+  }
+  if (remoteQrShown !== link) return;   // (another link was picked meanwhile)
+  const svg = res && typeof res.svg === "string" && res.svg.startsWith("<svg ") ? res.svg : "";
+  if (!svg) {
+    remoteQrShown = null;   // (asked again on the next state)
+    row.hidden = true;
+    return;
+  }
+  $("remote-qr").innerHTML = svg;
+  row.hidden = false;
+}
+
 function renderRemote(state) {
   const r = state.remote || {};
   $("remote-box").hidden = !r.enabled;
   const links = Array.isArray(r.links) ? r.links : [];
   const sig = links.join("|");
   const box = $("remote-links");
+  if (!links.includes(remoteQrLink)) remoteQrLink = links[0] || "";
   if (box.dataset.sig !== sig) {
     box.dataset.sig = sig;
-    box.replaceChildren(...links.map((l) => { const c = document.createElement("code"); c.textContent = l; return c; }));
+    box.replaceChildren(...links.map((l) => {
+      const c = document.createElement("code");
+      c.textContent = l;
+      c.dataset.link = l;
+      return c;
+    }));
   }
+  box.querySelectorAll("code").forEach((c) => c.classList.toggle("on", links.length > 1 && c.dataset.link === remoteQrLink));
+  remoteQrShow(remoteQrLink);
   const err = r.error || (r.enabled && r.running && !links.length ? "This PC doesn't seem to be on a home network." : "");
   if ($("remote-err").textContent !== err) $("remote-err").textContent = err;
 }
