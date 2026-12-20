@@ -1809,8 +1809,17 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .remote-err{color:var(--amber)}
 .remote-qr-row{display:flex;align-items:center;gap:12px}
 .remote-qr-row[hidden]{display:none}
-/* (Always dark on white, in both themes: phone cameras read that best.) */
-.remote-qr{flex:none;width:148px;height:148px;background:#fff;border:1px solid var(--line);border-radius:2px}
+/* In the theme's colors (light on dark in the dark theme: phone cameras read both ways);
+   clicked, plain black on white for a phone that can't. */
+.remote-qr{flex:none;width:156px;height:156px;padding:0;background:var(--sunken);border:1px solid var(--line);border-radius:2px;box-shadow:inset 0 1px 2px rgba(0,0,0,.22);overflow:hidden;cursor:pointer}
+.remote-qr:hover{border-color:var(--line2)}
+.remote-qr:focus-visible{outline:1px solid var(--accent-ink);outline-offset:1px}
 .remote-qr svg{display:block;width:100%;height:100%}
+.remote-qr .qr-bg{fill:var(--sunken)}
+.remote-qr .qr-on{fill:var(--ink)}
+.remote-qr .qr-eye{fill:var(--accent-ink)}
+.remote-qr.plain{background:#fff}
+.remote-qr.plain .qr-bg{fill:#fff}
+.remote-qr.plain .qr-on,.remote-qr.plain .qr-eye{fill:#000}
 .remote-links code.on{border-color:var(--accent);color:var(--accent-ink)}
 .remote-links:has(code + code) code{cursor:pointer}

@@ -124,7 +124,7 @@ class RemoteMixin(AppPart):
         if not want:
             return {"link": "", "svg": ""}
         if self._remote_qr[0] != want:
-            self._remote_qr = (want, qr.svg(want))
+            self._remote_qr = (want, qr.svg(want, border=3))   # (the box round it adds to the quiet zone)
         return {"link": want, "svg": self._remote_qr[1]}
 
     def _remote_state(self, cfg: dict[str, Any]) -> dict[str, Any]:

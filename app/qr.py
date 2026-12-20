@@ -302,20 +302,29 @@ def matrix(text: str, ecl: str = "M", mask: int | None = None, version: int | No
 
 def svg(text: str, border: int = 4) -> str:
     """The QR code as an SVG picture: dark modules on white, with the quiet zone round it
-    that scanners need."""
+    that scanners need. Its parts have classes for a page to color them its own way: the
+    background "qr-bg", the three corner squares "qr-eye" and the rest "qr-on"."""
     modules = matrix(text)
-    size = len(modules) + border * 2
-    parts = []
+    n = len(modules)
+    size = n + border * 2
+
+    def eye(x: int, y: int) -> bool:   # (in one of the three 7x7 corner squares)
+        return (x < 7 or x >= n - 7) and y < 7 or x < 7 and y >= n - 7
+
+    parts: dict[bool, list[str]] = {False: [], True: []}
     for y, row in enumerate(modules):
         x = 0
-        while x < len(row):
+        while x < n:
             if not row[x]:
                 x += 1
                 continue
+            kind = eye(x, y)
             run = 1
-            while x + run < len(row) and row[x + run]:
+            while x + run < n and row[x + run] and eye(x + run, y) == kind:
                 run += 1
-            parts.append(f"M{x + border},{y + border}h{run}v1h-{run}z")   # (a run of dark modules)
+            parts[kind].append(f"M{x + border},{y + border}h{run}v1h-{run}z")   # (a run of dark modules)
             x += run
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" shape-rendering="crispEdges">'
-            f'<rect width="{size}" height="{size}" fill="#fff"/><path d="{"".join(parts)}" fill="#000"/></svg>')
+            f'<rect class="qr-bg" width="{size}" height="{size}" fill="#fff"/>'
+            f'<path class="qr-on" d="{"".join(parts[False])}" fill="#000"/>'
+            f'<path class="qr-eye" d="{"".join(parts[True])}" fill="#000"/></svg>')

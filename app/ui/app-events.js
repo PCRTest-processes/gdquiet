@@ -710,6 +710,7 @@ function bindEvents() {
   });
   $("savefile-read-btn").addEventListener("click", () => mutate((a) => a.read_save_file_now()));
   $("remote-new").addEventListener("click", () => mutate((a) => a.new_remote_link()));
+  $("remote-qr").addEventListener("click", () => $("remote-qr").classList.toggle("plain"));
   $("remote-links").addEventListener("click", (e) => {
     const c = e.target.closest("code[data-link]");
     if (!c || c.dataset.link === remoteQrLink) return;
