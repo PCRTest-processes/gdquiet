@@ -90,6 +90,12 @@ function bindEvents() {
   $("acct-avatar").addEventListener("error", () => {
     $("acct-avatar").hidden = true;
   });
+  $("side-acct-img").addEventListener("error", () => { $("side-acct-img").hidden = true; });   // (its letter shows)
+  $("side-acct").addEventListener("click", () => {
+    showPage("settings");
+    const group = $("set-account-group");
+    if (group) group.scrollIntoView({ block: "start" });
+  });
 
   // Eclipse level-name label box
   $("lvl-drag-btn").addEventListener("click", async () => {

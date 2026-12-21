@@ -288,11 +288,34 @@ function renderAccount(account) {
     }
     $("acct-initial").textContent = (u.display_name || "?").trim().charAt(0).toUpperCase();
   }
+  renderSideAccount(signedIn ? acct.user : null);
 
   const msg = $("acct-msg");
   const text = !acct.configured && !signedIn ? "This build has no Supabase settings." : acct.message || "";
   msg.textContent = text;
   msg.hidden = !text || (signedIn && !waiting && text.startsWith("Signed in"));
+}
+
+// The sidebar's account row: your Discord name and picture while signed in.
+function renderSideAccount(u) {
+  const row = $("side-acct");
+  row.hidden = !u;
+  if (!u) return;
+  const name = u.display_name || "Discord user";
+  if ($("side-acct-name").textContent !== name) $("side-acct-name").textContent = name;
+  const handle = u.username && u.username !== u.display_name ? "@" + u.username : "";
+  if ($("side-acct-handle").textContent !== handle) $("side-acct-handle").textContent = handle;
+  $("side-acct-initial").textContent = name.trim().charAt(0).toUpperCase();
+  const img = $("side-acct-img");
+  if (u.avatar_url) {
+    if (img.dataset.src !== u.avatar_url) {
+      img.dataset.src = u.avatar_url;
+      img.hidden = false;
+      img.src = u.avatar_url;
+    }
+  } else {
+    img.hidden = true;
+  }
 }
 
 let levelsSignature = "";
