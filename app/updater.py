@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.4.4"
+APP_VERSION = "8.4.5"
 PATCH_NOTES = """
-- Make GD Quiet yours: "Beta features?" now only shows or hides the tabs marked Beta. It no longer turns on beta updates (those stay in Settings > Beta updates)
+- Your Discord name and picture are back at the bottom of the sidebar while you're signed in (click them for your account in Settings)
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
