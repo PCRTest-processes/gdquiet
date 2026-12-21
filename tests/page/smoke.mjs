@@ -5,6 +5,9 @@
 //
 //   node smoke.mjs <path to app/ui/index.html> <state.json> [<state2.json> ...]
 //
+// With GDQ_ADDON_FILE (a JSON file: {"addons": get_addons(), "calls": {method: answer}}),
+// the page gets a beta add-on too (its tab is put on the page and opened like the others).
+//
 // Each state file is a whole get_state() from the real app (made by the Python test); the
 // page gets them one after the other, like its refresh does. Prints {"errors": [...],
 // "pages": n, "calls": [...]} as JSON.
@@ -37,6 +40,7 @@ virtualConsole.on("error", (...args) => {
 process.on("unhandledRejection", (err) => note("unhandled promise", err));
 
 let current = states[0];
+const addonFake = process.env.GDQ_ADDON_FILE ? JSON.parse(readFileSync(process.env.GDQ_ADDON_FILE, "utf8")) : null;
 // Answers for the calls that don't return the state.
 const special = {
   get_live: () => ({ percent: null, hidden: false }),
@@ -56,6 +60,7 @@ const special = {
   open_snapshot_folder: () => false,
   ui_ready: () => true,
   get_remote_qr: () => ({ link: "", svg: "" }),
+  get_addons: () => (addonFake ? addonFake.addons : { addons: [], problem: "" }),
   get_mute_log: () => ({ entries: [
     { at: 1766260000, muted: true, what: "Muted", why: "Passed the mute % (50%)", percent: 51.5, source: "game memory",
       level: "Bloodbath", apps: ["spotify.exe"] },
@@ -65,8 +70,13 @@ const special = {
 const fakeApi = new Proxy({}, {
   get(_target, name) {
     if (typeof name !== "string") return undefined;
-    return (..._args) => {
+    return (...args) => {
       calls.add(name);
+      if (name === "addon_call") {   // (a beta add-on's own calls: its fake answers)
+        calls.add(`addon_call:${args[0]}.${args[1]}`);
+        const answer = addonFake && addonFake.calls ? addonFake.calls[args[1]] : null;
+        return Promise.resolve(JSON.parse(JSON.stringify(answer || {})));
+      }
       const answer = special[name] ? special[name]() : current;
       return Promise.resolve(JSON.parse(JSON.stringify(answer)));
     };
@@ -95,7 +105,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const { window } = dom;
 await new Promise((resolve) => window.addEventListener("load", resolve));
 window.dispatchEvent(new window.Event("pywebviewready"));
-await wait(800);
+await wait(addonFake ? 2500 : 800);   // (an add-on's scripts load one after the other)
 
 // Every tab (and sub-tab), with every state.
 const pages = [...window.document.querySelectorAll("nav button[data-page]")].map((b) => b.dataset.page);
@@ -142,5 +152,5 @@ const platNow = window.document.getElementById("plat-now").textContent;
 const sideAcct = window.document.getElementById("side-acct").hidden ? "" : window.document.querySelector("#side-acct .side-acct-text").textContent;
 await wait(300);
 window.close();
-process.stdout.write(JSON.stringify({ errors, pages: pages.length, calls: [...calls].sort(), mute_rows: muteRows, levels_text: levelsText, features_shown: featuresShown, plat_now: platNow, side_acct: sideAcct }));
+process.stdout.write(JSON.stringify({ errors, pages: pages.length, page_names: pages, calls: [...calls].sort(), mute_rows: muteRows, levels_text: levelsText, features_shown: featuresShown, plat_now: platNow, side_acct: sideAcct }));
 process.exit(0);

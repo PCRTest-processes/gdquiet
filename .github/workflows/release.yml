@@ -6,6 +6,8 @@ on:
 
 jobs:
   app:
+    # (A tag like v1.0.0-beta is the beta add-on: the "addon" jobs below.)
+    if: ${{ !endsWith(github.ref_name, '-beta') }}
     runs-on: windows-latest
     timeout-minutes: 60
     outputs:
@@ -14,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # every tag: a beta pack is what changed since the last stable release
+          fetch-depth: 0   # every tag: an update pack is what changed since an older stable release
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
@@ -56,51 +58,29 @@ jobs:
           python scripts/release_tools.py package $ver
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # ---- A beta pack (betas only): only what this beta changes from the last stable ----
-      # Beta users get the newest stable app plus this pack (app/beta_overlay.py) instead
-      # of a whole ~70 MB app. It's tested here on that stable app: if it can't be made
-      # or doesn't load, the beta is released whole as before.
-      - name: Make the beta pack
-        id: pack
-        if: startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          BASE=$(git tag -l 'v*' --sort=-v:refname | grep -v -- '-' | head -1)
-          echo "Newest stable: $BASE"
-          # Released together with a stable version: wait for its app to be published.
-          for i in $(seq 1 75); do
-            if gh release view "$BASE" --repo "${{ github.repository }}" --json assets -q '.assets[].name' 2>/dev/null | grep -qx GDQuiet-App.zip; then break; fi
-            sleep 20
-          done
-          gh release download "$BASE" --repo "${{ github.repository }}" --pattern GDQuiet-App.zip --dir dist/betabase --clobber || { echo "::warning::No app for $BASE: no beta pack"; exit 0; }
-          set +e
-          python scripts/release_tools.py beta-pack "${TAG#v}" "$BASE" dist/betapack
-          code=$?
-          set -e
-          if [ $code -ne 0 ]; then echo "::warning::No beta pack (exit $code): released whole"; exit 0; fi
-          python -m zipfile -e dist/betabase/GDQuiet-App.zip dist/betabase/app
-          echo "made=true" >> "$GITHUB_OUTPUT"
-      - name: Test the beta pack on the stable app
-        id: packtest
-        if: steps.pack.outputs.made == 'true'
+      # ---- The beta add-on (addons.py) on this app: one add-on works on every stable ----
+      # version with the same hooks. If the newest one doesn't load on this app, the
+      # release still goes out (beta users then run it as plain stable until a new add-on).
+      - name: Check the newest beta add-on still loads on this app
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         timeout-minutes: 5
         env:
-          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $env:GDQUIET_BETA_DIR = (Resolve-Path dist/betapack/pack).Path
-          $env:GDQUIET_CHECK_OUT = Join-Path (Resolve-Path dist).Path "betacheck.json"
-          $p = Start-Process -FilePath dist/betabase/app/GDQuietApp.exe -ArgumentList '--check-imports' -Wait -PassThru
-          $said = if (Test-Path $env:GDQUIET_CHECK_OUT) { (Get-Content $env:GDQUIET_CHECK_OUT -Raw | ConvertFrom-Json).version } else { "" }
-          if ($p.ExitCode -ne 0 -or $said -ne $env:TAG.TrimStart('v')) {
-            Write-Output "::warning::The beta pack didn't load on the stable app (exit $($p.ExitCode), version '$said'): released whole"
-            Remove-Item dist/betapack/*.zip
+          $tag = gh api "repos/${{ github.repository }}/releases?per_page=100" --jq '[.[] | select(.draft | not) | select(any(.assets[]; .name | startswith("GDQuiet-Addon-")))][0].tag_name'
+          if (-not $tag) { Write-Output "No beta add-on released yet"; exit 0 }
+          gh release download $tag --repo "${{ github.repository }}" --pattern "GDQuiet-Addon-*.zip" --dir dist/addoncheck --clobber
+          $zip = Get-ChildItem dist/addoncheck/GDQuiet-Addon-*.zip | Select-Object -First 1
+          python -m zipfile -e $zip.FullName dist/addoncheck/pack
+          $env:GDQUIET_BETA_DIR = (Resolve-Path dist/addoncheck/pack).Path
+          $env:GDQUIET_CHECK_OUT = Join-Path (Resolve-Path dist).Path "addoncheck.json"
+          $p = Start-Process -FilePath dist/GDQuietApp.exe -ArgumentList '--check-imports' -Wait -PassThru
+          $said = if (Test-Path $env:GDQUIET_CHECK_OUT) { (Get-Content $env:GDQUIET_CHECK_OUT -Raw | ConvertFrom-Json).addon } else { "" }
+          if ($p.ExitCode -ne 0 -or -not $said) {
+            Write-Output "::warning::The beta add-on from $tag doesn't load on this app (exit $($p.ExitCode)): release a new add-on"
           } else {
-            Copy-Item dist/betapack/GDQuiet-Beta-*.zip dist/
-            Write-Output "The beta pack loads on the stable app"
+            Write-Output "The beta add-on $said (from $tag) loads on this app"
           }
 
       # ---- Update packs (stable only): what changed since each of the last few stable
@@ -213,13 +193,12 @@ jobs:
           path: |
             dist/GDQuiet-Setup.exe
             dist/GDQuiet-App.zip
-            dist/GDQuiet-Beta-*.zip
             dist/GDQuiet-Patch-*.zip
             dist/patch_notes.txt
 
   release:
     needs: [app]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && !endsWith(github.ref_name, '-beta')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -251,17 +230,6 @@ jobs:
             # Only this version's notes: every version's are kept on GD Quiet's
             # Cloudflare helper (/v1/notes), which GD Quiet reads for skipped versions.
           } > out/release_body.md
-      # A beta with a beta pack goes out without the whole app: beta users get the stable
-      # app plus the pack (the launcher keeps the stable app; GD Quiet adds the pack).
-      - name: Beta with a pack - leave out the whole app
-        shell: bash
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          if [[ "$TAG" == *-* ]] && ls out/GDQuiet-Beta-*.zip >/dev/null 2>&1; then
-            rm -f out/GDQuiet-App.zip
-            echo "Beta pack: released without the whole app"
-          fi
       # The permanent download link: .../releases/download/installer/GDQuiet-Setup.exe
       - name: Publish the permanent installer
         if: needs.app.outputs.build_installer == 'true'
@@ -303,26 +271,7 @@ jobs:
           files: |
             out/GDQuiet-App.zip
             out/GDQuiet-Setup.exe
-            out/GDQuiet-Beta-*.zip
             out/GDQuiet-Patch-*.zip
-      # The launcher installs the newest release that has the whole app. An older beta's
-      # whole app is newer than any stable (8.3.0-beta.N > 8.2.x), so with beta updates on
-      # it would replace the stable app under the pack at every start. Once a beta with a
-      # pack is out, older betas lose their whole app (before the list goes to the helper).
-      - name: Older betas - remove their whole app
-        if: contains(github.ref_name, '-')
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          if ! ls out/GDQuiet-Beta-*.zip >/dev/null 2>&1; then echo "No beta pack: older betas kept"; exit 0; fi
-          for tag in $(gh api "repos/$REPO/releases?per_page=100" --jq '.[] | select(.prerelease and (.draft | not)) | select(any(.assets[]; .name == "GDQuiet-App.zip")) | .tag_name'); do
-            [ "$tag" = "$TAG" ] && continue
-            gh release delete-asset "$tag" GDQuiet-App.zip --repo "$REPO" -y
-            echo "Removed the whole app from $tag"
-          done
       # GD Quiet's Cloudflare helper (cloudflare/): GitHub rate-limits Cloudflare's
       # addresses, so the release list and files are pushed to it here. The files go
       # first, so the list never points the app at a file R2 doesn't have yet (and a
@@ -349,6 +298,107 @@ jobs:
           gh api "repos/$REPO/releases?per_page=100" --jq '[.[] | select(.draft | not)]' > out/releases.json
           # The permanent installer release is old: past the newest 100 it would drop out
           # of the list, and the helper would delete its file. Always add it by its tag.
+          if gh api "repos/$REPO/releases/tags/installer" > installer-release.json 2>/dev/null; then
+            jq -s '.[0] as $list | .[1] as $inst | if ($list | map(.id) | index($inst.id)) then $list else $list + [$inst] end' out/releases.json installer-release.json > releases-all.json && mv releases-all.json out/releases.json
+          fi
+          curl -sS --fail-with-body --retry 3 -X POST \
+            -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
+            --data-binary @out/releases.json "$API/v1/admin/releases"
+          echo
+
+  # ---- The beta add-on (addons.py): a tag like v1.0.0-beta ----
+  # Only the add-on (addons/<id>): it works on every stable version with the same hooks,
+  # so it's made once and only released again when the beta feature itself changes. It's
+  # tested on the newest stable app before it goes out.
+  addon:
+    if: endsWith(github.ref_name, '-beta')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: pip install -r app/requirements.txt
+      - run: npm ci --prefix tests/page   # (the page tests run the page in jsdom)
+      - run: python -m unittest discover -s tests -v
+      - name: Make the beta add-on
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          DIRS=$(ls -d addons/*/ 2>/dev/null | while read d; do [ -f "$d/addon.json" ] && echo "$d"; done)
+          if [ "$(echo "$DIRS" | grep -c .)" != "1" ]; then echo "::error::Expected exactly one add-on in addons/, found: $DIRS"; exit 1; fi
+          python scripts/release_tools.py addon-pack "${DIRS%/}" "$TAG" dist/addon
+          python -c "import json; m = json.load(open('${DIRS%/}/addon.json', encoding='utf-8')); open('dist/addon/notes.txt', 'w', encoding='utf-8').write('\n'.join('- ' + n for n in m.get('notes') or m.get('features') or []) + '\n')"
+      - name: Test it on the newest stable app
+        shell: pwsh
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name
+          gh release download $tag --repo "${{ github.repository }}" --pattern GDQuiet-App.zip --dir dist/stable --clobber
+          python -m zipfile -e dist/stable/GDQuiet-App.zip dist/stable/app
+          $env:GDQUIET_BETA_DIR = (Resolve-Path dist/addon/pack).Path
+          $env:GDQUIET_CHECK_OUT = Join-Path (Resolve-Path dist).Path "addoncheck.json"
+          $p = Start-Process -FilePath dist/stable/app/GDQuietApp.exe -ArgumentList '--check-imports' -Wait -PassThru
+          $said = if (Test-Path $env:GDQUIET_CHECK_OUT) { (Get-Content $env:GDQUIET_CHECK_OUT -Raw | ConvertFrom-Json).addon } else { "" }
+          if ($p.ExitCode -ne 0 -or -not $said) { Write-Error "The beta add-on doesn't load on stable $tag (exit $($p.ExitCode))"; exit 1 }
+          Write-Output "The beta add-on $said loads on stable $tag"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: addon
+          path: |
+            dist/addon/GDQuiet-Addon-*.zip
+            dist/addon/notes.txt
+
+  addon-release:
+    needs: [addon]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: addon
+          path: out
+      - name: Build release body
+        shell: bash
+        run: |
+          {
+            echo "### What's New"
+            echo ""
+            cat out/notes.txt
+            echo ""
+            echo "---"
+            echo ""
+            echo "The beta add-on: GD Quiet downloads it by itself with **beta updates** on (Settings), and puts it on top of the stable version you have. The same add-on works on every stable version."
+          } > out/release_body.md
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v3
+        with:
+          body_path: out/release_body.md
+          prerelease: true
+          make_latest: 'false'
+          files: out/GDQuiet-Addon-*.zip
+      - name: Push the release to GD Quiet's Cloudflare helper
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          API_KEY: ${{ secrets.GDQUIET_API_KEY }}
+          API: https://gdquiet-api.plugtopower.com
+        run: |
+          if [ -z "$API_KEY" ]; then echo "No GDQUIET_API_KEY secret: skipping"; exit 0; fi
+          for f in out/GDQuiet-Addon-*.zip; do
+            sha=$(sha256sum "$f" | cut -d' ' -f1)
+            curl -sS --fail-with-body --retry 3 --max-time 300 -X PUT \
+              -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/octet-stream" \
+              --data-binary @"$f" "$API/v1/admin/file/$sha"
+            echo
+          done
+          gh api "repos/$REPO/releases?per_page=100" --jq '[.[] | select(.draft | not)]' > out/releases.json
           if gh api "repos/$REPO/releases/tags/installer" > installer-release.json 2>/dev/null; then
             jq -s '.[0] as $list | .[1] as $inst | if ($list | map(.id) | index($inst.id)) then $list else $list + [$inst] end' out/releases.json installer-release.json > releases-all.json && mv releases-all.json out/releases.json
           fi

@@ -19,6 +19,9 @@ from typing import Any, Callable
 import beta_overlay
 
 PACK_RE = re.compile(r"^GDQuiet-Beta-(\d+(?:\.\d+)*)\.zip$")
+# A beta add-on (addons.py): GDQuiet-Addon-<id>-<its version>.zip, on a release tagged
+# v<its version>-beta, made once and used on every stable version.
+ADDON_RE = re.compile(r"^GDQuiet-Addon-([a-z][a-z0-9_]*)-(\d+\.\d+\.\d+)\.zip$")
 PATCH_RE = re.compile(r"^GDQuiet-Patch-(\d+(?:\.\d+)*)\.zip$")
 DOWNLOAD_PREFIX = "https://github.com/PCRTest-processes/gdquiet/releases/download/"
 MAX_PACK_BYTES = 60 * 1024 * 1024
@@ -48,6 +51,26 @@ def pack_asset(release: Any, pattern: Any = None, base: str = "") -> dict[str, A
             return None
         return {"base": match.group(1), "url": url, "sha256": digest[7:].strip().lower(),
                 "size": int(asset.get("size") or 0), "name": name}
+    return None
+
+
+def addon_asset(release: Any) -> dict[str, Any] | None:
+    """A release's beta add-on: {"id", "version", "url", "sha256", "size", "name"} (None: it
+    has none, or it can't be checked)."""
+    if not isinstance(release, dict) or release.get("draft"):
+        return None
+    for asset in release.get("assets") or []:
+        if not isinstance(asset, dict):
+            continue
+        match = ADDON_RE.fullmatch(str(asset.get("name") or ""))
+        if not match:
+            continue
+        digest = str(asset.get("digest") or "")
+        url = str(asset.get("browser_download_url") or "")
+        if not digest.lower().startswith("sha256:") or not url.startswith(DOWNLOAD_PREFIX):
+            return None
+        return {"id": match.group(1), "version": match.group(2), "url": url, "sha256": digest[7:].strip().lower(),
+                "size": int(asset.get("size") or 0), "name": str(asset["name"]), "base": ""}
     return None
 
 
@@ -102,7 +125,7 @@ def stage(zip_path: Path, version: str, base: str, root: Path | None = None, kin
     """Unpack a downloaded pack into beta.next (an update pack: patch.next), used from the
     next start. Returns its beta.json. Raises PackError (nothing is left behind)."""
     root = root or beta_overlay.data_dir()
-    next_name = beta_overlay.NEXT_DIR if kind == "beta" else beta_overlay.PATCH_NEXT_DIR
+    next_name = beta_overlay.PATCH_NEXT_DIR if kind == "patch" else beta_overlay.NEXT_DIR   # (a beta add-on: the beta folder)
     tmp = root / (next_name + ".tmp")
     shutil.rmtree(tmp, ignore_errors=True)
     try:
@@ -113,7 +136,7 @@ def stage(zip_path: Path, version: str, base: str, root: Path | None = None, kin
                 if name and not beta_overlay._safe(name):
                     raise PackError("The beta pack contains an unsafe file path.")
             zf.extractall(tmp)
-        manifest, why = beta_overlay.check_pack(tmp, base)
+        manifest, why = beta_overlay.check_addon(tmp) if kind == "addon" else beta_overlay.check_pack(tmp, base)
         if manifest is None:
             raise PackError(why)
         if str(manifest.get("version") or "") != version:
@@ -133,8 +156,9 @@ def stage(zip_path: Path, version: str, base: str, root: Path | None = None, kin
 
 
 def staged(root: Path | None = None, kind: str = "beta") -> dict[str, Any] | None:
-    """The beta.json of a pack waiting for the next start, if any."""
-    name = beta_overlay.NEXT_DIR if kind == "beta" else beta_overlay.PATCH_NEXT_DIR
+    """The beta.json of a pack waiting for the next start, if any (a beta add-on waits
+    where a beta pack does)."""
+    name = beta_overlay.PATCH_NEXT_DIR if kind == "patch" else beta_overlay.NEXT_DIR
     return beta_overlay.read_manifest((root or beta_overlay.data_dir()) / name)
 
 

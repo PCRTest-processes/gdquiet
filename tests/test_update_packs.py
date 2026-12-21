@@ -204,18 +204,6 @@ class AppTests(unittest.TestCase):
             self.assertTrue(self.app._stage_patch(pk))
         sync.assert_called_once_with("8.3.4")
 
-    def test_a_beta_on_a_newer_stable_comes_with_its_update_pack(self) -> None:
-        releases = [self.release("v8.4.0-beta.2", "8.3.4", "Beta"), self.release("v8.3.4", "8.3.3", "Patch")]
-        with patch.object(self.app, "_beta_release_list", return_value=releases), \
-                patch.object(beta_overlay, "running_version", return_value="8.3.3"), \
-                patch.object(beta_overlay, "built_version", return_value="8.3.3"), \
-                patch.object(self.app, "_stage_patch", return_value=True) as sp, \
-                patch.object(self.app, "_stage_pack", return_value=True) as sk:
-            self.assertFalse(self.app._beta_pack_for(self.info("8.4.0-beta.2")))
-        self.assertEqual(self.app._pending_pack["via_patch"]["version"], "8.3.4")
-        sp.assert_called_once()
-        sk.assert_called_once()
-
     def test_stage_checks_the_kind(self) -> None:
         tmp = Path(tempfile.mkdtemp())
         make(tmp / "src", {"app/upk_z.py": b""}, "8.3.4", "8.3.3", "beta")
@@ -248,7 +236,7 @@ class RestartNowTests(unittest.TestCase):
                 patch.object(app_betas, "restart_through_launcher") as restart, \
                 patch.object(app, "_exit_for_update"):
             app.restart_for_beta_pack()
-        self.assertEqual(restart.call_args.kwargs["target_tag"], "")
+        self.assertEqual(restart.call_args.kwargs.get("target_tag", ""), "")   # (the add-on goes on any stable: just a restart)
 
 
 if __name__ == "__main__":

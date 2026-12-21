@@ -147,7 +147,6 @@ from app_sidecard import SIDE_CARD_KINDS, SideCardMixin
 from app_startpos import StartPosMixin
 from app_notify import NotifyMixin
 from app_betas import BetasMixin
-from app_headphones import HP_AFTER, HP_ON_MUTE, HeadphonesMixin
 from app_window import WindowMixin
 from app_languages import LanguagesMixin
 from app_savefile import STATS_SOURCES, SaveFileMixin
@@ -162,6 +161,8 @@ from app_mute_log import MuteLogMixin
 from app_lists import ListsMixin
 from app_platformer import PLATFORMER_MODES, PlatformerMixin, clock_text
 from app_features import FeaturesMixin
+from app_addons import AddonsMixin
+import addons
 import languages
 from web_api import WebApi  # noqa: F401 (web_ui.WebApi: tests and run_web_app)
 from app_controls import ControlsMixin
@@ -220,9 +221,9 @@ class GDQuietWebApp(
     WorkerMixin,
     HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
-    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin, HeadphonesMixin,
+    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
     LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
-    MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin,
+    MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -243,6 +244,7 @@ class GDQuietWebApp(
         self._save_lock = threading.Lock()   # one settings write at a time (see _save_cfg)
         self._save_seq = 0     # settings copies taken to save, and the newest one written
         self._saved_seq = 0
+        addons.prepare()   # (a beta add-on's settings join the defaults before the settings load)
         self.cfg = load_config()
         self._beta_notice = ""
         self._active_level_name = ""
@@ -359,7 +361,6 @@ class GDQuietWebApp(
         # Beta packs (app_betas.py): one found by the update check, a download running, the
         # last problem, and the release list Settings > Beta updates shows.
         self._notify_log_lock = threading.Lock()   # (Recent notifications: app_notify.py)
-        self._pending_pack: dict[str, Any] | None = None
         self._pending_patch: dict[str, Any] | None = None   # (a stable update pack: app_betas.py)
         self._pack_lock = threading.Lock()
         self._pack_busy = ""
@@ -430,7 +431,7 @@ class GDQuietWebApp(
         # restarted the watcher with "no attribute '_last_menu_at'" when it was after).
         self.runs = RunTracker()
         self._rules_init()
-        self._headphones_init()
+        self._addons_init()
         self.deaths = DeathStats(app_data_dir() / "deaths.json")
         self._deaths_saved_at = 0.0
         # Runs by % range (Levels tab): every run with a known start, from 0 or a start position.
@@ -1133,7 +1134,7 @@ class GDQuietWebApp(
                        "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
                        "rules_webhook_enc", "deck_token", "level_categories", "mute_here_hotkey",
                        "level_category_settings", "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc",
-                       "discord_deafen_mode", "startpos_done", "page_prefs", "hp_device_id", "hp_device_name", "hp_colors",
+                       "discord_deafen_mode", "startpos_done", "page_prefs",
                        "setup_profiles", "setup_profile_active", "custom_sounds", "remote_token")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
@@ -1141,7 +1142,7 @@ class GDQuietWebApp(
         if key not in DEFAULT_CONFIG:
             log().warning("Ignored unknown setting %r", key)
             return self.get_state()
-        if key in self.PAGE_NEVER_SETS:
+        if key in self.PAGE_NEVER_SETS or key in addons.page_never_sets:
             log().warning("Ignored setting %r: only GD Quiet itself changes it", key)
             return self.get_state()
         if key not in _NUMERIC_BOUNDS:
@@ -1173,13 +1174,11 @@ class GDQuietWebApp(
             return self.get_state()
         if key == "theme" and value not in THEMES:
             return self.get_state()
+        if key in addons.choices and value not in addons.choices[key]:   # (a beta add-on's settings)
+            return self.get_state()
         if key == "platformer_mode" and value not in PLATFORMER_MODES:
             return self.get_state()
         if key == "text_size" and value not in TEXT_SIZES:
-            return self.get_state()
-        if key == "hp_on_mute" and value not in HP_ON_MUTE:
-            return self.get_state()
-        if key == "hp_after" and value not in HP_AFTER:
             return self.get_state()
         if key == "side_card_extra" and value not in SIDE_CARD_KINDS:
             return self.get_state()
@@ -1227,8 +1226,8 @@ class GDQuietWebApp(
                 return self.get_state()
         if key == "beta_updates" and value:
             self._beta_notice = (
-                "Beta updates are on. Betas try new features early and may have bugs. "
-                "You can downgrade to stable anytime."
+                "Beta updates are on: the beta add-on is downloaded with the next update check and "
+                "used from the next start. It may have bugs: you can go back to stable anytime."
             )
         elif key == "beta_updates":
             self._beta_notice = ""
@@ -1680,6 +1679,7 @@ class GDQuietWebApp(
             return
         self._closing = True
         self._rule_stop.set()   # a rule waiting ("wait") stops now
+        self._addons_close()
         # Without this line a normal close and a crash looked the same in the log.
         log().info("GD Quiet closing")
         try:

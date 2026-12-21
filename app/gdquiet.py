@@ -94,6 +94,20 @@ def _check_imports() -> None:
             importlib.import_module(name)   # (libraries too: the pack may only use them later)
     import updater
 
+    addon = ""
+    if testing_beta and beta_overlay.state.get("kind") == "addon":
+        # A beta add-on: the app's own version stays; its hooks must load it.
+        import addons
+
+        got = addons.prepare()
+        if not got or got[0]["id"] != beta_overlay.state.get("id"):
+            raise RuntimeError(addons.problem or "the beta add-on wasn't loaded")
+        for entry in got:
+            make = getattr(entry["module"], "make", None)
+            if not callable(make):
+                raise RuntimeError("the beta add-on has nothing to start")
+        addon = str(got[0]["version"])
+        layers = layers[:-1]
     if layers:
         want = layers[-1][1].get("version")
         if updater.APP_VERSION != want:
@@ -103,7 +117,8 @@ def _check_imports() -> None:
         with open(out, "w", encoding="utf-8") as fh:
             json.dump({"ok": True, "version": updater.APP_VERSION,
                        "patch": beta_overlay.state["patch"].get("version") if beta_overlay.state["patch"].get("active") else "",
-                       "beta": beta_overlay.state.get("version") if beta_overlay.state.get("active") else ""}, fh)
+                       "beta": beta_overlay.state.get("version") if beta_overlay.state.get("active") else "",
+                       "addon": addon}, fh)
 
 
 def _apply_pending_backup() -> None:

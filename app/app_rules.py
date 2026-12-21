@@ -25,6 +25,7 @@ from typing import Any
 
 import memory_reader
 
+import addons
 import rules as R
 from app_helpers import AppPart
 from diagnostics import log
@@ -323,6 +324,18 @@ class RulesMixin(AppPart):
 
     # ---- actions ----
 
+    def _rules_unknown_actions(self) -> list[str]:
+        with self.cfg_lock:
+            saved = list(self.cfg.get("rules") or [])
+        found: list[str] = []
+        for rule in saved:
+            for part in ("do", "else"):
+                for a in (rule.get(part) or []) if isinstance(rule, dict) else []:
+                    kind = a.get("do") if isinstance(a, dict) else None
+                    if isinstance(kind, str) and kind not in R.ACTIONS and kind not in found:
+                        found.append(kind)
+        return found
+
     def _rule_action(self, action: dict[str, Any], values: dict[str, Any]) -> str:
         kind = action.get("do")
         if kind == "mute":
@@ -383,8 +396,9 @@ class RulesMixin(AppPart):
             return "sound"
         if kind in R.LEVEL_ACTIONS:
             return self._rule_level_action(action, values)
-        if kind == "headphones":
-            return f"headphones: {self._headphones_rule(str(action.get('mode') or 'anc'))}"
+        added = self._addon_rule_action(kind, action, values)   # (a beta add-on's own actions)
+        if added is not None:
+            return added
         if kind == "watching":
             self.set_setting("watch_enabled", bool(action.get("on")))
             return "watching on" if action.get("on") else "watching off"
@@ -408,6 +422,8 @@ class RulesMixin(AppPart):
             return self.obs_clipper.command("source", R.fill_in(str(action.get("source") or ""), values), bool(action.get("on")))
         if kind == "discord_post":
             return self._post_discord(R.fill_in(str(action.get("text") or ""), values))
+        if kind not in R.ACTIONS:
+            return f"{kind}: skipped (it needs the beta add-on)"
         return ""
 
     # ---- Discord webhook ----
@@ -780,9 +796,12 @@ class RulesMixin(AppPart):
                           for k, v in R.VARIABLES.items()],
             "ops": [{"id": k, "label": v} for k, v in R.OPS.items()],
             "actions": [{"id": k, "label": v[0], "params": [{"name": p, "kind": t, "label": lbl} for p, t, lbl in v[1]]}
-                        for k, v in R.ACTIONS.items()],
+                        for k, v in R.ACTIONS.items()]
+            # (a beta add-on's action in a saved rule while the add-on isn't here: shown, kept as it is)
+            + [{"id": k, "label": f"{k} (needs the beta add-on)", "params": []} for k in self._rules_unknown_actions()],
             "sounds": list(R.SOUNDS),
-            "noise_modes": list(R.NOISE_MODES),
+            "choices": {action: {param: [list(c) for c in cs] for param, cs in params.items()}
+                        for action, params in addons.rule_choices.items()},
             "log": list(self._rule_log)[:20],
             "max_rules": R.MAX_RULES,
             "webhook_set": bool(self._secret("rules_webhook_enc")),

@@ -62,21 +62,24 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   When the last one would, bump the middle one instead and reset the last to 0
   (after 8.3.9 comes 8.4.0, not 8.3.10). When the middle one would, bump the first
   one instead and reset the middle to 0 (after 6.9.x comes 7.0.0, not 6.10.0).
-  A beta's count rolls over the same way: after -beta.9, the next beta moves the
-  version's middle number up and starts again at beta.1 (after 8.4.0-beta.9 comes
-  8.5.0-beta.1, not 8.4.0-beta.10). `scripts/release_both.py` refuses a version that
-  breaks any of this.
+  The beta add-on has its own version (1.0.0 and up) and follows the same rule.
+  `scripts/release.py` refuses a version that breaks it.
 - Shortcuts: "P-C" means commit and push the changes. "PCR" means commit,
   push, and make a new release the same way as previous releases.
 - Stable and beta: the BETA ONLY INCLUDES THE BETA FEATURE (right now the
-  Headphones tab). Everything else comes from the newest stable: a beta update is
-  just a beta pack laid on top of the stable app, so as long as the stable has
-  something, the beta has it too. Nothing but the beta feature is ever made for
-  the beta alone. Every other change is made for stable (the `stable` branch) and
-  copied to `main` too, so the two branches only differ by the beta feature and
-  the version/notes (check `git diff stable main` before releasing).
-  A beta pack only works on the exact stable version it was built for, and beta
-  players stay on the newest beta release, so each stable release gets a new beta
-  pack built on it: `python scripts/release_both.py STABLE BETA` releases both.
-  That beta release is only the pack (a few hundred KB), and its notes just say
-  which stable it's on top of, plus the beta feature's own changes.
+  Headphones tab), and it comes as a beta add-on: `addons/<id>/` (its own code,
+  page parts, styles, scripts and translations), which only adds its own files and
+  plugs into hooks every stable version has (`app/addons.py`). Everything else is
+  the stable app, so whatever the stable has, the beta has too. Nothing but the
+  beta feature is ever made for the beta, and beta-feature code never goes in
+  `app/`. One branch, `main`, holds both (the old local `stable` branch isn't used
+  any more).
+  The same add-on works on every stable version with the same hooks: with beta
+  updates on, GD Quiet installs the newest stable as usual and lays the newest
+  add-on on top. So a stable release goes out on its own
+  (`python scripts/release.py stable X.Y.Z`), and the add-on is only released when
+  the beta feature itself changes (`python scripts/release.py addon A.B.C`, tagged
+  `vA.B.C-beta`; both at once: `... stable X.Y.Z addon A.B.C`, stable first). Each
+  stable build checks the newest add-on still loads on it. If the hooks themselves
+  change (bump `HOOKS` in `app/addons.py` and `ADDON_HOOKS` in
+  `app/beta_overlay.py`), release a new add-on right after that stable.

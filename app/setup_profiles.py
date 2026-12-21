@@ -27,8 +27,6 @@ PROFILE_KEYS = (
     "keep_audio_in_recordings", "hide_game_audio", "obs_overlay_enabled", "overlay_level_info", "heart_overlay",
     "obs_clip_enabled", "obs_clip_on_best", "obs_clip_on_complete", "obs_clip_trim", "obs_clip_long_attempts",
     "obs_clip_discord",
-    # headphones (beta)
-    "hp_on_mute", "hp_after",
 )
 MAX_PROFILES = 20
 MAX_NAME = 40
@@ -45,6 +43,14 @@ def snapshot(cfg: dict[str, Any]) -> dict[str, Any]:
 
 def new_profile(name: str, cfg: dict[str, Any]) -> dict[str, Any]:
     return {"id": secrets.token_hex(4), "name": clean_name(name), "settings": snapshot(cfg), "saved_at": int(time.time())}
+
+
+def unknown_setting(key: Any, value: Any) -> bool:
+    """A setting this GD Quiet doesn't have at all (a beta add-on's while it isn't here): kept."""
+    from config import DEFAULT_CONFIG
+
+    return (isinstance(key, str) and key not in DEFAULT_CONFIG and re.fullmatch(r"[a-z][a-z0-9_]{0,39}", key) is not None
+            and isinstance(value, (str, int, float, bool)))
 
 
 def clean_profiles(raw: Any) -> list[dict[str, Any]]:
@@ -65,7 +71,9 @@ def clean_profiles(raw: Any) -> list[dict[str, Any]]:
         saved_at = item.get("saved_at")
         out.append({
             "id": pid, "name": name,
-            "settings": {k: v for k, v in settings.items() if k in PROFILE_KEYS},
+            # (Settings it doesn't know, like a beta add-on's while it isn't here, are kept as
+            # they are: only PROFILE_KEYS are ever applied, see differences.)
+            "settings": {k: v for k, v in settings.items() if k in PROFILE_KEYS or unknown_setting(k, v)},
             "saved_at": int(saved_at) if isinstance(saved_at, (int, float)) and not isinstance(saved_at, bool) else 0,
         })
         if len(out) >= MAX_PROFILES:

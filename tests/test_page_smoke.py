@@ -93,5 +93,44 @@ class PageSmokeTests(unittest.TestCase):
         self.assertEqual(result["side_acct"], "Player One@player")      # (the sidebar: name and picture while signed in)
 
 
+    def test_a_beta_add_on_puts_its_tab_on_the_page(self) -> None:
+        """The Headphones add-on (addons/headphones) on the page, as app-addons.js puts it there:
+        the page folder with the add-on's files in ui/addons/headphones/, like beta_overlay makes."""
+        self.assertTrue(READY, "On GitHub the page tests must run: the workflow installs Node's jsdom (npm ci --prefix tests/page)")
+        import addons
+
+        addon_dir = ROOT / "addons" / "headphones"
+        folder = Path(tempfile.mkdtemp())
+        shutil.copytree(APP_DIR / "ui", folder / "ui")
+        shutil.copytree(addon_dir / "ui", folder / "ui" / "addons" / "headphones")
+        os.environ[addons.DEV_DIR_ENV] = str(addon_dir)
+        addons.reset()
+        try:
+            web_ui, app, done = make_app()
+            try:
+                state = json.loads(json.dumps(app.get_state(True, True), default=str))
+                parts = app.get_addons()
+                hp = app._addon_parts["headphones"]
+                hp.headphones_demo("sony-classic")
+                answers = {"get_headphones": hp.get_headphones(), "headphones_demo": hp.get_headphones()}
+            finally:
+                done()
+        finally:
+            os.environ.pop(addons.DEV_DIR_ENV, None)
+            addons.reset()
+        (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
+        (folder / "addon.json").write_text(json.dumps({"addons": parts, "calls": json.loads(json.dumps(answers, default=str))}), encoding="utf-8")
+        out = subprocess.run(["node", str(PAGE_TESTS / "smoke.mjs"), str(folder / "ui" / "index.html"), str(folder / "state.json")],
+                             cwd=PAGE_TESTS, capture_output=True, text=True, encoding="utf-8", timeout=180,
+                             env={**os.environ, "GDQ_ADDON_FILE": str(folder / "addon.json")})
+        self.assertEqual(out.returncode, 0, out.stderr[-3000:])
+        result = json.loads(out.stdout)
+        self.assertEqual(result["errors"], [], "\n".join(result["errors"]))
+        self.assertIn("headphones", result["page_names"])                    # its tab, after Discord deafen
+        names = result["page_names"]
+        self.assertEqual(names.index("headphones"), names.index("deafen") + 1)
+        self.assertIn("addon_call:headphones.get_headphones", result["calls"])   # its script talks to its part
+
+
 if __name__ == "__main__":
     unittest.main()

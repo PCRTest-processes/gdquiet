@@ -245,6 +245,46 @@ def beta_pack(version: str, base_tag: str, out: Path, kind: str = "beta") -> Pat
     return zip_path
 
 
+def addon_pack(source: Path, version: str, out: Path) -> Path:
+    """The beta add-on in `source` (addons/<id>: addon.json, app/*.py, ui/...) as a pack:
+    GDQuiet-Addon-<id>-<version>.zip, with its beta.json (kind "addon", app/addons.py).
+    Its page files go in ui/addons/<id>/; it never replaces a file of the app."""
+    meta = json.loads((source / "addon.json").read_text(encoding="utf-8"))
+    addon_id = str(meta.get("id") or "")
+    if str(meta.get("version") or "") != version:
+        raise CantPack(f"addon.json says version {meta.get('version')}, not {version}")
+    pack = out / "pack"
+    shutil.rmtree(out, ignore_errors=True)
+    pack.mkdir(parents=True)
+    wanted: dict[str, Path] = {}
+    for path in sorted((source / "app").glob("*.py")):
+        if (ROOT / "app" / path.name).exists():
+            raise CantPack(f"app/{path.name} is a part of the app: an add-on can't replace it")
+        wanted[f"app/{path.name}"] = path
+    for path in sorted((source / "ui").rglob("*")):
+        if path.is_file() and "__pycache__" not in path.parts:
+            wanted[f"ui/addons/{addon_id}/" + path.relative_to(source / "ui").as_posix()] = path
+    files = {}
+    for rel, src in sorted(wanted.items()):
+        dest = pack / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+        data = dest.read_bytes()
+        files[rel] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+    manifest = {k: meta[k] for k in ("kind", "format", "hooks", "id", "name", "version", "entry", "nav_after",
+                                     "nav", "view", "css", "js", "features") if k in meta}
+    manifest["files"] = files
+    (pack / "beta.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    zip_path = out / f"GDQuiet-Addon-{addon_id}-{version}.zip"
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for path in sorted(pack.rglob("*")):
+            if path.is_file():
+                zf.write(path, path.relative_to(pack).as_posix())
+    total = sum(f["size"] for f in files.values())
+    print(f"Beta add-on {addon_id} {version}: {len(files)} files, {total // 1024} KB ({zip_path.stat().st_size // 1024} KB zipped)")
+    return zip_path
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["fingerprint"]:
         print(fingerprint())
@@ -252,6 +292,12 @@ if __name__ == "__main__":
         package(sys.argv[2].lstrip("vV"))
     elif sys.argv[1:2] == ["bake-version"] and len(sys.argv) == 3:
         bake_version(sys.argv[2])
+    elif sys.argv[1:2] == ["addon-pack"] and len(sys.argv) == 5:
+        try:
+            addon_pack(Path(sys.argv[2]), sys.argv[3].lstrip("vV").removesuffix("-beta"), Path(sys.argv[4]))
+        except CantPack as exc:
+            print(f"No beta add-on: {exc}")
+            sys.exit(2)
     elif sys.argv[1:2] in (["beta-pack"], ["patch-pack"]) and len(sys.argv) == 5:
         kind = "beta" if sys.argv[1] == "beta-pack" else "patch"
         try:

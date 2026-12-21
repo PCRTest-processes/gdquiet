@@ -1,0 +1,25 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 1,
+ "id": "headphones",
+ "name": "Headphones",
+ "version": "1.0.0",
+ "entry": "hp_addon",
+ "nav_after": "deafen",
+ "nav": "nav.html",
+ "view": "view.html",
+ "css": [
+  "headphones.css"
+ ],
+ "js": [
+  "app-hp3d.js",
+  "app-headphones.js"
+ ],
+ "features": [
+  "The Headphones tab: noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, with 3D models built to the real headphones' size and shape, and demo pairs"
+ ],
+ "notes": [
+  "The Headphones tab is now a beta add-on: the same one works on every stable version, so it only updates when the Headphones tab itself changes"
+ ]
+}

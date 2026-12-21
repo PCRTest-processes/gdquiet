@@ -9,6 +9,7 @@ import threading
 import time
 from typing import Any
 
+import addons
 import languages
 from app_helpers import AppPart
 from diagnostics import log
@@ -86,7 +87,11 @@ class LanguagesMixin(AppPart):
         if that language isn't downloaded yet)."""
         code = code if isinstance(code, str) else ""
         pack = languages.load_pack(code) if code in languages.DOWNLOADED else None
-        return {"code": code, "version": pack["version"] if pack else "", "strings": pack["strings"] if pack else None}
+        strings = pack["strings"] if pack else None
+        extra = addons.strings(code) if pack else {}   # (a beta add-on's own text)
+        if extra:
+            strings = {**strings, **extra}
+        return {"code": code, "version": pack["version"] if pack else "", "strings": strings}
 
     def retry_language_download(self) -> dict[str, Any]:
         with self.cfg_lock:

@@ -2,7 +2,7 @@
 //
 // Every model is built here from simple shapes (turned ear cups, a swept headband,
 // cushions, buttons): original models in the style of each kind of headphones, with no
-// logos or copied artwork. Drawn with three.js (vendor/three.min.js, MIT), which is only
+// logos or copied artwork. Drawn with three.js (addons/headphones/vendor/three.min.js, MIT), which is only
 // loaded when the Headphones tab is first opened. Drag to turn them, scroll to zoom,
 // click their buttons. Each noise mode has its own effect: sound waves stopped at the
 // cups (noise cancelling), let through (ambient sound), or none (off).
@@ -53,7 +53,7 @@ const HP3D = (() => {
     loading = new Promise((resolve, reject) => {
       if (window.THREE) { three = window.THREE; resolve(three); return; }
       const s = document.createElement("script");
-      s.src = "vendor/three.min.js";
+      s.src = "addons/headphones/vendor/three.min.js";   // (the add-on's own copy)
       s.onload = () => { three = window.THREE; resolve(three); };
       s.onerror = () => { loading = null; reject(new Error("three.js didn't load")); };
       document.head.appendChild(s);

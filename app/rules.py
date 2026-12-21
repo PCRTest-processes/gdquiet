@@ -168,7 +168,8 @@ OPS: dict[str, str] = {
 }
 _NO_VALUE_OPS = ("isset", "isempty")
 
-# id: (label, [(param, kind, label)]) with kind "number", "text", "on/off", "sound" or "noise"
+# id: (label, [(param, kind, label)]) with kind "number", "text", "on/off", "sound" or "choice"
+# (one of CHOICES[id][param]: a beta add-on's actions, addons.py)
 ACTIONS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "mute": ("Mute my apps (this attempt)", []),
     "unmute": ("Unmute my apps (this attempt)", []),
@@ -190,8 +191,6 @@ ACTIONS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "obs_source": ("Show or hide an OBS source", [("source", "text", "source name, in the current scene"),
                                                  ("on", "on/off", "")]),
     "discord_post": ("Post in a Discord channel (webhook)", [("text", "text", "message")]),
-    # 8.3.0 (Headphones tab, beta)
-    "headphones": ("Set my headphones' noise mode (Headphones tab)", [("mode", "noise", "mode")]),
     # 8.2.4: change things in GD Quiet (the level being played, as on the Levels tab)
     "level_category": ("Move this level to a category", [("category", "text", "category (empty: no category; {variables} work)")]),
     "level_on": ("Switch this level on or off", [("on", "on/off", "")]),
@@ -201,8 +200,10 @@ ACTIONS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
 }
 # Actions that change the level being played (they skip when no saved level is open).
 LEVEL_ACTIONS = ("level_category", "level_on", "level_mute_at", "level_favorite", "startpos_done")
-NOISE_MODES = ("anc", "ambient", "wind", "off")
 SOUNDS = ("best", "mute", "unmute")
+# The values a "choice" setting of an action can take: {action: {param: [values]}} (filled
+# in by a beta add-on that adds actions, addons.prepare).
+CHOICES: dict[str, dict[str, list[str]]] = {}
 # Actions that need their text: (param, what the error says).
 _NEEDS_TEXT = {
     "alert": ("text", "An alert needs a message."),
@@ -271,12 +272,38 @@ def clean_condition(raw: Any) -> dict[str, Any]:
     return {"var": var, "op": op, "value": value}
 
 
+_KEPT_ID = re.compile(r"[a-z][a-z0-9_]{0,39}")
+MAX_KEPT_PARAMS = 10
+
+
+def kept_action(raw: dict[str, Any]) -> dict[str, Any] | None:
+    """An action this GD Quiet doesn't know, kept as it was saved: a beta add-on's (like
+    "headphones") while the add-on isn't in use (beta updates off, or not downloaded yet).
+    It's skipped when the rule runs, and works again once the add-on is back. None if it
+    doesn't look like one (only plain values, a few of them, are kept)."""
+    kind = str(raw.get("do") or "")
+    if not _KEPT_ID.fullmatch(kind):
+        return None
+    out: dict[str, Any] = {"do": kind}
+    for key, value in list(raw.items())[: MAX_KEPT_PARAMS + 1]:
+        if key == "do" or not isinstance(key, str) or not _KEPT_ID.fullmatch(key):
+            continue
+        if isinstance(value, bool) or (isinstance(value, (int, float)) and value == value):
+            out[key] = value
+        elif isinstance(value, str):
+            out[key] = value[:200]
+    return out
+
+
 def clean_action(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise RuleError("An action is missing its parts.")
     kind = str(raw.get("do") or "")
     if kind not in ACTIONS:
-        raise RuleError(f"Unknown action: {kind or '(none)'}.")
+        kept = kept_action(raw)
+        if kept is None:
+            raise RuleError(f"Unknown action: {kind or '(none)'}.")
+        return kept
     out: dict[str, Any] = {"do": kind}
     for param, ptype, _label in ACTIONS[kind][1]:
         value = raw.get(param)
@@ -289,8 +316,9 @@ def clean_action(raw: Any) -> dict[str, Any]:
             out[param] = bool(value)
         elif ptype == "sound":
             out[param] = value if value in SOUNDS else "best"
-        elif ptype == "noise":
-            out[param] = value if value in NOISE_MODES else "anc"
+        elif ptype == "choice":
+            allowed = CHOICES.get(kind, {}).get(param) or []
+            out[param] = value if value in allowed else (allowed[0] if allowed else "")
         else:
             text = _text(value)
             if param == "app":
@@ -699,8 +727,8 @@ def rule_code(rule: dict[str, Any]) -> str:
                 bits.append("on" if value else "off")
             elif ptype == "sound":
                 bits.append(str(value or "best"))
-            elif ptype == "noise":
-                bits.append(str(value or "anc"))
+            elif ptype == "choice":
+                bits.append(str(value or ""))
             elif value:
                 bits.append(_quote(value))
             elif param == "app" and a["do"] == "pause_music":

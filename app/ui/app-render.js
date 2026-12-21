@@ -35,8 +35,7 @@ function showPage(page) {
 
   if (page === "levels") deathLoop();
   if (page === "startpos") startposLoop();
-  if (page === "headphones") hpLoop();
-  else HP3D.stop();   // (the 3D only draws while you look at it)
+  addonsPage(page);   // (a beta add-on's tab: app-addons.js)
   if (page === "practice") practiceLoop();
   if (page === "goals") goalsLoop();
   if (page === "overview") ovlLoop();

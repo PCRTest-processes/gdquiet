@@ -1,4 +1,4 @@
-// GD Quiet page script: the Headphones tab (beta). Your headphones' noise mode, the 3D model
+// GD Quiet's Headphones tab (the beta add-on: addons.py, app-addons.js). Your headphones' noise mode, the 3D model
 // (app-hp3d.js), connecting, the demo pairs, and what GD Quiet switches when it mutes.
 
 let hpData = null;
@@ -33,9 +33,9 @@ async function hpLoop() {
 }
 
 async function hpLoad() {
-  if (!api() || !api().get_headphones) return;
+  if (!api()) return;
   try {
-    renderHeadphones(await api().get_headphones());
+    renderHeadphones(await addonCall("headphones", "get_headphones"));
   } catch (_) {}
 }
 
@@ -115,7 +115,7 @@ function renderHeadphones(d) {
       b.title = HP_COLOR_NAMES[c] || c;
       b.setAttribute("aria-label", HP_COLOR_NAMES[c] || c);
       b.style.background = def.colors[c][0];
-      b.addEventListener("click", async () => renderHeadphones(await api().set_headphones_color(model, c)));
+      b.addEventListener("click", async () => renderHeadphones(await addonCall("headphones", "set_headphones_color", model, c)));
       sw.appendChild(b);
     });
   }
@@ -148,7 +148,7 @@ function renderHeadphones(d) {
       if (dev.supported) row.appendChild(hrEl("span", d.device && d.device.id === dev.id ? (d.status === "connected" ? "Connected" : "...") : "Connect", "hp-dev-go"));
       row.addEventListener("click", async () => {
         if (!dev.supported) return;
-        renderHeadphones(await api().headphones_connect(dev.id));
+        renderHeadphones(await addonCall("headphones", "headphones_connect", dev.id));
       });
       list.appendChild(row);
     });
@@ -162,7 +162,7 @@ function renderHeadphones(d) {
     (d.demo_models || []).forEach((m) => {
       const b = hrEl("button", HP_DEMO_NAMES[m] || m, "hp-chip" + (d.status === "demo" && d.demo_model === m ? " on" : ""));
       b.type = "button";
-      b.addEventListener("click", async () => renderHeadphones(await api().headphones_demo(m)));
+      b.addEventListener("click", async () => renderHeadphones(await addonCall("headphones", "headphones_demo", m)));
       demo.appendChild(b);
     });
   }
@@ -181,7 +181,7 @@ async function hpAction(action) {
       hpFlash("Connect your headphones (or pick a demo pair) to use their buttons.");
       return;
     }
-    renderHeadphones(await api().headphones_action(action));
+    renderHeadphones(await addonCall("headphones", "headphones_action", action));
   } else if (action === "power" || action === "case") {
     const box = $("hp-battery");
     box.classList.remove("flash");
@@ -206,24 +206,24 @@ function headphonesBind() {
   document.querySelectorAll("#hp-modes [data-hp-mode]").forEach((b) => {
     b.addEventListener("click", async () => {
       if (!api()) return;
-      renderHeadphones(await api().headphones_set_mode(b.dataset.hpMode, null, null));
+      renderHeadphones(await addonCall("headphones", "headphones_set_mode", b.dataset.hpMode, null, null));
     });
   });
   const range = $("hp-level-range");
   range.addEventListener("input", () => { hpLevelDrag = true; $("hp-level-val").textContent = range.value; });
   range.addEventListener("change", async () => {
     hpLevelDrag = false;
-    renderHeadphones(await api().headphones_set_mode("ambient", Number(range.value), $("hp-voice").checked));
+    renderHeadphones(await addonCall("headphones", "headphones_set_mode", "ambient", Number(range.value), $("hp-voice").checked));
   });
   $("hp-voice").addEventListener("change", async () => {
-    renderHeadphones(await api().headphones_set_mode("ambient", Number(range.value), $("hp-voice").checked));
+    renderHeadphones(await addonCall("headphones", "headphones_set_mode", "ambient", Number(range.value), $("hp-voice").checked));
   });
   $("hp-scan").addEventListener("click", async () => {
     if (!api() || hpScanning) return;
     hpScanning = true;
     if (hpData) renderHeadphones(hpData);
     try {
-      renderHeadphones(await api().headphones_scan());
+      renderHeadphones(await addonCall("headphones", "headphones_scan"));
     } finally {
       hpScanning = false;
       if (hpData) renderHeadphones(hpData);
@@ -231,7 +231,7 @@ function headphonesBind() {
   });
   $("hp-disconnect").addEventListener("click", async () => {
     if (!api()) return;
-    renderHeadphones(hpData && hpData.status === "demo" ? await api().headphones_demo("") : await api().headphones_disconnect());
+    renderHeadphones(hpData && hpData.status === "demo" ? await addonCall("headphones", "headphones_demo", "") : await addonCall("headphones", "headphones_disconnect"));
   });
   $("hp-on-mute").addEventListener("change", async () => {
     await mutate((a) => a.set_setting("hp_on_mute", $("hp-on-mute").value));
@@ -242,3 +242,12 @@ function headphonesBind() {
     flashSaved();
   });
 }
+
+// Plugged into the page by app-addons.js.
+GDQ_ADDONS.headphones = {
+  bind: headphonesBind,
+  page(page) {
+    if (page === "headphones") hpLoop();
+    else HP3D.stop();   // (the 3D only draws while you look at it)
+  },
+};

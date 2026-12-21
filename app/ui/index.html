@@ -58,10 +58,6 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 9.5V8a5.5 5.5 0 0 1 11 0v1.5"/><rect x="1.8" y="9" width="2.4" height="4.2" rx="1"/><rect x="11.8" y="9" width="2.4" height="4.2" rx="1"/></svg>
         <span>Discord deafen</span>
       </button>
-      <button type="button" data-page="headphones">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10V8.2a5.5 5.5 0 0 1 11 0V10"/><path d="M2.5 9.5h1.6a.6.6 0 0 1 .6.6v3a.6.6 0 0 1-.6.6H3.2a.7.7 0 0 1-.7-.7z"/><path d="M13.5 9.5h-1.6a.6.6 0 0 0-.6.6v3a.6.6 0 0 0 .6.6h.9a.7.7 0 0 0 .7-.7z"/><path d="M6.4 6.2l.8.8M9.6 6.2l-.8.8" opacity=".7"/></svg>
-        <span>Headphones <span class="beta-tag">Beta</span></span>
-      </button>
       <div class="nav-group" data-group="detection">
         <button type="button" id="nav-detection" data-open-group="detection">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4l3.6 3.6"/><path d="M5 7.5l1.3 1.2L9 5.8"/></svg>
@@ -1642,83 +1638,6 @@
         </div>
       </section>
 
-      <!-- ==================== HEADPHONES (beta) ==================== -->
-      <section class="view" id="view-headphones">
-        <div class="page-head">
-          <div class="head-meta"><h1>Headphones <span class="beta-tag">Beta</span></h1><span class="cap-note">Noise cancelling while GD Quiet mutes, and back after the run</span></div>
-          <span class="saved"><span class="saved-txt">Saved</span></span>
-        </div>
-        <div class="hp-layout">
-          <div class="hp-stage-card" id="hp-card">
-            <div class="hp-stage" id="hp-stage"></div>
-            <div class="hp-top">
-              <div class="hp-who"><b id="hp-name">No headphones</b><span class="hp-pill" id="hp-pill">Not connected</span></div>
-              <div class="hp-battery" id="hp-battery" hidden></div>
-            </div>
-            <div class="hp-empty" id="hp-empty">
-              <b>Connect your headphones</b>
-              <span>Or try it without them: pick a demo pair on the right.</span>
-            </div>
-            <div class="hp-bottom">
-              <div class="hp-modes" id="hp-modes" role="radiogroup" aria-label="Noise mode">
-                <button type="button" role="radio" data-hp-mode="anc"><i class="hp-ico anc"></i><span>Noise cancelling</span></button>
-                <button type="button" role="radio" data-hp-mode="ambient"><i class="hp-ico ambient"></i><span>Ambient sound</span></button>
-                <button type="button" role="radio" data-hp-mode="wind" hidden><i class="hp-ico wind"></i><span>Wind reduction</span></button>
-                <button type="button" role="radio" data-hp-mode="off"><i class="hp-ico off"></i><span>Off</span></button>
-              </div>
-              <div class="hp-level" id="hp-level" hidden>
-                <span class="hp-level-k">Ambient level</span>
-                <input type="range" id="hp-level-range" min="1" max="20" step="1" aria-label="Ambient sound level" />
-                <b id="hp-level-val">10</b>
-                <label class="hp-voice"><input type="checkbox" id="hp-voice" /><span>Focus on voice</span></label>
-              </div>
-              <div class="hp-foot">
-                <div class="hp-colors" id="hp-colors" role="radiogroup" aria-label="Color"></div>
-                <span class="hp-hint">Drag to turn · scroll to zoom · click a button on the headphones</span>
-              </div>
-            </div>
-            <div class="hp-nogl" id="hp-nogl" hidden>3D isn't available on this PC, but everything else works.</div>
-          </div>
-          <div class="stack">
-            <div class="panel-group">
-              <div class="panel-title">Your headphones</div>
-              <div class="panel pad">
-                <p class="sub-desc hp-status" id="hp-status" role="status">Pair your headphones with Windows first (Settings &gt; Bluetooth &amp; devices), then look for them here.</p>
-                <div class="hp-devices" id="hp-devices"></div>
-                <div class="row-btns">
-                  <button type="button" class="btn primary sm" id="hp-scan">Look for headphones</button>
-                  <button type="button" class="btn ghost sm" id="hp-disconnect" hidden>Disconnect</button>
-                </div>
-                <div class="hp-demo">
-                  <span class="sub-desc">Try it without headphones:</span>
-                  <div class="hp-demo-list" id="hp-demo-list"></div>
-                </div>
-              </div>
-            </div>
-            <div class="panel-group">
-              <div class="panel-title">With GD Quiet</div>
-              <div class="panel pad-rows">
-                <div class="setrow langrow"><span class="l">When GD Quiet mutes<span class="sub-desc">Switch your headphones to this for the rest of the run.</span></span><div class="val"><div class="select-sm"><select class="inp" id="hp-on-mute" aria-label="When GD Quiet mutes"><option value="anc">Noise cancelling</option><option value="ambient">Ambient sound</option><option value="off">Off</option><option value="none">Don't change</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
-                <div class="setrow langrow"><span class="l">After the run<span class="sub-desc">When GD Quiet unmutes again.</span></span><div class="val"><div class="select-sm"><select class="inp" id="hp-after" aria-label="After the run"><option value="previous">Back to what it was</option><option value="ambient">Ambient sound</option><option value="anc">Noise cancelling</option><option value="off">Off</option><option value="none">Don't change</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
-                <p class="sub-desc hp-rules-note">Rules can switch them too: <b>Set my headphones' noise mode</b>.</p>
-              </div>
-            </div>
-            <div class="panel-group">
-              <div class="panel-title">Which headphones work</div>
-              <div class="panel pad">
-                <ul class="hp-works">
-                  <li><b>Sony</b> WH-1000XM3, XM4, XM5 and WF-1000XM4, XM5 (and LinkBuds)</li>
-                  <li><b>Samsung</b> Galaxy Buds Pro, Buds2, Buds2 Pro, Buds FE and Buds Live</li>
-                  <li><b>Anker Soundcore</b> Life Q30 and Life Q35</li>
-                </ul>
-                <p class="sub-desc">They connect over Bluetooth for control only: your sound can still come from a cable or another device. AirPods and Beats can't be switched from a PC app: Windows doesn't let apps use the connection Apple's headphones need.</p>
-                <p class="cap-note">Beta: these headphones' controls aren't documented by their makers. GD Quiet follows what open-source projects worked out (SonyHeadphonesClient, Gadgetbridge, GalaxyBudsClient, OpenSCQ30). If yours don't switch, use <button type="button" class="link-btn" data-nav="report">Report a bug</button>.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- ==================== START POSITIONS (beta) ==================== -->
       <section class="view" id="view-startpos">
         <div class="page-head">
@@ -2091,7 +2010,7 @@
                 </div>
                 <div class="togrow"><span>Automatically check for updates</span><button type="button" class="toggle" data-bool-key="auto_check_updates" aria-label="Automatically check for updates"></button></div>
                 <div class="togrow">
-                  <div><span>Beta updates (opt in)</span><span class="sub-desc">Receive prerelease beta versions when checking for updates.</span></div>
+                  <div><span>Beta updates (opt in)</span><span class="sub-desc">Add the beta add-on (new features being tried, which may have bugs) on top of the stable version. It updates on its own, and GD Quiet keeps getting every stable update too.</span></div>
                   <button type="button" class="toggle" data-bool-key="beta_updates" aria-label="Beta updates opt in"></button>
                 </div>
                 <div class="panel-foot-inner">
@@ -2339,7 +2258,7 @@
                 <div class="dev-kvs">
                   <div class="dev-kv"><span>Version</span><b id="bt-version" data-no-i18n></b></div>
                   <div class="dev-kv"><span>Made from</span><b id="bt-made"></b></div>
-                  <div class="dev-kv" id="bt-size-row" hidden><span>Beta pack size</span><b id="bt-size"></b></div>
+                  <div class="dev-kv" id="bt-size-row" hidden><span>Beta add-on size</span><b id="bt-size" data-no-i18n></b></div>
                 </div>
                 <p class="bt-note" id="bt-note"></p>
                 <div class="bt-ready" id="bt-ready" hidden>
@@ -2360,9 +2279,9 @@
             </div>
 
             <div class="panel-group" id="bt-files-group" hidden>
-              <div class="panel-title">What the beta pack downloaded</div>
+              <div class="panel-title">What the beta add-on downloaded</div>
               <div class="panel pad">
-                <p class="bt-note">A beta update only carries what's different from the stable version. GD Quiet puts these files over the stable app when it starts.</p>
+                <p class="bt-note">The beta add-on only brings its own files: GD Quiet adds them to the stable app when it starts, and the same add-on works on every stable version.</p>
                 <div id="bt-files"></div>
               </div>
             </div>
@@ -2746,8 +2665,6 @@
 <script src="app-tracker.js"></script>
 <script src="app-rules.js"></script>
 <script src="app-startpos.js"></script>
-<script src="app-hp3d.js"></script>
-<script src="app-headphones.js"></script>
 <script src="app-look.js"></script>
 <script src="app-bug.js"></script>
 <script src="app-backup.js"></script>
@@ -2762,6 +2679,7 @@
 <script src="app-i18n.js"></script>
 <script src="app-guide.js"></script>
 <script src="app-features.js"></script>
+<script src="app-addons.js"></script>
 <script src="app-setups.js"></script>
 <script src="app-owner.js"></script>
 <script src="app-start.js"></script>

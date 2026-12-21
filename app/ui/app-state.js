@@ -142,6 +142,7 @@ function applyState(state) {
   renderUndo(state.undo);
   renderLanguage(state);
   renderFeatures(state);
+  addonsRender(state);
   renderGuide(state);
   renderSetups(state);
   renderOwnerNav(state);

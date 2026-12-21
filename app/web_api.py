@@ -70,6 +70,14 @@ class WebApi:
     def get_mute_log(self) -> dict[str, Any]:
         return self._app.get_mute_log()
 
+    # ---- beta add-ons (addons.py) ----
+
+    def get_addons(self) -> dict[str, Any]:
+        return self._app.get_addons()
+
+    def addon_call(self, addon_id: Any = "", method: Any = "", args: Any = None) -> Any:
+        return self._app.addon_call(addon_id, method, args)
+
     def save_feature_choices(self, choices: Any = None) -> dict[str, Any]:
         return self._app.save_feature_choices(choices)
 
@@ -420,32 +428,6 @@ class WebApi:
 
     def test_notification(self) -> dict[str, Any]:
         return self._app.test_notification()
-
-    # ---- Headphones tab (beta) ----
-
-    def get_headphones(self) -> dict[str, Any]:
-        return self._app.get_headphones()
-
-    def headphones_scan(self) -> dict[str, Any]:
-        return self._app.headphones_scan()
-
-    def headphones_connect(self, device_id: str) -> dict[str, Any]:
-        return self._app.headphones_connect(_text(device_id))
-
-    def headphones_disconnect(self) -> dict[str, Any]:
-        return self._app.headphones_disconnect()
-
-    def headphones_set_mode(self, mode: str, level: Any = None, voice: Any = None) -> dict[str, Any]:
-        return self._app.headphones_set_mode(_text(mode), level, voice)
-
-    def headphones_demo(self, model: str) -> dict[str, Any]:
-        return self._app.headphones_demo(_text(model))
-
-    def headphones_action(self, action: str) -> dict[str, Any]:
-        return self._app.headphones_action(_text(action))
-
-    def set_headphones_color(self, model: str, color: str) -> dict[str, Any]:
-        return self._app.set_headphones_color(_text(model), _text(color))
 
     def ui_ready(self) -> None:
         self._app.ui_ready()

@@ -1,15 +1,14 @@
-"""Beta packs in the app: finding them with the update check, downloading them, and
-Settings > Beta updates (only with beta updates on).
+"""The beta add-on in the app (addons.py): finding it with the update check, downloading it,
+and Settings > Beta updates (only with beta updates on).
 
-A beta that has a pack is installed as the newest stable GD Quiet plus the pack (see
-beta_overlay.py and beta_packs.py), not as a whole new app:
+With beta updates on, GD Quiet keeps updating along the stable versions like everyone
+else, and the beta add-on (a release tagged v<its version>-beta, with
+GDQuiet-Addon-<id>-<version>.zip) goes on top. One add-on works on every stable version
+with the same hooks, so it's only downloaded again when the add-on itself has a new
+version: in the background, used the next time GD Quiet opens (or now, with Restart now).
 
-- The update check finds a newer beta with a pack for the stable version that's running:
-  the pack is downloaded in the background and used the next time GD Quiet opens (or
-  now, with Install update, which restarts GD Quiet).
-- A pack for another stable version: Install update downloads it, then restarts through
-  the launcher asking for exactly that stable version, so both are in place together.
-- A beta without a pack (its build couldn't make one) installs as a whole app, as before.
+Stable update packs (GDQuiet-Patch-<version>.zip: only what changed, for the installed
+version) are downloaded here too, with or without beta updates.
 
 Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
 
@@ -22,15 +21,18 @@ import time
 import urllib.request
 from typing import Any
 
+import addons
 import beta_overlay
 import beta_packs
 import online_api
 from app_helpers import AppPart
 from diagnostics import log
-from updater import (APP_VERSION, RELEASES_LIST_API_URL, is_newer_version, is_prerelease_version, launcher_path,
+from updater import (APP_VERSION, RELEASES_LIST_API_URL, is_newer_version, is_prerelease_version, launcher_path, parse_version,
                      restart_through_launcher)
 
 BETA_LIST_FRESH_S = 600
+ADDON_LOOK_BACK_S = 12 * 3600   # past the newest 100 releases for the add-on: at most this often
+ADDON_LOOK_BACK_PAGES = 9
 BETA_LIST_SHOWN = 8
 # The helper's list with today's download links (links=2): without it, links are in an
 # older form that a beta pack's address check (beta_packs.DOWNLOAD_PREFIX) turns down.
@@ -66,44 +68,114 @@ def _failed(kind: str) -> set[str]:
 
 
 class BetasMixin(AppPart):
-    """Beta packs and Settings > Beta updates. Part of GDQuietWebApp (web_ui.py)."""
+    """The beta add-on, update packs and Settings > Beta updates. Part of GDQuietWebApp (web_ui.py)."""
 
-    # ---- with the update check ----
+    _addon_refused: frozenset[str] | set[str] = frozenset()   # add-on versions turned down after downloading, this run
+    _addon_looked_back_at = 0.0
 
-    def _beta_pack_for(self, info: Any) -> bool:
-        """After an update check with betas on: the newer beta's pack, if it has one (and
-        downloaded straight away when it's for the stable version that's running).
+    # ---- the beta add-on, with the update check ----
 
-        True if that beta should not be offered yet: its pack is for an older stable
-        than the one running (a stable came out without a beta). Installing it would
-        mean going back to that stable, which the launcher would then update again on
-        the next start, round and round; the next beta is made for this stable."""
-        self._pending_pack = None
-        if info is None or not getattr(info, "update_available", False):
-            return False
-        releases = self._beta_release_list(force=True)
-        release = next((r for r in releases if isinstance(r, dict) and r.get("tag_name") == info.tag_name), None)
-        pack = beta_packs.pack_asset(release)
-        if pack is None:
-            return False
+    def _installed_addon(self) -> str:
+        """The add-on version this PC has (in use, waiting in the beta folder, or downloaded
+        for the next start), or ""."""
+        ready = beta_packs.staged() or {}
+        if ready.get("kind") == "addon" and ready.get("version"):
+            return str(ready["version"])
+        st = beta_overlay.state
+        if st.get("kind") == "addon" and st.get("present"):
+            return str(st.get("version") or "")
+        return ""
+
+    def _addon_candidates(self, releases: list[Any]) -> list[dict[str, Any]]:
+        """The add-on versions in `releases`, newest first, without the ones that can't be used
+        here: set aside on this stable version (didn't start), or turned down this run (made
+        for other hooks, or damaged)."""
         running = beta_overlay.running_version()
-        if running and not is_prerelease_version(running) and is_newer_version(running, pack["base"]):
-            return True
-        pack["version"] = str(info.latest_version)
-        pack["tag"] = str(info.tag_name)
-        if pack["base"] != running:
-            # A newer stable under it: its update pack for this installed app, if it has one
-            # (else Install update asks the launcher for that whole stable version).
-            stable = next((r for r in releases if isinstance(r, dict) and r.get("tag_name") == f"v{pack['base']}"), None)
-            patch = self._patch_in(stable, pack["base"])
-            if patch:
-                pack["via_patch"] = patch
-        self._pending_pack = pack
-        if pack["base"] == running:
-            self._stage_pack(pack, quiet=True)
-        elif pack.get("via_patch") and self._stage_patch(pack["via_patch"], quiet=True):
-            self._stage_pack(pack, quiet=True)
-        return False
+        failed = _failed("beta")
+        found: dict[str, dict[str, Any]] = {}
+        for r in releases:
+            got = beta_packs.addon_asset(r)
+            if not got or got["version"] in found or got["version"] in self._addon_refused:
+                continue
+            if f"{got['version']}@{running}" in failed:
+                continue
+            got["tag"] = str((r or {}).get("tag_name") or "")
+            found[got["version"]] = got
+        out = list(found.values())
+        out.sort(key=lambda a: parse_version(a["version"]), reverse=True)
+        return out
+
+    def _older_release_pages(self) -> list[Any]:
+        """Releases past the newest 100 (the list the helper and GitHub give): the add-on is
+        released once and kept for every stable version after it, so enough releases push
+        it off that list. Looked for at most every ADDON_LOOK_BACK_S."""
+        now = time.monotonic()
+        if os.environ.get("GDQUIET_NO_DOWNLOADS") or (self._addon_looked_back_at and now - self._addon_looked_back_at < ADDON_LOOK_BACK_S):
+            return []
+        self._addon_looked_back_at = now
+        out: list[Any] = []
+        for page in range(2, ADDON_LOOK_BACK_PAGES + 2):
+            try:
+                req = urllib.request.Request(f"{RELEASES_LIST_API_URL}&page={page}", headers={
+                    "User-Agent": "GDQuiet-BetaAddon", "Accept": "application/vnd.github+json"})
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+            except Exception:
+                break
+            if not isinstance(data, list) or not data:
+                break
+            out += data
+            if any(beta_packs.addon_asset(r) for r in data):
+                break
+        return out
+
+    def _addon_update(self) -> None:
+        """After an update check with beta updates on: download a newer beta add-on (or the
+        first one), used from the next start. On the update checker's thread. The newest
+        one that works here: one turned down after downloading (made for newer hooks, say)
+        is remembered for this run, and the next older one is tried."""
+        candidates = self._addon_candidates(self._beta_release_list(force=True))
+        if not candidates and not self._installed_addon():
+            candidates = self._addon_candidates(self._older_release_pages())
+        have = self._installed_addon()
+        for addon in candidates:
+            if have and not is_newer_version(addon["version"], have):
+                return
+            done = self._stage_addon(addon, quiet=True)
+            if done is not False:   # (True: it's there; None: couldn't download it now, so later)
+                return
+
+    def _stage_addon(self, addon: dict[str, Any], quiet: bool = False) -> bool | None:
+        """Download and check `addon` into the beta folder's next copy. True if it's there,
+        False if it was turned down (and remembered for this run), None if it couldn't be
+        downloaded right now."""
+        with self._pack_lock:
+            ready = beta_packs.staged() or {}
+            if ready.get("kind") == "addon" and ready.get("version") == addon["version"]:
+                return True
+            self._pack_busy = f"Downloading beta add-on {addon['version']}..."
+            zip_path = beta_overlay.data_dir() / "download" / addon["name"]
+            try:
+                try:
+                    beta_packs.download(addon, zip_path)
+                except beta_packs.PackError as exc:
+                    self._pack_error = str(exc)
+                    (log().info if quiet else log().warning)("Beta add-on %s: %s", addon["version"], exc)
+                    return None
+                try:
+                    beta_packs.stage(zip_path, addon["version"], "", kind="addon")
+                except beta_packs.PackError as exc:
+                    self._addon_refused = set(self._addon_refused) | {addon["version"]}   # (this app's own copy)
+                    self._pack_error = str(exc)
+                    (log().info if quiet else log().warning)("Beta add-on %s can't be used here: %s", addon["version"], exc)
+                    return False
+                log().info("Beta add-on %s %s downloaded (%d KB): used the next time GD Quiet opens",
+                           addon["id"], addon["version"], int(addon.get("size") or 0) // 1024)
+                self._pack_error = ""
+                return True
+            finally:
+                zip_path.unlink(missing_ok=True)
+                self._pack_busy = ""
 
     # ---- stable update packs (beta_overlay.py: the "patch" layer) ----
 
@@ -192,71 +264,6 @@ class BetasMixin(AppPart):
         self._exit_for_update()
         return True
 
-    def _stage_pack(self, pack: dict[str, Any], quiet: bool = False) -> bool:
-        """Download and check `pack` into beta.next (once per version). True if it's there."""
-        if pack["version"] in _failed("beta"):
-            self._pack_error = f"Beta {pack['version']} didn't start on this PC, so GD Quiet waits for the next one."
-            return False
-        with self._pack_lock:
-            ready = beta_packs.staged()
-            if ready and ready.get("version") == pack["version"] and ready.get("base") == pack["base"]:
-                return True
-            self._pack_busy = f"Downloading the {pack['version']} beta pack..."
-            try:
-                zip_path = beta_overlay.data_dir() / "download" / pack["name"]
-                beta_packs.download(pack, zip_path)
-                try:
-                    beta_packs.stage(zip_path, pack["version"], pack["base"])
-                finally:
-                    zip_path.unlink(missing_ok=True)
-                log().info("Beta pack %s downloaded (for %s): used the next time GD Quiet opens",
-                           pack["version"], pack["base"])
-                self._pack_error = ""
-                return True
-            except beta_packs.PackError as exc:
-                self._pack_error = str(exc)
-                (log().info if quiet else log().warning)("Beta pack %s: %s", pack["version"], exc)
-                return False
-            finally:
-                self._pack_busy = ""
-
-    def _install_pack(self, info: Any, restore_btn_text: str) -> bool:
-        """Install update for a beta with a pack (on the updater's worker thread). True if
-        it was handled here (GD Quiet is restarting, or it said why not)."""
-        pack = getattr(self, "_pending_pack", None)
-        if not pack or pack.get("version") != str(info.latest_version):
-            return False
-        self._update_btn_text = "Downloading..."
-        self._footer_message = f"Downloading the {pack['version']} beta pack..."
-        if not self._stage_pack(pack):
-            self._updating = False
-            self._update_btn_text = restore_btn_text
-            self._footer_message = f"Update failed: {self._pack_error}"
-            return True
-        launcher = launcher_path()
-        if launcher is None:
-            self._updating = False
-            self._update_btn_text = restore_btn_text
-            self._footer_message = f"Beta {pack['version']} is downloaded. Close and open GD Quiet to use it."
-            return True
-        same = pack["base"] == beta_overlay.running_version()
-        via_patch = bool(pack.get("via_patch")) and self._stage_patch(pack["via_patch"])
-        try:
-            self._update_btn_text = "Restarting to update..."
-            self._footer_message = f"Restarting to install v{pack['version']}..."
-            self._save_cfg()
-            # Another stable version under it: its update pack, else the launcher installs exactly that one.
-            restart_through_launcher(launcher, os.getpid(), target_tag="" if same or via_patch else f"v{pack['base']}")
-            log().info("Restarting to use beta pack %s (on %s)", pack["version"], pack["base"])
-        except Exception as exc:
-            log().warning("Couldn't start the launcher to update: %s", exc)
-            self._updating = False
-            self._update_btn_text = restore_btn_text
-            self._footer_message = f"Update failed: {exc}"
-            return True
-        self._exit_for_update()
-        return True
-
     # ---- Settings > Beta updates ----
 
     def _beta_release_list(self, force: bool = False) -> list[Any]:
@@ -280,8 +287,8 @@ class BetasMixin(AppPart):
             self._beta_loading = False
 
     def get_beta_updates(self) -> dict[str, Any]:
-        """What Settings > Beta updates shows: this copy (stable + pack, a whole beta, or
-        stable), what's in its pack, a pack waiting for the next start, and recent betas."""
+        """What Settings > Beta updates shows: the stable version running, the beta add-on on
+        it (and what's in it), one waiting for the next start, and the add-on's versions."""
         with self.cfg_lock:
             on = bool(self.cfg.get("beta_updates", False))
         cached = getattr(self, "_beta_releases", None)
@@ -290,32 +297,24 @@ class BetasMixin(AppPart):
             self._beta_loading = True
             threading.Thread(target=self._beta_list_refresh, daemon=True).start()
         st = dict(beta_overlay.state)
-        if st.get("active"):
-            mode = "pack"
-        elif self._is_beta_build:
-            mode = "full"
-        else:
-            mode = "stable"
-        ready = beta_packs.staged()
+        addon_on = bool(st.get("active")) and st.get("kind") == "addon"
+        mode = "pack" if addon_on else "full" if self._is_beta_build else "stable"
+        ready = beta_packs.staged() or {}
+        ready = ready if ready.get("kind") == "addon" else {}
+        running_addon = str(st.get("version") or "") if addon_on else ""
         releases = []
         for r in cached or []:
-            if not isinstance(r, dict) or r.get("draft") or not r.get("prerelease"):
+            addon = beta_packs.addon_asset(r)
+            if addon is None:
                 continue
-            tag = str(r.get("tag_name") or "")
-            version = tag.lstrip("vV")
-            if not version:
-                continue
-            pack = beta_packs.pack_asset(r)
             releases.append({
-                "version": version,
+                "version": addon["version"],
                 "date": str(r.get("published_at") or "")[:10],
                 "notes": beta_packs.whats_new(str(r.get("body") or "")),
-                "pack_size": int(pack["size"]) if pack else 0,
-                "pack_base": pack["base"] if pack else "",
-                "full_size": beta_packs.asset_size(r, beta_packs.APP_ASSET),
-                "running": version == APP_VERSION,
-                "newer": is_newer_version(version, APP_VERSION),
-                "ready": bool(ready and ready.get("version") == version),
+                "pack_size": int(addon["size"]),
+                "running": addon["version"] == running_addon,
+                "newer": bool(running_addon) and is_newer_version(addon["version"], running_addon),
+                "ready": addon["version"] == str(ready.get("version") or ""),
             })
         releases.sort(key=lambda x: x["date"], reverse=True)
         return {
@@ -323,19 +322,17 @@ class BetasMixin(AppPart):
             "running": APP_VERSION,
             "mode": mode,
             "pack": {
+                "kind": str(st.get("kind") or ""),
                 "present": bool(st.get("present")),
-                "active": bool(st.get("active")),
+                "active": addon_on,
                 "version": st.get("version") or "",
-                "base": st.get("base") or "",
-                "running_base": st.get("running_base") or "",
-                "reason": st.get("reason") or "",
+                "reason": st.get("reason") or addons.problem,
                 "files": st.get("files") or [],
                 "bytes": int(st.get("bytes") or 0),
-                "full_size": int(st.get("full_size") or 0),
                 "features": st.get("features") or [],
             },
             "patch": {k: (st.get("patch") or {}).get(k) for k in ("active", "version", "base", "bytes", "reason")},
-            "ready": {"version": str(ready.get("version") or ""), "base": str(ready.get("base") or "")} if ready else None,
+            "ready": {"version": str(ready.get("version") or "")} if ready else None,
             "busy": getattr(self, "_pack_busy", ""),
             "error": getattr(self, "_pack_error", ""),
             "loading": bool(getattr(self, "_beta_loading", False)) and cached is None,
@@ -351,7 +348,6 @@ class BetasMixin(AppPart):
         with self.cfg_lock:
             self.cfg["beta_updates"] = False
         self._save_cfg()
-        self._pending_pack = None
         log().info("Going back to stable (beta updates off)")
         if beta_overlay.state.get("active"):
             launcher = launcher_path()
@@ -374,24 +370,19 @@ class BetasMixin(AppPart):
         return self.get_state()
 
     def restart_for_beta_pack(self) -> dict[str, Any]:
-        """Settings > Beta updates > Restart now: use the downloaded pack straight away."""
+        """Settings > Beta updates > Restart now: use the downloaded beta add-on straight away."""
         ready = beta_packs.staged()
         launcher = launcher_path()
         if not ready or self._updating:
             return self.get_state()
         if launcher is None:
-            self._footer_message = "Close and open GD Quiet to use the new beta."
+            self._footer_message = "Close and open GD Quiet to use the new beta add-on."
             return self.get_state()
-        base = str(ready.get("base") or "")
-        # Its stable version is already here: running, or a downloaded update pack for this app.
-        patch = beta_packs.staged(kind="patch") or {}
-        same = base == beta_overlay.running_version() or (
-            str(patch.get("version") or "") == base and str(patch.get("base") or "") == beta_overlay.built_version())
         self._updating = True
         try:
             self._save_cfg()
-            restart_through_launcher(launcher, os.getpid(), target_tag="" if same else f"v{ready.get('base')}")
-            log().info("Restarting to use beta pack %s", ready.get("version"))
+            restart_through_launcher(launcher, os.getpid())
+            log().info("Restarting to use beta add-on %s", ready.get("version"))
         except Exception as exc:
             self._updating = False
             self._footer_message = f"Couldn't restart: {exc}"

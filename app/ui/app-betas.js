@@ -1,6 +1,6 @@
-// GD Quiet page script: Settings > Beta updates (a sub-tab while beta updates are on, or
-// while a beta is running). What this copy is made from (the stable version plus a beta
-// pack, or a whole beta), what the pack downloaded, and the recent betas.
+// GD Quiet page script: Settings > Beta updates (a sub-tab while beta updates are on). The
+// stable version running, the beta add-on on it (addons.py: one add-on works on every
+// stable version), what it downloaded, and the add-on's versions.
 
 let betasTimer = null;
 let betasData = null;
@@ -53,10 +53,7 @@ function btRelease(r) {
   if (r.running) tags.push('<span class="bt-tag on">Running</span>');
   else if (r.ready) tags.push('<span class="bt-tag on">Downloaded</span>');
   else if (r.newer) tags.push('<span class="bt-tag">New</span>');
-  let size = "";
-  if (r.pack_size && r.full_size) size = `Beta pack ${btSize(r.pack_size)} on stable ${r.pack_base} (the whole app is ${btSize(r.full_size)})`;
-  else if (r.pack_size) size = `Beta pack ${btSize(r.pack_size)} on stable ${r.pack_base}`;
-  else if (r.full_size) size = `Whole app ${btSize(r.full_size)}`;
+  const size = r.pack_size ? `Beta add-on ${btSize(r.pack_size)}, for every stable version` : "";
   const notes = (r.notes || []).map((n) => `<li>${escapeHtml(n)}</li>`).join("");
   return `<div class="bt-rel"><div class="bt-rel-head"><b data-no-i18n>${escapeHtml(r.version)}</b><span class="bt-date" data-no-i18n>${escapeHtml(r.date)}</span>${tags.join("")}</div>`
     + (size ? `<div class="bt-rel-size">${escapeHtml(size)}</div>` : "")
@@ -68,25 +65,23 @@ function renderBetas(d) {
   const pack = d.pack || {};
   btText("bt-version", d.running || "");
   const patch = d.patch || {};
+  const stable = patch.active ? `Stable ${patch.version} (update pack on ${patch.base})` : "The stable app";
   let made;
-  if (d.mode === "pack") made = patch.active ? `Stable ${patch.version} (update pack on ${patch.base}) + beta pack` : `Stable ${pack.base} + beta pack`;
+  if (d.mode === "pack") made = `${stable} + beta add-on ${pack.version}`;
   else if (d.mode === "full") made = "The whole beta app";
-  else made = patch.active ? `Stable ${patch.version} (update pack on ${patch.base})` : "The stable app";
+  else made = stable;
   btText("bt-made", made);
   $("bt-size-row").hidden = d.mode !== "pack";
-  if (d.mode === "pack") {
-    btText("bt-size", pack.full_size ? `${btSize(pack.bytes)} (the whole app is ${btSize(pack.full_size)})` : btSize(pack.bytes));
-  }
+  if (d.mode === "pack") btText("bt-size", btSize(pack.bytes));
   let note = "";
-  if (!d.on && d.mode !== "stable") note = "Beta updates are off. Turn them on in Settings to keep getting betas, or install the stable version from the banner.";
-  else if (!d.on) note = "Beta updates are off.";
+  if (!d.on) note = "Beta updates are off, so GD Quiet runs as the stable version.";
   else if (pack.present && !pack.active && pack.reason) note = pack.reason;
-  else if (d.mode === "full") note = "This beta came as the whole app (its changes couldn't be sent as a beta pack). The next beta with a pack installs as the stable version plus the pack.";
-  else if (d.mode === "stable") note = "No beta is installed yet. The next beta update installs as the stable version plus a small beta pack.";
+  else if (d.mode === "full") note = "This is a whole beta app from before beta add-ons. The next update installs the stable version, and the beta add-on goes on top.";
+  else if (d.mode === "stable") note = "The beta add-on isn't downloaded yet. GD Quiet gets it with the next update check, and it works on every stable version.";
   btText("bt-note", note);
-  const ready = d.ready && d.ready.version && d.ready.version !== d.running ? d.ready : null;
+  const ready = d.ready && d.ready.version && d.ready.version !== pack.version ? d.ready : null;
   $("bt-ready").hidden = !ready;
-  if (ready) btText("bt-ready-txt", `Beta ${ready.version} is downloaded. It's used the next time GD Quiet opens.`);
+  if (ready) btText("bt-ready-txt", `Beta add-on ${ready.version} is downloaded. It's used the next time GD Quiet opens.`);
   $("bt-back-row").hidden = d.mode === "stable";
   $("bt-error").hidden = !d.error;
   btText("bt-error", d.error || "");

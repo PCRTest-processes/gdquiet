@@ -16,7 +16,6 @@ window.addEventListener("pywebviewready", async () => {
   backupBind();
   startposBind();
   lookBind();
-  headphonesBind();
   practiceBind();
   goalsBind();
   devBind();
@@ -30,6 +29,7 @@ window.addEventListener("pywebviewready", async () => {
   setupsBind();
   ownerBind();
   snapshotsBind();
+  addonsLoad();   // (a beta add-on's tab, when there is one)
   try {
     if (api()) {
       const first = await api().get_state(wantPreview(), true);

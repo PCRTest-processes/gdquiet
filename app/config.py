@@ -133,13 +133,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Settings > Look: "dark", "light" or "system" (follow Windows), and the text size in %.
     "theme": "dark",
     "text_size": "100",
-    # Headphones tab (beta): the pair to stay connected to, and what GD Quiet switches them
-    # to when it mutes ("anc", "ambient", "off" or "none") and after ("previous" or a mode).
-    "hp_device_id": "",
-    "hp_device_name": "",
-    "hp_on_mute": "anc",
-    "hp_after": "previous",
-    "hp_colors": {},               # the color picked for each 3D model
     # Levels tab > "Use the overall % on every level". Off: with level detection on, only
     # levels switched on with their own % mute, and the Overview slider sets the % of the
     # level being played. On: every level mutes at the overall % unless it has its own.

@@ -124,7 +124,10 @@ class UpdatesMixin(AppPart):
                 self._update_btn_text = "Checking..."
                 self._footer_message = "Checking for updates..."
             with self.cfg_lock:
-                include_pre = bool(self.cfg.get("beta_updates", False))
+                betas = bool(self.cfg.get("beta_updates", False))
+            # The app itself always follows the stable versions; beta updates only add the beta
+            # add-on on top (app_betas.py). (A whole beta app from before add-ons follows betas.)
+            include_pre = betas and self._is_beta_build
             info = check_for_update(current_version=APP_VERSION, include_prereleases=include_pre)
             result = f"v{info.latest_version} available" if info.update_available else "up to date"
             # Background checks run every few minutes: only log when the result changes.
@@ -132,19 +135,15 @@ class UpdatesMixin(AppPart):
                 log().info("Update check: %s", result)
             self._last_update_log = result
             self._refresh_latest_stable_locked()
-            if include_pre:
+            try:
+                self._stable_patch_for(info)   # (an update pack instead of the whole app: app_betas.py)
+            except Exception as exc:
+                log().info("Update pack check failed: %s", exc)
+            if betas:
                 try:
-                    # (A beta pack instead of the whole app: app_betas.py.)
-                    if self._beta_pack_for(info):
-                        info.update_available = False   # its pack is for an older stable: wait for the next beta
+                    self._addon_update()   # (the beta add-on: a newer one, downloaded for the next start)
                 except Exception as exc:
-                    log().info("Beta pack check failed: %s", exc)
-            else:
-                self._pending_pack = None
-                try:
-                    self._stable_patch_for(info)   # (an update pack instead of the whole app: app_betas.py)
-                except Exception as exc:
-                    log().info("Update pack check failed: %s", exc)
+                    log().info("Beta add-on check failed: %s", exc)
             if info.update_available:
                 self._pending_update = info
                 self._notify_update(str(info.latest_version))
@@ -238,7 +237,7 @@ class UpdatesMixin(AppPart):
 
         A beta with a beta pack installs as the stable app plus the pack (app_betas.py).
         """
-        if self._install_patch(info, restore_btn_text) or self._install_pack(info, restore_btn_text):
+        if self._install_patch(info, restore_btn_text):
             return
         launcher = launcher_path()
         if launcher is not None:

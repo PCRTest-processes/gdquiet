@@ -42,6 +42,10 @@ from typing import Any
 
 BUILD_VERSION = ""   # this app's own version (written in by the release build)
 FORMAT = 1
+# Beta add-ons (addons.py, kind "addon"): only add files, so one works on every stable
+# version with the same hooks. (Kept here too: this file imports nothing from the app.)
+ADDON_FORMAT = 2
+ADDON_HOOKS = 1
 MANIFEST = "beta.json"
 NEXT_DIR = "beta.next"   # a pack downloaded while GD Quiet ran: moved into place at the next start
 PACK_DIR_ENV = "GDQUIET_BETA_DIR"   # (the release build tests a pack from another folder)
@@ -68,6 +72,9 @@ state: dict[str, Any] = {
     "bytes": 0,
     "full_size": 0,
     "features": [],
+    "kind": "",           # "addon" (a beta add-on) or "beta" (an older beta pack, for one stable version)
+    "id": "",             # an add-on's id ("headphones")
+    "folder": "",         # where the add-on in use is
     # The stable update pack under it (same keys as above, for the "patch" layer).
     "patch": {"active": False, "present": False, "version": "", "base": "", "reason": "", "files": [], "bytes": 0},
 }
@@ -197,6 +204,60 @@ def check_pack(folder: Path, base: str) -> tuple[dict[str, Any] | None, str]:
     return manifest, ""
 
 
+def _bundled_module(name: str) -> bool:
+    """A part of the installed app (or a library it has) by that name: an add-on may not
+    replace one. (Asked before any pack's finder is in place.)"""
+    try:
+        spec = importlib.util.find_spec(name)
+    except (ImportError, ValueError):
+        return False
+    if spec is None:
+        return False
+    origin = str(spec.origin or "")
+    try:   # (a pack's own module, an add-on already in use: not a part of the app)
+        return not (origin and Path(origin).resolve().is_relative_to(data_dir().resolve()))
+    except (OSError, ValueError):
+        return True
+
+
+def check_addon(folder: Path) -> tuple[dict[str, Any] | None, str]:
+    """(manifest, "") if the beta add-on in `folder` can be used on this app, else (None, why).
+    Any stable version with the same hooks will do; it may only add files."""
+    manifest = read_manifest(folder)
+    if manifest is None:
+        return None, "The beta add-on's list of files is missing or damaged."
+    if manifest.get("format") != ADDON_FORMAT or manifest.get("kind") != "addon":
+        return None, "That isn't a beta add-on this GD Quiet can use."
+    if manifest.get("hooks") != ADDON_HOOKS:
+        return None, "The beta add-on is for another version of GD Quiet's add-on support: update GD Quiet."
+    addon_id = str(manifest.get("id") or "")
+    if not addon_id.isidentifier() or not str(manifest.get("version") or "") or not str(manifest.get("entry") or "").isidentifier():
+        return None, "The beta add-on's list of files is damaged."
+    files = manifest.get("files")
+    if not isinstance(files, dict) or not files or len(files) > MAX_PACK_FILES:
+        return None, "The beta add-on's list of files is damaged."
+    ui_bundled = _bundled_ui()
+    for rel, info in files.items():
+        if not (isinstance(rel, str) and _safe(rel) and isinstance(info, dict)):
+            return None, "The beta add-on's list of files is damaged."
+        top = rel.split("/")[0]
+        if top == "app":
+            if not (rel.count("/") == 1 and rel.endswith(".py")) or _bundled_module(rel[4:-3]):
+                return None, f"The beta add-on would replace a part of GD Quiet ({rel})."
+        elif top == "ui":
+            if not rel.startswith(f"ui/addons/{addon_id}/") or (ui_bundled and (ui_bundled / rel[3:]).exists()):
+                return None, f"The beta add-on would replace a part of GD Quiet's page ({rel})."
+        elif top != "site":
+            return None, "The beta add-on's list of files is damaged."
+        path = folder / rel
+        try:
+            if path.stat().st_size != int(info.get("size", -1)) or _sha256(path) != str(info.get("sha256", "")).lower():
+                return None, f"A file in the beta add-on doesn't match ({rel})."
+        except (OSError, ValueError, TypeError):
+            return None, f"A file in the beta add-on is missing ({rel})."
+    return manifest, ""
+
+
 class PackFinder(importlib.abc.MetaPathFinder):
     """Imports the packs' modules ahead of the installed app's own (bundled) ones. `layers`
     are pack folders, the one on top first (the beta pack, then the update pack)."""
@@ -293,12 +354,23 @@ def failed_versions(kind: str) -> set[str]:
         return set()
 
 
+def guard_key(manifest: dict[str, Any], base: str) -> str:
+    """How a pack is noted by the start guard (and in FAILED_FILE): its version, and for a
+    beta add-on also the stable version it ran on ("1.0.0@8.4.6"). An add-on is made once
+    for every stable version, so one that didn't start on a stable version is tried again
+    on the next one (a beta pack was remade for each stable anyway)."""
+    version = str(manifest.get("version") or "")
+    return f"{version}@{base}" if manifest.get("kind") == "addon" and version else version
+
+
 def _present_versions() -> dict[str, str]:
     out = {}
+    patch = read_manifest(patch_dir())
+    base = str((patch or {}).get("version") or "") or built_version()   # (the stable version it'll run on)
     for kind, folder in (("patch", patch_dir()), ("beta", pack_dir())):
         found = read_manifest(folder)
         if found and found.get("version"):
-            out[kind] = str(found["version"])
+            out[kind] = guard_key(found, base)
     return out
 
 
@@ -332,7 +404,7 @@ def _guard_starts() -> None:
         if version not in failed[kind]:
             failed[kind] = (failed[kind] + [version])[-20:]
         layer = state["patch"] if kind == "patch" else state
-        layer["reason"] = (f"GD Quiet didn't finish starting with {'update' if kind == 'patch' else 'beta'} {version} "
+        layer["reason"] = (f"GD Quiet didn't finish starting with {'update' if kind == 'patch' else 'beta'} {version.split('@')[0]} "
                            f"{MAX_UNFINISHED} times in a row, so it was set aside.")
     try:
         (data_dir() / FAILED_FILE).write_text(json.dumps(failed), encoding="utf-8")
@@ -455,7 +527,8 @@ def activate() -> bool:
         return False
     finally:
         if layers and installed:
-            _note_start({("patch" if m.get("kind") == "patch" else "beta"): str(m.get("version") or "") for _f, m in layers})
+            _note_start({("patch" if m.get("kind") == "patch" else "beta"): guard_key(m, str(state.get("running_base") or ""))
+                         for _f, m in layers})
         if layers:
             try:
                 ui = _build_ui(layers)
@@ -483,7 +556,17 @@ def _activate_beta(base: str) -> tuple[Path, dict[str, Any]] | None:
     if not os.environ.get(PACK_DIR_ENV) and not betas_on():
         state["reason"] = "Beta updates are off, so GD Quiet runs as the stable version."
         return None
-    if found.get("kind", "beta") != "beta":
+    kind = found.get("kind", "beta")
+    state["kind"] = kind
+    if kind == "addon":
+        manifest, why = check_addon(folder)
+        if manifest is None:
+            state["reason"] = why
+            return None
+        state.update(_pack_info(manifest))
+        state.update(id=str(manifest.get("id") or ""), folder=str(folder), base=base)
+        return folder, manifest
+    if kind != "beta":
         state["reason"] = "That isn't a beta pack."
         return None
     manifest, why = check_pack(folder, base)
