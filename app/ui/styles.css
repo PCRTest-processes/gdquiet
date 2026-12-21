@@ -1632,6 +1632,56 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 .trouble-note.bad{color:var(--red)}
 kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono);text-align:center;color:var(--ink);background:var(--control);border:1px solid var(--line2);border-bottom-width:2px;border-radius:3px}
 .keys-modal{width:min(520px,100%)}
+/* Levels > Platformer. */
+.plat-mode{display:flex;align-items:flex-start;gap:10px;padding:10px 2px;cursor:pointer}
+.plat-mode + .plat-mode{border-top:1px solid var(--line)}
+.plat-mode input[type=radio]{margin:3px 0 0;accent-color:var(--accent)}
+.plat-mode > span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.plat-mode b{font-weight:600;font-size:12.5px}
+.plat-num{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.plat-num .inp{width:72px}
+.plat-modes.off{opacity:.5;pointer-events:none}
+.plat-needs{color:var(--amber)}
+.plat-note{margin:0 0 6px}
+.plat-now span + span::before{content:" · "}
+/* Levels tab: Pointercrate and AREDL positions. */
+.lvl-rank{color:var(--accent-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lists-status:empty{display:none}
+.lists-status.bad{color:var(--amber)}
+/* Make GD Quiet yours (app-features.js). */
+.feat-modal{width:min(640px,100%)}
+.feat-q{display:flex;flex-direction:column;gap:7px}
+.feat-q-title{font-size:12.5px;font-weight:600}
+.feat-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.feat-cards.two{grid-template-columns:repeat(2,1fr)}
+.feat-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:9px 10px;text-align:left;background:var(--control);border:1px solid var(--line2);border-radius:2px;color:var(--ink)}
+.feat-card:hover{background:var(--control-hover)}
+.feat-card b{font-size:12.5px;font-weight:600}
+.feat-card span{font-size:11.5px;color:var(--muted);line-height:1.35}
+.feat-card[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent-ink);box-shadow:inset 0 0 0 1px var(--accent-ink)}
+.feat-sections{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 12px;padding:4px 2px 0}
+.feat-sections[hidden]{display:none}
+.feat-sec{display:flex;align-items:flex-start;gap:8px;padding:5px 0;cursor:pointer}
+.feat-sec input{margin:2px 0 0;accent-color:var(--accent)}
+.feat-sec > span{display:flex;flex-direction:column;gap:1px}
+.feat-sec b{font-size:12px;font-weight:600}
+.feat-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:2px}
+.feat-account[hidden]{display:none}
+/* Settings > Troubleshooting > Why it muted. */
+.mutes-modal{width:min(600px,100%)}
+.mutes-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:2px}
+.mutes-list:empty{display:none}
+.mute-row{display:grid;grid-template-columns:auto 1fr auto;gap:2px 9px;align-items:baseline;padding:7px 10px;font-size:12.5px}
+.mute-row + .mute-row{border-top:1px solid var(--line)}
+.mute-row .dot{align-self:center;color:var(--green)}
+.mute-row.on .dot{color:var(--red)}
+.mute-row.duck .dot{color:var(--amber)}
+.mute-row b{font-weight:600}
+.mute-why::before,.mute-sub span + span::before{content:" · "}
+.mute-row time{font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+.mute-row .mute-sub{grid-column:2 / 4;font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+.mutes-none{margin:0;font-size:12.5px;color:var(--muted)}
+.mutes-none[hidden]{display:none}
 .keys-group{display:flex;flex-direction:column;gap:6px}
 .keys-title{font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--faint)}
 .keys-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:3px}

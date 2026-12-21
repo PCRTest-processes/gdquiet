@@ -968,6 +968,14 @@ class ScreenPercentWatcher:
         # memory, unpacked on their own thread. (name, level ID, LevelStartPositions).
         self.start_positions: Any = None
         self.start_positions_status = "off"   # off | waiting | reading | not_found | ok
+        # Platformer tab: whether the level being played is a platformer level, read from
+        # its data in memory once per level: ((name, level ID), True/False), or None.
+        self.level_platformer: tuple[tuple[str, int], bool] | None = None
+        self.platformer_checkpoints: int | None = None   # (experimental: see read_checkpoints)
+        self._pm_ident: tuple[str, int] | None = None
+        self._pm_tries = 0
+        self._pm_next_at = 0.0
+        self._pm_busy = False
         self._sp_ident: tuple[str, int] | None = None
         self._sp_tries = 0
         self._sp_next_at = 0.0
@@ -1253,6 +1261,7 @@ class ScreenPercentWatcher:
         label is "{name} ({id})", the name or ID alone, or None in menus."""
         reader = self._level_memory_reader(cfg, target_process)
         if reader is None:
+            self._forget_platformer()
             return False, None
         try:
             info = reader.read()
@@ -1271,6 +1280,7 @@ class ScreenPercentWatcher:
                      getattr(reader, "message", ""))
         if info is None:
             self.memory_level_info = self.memory_level_label = None
+            self._forget_platformer()   # (menus, the game closed, or memory not answering)
             if not reader_failed and reader.status == "menu":
                 self._sp_ident, self._sp_done = None, False   # left the level: read it again next time
                 if self.start_positions_status != "off":
@@ -1288,6 +1298,7 @@ class ScreenPercentWatcher:
         self.memory_level_info = info
         self.memory_level_label = str(label) if label else None
         self._maybe_read_start_positions(cfg, reader, info)
+        self._maybe_read_platformer(cfg, reader, info)
         return True, label
 
     SP_RETRY_S = 2.0   # the level's objects not found yet (still loading): look again after this
@@ -1320,6 +1331,54 @@ class ScreenPercentWatcher:
         self._sp_busy = True
         threading.Thread(target=self._parse_start_positions, args=(ident, data), daemon=True,
                          name="start positions").start()
+
+    def _forget_platformer(self) -> None:
+        self._pm_ident, self.level_platformer, self.platformer_checkpoints = None, None, None
+
+    def _maybe_read_platformer(self, cfg: dict[str, Any], reader: Any, info: Any) -> None:
+        """Platformer tab (when it's on): is this level a platformer level (once per level),
+        and how many checkpoints has the run reached (each time, for "after a checkpoint")."""
+        if not cfg.get("platformer_enabled", False):
+            self._forget_platformer()
+            return
+        ident = (str(getattr(info, "name", "") or ""), int(getattr(info, "level_id", 0) or 0))
+        if ident != self._pm_ident:
+            self._pm_ident, self._pm_tries, self._pm_next_at = ident, 0, 0.0
+            self.level_platformer, self.platformer_checkpoints = None, None
+        known = self.level_platformer
+        if known is not None and known[0] == ident:
+            if known[1] and cfg.get("platformer_mode") == "checkpoints":
+                try:
+                    self.platformer_checkpoints = reader.read_checkpoints()
+                except Exception:
+                    self.platformer_checkpoints = None
+            return
+        now = time.monotonic()
+        if self._pm_busy or self._pm_tries >= self.SP_TRIES or now < self._pm_next_at:
+            return
+        self._pm_tries += 1
+        self._pm_next_at = now + self.SP_RETRY_S
+        try:
+            data = reader.read_level_data()
+        except Exception:
+            data = None
+        if not data:
+            return
+        self._pm_busy = True
+        threading.Thread(target=self._parse_platformer, args=(ident, data), daemon=True, name="platformer").start()
+
+    def _parse_platformer(self, ident: tuple[str, int], data: bytes) -> None:
+        try:
+            from start_positions import decode_level_data, is_platformer
+
+            text = decode_level_data(data)
+            found = is_platformer(text) if text else None
+        except Exception:
+            found = None
+        finally:
+            self._pm_busy = False
+        if found is not None and ident == self._pm_ident:
+            self.level_platformer = (ident, found)
 
     def _parse_start_positions(self, ident: tuple[str, int], data: bytes) -> None:
         try:
@@ -1398,6 +1457,7 @@ class ScreenPercentWatcher:
                     if not cfg.get("level_label_enabled", False):
                         self._level_name_tracker.reset()
                         last_memory_label = None
+                        self._forget_platformer()
                         self._level_memory_reader({}, "")
                         self._stop.wait(0.5)
                         continue

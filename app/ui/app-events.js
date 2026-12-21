@@ -709,6 +709,11 @@ function bindEvents() {
     flashSaved();
   });
   $("savefile-read-btn").addEventListener("click", () => mutate((a) => a.read_save_file_now()));
+  document.querySelectorAll('input[name="plat-mode"]').forEach((r) => r.addEventListener("change", async () => {
+    if (!r.checked) return;
+    await mutate((a) => a.set_setting("platformer_mode", r.value));
+    flashSaved();
+  }));
   $("remote-new").addEventListener("click", () => mutate((a) => a.new_remote_link()));
   $("remote-qr").addEventListener("click", () => $("remote-qr").classList.toggle("plain"));
   $("remote-links").addEventListener("click", (e) => {

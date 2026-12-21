@@ -234,6 +234,7 @@ class TelemetryMixin(AppPart):
         except Exception as exc:
             audio.append(f"  (audio details unavailable: {exc})")
         sections["Audio"] = audio
+        sections["Why it muted (the last mutes and unmutes)"] = self._mute_log_text()
         if cfg_copy.get("memory_reading_accepted"):
             try:
                 sections["Game memory"] = ["  " + line for line in self.get_memory_report().splitlines()]

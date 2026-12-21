@@ -578,6 +578,13 @@ class GameLevelReader:
         self.layout = X64
         self._layouts: tuple[Layout, ...] = (X64,)
         self.bits: int | None = None   # 32 or 64 once the game is open
+        # Platformer checkpoints: (PlayLayer, where its holder is, where the array is), when
+        # last searched, how long until the next search (doubles while nothing's found), and
+        # the PlayLayer those were for.
+        self._cp_where: tuple[int, int, int] | None = None
+        self._cp_search_at = 0.0
+        self._cp_wait = 1.0
+        self._cp_play = 0
         self._forget_layout()
         self.status = "idle"   # idle | unavailable | menu | ok
         self.message = ""
@@ -727,6 +734,8 @@ class GameLevelReader:
         vt = {cls: rtti_vtable(image, base, cls, bits) for cls in ("GameManager", "PlayLayer", "GJGameLevel")}
         if not all(vt.values()):
             return False
+        # (Only for platformer checkpoints, Platformer tab: the rest works without it.)
+        vt["CheckpointObject"] = rtti_vtable(image, base, "CheckpointObject", bits)
         self._vt = {k: int(v) for k, v in vt.items() if v}
         ptr, fmt = self.layout.ptr, self.layout.ptr_fmt
         seen: set[int] = set()
@@ -870,6 +879,74 @@ class GameLevelReader:
     # ---- the level's objects ----
 
     DATA_SCAN = 0x800   # bytes of GJGameLevel searched for the level's objects
+
+    # ---- platformer checkpoints (Platformer tab, experimental) ----
+
+    CHECKPOINT_ARRAY_MAX = 4096
+    CHECKPOINT_SEARCH_MAX_S = 15.0   # a search is a few thousand small reads: at most this often while nothing's found
+
+    def _checkpoint_array_at(self, holder: int) -> tuple[int, int] | None:
+        """(offset in `holder`, count) of a cocos2d array (ccArray: count, capacity, items)
+        whose items are all CheckpointObjects, among the pointers `holder` starts with."""
+        ptr = self.layout.ptr
+        raw = self._read(holder, 0x40) or b""
+        for off in range(0, len(raw) - ptr + 1, ptr):
+            arr = self.layout.unpack_ptr(raw, off)
+            if not self.layout.is_user_ptr(arr):
+                continue
+            head = self._read(arr, 8 + ptr) or b""
+            if len(head) < 8 + ptr:
+                continue
+            num, cap = struct.unpack_from("<II", head, 0)
+            items = self.layout.unpack_ptr(head, 8)
+            if not (1 <= num <= cap <= self.CHECKPOINT_ARRAY_MAX) or not self.layout.is_user_ptr(items):
+                continue
+            listed = self._read(items, num * ptr) or b""
+            if len(listed) == num * ptr and all(
+                    self._is(self.layout.unpack_ptr(listed, i * ptr), "CheckpointObject") for i in range(num)):
+                return off, num
+        return None
+
+    def read_checkpoints(self) -> int | None:
+        """How many checkpoints the run has reached (the PlayLayer's array of
+        CheckpointObjects: GD adds one at each checkpoint and empties it when the level
+        starts over), or None while it isn't known (between searches, or a read that
+        failed: never taken as "started over"). It can only be found once there's at
+        least one, so a finished search that finds nothing reads 0."""
+        play = self._play_layer()
+        if play is None or not self._vt.get("CheckpointObject"):
+            self._cp_where = None
+            return None
+        if play != self._cp_play:   # a new level: search straight away, then back off again
+            self._cp_play, self._cp_wait, self._cp_search_at, self._cp_where = play, 1.0, 0.0, None
+        where = self._cp_where
+        if where is not None and where[0] == play:
+            holder = self._qword(play + where[1]) or 0
+            if holder and self.layout.is_user_ptr(holder):
+                arr = self._qword(holder + where[2]) or 0
+                head = self._read(arr, 8) if arr and self.layout.is_user_ptr(arr) else None
+                if head and len(head) == 8:
+                    num, cap = struct.unpack_from("<II", head, 0)
+                    if num <= cap <= self.CHECKPOINT_ARRAY_MAX:
+                        return num
+            self._cp_where = None
+        now = time.monotonic()
+        if now - self._cp_search_at < self._cp_wait:
+            return None
+        self._cp_search_at = now
+        raw = self._read(play, self.PLAY_SCAN) or b""
+        ptr = self.layout.ptr
+        for off in range(0, len(raw) - ptr + 1, ptr):
+            holder = self.layout.unpack_ptr(raw, off)
+            if not self.layout.is_user_ptr(holder) or holder % ptr:
+                continue
+            found = self._checkpoint_array_at(holder)
+            if found is not None:
+                self._cp_where = (play, off, found[0])
+                self._cp_wait = 1.0
+                return found[1]
+        self._cp_wait = min(self.CHECKPOINT_SEARCH_MAX_S, self._cp_wait * 2)
+        return 0
 
     def read_level_data(self) -> bytes | None:
         """The level being played's object list as Geometry Dash keeps it (packed:

@@ -29,9 +29,24 @@ def states() -> list[dict]:
     web_ui, app, done = make_app()
     try:
         plain = json.loads(json.dumps(app.get_state(True, True), default=str))
+        # A level on both demon lists (Levels tab > Show demon list positions).
+        import demon_lists
+
+        lists = demon_lists.DemonLists(Path(tempfile.mkdtemp()) / "lists.json")
+        lists.data = {"pointercrate": {"10565740": [120, 54]}, "aredl": {"10565740": [887, False]}, "at": 1.0}
+        lists._loaded, lists._tried_at = True, 1e18
+        app._demon_lists_obj = lists
+        app.cfg["demon_lists_enabled"] = True
+        app.cfg["level_profiles"] = {"id:10565740": {"name": "Bloodbath", "level_id": "10565740", "enabled": True,
+                                                     "mute_at_percent": 70.0}}
+        with_levels = json.loads(json.dumps(app.get_state(True, True), default=str))
     finally:
         done()
     full = copy.deepcopy(plain)
+    full["levels"], full["demon_lists"] = with_levels["levels"], with_levels["demon_lists"]
+    full["cfg"]["demon_lists_enabled"] = True
+    full["platformer"] = {"enabled": True, "mode": "time", "level_reading": True,
+                          "playing": {"name": "Mountain", "elapsed": "1:23", "checkpoints": None, "muted": True}}
     full["owner"] = True
     full["cfg"].update({"first_guide_done": False, "setup_profiles_enabled": True, "level_stats_source": "save_file",
                         "auto_snapshots": True, "discord_presence": True, "remote_enabled": True,
@@ -67,6 +82,12 @@ class PageSmokeTests(unittest.TestCase):
         self.assertGreater(result["pages"], 20)                       # every tab and sub-tab was opened
         self.assertIn("get_state", result["calls"])
         self.assertIn("ui_ready", result["calls"])                    # the page started all the way
+        self.assertIn("get_mute_log", result["calls"])                # Troubleshooting > Why it muted opened
+        self.assertEqual(result["mute_rows"], 2)
+        self.assertIn("Pointercrate (extended)", result["levels_text"])  # (#120: the extended list)
+        self.assertTrue(result["features_shown"])                     # Make GD Quiet yours, until answered
+        self.assertIn("save_feature_choices", result["calls"])
+        self.assertIn("1:23 in the level", result["plat_now"])
 
 
 if __name__ == "__main__":

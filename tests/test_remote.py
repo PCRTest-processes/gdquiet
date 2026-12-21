@@ -66,6 +66,15 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.get("/r/wrong-key/logo.png")[0], 404)
         self.assertEqual(self.get("/logo.png")[0], 404)
 
+    def test_it_can_go_on_the_home_screen(self) -> None:
+        status, body, headers = self.get(f"/r/{self.KEY}/manifest.webmanifest")
+        self.assertEqual((status, headers.get("Content-Type")), (200, "application/manifest+json"))
+        manifest = json.loads(body)
+        self.assertEqual((manifest["start_url"], manifest["display"]), ("./", "standalone"))
+        self.assertEqual(manifest["icons"][0]["src"], "logo.png")                # (relative: under the key)
+        self.assertIn("manifest-src 'self'", headers.get("Content-Security-Policy", ""))
+        self.assertEqual(json.loads(self.get(f"/r/{self.KEY}/strings")[1]), {"lang": "en", "strings": {}})
+
     def test_a_link_without_the_slash_is_sent_to_the_page(self) -> None:
         status, body, _h = self.get(f"/r/{self.KEY}")
         self.assertEqual((status, body), (200, b"<p>remote</p>"))   # (followed the redirect)
@@ -169,6 +178,44 @@ class RemoteAppTests(unittest.TestCase):
         self.assertIn("s.theme", page)                         # ... and it follows the setting
         self.assertNotRegex(page, r"(?:src|href)=\"(?:https?:)?//")   # nothing from the internet
         self.assertTrue(self.app._remote_logo().startswith(b"\x89PNG"))
+
+    def test_the_phone_page_is_in_gd_quiets_language(self) -> None:
+        self.assertEqual(self.app._remote_strings(), {"lang": "en", "strings": {}})
+        self.assertEqual(self.app._remote_status()["lang"], "en")
+        table = json.loads((APP_DIR.parent / "languages" / "es.json").read_text(encoding="utf-8"))
+        pack = {"version": "x", "strings": table}
+        self.app.cfg["language"] = "es"
+        with patch.object(sys.modules["languages"], "load_pack", return_value=pack):
+            got = self.app._remote_strings()
+            self.assertEqual(self.app._remote_status()["lang"], "es")
+            self.assertEqual(got["strings"]["Mute now"], table["Mute now"])
+            self.assertNotIn("Reset all settings", got["strings"])              # only what the page has
+            with patch.object(self.app, "_deck_do", return_value=(True, "Watching paused")):
+                self.assertEqual(self.app._remote_do("pause", ""), (True, table["Watching paused"]))
+            with patch.object(self.app, "_deck_do", return_value=(True, "Mute at 55%")):
+                self.assertEqual(self.app._remote_do("threshold", "up")[1], table["Mute at {0}%"].replace("{0}", "55"))
+            # Only the phone's own patterns: a short entry like "{0}s" never rewrites other text.
+            with patch.object(self.app, "_deck_do", return_value=(True, "Ran My rules")):
+                want = table["Ran {0}"].replace("{0}", "My rules") if "Ran {0}" in table else "Ran My rules"
+                self.assertEqual(self.app._remote_do("pause", "")[1], want)
+            with patch.object(self.app, "_deck_do", return_value=(True, "Clips are still going strong")):
+                self.assertEqual(self.app._remote_do("pause", "")[1], "Clips are still going strong")
+            with patch.object(self.app, "_deck_do", return_value=(True, "Something new")):
+                self.assertEqual(self.app._remote_do("pause", "")[1], "Something new")   # not in the table: English
+
+    def test_every_piece_of_the_phone_page_is_translated(self) -> None:
+        import re
+
+        page = self.app._remote_page()
+        keys = set(re.findall(r"\bdata-t>([^<]+)<", page))
+        keys |= set(re.findall(r'aria-label="([^"]+)"[^>]*data-t-label', page))
+        keys |= set(re.findall(r'\bt\("((?:[^"\\]|\\.)+)"', page))
+        for inner in re.findall(r"\bt\(([^()]*\?[^()]*)\)", page):
+            keys |= set(re.findall(r'"([^"]+)"', inner))
+        self.assertGreater(len(keys), 25)
+        for code in ("es", "pt"):
+            table = json.loads((APP_DIR.parent / "languages" / f"{code}.json").read_text(encoding="utf-8"))
+            self.assertEqual(sorted(k for k in keys if k not in table), [], code)
 
     def test_kept_on_this_pc_and_hidden_on_the_developer_page(self) -> None:
         for key in ("remote_enabled", "remote_token", "remote_port"):

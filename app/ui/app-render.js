@@ -363,6 +363,7 @@ function renderLevelLabel(state) {
   // Start positions (beta) comes with the Levels tab. Practice and Goals: only with
   // Settings > Sidebar > UI tabs on Expanded, and (runs are kept per level) with level detection on.
   $("nav-startpos").hidden = !on;
+  $("nav-platformer").hidden = !on;   // (it needs level reading too)
   const extra = on && uiTabsExpanded(cfg);
   $("nav-practice").hidden = !extra;
   $("nav-goals").hidden = !extra;
@@ -582,6 +583,37 @@ function sortLevels(levels, how) {
   );
 }
 
+// Pointercrate and AREDL positions (Level settings > Show demon list positions): one
+// detail each in the row's line.
+function levelListTxt(lists) {
+  if (!lists) return [];
+  const out = [];
+  if (typeof lists.pc === "number") {
+    const what = lists.pc_part === "legacy" ? "Pointercrate legacy"
+      : lists.pc_part === "extended" ? `#${lists.pc} Pointercrate (extended)` : `#${lists.pc} Pointercrate`;
+    const title = typeof lists.pc_req === "number" ? `Pointercrate takes records from ${lists.pc_req}%` : "Pointercrate";
+    out.push(`<span class="lvl-rank" title="${escapeHtml(title)}">${escapeHtml(what)}</span>`);
+  }
+  if (typeof lists.aredl === "number") {
+    const what = lists.aredl_legacy ? "AREDL legacy" : `#${lists.aredl} AREDL`;
+    out.push(`<span class="lvl-rank" title="All Rated Extreme Demons List">${escapeHtml(what)}</span>`);
+  }
+  return out;
+}
+
+function renderDemonLists(state) {
+  const d = state.demon_lists || {};
+  let text = "";
+  if (d.enabled) {
+    if (d.error) text = d.error;
+    else if (d.busy && !d.at) text = "Downloading the lists…";
+    else if (d.at) text = `Lists updated ${timeAgo(d.at)}.`;
+  }
+  const el = $("lists-status");
+  if (el.textContent !== text) el.textContent = text;
+  el.classList.toggle("bad", Boolean(d.enabled && d.error));
+}
+
 function renderLevels(allLevels) {
   const list = $("lvl-list");
   const query = ($("lvl-search").value || "").trim().toLowerCase();
@@ -675,6 +707,7 @@ function renderLevels(allLevels) {
             .map((html) => `<span class="bit">${html}</span>`)
             .join("")}</span></span>`;
       const idTxt = l.level_id ? `ID ${escapeHtml(l.level_id)}` : "No ID";
+      const listTxt = levelListTxt(l.lists);
       const isDemon = (l.difficulty || "").endsWith("_demon");
       const diffBits = [
         l.stars !== null && l.stars !== undefined && l.stars > 0 ? `★${Number(l.stars)}` : "",
@@ -711,6 +744,7 @@ function renderLevels(allLevels) {
               l.active ? "<em>Playing now</em>" : "",
               diffTxt,
               idTxt,
+              ...listTxt,
               `<button type="button" class="lvl-apps-btn" data-level-apps title="Choose which apps this level mutes">${apps}</button>`,
             ])}
             ${statsTxt}${groupPick}${child ? "" : catPick}

@@ -307,6 +307,17 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Settings > Phone remote (remote.py, off until turned on): a page for your phone on the
     # same Wi-Fi. Its link's random key, and the port it listens on. This PC only.
     "remote_enabled": False,
+    "demon_lists_enabled": False,   # Levels tab: Pointercrate and AREDL positions (downloads both lists daily)
+    # Levels > Platformer (off until turned on there): what platformer levels do.
+    "platformer_enabled": False,
+    "platformer_mode": "never",     # "never" | "time" (after platformer_seconds) | "checkpoints" (experimental)
+    "platformer_seconds": 60,
+    "platformer_checkpoints": 1,
+    # The "Make GD Quiet yours" window (app-features.js): shown until it's answered, on
+    # this PC or (signed in with Discord) on another one: then saved with the account too.
+    "features_picked": False,
+    "feature_layout": "",           # "simple" | "custom" | "everything"
+    "feature_sections": [],         # with "custom": the sections picked (FEATURE_SECTIONS in app_features.py)
     "remote_token": "",
     "remote_port": 8766,
 }
@@ -432,6 +443,8 @@ def _fixed_value(value: Any, default: Any) -> tuple[bool, Any]:
 # (a CPU core busy all the time).
 NUMERIC_BOUNDS: dict[str, tuple[float, float, bool]] = {
     "remote_port": (1024.0, 65535.0, True),
+    "platformer_seconds": (5.0, 3600.0, True),
+    "platformer_checkpoints": (1.0, 50.0, True),
     "mute_at_percent": (0.0, 100.0, False),
     "mute_until_percent": (0.0, 100.0, False),
     "ducking_volume": (0.0, 100.0, False),

@@ -175,11 +175,12 @@ def load_session(path: Path) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------
 
 
-def _post_json(url: str, api_key: str, body: dict[str, Any], bearer: str | None = None) -> dict[str, Any]:
+def _post_json(url: str, api_key: str, body: dict[str, Any], bearer: str | None = None,
+               method: str = "POST") -> dict[str, Any]:
     headers = {"apikey": api_key, "Content-Type": "application/json", "User-Agent": "GDQuiet"}
     if bearer:
         headers["Authorization"] = f"Bearer {bearer}"
-    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_S) as resp:
             raw = resp.read()
@@ -503,6 +504,64 @@ class DiscordAuth:
         if session is None:
             return None
         return str((session.get("user") or {}).get("id") or "") or None
+
+    # ---- small things kept with the account (the user's own metadata) ----
+
+    def account_data(self, key: str) -> Any:
+        """Something GD Quiet saved with the signed-in account (save_account_data), or None."""
+        with self._lock:
+            session = self._session
+        if session is None:
+            return None
+        return ((session.get("user") or {}).get("user_metadata") or {}).get(key)
+
+    def fetch_account_data(self, key: str) -> tuple[bool, Any]:
+        """(read, value) of `key` as the account has it now, asked from Supabase (the copy
+        kept from sign-in can be old: another PC may have saved since). read is False if it
+        couldn't be asked (signed out, offline)."""
+        token = self.access_token()
+        if not token:
+            return False, None
+        url, api_key = supabase_settings()
+        try:
+            req = urllib.request.Request(f"{url}/auth/v1/user", method="GET", headers={
+                "apikey": api_key, "Authorization": f"Bearer {token}", "User-Agent": "GDQuiet"})
+            with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_S) as resp:
+                user = json.loads(resp.read().decode("utf-8") or "{}")
+        except (urllib.error.URLError, OSError, ValueError):
+            return False, None
+        meta = (user.get("user_metadata") or {}) if isinstance(user, dict) else {}
+        with self._lock:
+            session = self._session
+            if session is not None:
+                session = dict(session, user=dict(session.get("user") or {}, user_metadata=dict(meta)))
+                self._session = session
+        if session is not None:
+            self._persist(session)
+        return True, meta.get(key)
+
+    def save_account_data(self, key: str, value: Any) -> bool:
+        """Keep `value` with the signed-in account (Supabase: the user updating their own
+        user_metadata; Discord's own fields there are left as they are). True if saved."""
+        token = self.access_token()
+        if not token:
+            return False
+        url, api_key = supabase_settings()
+        try:
+            user = _post_json(f"{url}/auth/v1/user", api_key, {"data": {key: value}}, bearer=token, method="PUT")
+        except AuthError:
+            return False
+        with self._lock:
+            session = self._session
+            if session is None:
+                return False
+            meta = dict((session.get("user") or {}).get("user_metadata") or {})
+            meta.update((user.get("user_metadata") or {}) if isinstance(user, dict) else {})
+            meta[key] = value
+            session = dict(session, user=dict(session.get("user") or {}, user_metadata=meta))
+            self._session = session
+        self._persist(session)
+        return True
 
     def to_state(self) -> dict[str, Any]:
         with self._lock:

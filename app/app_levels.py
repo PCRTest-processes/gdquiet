@@ -270,7 +270,7 @@ class LevelsMixin(AppPart):
         self._watch_auto_on = False
         self._tray_audio_override = None
         self._save_cfg()
-        self._apply_mute_state(False)
+        self._apply_mute_state(False, why=f"Watching was paused: {reason}" if reason else "Watching was paused")
         self._footer_message = reason
         log().info(reason)
         return True
@@ -397,7 +397,7 @@ class LevelsMixin(AppPart):
             if self._level_allows_mute():
                 self._apply_mute_state(True, force_reapply=True)
             else:
-                self._apply_mute_state(False)
+                self._apply_mute_state(False, why="This level isn't set to mute")
 
     def _look_up_level_online(
         self, key: str, level_id: Any, difficulty: str | None, profile: Any,
@@ -483,7 +483,7 @@ class LevelsMixin(AppPart):
                 f"Added {self._active_level_name} ({DIFFICULTY_NAMES.get(difficulty, difficulty)}), muting at {start_pct:g}%."
             )
             if turned_on and self.current_want_mute and not self._level_allows_mute():
-                self._apply_mute_state(False)
+                self._apply_mute_state(False, why="This level isn't set to mute")
 
     # ---- Levels page ----
 
@@ -513,9 +513,14 @@ class LevelsMixin(AppPart):
         # (and the category settings, which fill in a level's % and apps).
         cat_settings = cfg_copy.get("level_category_settings")
         use_game = bool(cfg_copy.get("memory_read_stats", True))   # (Settings > Best % and attempts)
+        # Pointercrate and AREDL positions (Level settings): a new download makes a new rev.
+        lists = self._demon_lists() if cfg_copy.get("demon_lists_enabled", False) else None
+        if lists is not None:
+            lists.refresh_if_due()
+        lists_rev = lists.rev if lists is not None else -1
         cached = getattr(self, "_levels_cache", None)
         if (cached is not None and cached[0] is profiles and cached[1] == grouping and cached[2] == playing
-                and cached[4] is cat_settings and cached[5] == use_game):
+                and cached[4] is cat_settings and cached[5] == use_game and cached[6] == lists_rev):
             return cached[3]
         parents = startpos_parents(profiles) if grouping else {}
         rows = []
@@ -554,10 +559,11 @@ class LevelsMixin(AppPart):
                     if isinstance(profile.get("app_mute_volumes"), dict) else {},
                     "last_played": int(profile.get("last_played") or 0)
                     if isinstance(profile.get("last_played"), (int, float)) else 0,
+                    "lists": lists.positions(str(profile.get("level_id") or "")) if lists is not None else None,
                 }
             )
         rows.sort(key=lambda r: r["name"].casefold())
-        self._levels_cache = (profiles, grouping, playing, rows, cat_settings, use_game)
+        self._levels_cache = (profiles, grouping, playing, rows, cat_settings, use_game, lists_rev)
         return rows
 
     @staticmethod

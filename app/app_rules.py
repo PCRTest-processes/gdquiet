@@ -327,9 +327,11 @@ class RulesMixin(AppPart):
         kind = action.get("do")
         if kind == "mute":
             self._rule_audio_override = True
+            self._rule_audio_by = "A rule muted"
             return "muted"
         if kind == "unmute":
             self._rule_audio_override = False
+            self._rule_audio_by = "A rule unmuted"
             return "unmuted"
         if kind == "mute_at":
             self._rule_threshold_override = float(action.get("value") or 0.0)

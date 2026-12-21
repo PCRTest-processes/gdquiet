@@ -13,6 +13,11 @@
 <title>GD Quiet remote</title>
 <link rel="icon" href="logo.png">
 <link rel="apple-touch-icon" href="logo.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GD Quiet">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
   :root{
     --bg:#1a1b1e;--sidebar:#141518;--surface:#212327;--sunken:#16171a;--control:#2a2d33;--control-hover:#343840;
@@ -81,61 +86,69 @@
   select{width:100%;min-height:46px;padding:0 10px;font:inherit;color:var(--ink);background:var(--sunken);border:1px solid var(--line2);border-radius:2px}
   select:focus,.btn:focus-visible{outline:1px solid var(--accent-ink);outline-offset:1px}
   #msg{min-height:20px;color:var(--muted);font-size:13px;text-align:center}
+  .tip{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;font-size:12.5px;color:var(--muted)}
+  .tip[hidden]{display:none}
+  .tip span{flex:1}
+  .tip button{flex:none;font:inherit;font-size:12px;color:var(--ink);background:var(--control);border:1px solid var(--line2);border-radius:2px;padding:4px 9px}
   body.off main>:not(#msg){opacity:.45;pointer-events:none}
 </style>
 </head>
 <body>
 <header class="titlebar">
   <img src="logo.png" alt="">
-  <b>GD Quiet</b><span>Phone remote</span>
-  <span class="conn" id="conn"><span class="dot"></span><span id="conn-text">Connecting…</span></span>
+  <b>GD Quiet</b><span data-t>Phone remote</span>
+  <span class="conn" id="conn"><span class="dot"></span><span id="conn-text" data-t>Connecting…</span></span>
 </header>
 <main>
   <div class="status-box closed" id="now">
     <div class="status-top">
-      <span class="watcher-head"><span class="dot"></span><span id="state">Connecting…</span></span>
+      <span class="watcher-head"><span class="dot"></span><span id="state" data-t>Connecting…</span></span>
       <span class="sub" id="threshold-note" style="margin:0"></span>
     </div>
     <div class="pct" id="pct">--%</div>
     <div class="bar" aria-hidden="true"><i id="bar-fill"></i><u id="bar-mark"></u></div>
-    <div class="level" id="level">Not in a level</div>
+    <div class="level" id="level" data-t>Not in a level</div>
     <div class="sub" id="best"></div>
   </div>
 
   <section class="panel">
-    <div class="panel-head"><div class="panel-title">Controls</div></div>
+    <div class="panel-head"><div class="panel-title" data-t>Controls</div></div>
     <div class="panel-body grid">
-      <button type="button" class="btn primary" id="toggle">Pause watching</button>
-      <button type="button" class="btn ghost" id="clip">Save a clip</button>
-      <button type="button" class="btn ghost" id="mute">Mute now</button>
-      <button type="button" class="btn danger" id="unmute">Unmute all</button>
+      <button type="button" class="btn primary" id="toggle" data-t>Pause watching</button>
+      <button type="button" class="btn ghost" id="clip" data-t>Save a clip</button>
+      <button type="button" class="btn ghost" id="mute" data-t>Mute now</button>
+      <button type="button" class="btn danger" id="unmute" data-t>Unmute all</button>
     </div>
   </section>
 
   <section class="panel">
-    <div class="panel-head"><div class="panel-title">Mute %</div></div>
+    <div class="panel-head"><div class="panel-title" data-t>Mute %</div></div>
     <div class="panel-body stepper">
-      <button type="button" class="btn ghost" id="down" aria-label="Lower the mute %">−</button>
+      <button type="button" class="btn ghost" id="down" aria-label="Lower the mute %" data-t-label>−</button>
       <b id="threshold">--%</b>
-      <button type="button" class="btn ghost" id="up" aria-label="Raise the mute %">+</button>
+      <button type="button" class="btn ghost" id="up" aria-label="Raise the mute %" data-t-label>+</button>
     </div>
   </section>
 
   <section class="panel" id="profiles-card" hidden>
-    <div class="panel-head"><div class="panel-title">Setup profile</div></div>
-    <div class="panel-body"><select id="profiles" aria-label="Setup profile"></select></div>
+    <div class="panel-head"><div class="panel-title" data-t>Setup profile</div></div>
+    <div class="panel-body"><select id="profiles" aria-label="Setup profile" data-t-label></select></div>
   </section>
 
   <section class="panel" id="session-card">
-    <div class="panel-head"><div class="panel-title">This session</div></div>
+    <div class="panel-head"><div class="panel-title" data-t>This session</div></div>
     <div class="stats" style="margin-top:10px">
-      <div><span>Attempts</span><b id="s-att">0</b></div>
-      <div><span>Deaths</span><b id="s-deaths">0</b></div>
-      <div><span>Minutes</span><b id="s-min">0</b></div>
+      <div><span data-t>Attempts</span><b id="s-att">0</b></div>
+      <div><span data-t>Deaths</span><b id="s-deaths">0</b></div>
+      <div><span data-t>Minutes</span><b id="s-min">0</b></div>
     </div>
   </section>
 
   <div id="msg" role="status"></div>
+  <section class="panel tip" id="tip" hidden>
+    <span id="tip-text"></span>
+    <button type="button" id="tip-ok" data-t>Got it</button>
+  </section>
 </main>
 <script>
   "use strict";
@@ -145,8 +158,60 @@
   let failures = 0;
   let theme = "dark";
 
+  // GD Quiet's language (Settings > Language): the PC sends this page's text in it.
+  let lang = "en";
+  let table = {};
+  const LOCALES = { es: "es", pt: "pt-BR" };
+  function t(text, ...args) {
+    let out = Object.prototype.hasOwnProperty.call(table, text) ? table[text] : text;
+    args.forEach((a, i) => { out = out.split(`{${i}}`).join(String(a)); });
+    return out;
+  }
+  function translatePage() {
+    document.documentElement.lang = lang === "pt" ? "pt-BR" : lang;
+    document.querySelectorAll("[data-t]").forEach((el) => {
+      if (!el.dataset.en) el.dataset.en = el.textContent;
+      el.textContent = t(el.dataset.en);
+    });
+    document.querySelectorAll("[data-t-label]").forEach((el) => {
+      if (!el.dataset.enLabel) el.dataset.enLabel = el.getAttribute("aria-label");
+      el.setAttribute("aria-label", t(el.dataset.enLabel));
+    });
+    showTip();
+  }
+  async function loadLanguage(want) {
+    if (want === lang) return;
+    try {
+      const r = await fetch("strings", { cache: "no-store" });
+      const got = await r.json();
+      lang = typeof got.lang === "string" ? got.lang : "en";
+      table = got.strings && typeof got.strings === "object" ? got.strings : {};
+    } catch (_) {
+      return;
+    }
+    translatePage();
+    if (last) show(last);
+  }
+  const num = (n) => Number(n).toLocaleString(LOCALES[lang]);
+
+  // A tip to put the page on the home screen (once, and not when it's opened from there).
+  function showTip() {
+    const fromHome = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    let seen = false;
+    try { seen = localStorage.getItem("gdq-tip") === "1"; } catch (_) { seen = false; }
+    $("tip").hidden = fromHome || seen;
+    const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    $("tip-text").textContent = iphone
+      ? t("Tip: tap Share, then Add to Home Screen, to open this like an app.")
+      : t("Tip: open your browser's menu, then Add to Home screen, to open this like an app.");
+  }
+  $("tip-ok").addEventListener("click", () => {
+    try { localStorage.setItem("gdq-tip", "1"); } catch (_) { /* (private browsing) */ }
+    $("tip").hidden = true;
+  });
+
   const pctText = (n) => `${Number(n).toFixed(2).replace(/\.?0+$/, "")}%`;
-  const count = (n) => (typeof n === "number" && isFinite(n) ? Math.round(n).toLocaleString() : "0");
+  const count = (n) => (typeof n === "number" && isFinite(n) ? num(Math.round(n)) : "0");
 
   // GD Quiet's Settings > Look: dark, light, or "system" (here: the phone's own setting).
   function applyTheme() {
@@ -161,6 +226,7 @@
   function show(s) {
     last = s;
     if (typeof s.theme === "string" && s.theme !== theme) { theme = s.theme; applyTheme(); }
+    if (typeof s.lang === "string" && s.lang !== lang) loadLanguage(s.lang);
     const has = typeof s.percent === "number";
     $("pct").textContent = has ? `${s.percent.toFixed(2)}%` : "--%";
     $("bar-fill").style.width = has ? `${Math.max(0, Math.min(100, s.percent))}%` : "0";
@@ -168,18 +234,18 @@
     $("bar-mark").style.display = th === null ? "none" : "block";
     if (th !== null) $("bar-mark").style.left = `${Math.max(0, Math.min(100, th))}%`;
     $("threshold").textContent = th === null ? "--%" : pctText(th);
-    $("threshold-note").textContent = th === null ? "" : `Mutes at ${pctText(th)}`;
+    $("threshold-note").textContent = th === null ? "" : t("Mutes at {0}", pctText(th));
 
-    $("level").textContent = s["level.name"] ? s["level.name"] : (s.in_level ? "In a level" : "Not in a level");
+    $("level").textContent = s["level.name"] ? s["level.name"] : t(s.in_level ? "In a level" : "Not in a level");
     const best = s["level.best"], att = s["level.attempts"], diff = s["level.difficulty_name"];
     $("best").textContent = s["level.name"]
-      ? [diff || "", best ? `Best ${pctText(best)}` : "", att ? `${Number(att).toLocaleString()} attempts` : ""].filter(Boolean).join(" · ")
+      ? [diff || "", best ? t("Best {0}", pctText(best)) : "", att ? t("{0} attempts", num(att)) : ""].filter(Boolean).join(" · ")
       : "";
 
     const kind = s.muted ? "muted" : s.watching ? "" : "paused";
     $("now").className = "status-box " + kind;
-    $("state").textContent = s.muted ? "Muted" : s.watching ? "Watching" : "Paused";
-    $("toggle").textContent = s.watching ? "Pause watching" : "Resume watching";
+    $("state").textContent = t(s.muted ? "Muted" : s.watching ? "Watching" : "Paused");
+    $("toggle").textContent = t(s.watching ? "Pause watching" : "Resume watching");
 
     $("s-att").textContent = count(s["session.attempts"]);
     $("s-deaths").textContent = count(s["session.deaths"]);
@@ -191,7 +257,7 @@
     const sig = JSON.stringify([s.active_profile, profiles]);
     if (sel.dataset.sig !== sig && document.activeElement !== sel) {
       sel.dataset.sig = sig;
-      sel.replaceChildren(...(s.active_profile ? [] : [new Option("Choose…", "")]),
+      sel.replaceChildren(...(s.active_profile ? [] : [new Option(t("Choose…"), "")]),
         ...profiles.map((p) => new Option(p.name, p.id)));
       sel.value = s.active_profile || "";
     }
@@ -199,7 +265,7 @@
 
   function connected(ok) {
     $("conn").style.color = ok ? "var(--green)" : "var(--red)";
-    $("conn-text").textContent = ok ? "Connected" : "Not connected";
+    $("conn-text").textContent = t(ok ? "Connected" : "Not connected");
   }
 
   async function poll() {
@@ -216,7 +282,7 @@
       if (failures >= 3) {
         connected(false);
         document.body.classList.add("off");
-        $("msg").textContent = "Can't reach GD Quiet. Is it open, with the phone remote on?";
+        $("msg").textContent = t("Can't reach GD Quiet. Is it open, with the phone remote on?");
         $("msg").dataset.lost = "1";
       }
     }
@@ -230,7 +296,7 @@
       const res = await r.json();
       $("msg").textContent = res.message || "";
     } catch (_) {
-      $("msg").textContent = "Couldn't reach GD Quiet.";
+      $("msg").textContent = t("Couldn't reach GD Quiet.");
     }
     clearTimeout(msgTimer);
     msgTimer = setTimeout(() => { if (!$("msg").dataset.lost) $("msg").textContent = ""; }, 3000);
@@ -243,6 +309,7 @@
   $("up").addEventListener("click", () => act("threshold", "up"));
   $("down").addEventListener("click", () => act("threshold", "down"));
   $("profiles").addEventListener("change", () => { if ($("profiles").value) act("profile", $("profiles").value); });
+  translatePage();
   poll();
 </script>
 </body>

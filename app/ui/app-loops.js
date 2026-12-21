@@ -6,8 +6,9 @@
 let liveAt = 0;
 // The capture preview is only shown on the Screen capture page; elsewhere skip encoding it.
 const wantPreview = () => $("view-capture").classList.contains("on");
-function renderLivePct(pct) {
-  const txt = pct !== null && pct !== undefined ? `${Number(pct).toFixed(2)} %` : "-- %";
+// (In a platformer level, with the Platformer tab on: the time in the level, like 1:23.)
+function renderLivePct(pct, platformer) {
+  const txt = pct !== null && pct !== undefined ? `${Number(pct).toFixed(2)} %` : platformer ? String(platformer) : "-- %";
   if ($("watcher-pct").textContent !== txt) $("watcher-pct").textContent = txt;
   if ($("cap-detected-pct").textContent !== txt) $("cap-detected-pct").textContent = txt;
 }
@@ -17,7 +18,7 @@ async function liveLoop() {
       const live = await api().get_live();
       liveAt = Date.now();
       windowHidden = Boolean(live.hidden);
-      if (!pageHidden()) renderLivePct(live.percent);
+      if (!pageHidden()) renderLivePct(live.percent, live.platformer);
     }
   } catch (_) {}
   setTimeout(liveLoop, pageHidden() ? 1000 : 50);

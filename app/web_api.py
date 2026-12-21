@@ -67,6 +67,12 @@ class WebApi:
     def get_remote_qr(self, link: Any = "") -> dict[str, Any]:
         return self._app.get_remote_qr(link)
 
+    def get_mute_log(self) -> dict[str, Any]:
+        return self._app.get_mute_log()
+
+    def save_feature_choices(self, choices: Any = None) -> dict[str, Any]:
+        return self._app.save_feature_choices(choices)
+
     def get_snapshots(self) -> dict[str, Any]:
         return self._app.get_snapshots()
 

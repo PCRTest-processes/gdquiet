@@ -141,6 +141,7 @@ function applyState(state) {
 
   renderUndo(state.undo);
   renderLanguage(state);
+  renderFeatures(state);
   renderGuide(state);
   renderSetups(state);
   renderOwnerNav(state);
@@ -148,6 +149,8 @@ function applyState(state) {
   renderSnapshots(state);
   renderPresence(state);
   renderRemote(state);
+  renderDemonLists(state);
+  renderPlatformer(state);
   renderLook(cfg);
   // Do not disturb while muted: said when this Windows doesn't allow it (only known once tried).
   $("dnd-status").hidden = !(cfg.dnd_while_muted && state.dnd_available === false);
@@ -787,6 +790,33 @@ async function remoteQrShow(link) {
   }
   $("remote-qr").innerHTML = svg;
   row.hidden = false;
+}
+
+// Levels > Platformer.
+function renderPlatformer(state) {
+  const p = state.platformer || {};
+  $("plat-needs").hidden = !(p.enabled && !p.level_reading);
+  $("plat-modes").classList.toggle("off", !p.enabled);
+  $("plat-now-group").hidden = !p.enabled;
+  document.querySelectorAll('input[name="plat-mode"]').forEach((r) => {
+    if (document.activeElement !== r) r.checked = r.value === (p.mode || "never");
+  });
+  let bits = ["Not in a platformer level."];
+  if (p.playing) {
+    bits = [p.playing.name || "A platformer level", `${p.playing.elapsed} in the level`];
+    if (p.mode === "checkpoints") {
+      bits.push(typeof p.playing.checkpoints === "number" ? `Checkpoints: ${p.playing.checkpoints}` : "Checkpoints not found yet");
+    }
+    bits.push(p.playing.muted ? "Muted" : "Not muted");
+  } else if (p.not_platformer) {
+    bits = ["This level isn't a platformer level: the % works as usual."];
+  }
+  const box = $("plat-now");
+  const sig = JSON.stringify(bits);
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
+    box.replaceChildren(...bits.map((b) => { const el = document.createElement("span"); el.textContent = b; return el; }));
+  }
 }
 
 function renderRemote(state) {

@@ -55,6 +55,12 @@ const special = {
   owner_open: () => false,
   open_snapshot_folder: () => false,
   ui_ready: () => true,
+  get_remote_qr: () => ({ link: "", svg: "" }),
+  get_mute_log: () => ({ entries: [
+    { at: 1766260000, muted: true, what: "Muted", why: "Passed the mute % (50%)", percent: 51.5, source: "game memory",
+      level: "Bloodbath", apps: ["spotify.exe"] },
+    { at: 1766259990, muted: false, what: "Unmuted", why: "Died", percent: null, source: "", level: "", apps: [] },
+  ] }),
 };
 const fakeApi = new Proxy({}, {
   get(_target, name) {
@@ -105,7 +111,35 @@ for (const state of states) {
     await wait(30);
   }
 }
+// Make GD Quiet yours: answered the way a player would.
+let featuresShown = false;
+try {
+  featuresShown = !window.document.getElementById("feat-modal").hidden;
+  for (const sel of ['[data-feat-layout="custom"]', '#feat-sections input[value="levels"]', '[data-feat-theme="light"]', '[data-feat-beta="no"]']) {
+    window.document.querySelector(sel).click();
+  }
+  window.document.getElementById("feat-done").click();
+  await wait(100);
+} catch (err) {
+  note("Make GD Quiet yours", err);
+}
+// Settings > Troubleshooting > Why it muted (a dialog, not a tab).
+let muteRows = 0;
+try {
+  window.showPage("settings");
+  window.document.getElementById("trouble-mutes-btn").click();
+  await wait(100);
+  muteRows = window.document.querySelectorAll("#mutes-list .mute-row").length;
+  window.document.getElementById("mutes-close").click();
+} catch (err) {
+  note("Why it muted", err);
+}
+window.showPage("levels");
+window.applyState(JSON.parse(JSON.stringify(states[states.length - 1])));
+await wait(100);
+const levelsText = window.document.getElementById("lvl-list").textContent;
+const platNow = window.document.getElementById("plat-now").textContent;
 await wait(300);
 window.close();
-process.stdout.write(JSON.stringify({ errors, pages: pages.length, calls: [...calls].sort() }));
+process.stdout.write(JSON.stringify({ errors, pages: pages.length, calls: [...calls].sort(), mute_rows: muteRows, levels_text: levelsText, features_shown: featuresShown, plat_now: platNow }));
 process.exit(0);

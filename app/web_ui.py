@@ -157,6 +157,10 @@ from app_sounds import SoundsMixin
 from app_snapshots import SnapshotsMixin
 from app_presence import PresenceMixin
 from app_remote import RemoteMixin
+from app_mute_log import MuteLogMixin
+from app_lists import ListsMixin
+from app_platformer import PLATFORMER_MODES, PlatformerMixin, clock_text
+from app_features import FeaturesMixin
 import languages
 from web_api import WebApi  # noqa: F401 (web_ui.WebApi: tests and run_web_app)
 from app_controls import ControlsMixin
@@ -217,6 +221,7 @@ class GDQuietWebApp(
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
     DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
     LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
+    MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -991,6 +996,9 @@ class GDQuietWebApp(
             "account": self.auth.to_state(),
             "level_sync": self.level_sync.to_state(),
             "levels": self._levels_state(cfg_copy),
+            "demon_lists": self._lists_state(cfg_copy),
+            "platformer": self._platformer_state(cfg_copy),
+            "features": self._features_state(cfg_copy),
             "level_categories": categories_of(cfg_copy),
             "level_category_settings": {c: category_settings(cfg_copy, c) for c in categories_of(cfg_copy)},
             "difficulties": [
@@ -1162,6 +1170,8 @@ class GDQuietWebApp(
         if key == "ui_tabs" and value not in UI_TABS:
             return self.get_state()
         if key == "theme" and value not in THEMES:
+            return self.get_state()
+        if key == "platformer_mode" and value not in PLATFORMER_MODES:
             return self.get_state()
         if key == "text_size" and value not in TEXT_SIZES:
             return self.get_state()
@@ -1534,7 +1544,10 @@ class GDQuietWebApp(
             pct = getattr(self, "_last_percent_value", None)
         if self._game_open() is False:
             pct = None   # (closed: not the last % it read before it closed)
-        return {"percent": pct, "hidden": self._window_hidden()}
+        # A platformer level (Platformer tab on): no %, so the time in the level instead.
+        run = self._plat_run
+        plat = clock_text(time.monotonic() - run[1]) if run is not None and pct is None else None
+        return {"percent": pct, "hidden": self._window_hidden(), "platformer": plat}
 
     WINDOW_CHECK_S = 0.5
 
