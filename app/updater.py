@@ -18,10 +18,13 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.4.2"
+APP_VERSION = "8.4.3"
 PATCH_NOTES = """
-- Phone remote: the QR code in Settings now matches GD Quiet's colors (dark or light), with the same padding as the rest of the window
-- If your phone can't read it, click the code to show it in black and white
+- Make GD Quiet yours: pick what GD Quiet shows (simple, the sections you want, or everything), light or dark, and beta features or not. Asked once, and kept with your Discord account
+- Levels > Platformer: choose what platformer levels do: never mute, mute after some time in the level, or after a checkpoint (experimental). Off until you turn it on
+- Levels: see where a level is on Pointercrate and AREDL (off until you turn it on in Level settings)
+- Settings > Troubleshooting > Why it muted: the last 50 mutes and unmutes, and why
+- Phone remote: in GD Quiet's language, and you can add it to your home screen
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
