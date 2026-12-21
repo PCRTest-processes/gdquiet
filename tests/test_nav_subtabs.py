@@ -27,7 +27,7 @@ JS = (UI / "app-nav.js").read_text(encoding="utf-8")
 GROUPS = {
     "apps": ["mixer"],
     "detection": ["capture", "memory"],
-    "levels": ["startpos", "practice", "goals"],
+    "levels": ["startpos", "practice", "goals", "platformer"],
     "settings": ["recording", "backup", "report", "betas", "dev", "owner"],
 }
 

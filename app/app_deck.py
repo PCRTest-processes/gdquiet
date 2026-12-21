@@ -180,6 +180,7 @@ class DeckMixin(AppPart):
             if not watching:
                 return False, "Watching is paused: resume it to mute"
             self._rule_audio_override = True   # like a rule's "Mute my apps (this attempt)"
+            self._rule_audio_by = "Mute now (a Stream Deck link or the phone remote)"
             return True, "Muted for this attempt"
         if action == "unmute":
             self.force_restore_all()

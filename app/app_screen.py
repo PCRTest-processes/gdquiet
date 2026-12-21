@@ -13,6 +13,7 @@ from typing import Any
 from PIL import Image
 from app_categories import effective_profile
 from app_helpers import AppPart, _PRESET_MAP, stage_volume_for
+from app_mute_log import percent_source
 from common import RegionSelectorOverlay, fade_volume_for_percent
 from diagnostics import log
 from memory_reader import DIFFICULTY_NAMES
@@ -202,7 +203,7 @@ class ScreenMixin(AppPart):
         if need_enable_watch:
             self._save_cfg()
         if self.current_want_mute:
-            self._apply_mute_state(False)
+            self._apply_mute_state(False, why="The screen test started (it never mutes)")
         return self.get_state()
 
     def _end_screen_test(self) -> None:
@@ -213,7 +214,7 @@ class ScreenMixin(AppPart):
         with self.cfg_lock:
             self.cfg["watch_enabled"] = False
         self._save_cfg()
-        self._apply_mute_state(False)
+        self._apply_mute_state(False, why="The screen test ended: watching paused again")
 
     def _on_level_result(
         self, candidate: str | None, raw: str | None, error: str | None, status: str = "ok"
@@ -485,6 +486,39 @@ class ScreenMixin(AppPart):
         }
         return self.get_state()
 
+    def _mute_reason(self, muted: bool, reading: ScreenReading, threshold: float, testing: bool,
+                     watch_enabled: bool, level_ok: bool, rule_mute: bool | None,
+                     plat: dict[str, Any] | None = None) -> str:
+        """Why the watch loop muted or unmuted, in words (Troubleshooting > Why it muted)."""
+        if self._tray_audio_override is not None:
+            return "From the tray menu"
+        if rule_mute is not None and not testing and watch_enabled:
+            return self._rule_audio_by or "A rule"
+        if plat is not None and not testing and watch_enabled:
+            return str(plat.get("why") or "Platformer level")
+        if muted:
+            return f"Passed the mute % ({threshold:g}%)"
+        if testing:
+            return "The screen test is running (it never mutes)"
+        if not watch_enabled:
+            return "Watching is paused"
+        if not level_ok:
+            if not self._run_allows_mute():
+                return "Not a run from the start (practice or a start position)"
+            with self.cfg_lock:
+                cfg_copy = dict(self.cfg)
+            return self._level_mute_gate_text(cfg_copy) or "This level isn't set to mute"
+        pct = reading.percent
+        if pct is None:
+            return "Left the level" if not reading.is_playing else "Couldn't read the %"
+        if reading.stalled:
+            return "Paused" if reading.paused else "Died"
+        if pct >= 100.0:
+            return "Beat the level (100%)"
+        if pct < threshold:
+            return f"A new attempt, below the mute % ({threshold:g}%)"
+        return "Past the end of the mute zone"
+
     def _percent_for_log(self, percent: float | None, now_m: float) -> str:
         if percent is not None:
             return f"{percent:g}%"
@@ -527,17 +561,23 @@ class ScreenMixin(AppPart):
 
         self._follow_runs(reading)
         level_ok = self._level_allows_mute() and self._run_allows_mute()
+        # Platformer levels (Platformer tab, when on): no % in them, so the tab's choice
+        # decides instead (and a level's own % settings don't apply).
+        plat = self._platformer_now()
+        should_mute = reading.should_mute if plat is None else bool(plat["mute"])
+        if plat is not None:
+            level_ok = self._platformer_level_ok() and self._run_allows_mute()
         rule_mute = self._rule_audio_override   # a rule's mute / unmute (this attempt)
         if self._tray_audio_override is not None:
             effective_mute = self._tray_audio_override
         elif rule_mute is not None and not testing and watch_enabled:
             effective_mute = rule_mute
         else:
-            effective_mute = bool(not testing and watch_enabled and level_ok and reading.should_mute)
+            effective_mute = bool(not testing and watch_enabled and level_ok and should_mute)
         fade_volume = None
         stage_volume = None
         if (self._tray_audio_override is None and rule_mute is None and not testing and watch_enabled and level_ok
-                and not effective_mute):
+                and not effective_mute and plat is None):
             # Mute stages: steps that turn apps down before the threshold.
             stage_volume = stage_volume_for(reading.percent, threshold, stages)
             # How far into the fade we are (100 at its start, 0 at the threshold).
@@ -565,20 +605,24 @@ class ScreenMixin(AppPart):
             or self._current_fade_volume is None
             or now_m - self._last_audio_enforce_at >= 0.15
         )
+        why = ""
         if mute_changed:
+            why = self._mute_reason(effective_mute, reading, threshold, testing, watch_enabled, level_ok, rule_mute, plat)
             log().info(
-                "%s%s at %s (threshold %g%%%s%s)",
+                "%s%s at %s (threshold %g%%%s%s): %s",
                 ("Ducked" if audio_mode == "duck" else "Muted") if effective_mute else "Restored audio",
                 " (output device)" if getattr(self.audio_ctrl, "device_mode", False) else "",
                 self._percent_for_log(reading.percent, now_m),
                 threshold,
                 f", level {self._active_level_name}" if self._active_level_name else "",
                 "" if level_ok else ", blocked: level has no switched-on %",
+                why,
             )
         if mute_changed or fade_due:
             if effective_mute or fade_due:
                 self._last_audio_enforce_at = now_m
-            self._apply_mute_state(effective_mute, fade_volume=fade_volume, stage_volume=stage_volume)
+            self._apply_mute_state(effective_mute, fade_volume=fade_volume, stage_volume=stage_volume, why=why,
+                                   percent=reading.percent, source=percent_source(reading.raw_text), logged=mute_changed)
             if mute_changed and sound_feedback:
                 play_chime("mute" if effective_mute else "unmute", self._custom_sound("mute" if effective_mute else "unmute"))
             if mute_changed and effective_mute and reading.percent is not None and rule_mute is None:

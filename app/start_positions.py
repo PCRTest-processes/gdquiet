@@ -139,6 +139,15 @@ def _start_pos_of(obj: str) -> tuple[float, dict[str, str]]:
     return _number(keys.get("2")), keys
 
 
+def is_platformer(text: str) -> bool:
+    """Whether an unpacked level is a platformer level: its first object (the level's own
+    settings, before the first ";") has kA22 = 1 ("Platformer Mode", GD 2.2)."""
+    head = text[: text.find(";")] if ";" in text else text[:4096]
+    parts = head.split(",")
+    keys = dict(zip(parts[0::2], parts[1::2]))
+    return keys.get("kA22") == "1"
+
+
 def parse_level(text: str, pause: Callable[[], None] | None = None, chunk: int = CHUNK) -> LevelStartPositions:
     """Start positions (sorted by where they are) and the level's length.
 

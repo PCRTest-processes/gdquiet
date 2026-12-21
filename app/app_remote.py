@@ -9,9 +9,12 @@ Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
 
 from __future__ import annotations
 
+import re
 import secrets
 import time
 from typing import Any
+
+import languages
 
 import qr
 import remote
@@ -20,6 +23,10 @@ from common import _resource_path
 from diagnostics import log
 
 REMOTE_ACTIONS = ("pause", "resume", "toggle", "mute", "unmute", "threshold", "clip")
+# The messages the phone gets back that have something filled in (app_deck._deck_do,
+# use_setup_profile): only these are matched as patterns, the rest only word for word
+# (a short table entry like "{0}s" would otherwise match nearly anything).
+REMOTE_PATTERNS = ("Mute at {0}%", "Ran {0}", "{0}: its conditions weren't true (nothing to do)", "Switched to {0}.")
 
 
 class RemoteMixin(AppPart):
@@ -27,6 +34,8 @@ class RemoteMixin(AppPart):
     _remote_error = ""
     _remote_addrs: tuple[float, list[str]] = (0.0, [])   # (looked up at, this PC's addresses)
     _remote_qr: tuple[str, str] = ("", "")                 # (link, its QR code's SVG)
+    # The phone page's text and messages in GD Quiet's language: (language, table) -> its parts.
+    _remote_i18n: tuple[Any, dict[str, str], list[tuple[re.Pattern[str], str]]] = (None, {}, [])
 
     def _remote_key(self) -> str:
         with self.cfg_lock:
@@ -44,6 +53,48 @@ class RemoteMixin(AppPart):
         except OSError:
             return b""
 
+    def _remote_language(self) -> tuple[str, dict[str, str], list[tuple[re.Pattern[str], str]]]:
+        """(language, the phone page's strings, patterns for messages) in GD Quiet's language."""
+        with self.cfg_lock:
+            code = str(self.cfg.get("language") or "")
+        pack = languages.load_pack(code) if code in languages.DOWNLOADED else None
+        if pack is None:
+            return "en", {}, []
+        table = pack["strings"]
+        cached = self._remote_i18n
+        if cached[0] != (code, id(table)):
+            page = self._remote_page()
+            # Only what the page has (the whole table is ~2,400 entries), plus patterns
+            # like "Mute at {0}%" for the messages the PC sends back.
+            strings = {k: v for k, v in table.items() if k in page}
+            patterns = []
+            for k in REMOTE_PATTERNS:
+                if k in table:
+                    rx = re.escape(k).replace(re.escape("{0}"), "(.+)")
+                    patterns.append((re.compile(f"^{rx}$"), table[k]))
+            cached = self._remote_i18n = ((code, id(table)), strings, patterns)
+        return code, cached[1], cached[2]
+
+    def _remote_strings(self) -> dict[str, Any]:
+        code, strings, _patterns = self._remote_language()
+        return {"lang": code, "strings": strings}
+
+    def _remote_say(self, text: str) -> str:
+        """A message for the phone, in GD Quiet's language when its table has it."""
+        code, _strings, patterns = self._remote_language()
+        if code == "en" or not text:
+            return text
+        out = languages.translate(text, code)
+        if out != text:
+            return out
+        for rx, value in patterns:
+            m = rx.match(text)
+            if m:
+                for i, part in enumerate(m.groups()):
+                    value = value.replace("{" + str(i) + "}", part)
+                return value
+        return text
+
     def _remote_status(self) -> dict[str, Any]:
         """What the phone shows (the Stream Deck status, plus the setup profiles)."""
         out = dict(self._deck_status())
@@ -54,9 +105,14 @@ class RemoteMixin(AppPart):
         out["profiles"] = [{"id": p["id"], "name": p["name"]} for p in setups["profiles"]] if setups["enabled"] else []
         out["active_profile"] = setups["active"]
         out["theme"] = cfg.get("theme") if cfg.get("theme") in ("dark", "light", "system") else "dark"
+        out["lang"] = self._remote_language()[0]
         return out
 
     def _remote_do(self, action: str, arg: str) -> tuple[bool, str]:
+        ok, message = self._remote_do_english(action, arg)
+        return ok, self._remote_say(message)
+
+    def _remote_do_english(self, action: str, arg: str) -> tuple[bool, str]:
         if action in REMOTE_ACTIONS:
             worked, message = self._deck_do(action, arg)
             return bool(worked), message or "Done"
@@ -74,7 +130,7 @@ class RemoteMixin(AppPart):
     def _start_remote(self) -> bool:
         if self._remote_server is None:
             self._remote_server = remote.RemoteServer(self._remote_key, self._remote_status, self._remote_do,
-                                                      self._remote_page(), self._remote_logo())
+                                                      self._remote_page(), self._remote_logo(), self._remote_strings)
         if self._remote_server.running:
             return True
         with self.cfg_lock:

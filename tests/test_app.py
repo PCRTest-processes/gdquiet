@@ -4024,7 +4024,7 @@ class DeepReviewTests(unittest.TestCase):
         with web_app(cfg) as (app, _api):
             calls: list = []
 
-            def record(muted, force_reapply=False, fade_volume=None, stage_volume=None):
+            def record(muted, force_reapply=False, fade_volume=None, stage_volume=None, **_why):   # (+ Why it muted's details)
                 calls.append((muted, stage_volume, force_reapply))
                 app.current_want_mute = muted   # what the real one keeps track of
                 app._current_fade_volume = None if muted else fade_volume

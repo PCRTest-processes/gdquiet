@@ -234,10 +234,16 @@ class WorkerMixin(AppPart):
         force_reapply: bool = False,
         fade_volume: float | None = None,
         stage_volume: float | None = None,
+        why: str = "",
+        percent: float | None = None,
+        source: str = "",
+        logged: bool = False,
     ) -> None:
+        """`why` (and the % read, and where from) go in Troubleshooting's Why it muted."""
         was = self.current_want_mute
         self.current_want_mute = muted
         if was != muted:
+            self._note_mute(muted, why, percent, source, log_it=not logged)
             self._dnd_on_mute(muted)   # (Windows' Do not disturb while muted)
         if was != muted:
             self._headphones_on_mute(muted)   # (Headphones tab: noise cancelling while muted)

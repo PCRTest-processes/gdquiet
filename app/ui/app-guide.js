@@ -68,7 +68,8 @@ async function guideClose() {
 
 function renderGuide(state) {
   const cfg = state.cfg || {};
-  const wanted = cfg.first_guide_done === false && !guideClosing;
+  // (After Make GD Quiet yours, if that's still waiting for an answer.)
+  const wanted = cfg.first_guide_done === false && !guideClosing && !(state.features && state.features.picked === false);
   if (wanted && !guideOpen) {
     guideOpen = true;
     guideMode = "overall";   // (the simplest, suggested first)

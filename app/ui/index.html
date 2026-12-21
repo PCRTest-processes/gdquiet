@@ -100,6 +100,10 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5h6v3.2a3 3 0 0 1-6 0z"/><path d="M5 3.5H2.8a2 2 0 0 0 2.4 2.6M11 3.5h2.2a2 2 0 0 1-2.4 2.6"/><path d="M8 8.7v2.6M5.5 13.5h5M6.3 11.3h3.4v2.2H6.3z"/></svg>
         <span>Goals</span>
       </button>
+      <button type="button" class="nav-sub" data-page="platformer" data-parent="levels" id="nav-platformer" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 13.5h4v-3h5v-3h4"/><path d="M11 2.5v3M11 2.5h2.5l-.8 1 .8 1H11"/></svg>
+        <span>Platformer</span>
+      </button>
       <button type="button" data-page="heart">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13.5S2 10 2 5.8A3 3 0 0 1 8 4.4a3 3 0 0 1 6 1.4C14 10 8 13.5 8 13.5z"/><path d="M3.5 8h2l1-1.5 1.5 3 1-1.5h3.5"/></svg>
         <span>Heart rate</span>
@@ -1482,6 +1486,10 @@
                     <button type="button" class="toggle" data-bool-key="level_group_startpos" aria-label="Group startpos copies under their level"></button>
                   </div>
                   <div class="togrow lvl-auto">
+                    <div><span>Show demon list positions</span><span class="sub-desc">Where a level is on Pointercrate and AREDL, next to its ID (like #34 Pointercrate), for levels with an ID. GD Quiet downloads both public lists once a day: nothing about you is sent, and nothing is ever submitted to them.</span><span class="sub-desc lists-status" id="lists-status" role="status"></span></div>
+                    <button type="button" class="toggle" data-bool-key="demon_lists_enabled" aria-label="Show demon list positions"></button>
+                  </div>
+                  <div class="togrow lvl-auto">
                     <div><span>Use the overall % on every level</span><span class="sub-desc">Off: only levels switched on with their own % are muted, and the slider on the Overview sets the % of the level you're playing. On: every level mutes at the overall %, unless it has its own.</span></div>
                     <button type="button" class="toggle" data-bool-key="level_overall_mute" aria-label="Use the overall % on every level"></button>
                   </div>
@@ -1819,6 +1827,43 @@
       </section>
 
       <!-- ==================== GOALS ==================== -->
+      <section class="view" id="view-platformer">
+        <div class="page-head">
+          <div class="head-meta"><h1>Platformer</h1><span class="cap-note">Platformer levels</span></div>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Platformer levels</div>
+              <div class="panel pad-rows">
+                <div class="togrow">
+                  <div><span>Platformer levels</span><span class="sub-desc">Platformer levels show a timer instead of a %, so GD Quiet's % muting never happens in them. Turn this on to choose what they do. Off until you turn it on.</span></div>
+                  <button type="button" class="toggle" data-bool-key="platformer_enabled" aria-label="Platformer levels"></button>
+                </div>
+                <p class="sub-desc plat-needs" id="plat-needs" hidden>GD Quiet tells a platformer level from the level's own data in game memory: turn on Level ID or Level name from game memory on the <button type="button" class="link-btn" data-nav="memory">Game memory</button> tab first.</p>
+              </div>
+            </div>
+            <div class="panel-group" id="plat-modes-group">
+              <div class="panel-title">In a platformer level</div>
+              <p class="sub-desc plat-note">It never mutes in practice or from a start position (when that's on in Settings), and with each level's own %, only on levels switched on in Levels.</p>
+              <div class="panel pad-rows plat-modes" id="plat-modes" role="radiogroup" aria-label="In a platformer level">
+                <label class="plat-mode"><input type="radio" name="plat-mode" value="never" /><span><b>Never mute</b><span class="sub-desc">Platformer levels never mute. GD Quiet shows the time in the level instead of a stuck %.</span></span></label>
+                <label class="plat-mode"><input type="radio" name="plat-mode" value="time" /><span><b>After some time in the level</b><span class="sub-desc">Mutes once you've been in the level this long, counted by GD Quiet from when you open it. Back to normal when you leave the level.</span>
+                  <span class="plat-num"><input class="inp" data-num-key="platformer_seconds" inputmode="numeric" aria-label="Seconds in the level" /> seconds<span class="apply-state" data-state-for="platformer_seconds" role="status"></span></span></span></label>
+                <label class="plat-mode"><input type="radio" name="plat-mode" value="checkpoints" /><span><b>After a checkpoint <span class="beta-tag">Experimental</span></b><span class="sub-desc">Mutes once the run has reached this many checkpoints, read from game memory. It may not work on every version of Geometry Dash: if it never mutes, use the time instead.</span>
+                  <span class="plat-num"><input class="inp" data-num-key="platformer_checkpoints" inputmode="numeric" aria-label="Checkpoints" /> checkpoints<span class="apply-state" data-state-for="platformer_checkpoints" role="status"></span></span></span></label>
+              </div>
+            </div>
+            <div class="panel-group" id="plat-now-group">
+              <div class="panel-title">Now</div>
+              <div class="panel pad">
+                <p class="sub-desc plat-now" id="plat-now" role="status">Not in a platformer level.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
       <section class="view" id="view-goals">
         <div class="page-head">
           <div class="head-meta"><h1>Goals</h1><span class="cap-note">Targets for your levels</span></div>
@@ -2139,6 +2184,7 @@
               <div class="panel-title">Troubleshooting</div>
               <div class="panel pad-rows">
                 <div class="setrow trouble-row"><span class="l">Help &amp; FAQ<span class="sub-desc">Answers to common questions: Windows' warning, apps not muting, game memory and list rules, and more.</span></span><button type="button" class="btn ghost sm" id="trouble-help-btn">Open</button></div>
+                <div class="setrow trouble-row"><span class="l">Why it muted<span class="sub-desc">The last 50 times GD Quiet muted or unmuted, and why: the % it read and where from, the level and the apps.</span></span><button type="button" class="btn ghost sm" id="trouble-mutes-btn">Show</button></div>
                 <div class="setrow trouble-row"><span class="l">Copy diagnostic info<span class="sub-desc">GD Quiet's settings, your levels and recent events, for a bug report. Folder paths and sign-ins are left out.</span></span><button type="button" class="btn ghost sm" id="trouble-diag-btn">Copy</button></div>
                 <div class="setrow trouble-row"><span class="l">Setup guide<span class="sub-desc">The steps GD Quiet showed when it was first opened: Geometry Dash's settings, the apps to quiet, when to mute, and a test.</span></span><button type="button" class="btn ghost sm" id="trouble-guide-btn">Show</button></div>
                 <div class="setrow trouble-row"><span class="l">Keyboard shortcuts<span class="sub-desc">GD Quiet's hotkeys and the keys that work in its window. Press <kbd>Ctrl</kbd> + <kbd>/</kbd> anywhere.</span></span><button type="button" class="btn ghost sm" id="trouble-keys-btn">Show</button></div>
@@ -2575,6 +2621,67 @@
     </div>
   </div>
 </div>
+<!-- Make GD Quiet yours (app-features.js): stays until it's answered. -->
+<div class="modal-scrim feat-scrim" id="feat-modal" hidden>
+  <div class="modal feat-modal" role="dialog" aria-modal="true" aria-labelledby="feat-title">
+    <div class="modal-head">
+      <h2 id="feat-title">Make GD Quiet yours</h2>
+    </div>
+    <div class="modal-body">
+      <p class="sub-desc">Three quick questions, so GD Quiet only shows what you want. You can change all of it later in Settings.</p>
+      <div class="feat-q">
+        <div class="feat-q-title">1. What should GD Quiet show?</div>
+        <div class="feat-cards" role="group" aria-label="What should GD Quiet show?">
+          <button type="button" class="feat-card" data-feat-layout="simple" aria-pressed="false"><b>Simple</b><span>Just the muting: the Overview, the apps to mute, how GD Quiet reads your %, and Settings.</span></button>
+          <button type="button" class="feat-card" data-feat-layout="custom" aria-pressed="false"><b>Pick sections</b><span>The muting, plus the sections you choose.</span></button>
+          <button type="button" class="feat-card" data-feat-layout="everything" aria-pressed="false"><b>Everything</b><span>Every tab GD Quiet has.</span></button>
+        </div>
+        <div class="feat-sections" id="feat-sections" hidden>
+          <label class="feat-sec"><input type="checkbox" value="discord" /><span><b>Discord</b><span class="sub-desc">Deafen in Discord once you're past your %.</span></span></label>
+          <label class="feat-sec"><input type="checkbox" value="levels" /><span><b>Levels and progress</b><span class="sub-desc">Your levels with their own %, start positions, practice, goals and platformer levels.</span></span></label>
+          <label class="feat-sec"><input type="checkbox" value="heart" /><span><b>Heart rate</b><span class="sub-desc">Your heart rate while you play, from a watch or band.</span></span></label>
+          <label class="feat-sec"><input type="checkbox" value="rules" /><span><b>Rules</b><span class="sub-desc">Your own “when this happens, do that” automations.</span></span></label>
+          <label class="feat-sec"><input type="checkbox" value="performance" /><span><b>Performance</b><span class="sub-desc">FPS and lag while you play.</span></span></label>
+          <label class="feat-sec"><input type="checkbox" value="obs" /><span><b>OBS and clips</b><span class="sub-desc">An overlay for OBS and clips of your best runs.</span></span></label>
+          <label class="feat-sec"><input type="checkbox" value="tracker" /><span><b>Tracker</b><span class="sub-desc">Your progress in a Google Sheet.</span></span></label>
+        </div>
+      </div>
+      <div class="feat-q">
+        <div class="feat-q-title">2. Light or dark?</div>
+        <div class="feat-cards" role="group" aria-label="Light or dark?">
+          <button type="button" class="feat-card" data-feat-theme="dark" aria-pressed="false"><b>Dark</b></button>
+          <button type="button" class="feat-card" data-feat-theme="light" aria-pressed="false"><b>Light</b></button>
+          <button type="button" class="feat-card" data-feat-theme="system" aria-pressed="false"><b>Match Windows</b></button>
+        </div>
+      </div>
+      <div class="feat-q">
+        <div class="feat-q-title">3. Beta features?</div>
+        <div class="feat-cards two" role="group" aria-label="Beta features?">
+          <button type="button" class="feat-card" data-feat-beta="yes" aria-pressed="false"><b>Yes</b><span>Show tabs marked Beta, and get beta updates: new features early, which may have bugs.</span></button>
+          <button type="button" class="feat-card" data-feat-beta="no" aria-pressed="false"><b>No</b><span>Only finished features.</span></button>
+        </div>
+      </div>
+      <p class="sub-desc feat-account" id="feat-account" hidden>Answered this on another PC? <button type="button" class="link-btn" id="feat-sign-in">Sign in with Discord</button> to use those answers here.</p>
+      <div class="feat-foot">
+        <span class="sub-desc" id="feat-left" role="status">Answer all three to continue.</span>
+        <button type="button" class="btn primary" id="feat-done" disabled>Done</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-scrim" id="mutes-modal" hidden>
+  <div class="modal mutes-modal" role="dialog" aria-modal="true" aria-labelledby="mutes-title">
+    <div class="modal-head">
+      <h2 id="mutes-title">Why it muted</h2>
+      <button type="button" class="modal-x" id="mutes-close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <p class="sub-desc">Every mute and unmute since GD Quiet started, newest first (the last 50). Copy diagnostic info has them too.</p>
+      <div class="mutes-list" id="mutes-list" role="list"></div>
+      <p class="mutes-none" id="mutes-none" hidden>Nothing yet: GD Quiet hasn't muted or unmuted since it started.</p>
+    </div>
+  </div>
+</div>
 <div class="modal-scrim" id="bug-modal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="bug-title">
     <div class="modal-head">
@@ -2649,6 +2756,7 @@
 <script src="app-betas.js"></script>
 <script src="app-i18n.js"></script>
 <script src="app-guide.js"></script>
+<script src="app-features.js"></script>
 <script src="app-setups.js"></script>
 <script src="app-owner.js"></script>
 <script src="app-start.js"></script>

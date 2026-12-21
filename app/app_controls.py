@@ -20,7 +20,7 @@ class ControlsMixin(AppPart):
         self._watch_auto_on = False
         self._tray_audio_override = None
         if not new_state:
-            self._apply_mute_state(False)
+            self._apply_mute_state(False, why="Watching was paused")
         return self.get_state()
 
     def _on_global_watch_toggle(self) -> None:

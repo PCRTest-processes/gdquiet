@@ -83,14 +83,29 @@ def lan_addresses() -> list[str]:
     return [a for a in found if lan_allowed(a) and not ipaddress.ip_address(a).is_loopback]
 
 
+MANIFEST = {
+    "name": "GD Quiet remote",
+    "short_name": "GD Quiet",
+    "start_url": "./",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#1a1b1e",
+    "theme_color": "#141518",
+    "icons": [{"src": "logo.png", "sizes": "256x256", "type": "image/png", "purpose": "any"}],
+}
+
+
 class RemoteServer:
     def __init__(self, get_key: Callable[[], str], get_state: Callable[[], dict[str, Any]],
-                 do: Callable[[str, str], tuple[bool, str]], page: str, logo: bytes = b"") -> None:
+                 do: Callable[[str, str], tuple[bool, str]], page: str, logo: bytes = b"",
+                 get_strings: Callable[[], dict[str, Any]] | None = None) -> None:
         self._get_key = get_key
         self._get_state = get_state
         self._do = do
         self._page = page.encode("utf-8")
         self._logo = logo   # (the page's header and the phone's icon for it)
+        # The page's text in GD Quiet's language: {"lang", "strings"} (English: no strings).
+        self._get_strings = get_strings or (lambda: {"lang": "en", "strings": {}})
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._bad: dict[str, list[float]] = {}
@@ -135,7 +150,7 @@ class RemoteServer:
                 self.send_header("Referrer-Policy", "no-referrer")
                 self.send_header("Content-Security-Policy",
                                  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                                 "connect-src 'self'; img-src 'self'")
+                                 "connect-src 'self'; img-src 'self'; manifest-src 'self'")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 self.wfile.write(body)
@@ -181,8 +196,13 @@ class RemoteServer:
                     self._send(200, owner._page, "text/html; charset=utf-8")
                 elif what == "state":
                     self._json(200, owner._get_state())
+                elif what == "strings":
+                    self._json(200, owner._get_strings())
                 elif what == "logo.png" and owner._logo:
                     self._send(200, owner._logo, "image/png")
+                elif what == "manifest.webmanifest":
+                    # "Add to Home Screen": opens like an app, with GD Quiet's name and icon.
+                    self._send(200, json.dumps(MANIFEST).encode("utf-8"), "application/manifest+json")
                 else:
                     self._send(404, b"Not found.", "text/plain")
 

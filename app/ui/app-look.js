@@ -166,6 +166,76 @@ function keysClose() {
   if (keysBack && keysBack.isConnected) keysBack.focus();
 }
 
+// ---- Troubleshooting > Why it muted ----
+
+let mutesBack = null;
+let mutesTimer = 0;
+
+async function mutesLoad() {
+  if (!api() || !api().get_mute_log) return;
+  let res = null;
+  try {
+    res = await api().get_mute_log();
+  } catch (_) {
+    res = null;
+  }
+  const entries = res && Array.isArray(res.entries) ? res.entries : [];
+  const box = $("mutes-list");
+  const sig = JSON.stringify(entries.map((e) => e.at));
+  if (box.dataset.sig === sig && box.dataset.shown) return;
+  box.dataset.sig = sig;
+  box.dataset.shown = "1";
+  $("mutes-none").hidden = entries.length > 0;
+  box.replaceChildren(...entries.map((e) => {
+    const row = document.createElement("div");
+    row.className = "mute-row" + (e.muted ? (e.what === "Ducked" ? " duck" : " on") : "");
+    row.setAttribute("role", "listitem");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    const head = document.createElement("span");
+    const what = document.createElement("b");
+    what.textContent = e.what;
+    const why = document.createElement("span");
+    why.className = "mute-why";
+    why.textContent = e.why;
+    head.append(what, why);
+    const when = document.createElement("time");
+    const d = new Date(e.at * 1000);
+    when.textContent = d.toLocaleTimeString();
+    when.dateTime = d.toISOString();
+    const sub = document.createElement("span");
+    sub.className = "mute-sub";
+    const bits = [];
+    if (typeof e.percent === "number") {
+      const pct = Number(e.percent).toFixed(2).replace(/\.?0+$/, "");
+      bits.push(e.source === "game memory" ? `Read ${pct}% from game memory` : `Read ${pct}% from the screen`);
+    }
+    if (e.level) bits.push(e.level);
+    if (Array.isArray(e.apps) && e.apps.length) bits.push(e.apps.join(", "));
+    sub.replaceChildren(...bits.map((b) => { const s = document.createElement("span"); s.textContent = b; return s; }));
+    row.append(dot, head, when);
+    if (bits.length) row.append(sub);
+    return row;
+  }));
+}
+
+function mutesOpen() {
+  mutesBack = document.activeElement;
+  $("mutes-list").dataset.shown = "";
+  $("mutes-modal").hidden = false;
+  $("mutes-close").focus();
+  mutesLoad();
+  clearInterval(mutesTimer);
+  mutesTimer = setInterval(mutesLoad, 1500);   // (new ones show up while it's open)
+}
+
+function mutesClose() {
+  if ($("mutes-modal").hidden) return;
+  clearInterval(mutesTimer);
+  $("mutes-modal").hidden = true;
+  if (mutesBack && mutesBack.isConnected) mutesBack.focus();
+}
+
 // ---- Troubleshooting ----
 
 let troubleArmed = null;
@@ -211,6 +281,12 @@ function lookBind() {
   $("keys-modal").addEventListener("click", (e) => { if (e.target === $("keys-modal")) keysClose(); });
   document.querySelectorAll("[data-keys-close]").forEach((b) => b.addEventListener("click", keysClose));
   $("trouble-keys-btn").addEventListener("click", keysOpen);
+  $("trouble-mutes-btn").addEventListener("click", mutesOpen);
+  $("mutes-close").addEventListener("click", mutesClose);
+  $("mutes-modal").addEventListener("click", (e) => { if (e.target === $("mutes-modal")) mutesClose(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("mutes-modal").hidden) mutesClose();
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !$("keys-modal").hidden) {
       e.preventDefault();
