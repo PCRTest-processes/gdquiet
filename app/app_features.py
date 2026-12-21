@@ -1,11 +1,12 @@
 """The "Make GD Quiet yours" window (app-features.js): what tabs to show (simple, picked
-sections, or everything), light or dark, and beta features or not. It's shown, and stays
+sections, or everything), light or dark, and the tabs marked Beta shown or not (only
+that: beta updates are their own setting, Settings > Beta updates). It's shown, and stays
 until it's answered, the first time GD Quiet opens after the update that added it (for
 everyone, new and old), unless it was answered before: on this PC, or with the Discord
 account on another PC (the answer is kept with the account too, see auth.save_account_data).
 
-Everything it sets can be changed later in Settings (Sidebar, Look, Beta updates): it only
-hides tabs, and hidden tabs keep working.
+Everything it sets can be changed later in Settings (Sidebar, Look): it only hides tabs,
+and hidden tabs keep working.
 
 Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
 
@@ -69,8 +70,9 @@ class FeaturesMixin(AppPart):
     _features_account: tuple[str, bool, dict[str, Any] | None] | None = None
 
     def _apply_features(self, choices: dict[str, Any]) -> None:
+        # ("Beta features" only shows or hides the tabs marked Beta: beta updates are their
+        # own setting, Settings > Beta updates, never changed here.)
         with self.cfg_lock:
-            was_beta = bool(self.cfg.get("beta_updates", False))
             self.cfg["hidden_tabs"] = tabs_to_hide(choices["layout"], choices["sections"], choices["beta"])
             # (Practice and Goals show under Levels only with the expanded tabs.)
             self.cfg["ui_tabs"] = "ultimate" if (choices["layout"] == "everything" or "levels" in choices["sections"]) else "default"
@@ -79,8 +81,6 @@ class FeaturesMixin(AppPart):
             self.cfg["feature_sections"] = list(choices["sections"])
             self.cfg["features_picked"] = True
         self._save_cfg()
-        if choices["beta"] != was_beta:
-            self.set_setting("beta_updates", choices["beta"])   # (its own notice and update check)
         log().info("Make GD Quiet yours: %s, %d sections, %s, beta %s", choices["layout"], len(choices["sections"]),
                    choices["theme"], "on" if choices["beta"] else "off")
 
@@ -126,7 +126,8 @@ class FeaturesMixin(AppPart):
                 # Answered here before signing in, and the account has nothing yet: keep it there too
                 # (never over an answer the account already has).
                 mine = clean_choices({"layout": cfg.get("feature_layout"), "sections": cfg.get("feature_sections"),
-                                      "theme": cfg.get("theme"), "beta": bool(cfg.get("beta_updates", False))})
+                                      "theme": cfg.get("theme"),
+                                      "beta": not any(t in (cfg.get("hidden_tabs") or []) for t in BETA_TABS)})
                 if mine is not None:
                     self._features_to_account(mine)
         return {"picked": picked, "can_sign_in": bool(self.auth.configured) and not user}

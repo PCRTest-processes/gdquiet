@@ -56,12 +56,12 @@ class AppTests(unittest.TestCase):
         self.assertFalse(self.api.get_state(False, True)["features"]["picked"])     # (old installs too: asked once)
         self.api.save_feature_choices({"layout": "simple", "theme": "light"})          # not a whole answer
         self.assertFalse(self.app.cfg["features_picked"])
-        with patch.object(self.app, "_check_updates_sync"):
-            self.api.save_feature_choices({"layout": "custom", "sections": ["levels"], "theme": "light", "beta": True})
+        self.api.save_feature_choices({"layout": "custom", "sections": ["levels"], "theme": "light", "beta": True})
         cfg = self.app.cfg
         self.assertTrue(cfg["features_picked"])
         self.assertEqual(cfg["theme"], "light")
-        self.assertTrue(cfg["beta_updates"])
+        self.assertFalse(cfg["beta_updates"])                   # (only the Beta tabs: never beta updates)
+        self.assertNotIn("startpos", cfg["hidden_tabs"])
         self.assertEqual(cfg["ui_tabs"], "ultimate")                                   # (Practice and Goals show)
         self.assertNotIn("levels", cfg["hidden_tabs"])
         self.assertIn("heart", cfg["hidden_tabs"])
@@ -85,6 +85,12 @@ class AppTests(unittest.TestCase):
         self.assertTrue(state["features"]["picked"])
         self.assertTrue(other.cfg["features_picked"])
         self.assertEqual(other.cfg["hidden_tabs"], sorted(app_features.BETA_TABS))
+
+    def test_no_to_beta_hides_the_beta_tabs_and_leaves_beta_updates_alone(self) -> None:
+        self.app.cfg["beta_updates"] = True
+        self.api.save_feature_choices({"layout": "everything", "theme": "dark", "beta": False})
+        self.assertTrue(self.app.cfg["beta_updates"])
+        self.assertEqual(self.app.cfg["hidden_tabs"], sorted(app_features.BETA_TABS))
 
     def test_never_over_an_answer_the_account_already_has(self) -> None:
         self.app.cfg.update({"features_picked": True, "feature_layout": "simple", "theme": "dark"})
