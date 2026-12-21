@@ -18,13 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.4.3"
+APP_VERSION = "8.4.4"
 PATCH_NOTES = """
-- Make GD Quiet yours: pick what GD Quiet shows (simple, the sections you want, or everything), light or dark, and beta features or not. Asked once, and kept with your Discord account
-- Levels > Platformer: choose what platformer levels do: never mute, mute after some time in the level, or after a checkpoint (experimental). Off until you turn it on
-- Levels: see where a level is on Pointercrate and AREDL (off until you turn it on in Level settings)
-- Settings > Troubleshooting > Why it muted: the last 50 mutes and unmutes, and why
-- Phone remote: in GD Quiet's language, and you can add it to your home screen
+- Make GD Quiet yours: "Beta features?" now only shows or hides the tabs marked Beta. It no longer turns on beta updates (those stay in Settings > Beta updates)
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
