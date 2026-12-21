@@ -66,6 +66,14 @@ nav button.on svg{opacity:1;color:var(--accent-ink)}
 .badge{margin-left:auto;font-family:var(--mono);font-size:10.5px;font-variant-numeric:tabular-nums;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:2px;padding:1px 4px}
 
 .sidebar-bottom{flex:none;display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.side-acct{display:flex;align-items:center;gap:8px;width:100%;padding:4px 6px;margin:-2px 0;border-radius:2px;text-align:left;color:var(--ink)}
+.side-acct[hidden]{display:none}
+.side-acct:hover{background:rgba(var(--hl),.06)}
+.side-acct-av{width:24px;height:24px;font-size:11px}
+.side-acct-text{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.side-acct-text b{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-acct-text span{font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-acct-text span:empty{display:none}
 .status-box{background:var(--sunken);border:1px solid var(--line);border-left:2px solid var(--green);border-radius:2px;padding:9px 10px;box-shadow:inset 0 1px 2px rgba(0,0,0,.22)}
 .status-box:has(.watcher-head.paused){border-left-color:var(--amber)}
 .status-box:has(.watcher-head.muted){border-left-color:var(--red)}

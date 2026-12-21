@@ -45,6 +45,8 @@ def states() -> list[dict]:
     full = copy.deepcopy(plain)
     full["levels"], full["demon_lists"] = with_levels["levels"], with_levels["demon_lists"]
     full["cfg"]["demon_lists_enabled"] = True
+    full["account"] = {"configured": True, "status": "signed_in", "message": "",
+                       "user": {"id": "u", "discord_id": "1", "username": "player", "display_name": "Player One", "avatar_url": ""}}
     full["platformer"] = {"enabled": True, "mode": "time", "level_reading": True,
                           "playing": {"name": "Mountain", "elapsed": "1:23", "checkpoints": None, "muted": True}}
     full["owner"] = True
@@ -88,6 +90,7 @@ class PageSmokeTests(unittest.TestCase):
         self.assertTrue(result["features_shown"])                     # Make GD Quiet yours, until answered
         self.assertIn("save_feature_choices", result["calls"])
         self.assertIn("1:23 in the level", result["plat_now"])
+        self.assertEqual(result["side_acct"], "Player One@player")      # (the sidebar: name and picture while signed in)
 
 
 if __name__ == "__main__":
