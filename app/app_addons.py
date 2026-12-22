@@ -1,24 +1,79 @@
-"""The app's side of beta add-ons (addons.py): starting the add-on in use, and the hooks it
-plugs into (its tab on the page, calls from its page, muting, rules).
+"""The app's side of add-ons (addons.py): the Add-ons tab (what's out there, installing,
+updating, removing), starting the add-ons in use, and the hooks they plug into (their tabs
+on the page, calls from their pages, muting, events, rules, tick).
 
 Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
 
 from __future__ import annotations
 
+import json
+import os
+import re
+import threading
+import time
+import urllib.request
 from typing import Any
 
 import addons
+import beta_overlay
+import beta_packs
 from app_helpers import AppPart
 from diagnostics import log
+from updater import RELEASES_LIST_API_URL, is_newer_version, launcher_path, restart_through_launcher
 
 MAX_CALL_ARGS = 8
+TICK_S = 2.0
+LOOK_BACK_S = 12 * 3600   # past the newest 100 releases for add-ons: at most this often
+LOOK_BACK_PAGES = 9
+FULL_PAGE = 100                 # (the newest releases come 100 at a time: a full list may have more)
+# A release's add-on details, written into its notes by the release build:
+#   <!-- gdquiet-addon {"id": "...", "name": "...", "description": "...", "hooks": 3} -->
+MARKER = re.compile(r"<!--\s*gdquiet-addon\s+(\{.*?\})\s*-->", re.S)
+# Before add-ons were their own downloads, beta updates gave one beta add-on: whoever had it
+# on gets these (and the Beta lab features they had turned on) at the first start of 8.4.8.
+OLD_BETA_FEATURES = {"lab_lights_on": "lights", "lab_focus_on": "focus", "lab_mic_on": "mic", "lab_twitch_on": "twitch",
+                     "lab_callouts_on": "callouts", "lab_voice_on": "voice", "lab_mini_on": "mini",
+                     "lab_levelinfo_on": "levelinfo"}
+
+
+def catalog(releases: list[Any]) -> dict[str, dict[str, Any]]:
+    """{id: the newest release of each add-on made for these hooks}, with its details."""
+    out: dict[str, dict[str, Any]] = {}
+    for r in releases if isinstance(releases, list) else []:
+        asset = beta_packs.addon_asset(r)
+        if asset is None:
+            continue
+        found = MARKER.search(str(r.get("body") or ""))
+        try:
+            meta = json.loads(found.group(1)) if found else {}
+        except ValueError:
+            meta = {}
+        if meta.get("hooks") != addons.HOOKS or meta.get("id") != asset["id"]:
+            continue   # (made for other hooks: not for this GD Quiet)
+        have = out.get(asset["id"])
+        if have is not None and not is_newer_version(asset["version"], have["version"]):
+            continue
+        out[asset["id"]] = asset | {"name": str(meta.get("name") or asset["id"])[:60],
+                                    "description": str(meta.get("description") or "")[:300],
+                                    "icon": addons.safe_svg(meta.get("icon")),
+                                    "notes": beta_packs.whats_new(str(r.get("body") or "")),
+                                    "date": str(r.get("published_at") or "")[:10], "tag": str(r.get("tag_name") or "")}
+    return out
 
 
 class AddonsMixin(AppPart):
     _addon_parts: dict[str, Any] = {}
+    _addon_refused: frozenset[str] | set[str] = frozenset()   # versions turned down after downloading, this run
+    _addon_older: list[Any] = []     # releases past the newest 100 (see _addon_releases)
+    _addon_older_at = 0.0
+    _addon_older_busy = False
+    _addon_checking = False
+    _addon_busy = ""
+    _addon_message = ""
 
     def _addons_init(self) -> None:
         """Called once from GDQuietWebApp.__init__ (after addons.prepare and the settings)."""
+        self._addons_move_old_beta()
         self._addon_parts = {}
         for entry in addons.loaded:
             with self.cfg_lock:   # (its settings, with their defaults where they're missing)
@@ -27,10 +82,280 @@ class AddonsMixin(AppPart):
             make = getattr(entry["module"], "make", None)
             try:
                 self._addon_parts[entry["id"]] = make(self) if callable(make) else None
-                log().info("Beta add-on %s %s in use", entry["id"], entry["version"])
+                log().info("Add-on %s %s in use", entry["id"], entry["version"])
             except Exception as exc:   # never stop GD Quiet starting
-                log().exception("Beta add-on %s couldn't start", entry["id"])
-                addons.problem = f"The beta add-on couldn't start: {exc}"
+                log().exception("Add-on %s couldn't start", entry["id"])
+                name = (entry.get("manifest") or {}).get("name") or entry["id"]
+                addons.problem = addons.problems[entry["id"]] = f"The {name} add-on couldn't start: {exc}"
+        if any(callable(getattr(p, "tick", None)) for p in self._addon_parts.values()):
+            self._start_addon_tick()
+
+    def _start_addon_tick(self) -> None:
+        threading.Thread(target=self._addons_tick, daemon=True, name="GDQuiet-AddonTick").start()
+
+    def _addons_tick(self) -> None:
+        # (Started from __init__ before _closing is set: read it as "not closing" until then.)
+        while not getattr(self, "_closing", False):
+            time.sleep(TICK_S)
+            if getattr(self, "_closing", False):
+                return
+            for addon_id, part in list(self._addon_parts.items()):
+                hook = getattr(part, "tick", None)
+                if callable(hook):
+                    try:
+                        hook()
+                    except Exception:
+                        log().exception("Add-on %s: tick failed", addon_id)
+
+    def _addons_move_old_beta(self) -> None:
+        """Once: beta updates (one beta add-on) became add-ons you pick. Whoever had beta
+        updates on gets the Headphones add-on and the Beta lab features they had turned on."""
+        with self.cfg_lock:
+            if self.cfg.get("addons_moved", False):
+                return
+            self.cfg["addons_moved"] = True   # (saved with the next change, or now if anything moved)
+            if not self.cfg.get("beta_updates", False):
+                return
+            wanted = ["headphones"] + [a for k, a in OLD_BETA_FEATURES.items() if self.cfg.get(k)]
+            self.cfg["addons_wanted"] = sorted(set(list(self.cfg.get("addons_wanted") or []) + wanted))
+            self.cfg["beta_updates"] = False
+        log().info("Add-ons: beta updates moved to add-ons (%s)", ", ".join(wanted))
+        self._save_cfg()
+
+    # ---- the Add-ons tab ----
+
+    def _wanted_addons(self) -> list[str]:
+        with self.cfg_lock:
+            raw = self.cfg.get("addons_wanted") or []
+        return [a for a in raw if isinstance(a, str) and a.isidentifier()]
+
+    def _set_wanted(self, ids: list[str]) -> None:
+        with self.cfg_lock:
+            self.cfg["addons_wanted"] = sorted(set(ids))
+        self._save_cfg()
+
+    def _installed_addons(self) -> dict[str, str]:
+        """{id: version} of the add-ons on this PC (in use or not)."""
+        out = {str(e["id"]): str(e.get("version") or "") for e in beta_overlay.state.get("addons") or []}
+        for entry in addons.loaded:   # (from source)
+            out.setdefault(entry["id"], entry["version"])
+        return out
+
+    def _addon_releases(self, wait: bool = False) -> list[Any]:
+        """The releases to find add-ons in: the newest 100 (the list the helper and GitHub
+        give), and when that list is full, the older ones too (an add-on that isn't updated
+        often is pushed off it). The older ones are looked up at most every LOOK_BACK_S and
+        kept: in the background (never on a call from the page), or now with `wait` (the
+        update checker's own thread)."""
+        releases = self._beta_release_list(force=False)
+        if len(releases) >= FULL_PAGE:
+            stale = not self._addon_older_at or time.monotonic() - self._addon_older_at >= LOOK_BACK_S
+            if stale and wait:
+                self._refresh_older_releases()
+            elif stale and not self._addon_older_busy:
+                self._addon_older_busy = True
+                threading.Thread(target=self._refresh_older_releases, daemon=True, name="GDQuiet-AddonList").start()
+        return releases + list(self._addon_older)
+
+    def _refresh_older_releases(self) -> None:
+        try:
+            got = self._older_release_pages()
+            if got or not self._addon_older:
+                self._addon_older = got
+            self._addon_older_at = time.monotonic()
+        finally:
+            self._addon_older_busy = False
+
+    def _older_release_pages(self) -> list[Any]:
+        """Releases past the newest 100, from GitHub (page 2 on)."""
+        if os.environ.get("GDQUIET_NO_DOWNLOADS"):
+            return []
+        out: list[Any] = []
+        for page in range(2, LOOK_BACK_PAGES + 2):
+            try:
+                req = urllib.request.Request(f"{RELEASES_LIST_API_URL}&page={page}", headers={
+                    "User-Agent": "GDQuiet-Addons", "Accept": "application/vnd.github+json"})
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+            except Exception:
+                break
+            if not isinstance(data, list) or not data:
+                break
+            out += data
+        return out
+
+    def get_addon_store(self) -> dict[str, Any]:
+        """The Add-ons tab: every add-on there is for this GD Quiet, and what this PC has."""
+        cached = getattr(self, "_beta_releases", None)
+        if cached is None and not getattr(self, "_beta_loading", False):
+            self._beta_loading = True
+            threading.Thread(target=self._beta_list_refresh, daemon=True).start()
+        found = catalog(self._addon_releases() if cached is not None else [])
+        installed = self._installed_addons()
+        states = {str(e["id"]): e for e in beta_overlay.state.get("addons") or []}
+        going = beta_overlay.removing()
+        rows = []
+        for addon_id in sorted(set(found) | set(installed)):
+            latest = found.get(addon_id) or {}
+            have = installed.get(addon_id, "")
+            waiting = str((beta_packs.staged(kind="addon", addon_id=addon_id) or {}).get("version") or "")
+            entry = states.get(addon_id) or {}
+            if addon_id in going:
+                status = "removing"
+            elif waiting:
+                status = "restart"
+            elif have and latest and is_newer_version(latest["version"], have):
+                status = "update"
+            elif have:
+                status = "installed"
+            else:
+                status = "available"
+            here = next((e for e in addons.loaded if e["id"] == addon_id), None)
+            man = (here or {}).get("manifest") or {}
+            rows.append({"id": addon_id, "name": latest.get("name") or man.get("name") or addon_id,
+                         "description": latest.get("description") or man.get("description") or "",
+                         "icon": latest.get("icon") or addons.safe_svg((man.get("tab") if isinstance(man.get("tab"), dict) else {}).get("icon")),
+                         "latest": latest.get("version") or "", "installed": have, "waiting": waiting, "status": status,
+                         "size": int(latest.get("size") or 0), "notes": latest.get("notes") or [],
+                         "reason": addons.problems.get(addon_id, "") if entry.get("active", True) else str(entry.get("reason") or "")})
+        rows.sort(key=lambda r: (r["status"] == "available", r["name"].lower()))
+        return {"addons": rows, "busy": self._addon_busy, "message": self._addon_message,
+                "restart": any(r["status"] in ("restart", "removing") for r in rows),
+                "loading": cached is None}
+
+    def addon_install(self, addon_id: Any) -> dict[str, Any]:
+        """Install (or update) an add-on: downloaded now, used from the next start."""
+        if not isinstance(addon_id, str) or not addon_id.isidentifier():
+            return self.get_addon_store()
+        going = beta_overlay.removing()
+        if addon_id in going:   # (asked to go, then asked back: it stays)
+            beta_overlay.set_removing(going - {addon_id})
+        self._set_wanted(self._wanted_addons() + [addon_id])
+        latest = catalog(self._addon_releases()).get(addon_id)
+        if latest is None:
+            if addon_id in self._installed_addons():
+                return self.get_addon_store()
+            self._addon_message = "That add-on isn't available right now."
+            return self.get_addon_store()
+        self._start_addon_download(latest)
+        return self.get_addon_store()
+
+    def _start_addon_download(self, addon: dict[str, Any]) -> None:
+        threading.Thread(target=self._stage_addon, args=(addon,), daemon=True, name="GDQuiet-AddonGet").start()
+
+    def addon_remove(self, addon_id: Any) -> dict[str, Any]:
+        """Remove an add-on: at the next start (its parts are running until then)."""
+        if not isinstance(addon_id, str) or not addon_id.isidentifier():
+            return self.get_addon_store()
+        self._set_wanted([a for a in self._wanted_addons() if a != addon_id])
+        import shutil
+
+        shutil.rmtree(beta_overlay.addons_next_dir() / addon_id, ignore_errors=True)
+        if addon_id in self._installed_addons():
+            beta_overlay.set_removing(beta_overlay.removing() | {addon_id})
+        self._addon_message = ""
+        return self.get_addon_store()
+
+    def addon_restart(self) -> dict[str, Any]:
+        """Restart now, to finish installing or removing add-ons."""
+        launcher = launcher_path()
+        if launcher is None or self._updating:
+            self._addon_message = "Close and open GD Quiet to finish."
+            return self.get_addon_store()
+        self._updating = True
+        try:
+            self._save_cfg()
+            restart_through_launcher(launcher, os.getpid())
+        except Exception as exc:
+            self._updating = False
+            self._addon_message = f"Couldn't restart: {exc}"
+            return self.get_addon_store()
+        threading.Thread(target=self._exit_for_update, daemon=True).start()
+        return self.get_addon_store()
+
+    def _stage_addon(self, addon: dict[str, Any], quiet: bool = False) -> bool | None:
+        """Download and check `addon` into addons.next/<id>. True if it's there, False if it
+        was turned down (remembered for this run), None if it couldn't be downloaded now."""
+        key = f"{addon['id']}:{addon['version']}"
+        if key in self._addon_refused:
+            return False
+        with self._pack_lock:
+            ready = beta_packs.staged(kind="addon", addon_id=addon["id"]) or {}
+            if ready.get("version") == addon["version"]:
+                return True
+            self._addon_busy = f"Downloading {addon.get('name') or addon['id']} {addon['version']}..."
+            zip_path = beta_overlay.data_dir() / "download" / f"GDQuiet-Addon-{addon['id']}-{addon['version']}.zip"
+            try:
+                try:
+                    beta_packs.download(addon, zip_path)
+                except beta_packs.PackError as exc:
+                    self._addon_message = str(exc)
+                    (log().info if quiet else log().warning)("Add-on %s: %s", key, exc)
+                    return None
+                try:
+                    beta_packs.stage(zip_path, addon["version"], "", kind="addon", addon_id=addon["id"])
+                except beta_packs.PackError as exc:
+                    self._addon_refused = set(self._addon_refused) | {key}
+                    self._addon_message = str(exc)
+                    (log().info if quiet else log().warning)("Add-on %s can't be used here: %s", key, exc)
+                    return False
+                log().info("Add-on %s downloaded (%d KB): used the next time GD Quiet opens", key, int(addon.get("size") or 0) // 1024)
+                self._addon_message = ""
+                if addon["id"] in self._installed_addons():   # (an update: rules can say so, or restart)
+                    try:
+                        self._rules_event("addon_update", addon=addon["id"], version=addon["version"])
+                    except Exception:
+                        pass
+                return True
+            finally:
+                zip_path.unlink(missing_ok=True)
+                self._addon_busy = ""
+
+    def _addons_update(self) -> None:
+        """After an update check: newer versions of the add-ons on this PC, and the ones wanted
+        here that aren't yet (picked on another PC, or from before), downloaded for the next start."""
+        wanted = set(self._wanted_addons())
+        installed = self._installed_addons()
+        if not wanted and not installed:
+            return
+        going = beta_overlay.removing()
+        running = beta_overlay.running_version()
+        failed = beta_overlay.failed_versions
+        for addon_id, latest in catalog(self._addon_releases(wait=True)).items():
+            if addon_id in going or (addon_id not in wanted and addon_id not in installed):
+                continue
+            have = installed.get(addon_id, "")
+            if have and not is_newer_version(latest["version"], have):
+                continue
+            if f"{latest['version']}@{running}" in failed(f"addon:{addon_id}"):
+                continue
+            self._stage_addon(latest, quiet=True)
+
+    def _addon_updates_waiting(self) -> int:
+        """Add-on updates downloaded, used from the next start (rules: addons.updates_waiting)."""
+        nxt = beta_overlay.addons_next_dir()
+        if not nxt.is_dir():
+            return 0
+        installed = self._installed_addons()
+        return sum(1 for sub in nxt.iterdir() if sub.is_dir() and sub.name in installed and (sub / beta_overlay.MANIFEST).is_file())
+
+    def _addons_check_now(self) -> str:
+        """A rule's "Check for add-on updates": in the background (a rule never waits on it)."""
+        if self._addon_checking:
+            return "already checking for add-on updates"
+        self._addon_checking = True
+
+        def run() -> None:
+            try:
+                self._beta_release_list(force=True)
+                self._addons_update()
+            except Exception as exc:
+                log().info("Add-on check (rule) failed: %s", exc)
+            finally:
+                self._addon_checking = False
+
+        threading.Thread(target=run, daemon=True, name="GDQuiet-AddonCheck").start()
+        return "checking for add-on updates"
 
     def get_addons(self) -> dict[str, Any]:
         """The page: each add-on's tab (its HTML, styles and scripts)."""
@@ -42,7 +367,7 @@ class AddonsMixin(AppPart):
         in PAGE_METHODS)."""
         part = self._addon_parts.get(addon_id) if isinstance(addon_id, str) else None
         if part is None or not isinstance(method, str) or method not in getattr(part, "PAGE_METHODS", ()):
-            return {"error": "That isn't something the beta add-on does."}
+            return {"error": "That isn't something this add-on does."}
         call_args = list(args) if isinstance(args, (list, tuple)) else []
         return getattr(part, method)(*call_args[:MAX_CALL_ARGS])
 
@@ -67,7 +392,7 @@ class AddonsMixin(AppPart):
                     log().exception("Beta add-on %s: on_event(%s) failed", addon_id, event)
 
     def _addon_rule_action(self, kind: str, action: dict[str, Any], values: dict[str, Any]) -> str | None:
-        """A rule's action that a beta add-on added (None: not one of theirs)."""
+        """A rule's action that an add-on added (None: not one of theirs)."""
         for part in self._addon_parts.values():
             hook = getattr(part, "rule_action", None)
             if callable(hook):

@@ -1,0 +1,6 @@
+{
+ "Add": "Adicionar",
+ "Voice commands": "Comandos de voz",
+ "Say <0>quiet mute</0>, <1>quiet unmute</1>, <2>quiet pause</2>, <3>quiet resume</3> or <4>quiet clip</4>. Windows' own speech recognition, on your PC. Windows must let desktop apps use the microphone.": "Diga <0>quiet mute</0>, <1>quiet unmute</1>, <2>quiet pause</2>, <3>quiet resume</3> ou <4>quiet clip</4>. O reconhecimento de voz do próprio Windows, no seu PC. O Windows precisa deixar apps da área de trabalho usarem o microfone.",
+ "Control GD Quiet with your voice": "Controle o GD Quiet com sua voz"
+}

@@ -219,24 +219,18 @@ class AppTests(unittest.TestCase):
 
 
 class RestartNowTests(unittest.TestCase):
-    def test_5_a_downloaded_update_pack_means_no_whole_app(self) -> None:
+    def test_5_restart_now_for_add_ons_is_just_a_restart(self) -> None:
         from _helpers import make_app
-        import app_betas
+        import app_addons
 
         w, app, done = make_app(dict(config.DEFAULT_CONFIG))
         self.addCleanup(done)
-
-        def staged(root=None, kind="beta"):
-            return {"version": "8.4.0-beta.3", "base": "8.3.5"} if kind == "beta" else {"version": "8.3.5", "base": "8.3.4"}
-
-        with patch.object(beta_packs, "staged", side_effect=staged), \
-                patch.object(beta_overlay, "running_version", return_value="8.3.4"), \
-                patch.object(beta_overlay, "built_version", return_value="8.3.4"), \
-                patch.object(app_betas, "launcher_path", return_value=Path("GDQuiet.exe")), \
-                patch.object(app_betas, "restart_through_launcher") as restart, \
+        with patch.object(app_addons, "launcher_path", return_value=Path("GDQuiet.exe")), \
+                patch.object(app_addons, "restart_through_launcher") as restart, \
                 patch.object(app, "_exit_for_update"):
-            app.restart_for_beta_pack()
-        self.assertEqual(restart.call_args.kwargs.get("target_tag", ""), "")   # (the add-on goes on any stable: just a restart)
+            app.addon_restart()
+        restart.assert_called_once()
+        self.assertEqual(restart.call_args.kwargs.get("target_tag", ""), "")   # (add-ons go on any stable: just a restart)
 
 
 if __name__ == "__main__":

@@ -125,8 +125,8 @@ class UpdatesMixin(AppPart):
                 self._footer_message = "Checking for updates..."
             with self.cfg_lock:
                 betas = bool(self.cfg.get("beta_updates", False))
-            # The app itself always follows the stable versions; beta updates only add the beta
-            # add-on on top (app_betas.py). (A whole beta app from before add-ons follows betas.)
+            # The app follows the stable versions; add-ons are their own downloads (app_addons.py).
+            # (A whole beta app from before add-ons follows betas.)
             include_pre = betas and self._is_beta_build
             info = check_for_update(current_version=APP_VERSION, include_prereleases=include_pre)
             result = f"v{info.latest_version} available" if info.update_available else "up to date"
@@ -139,11 +139,10 @@ class UpdatesMixin(AppPart):
                 self._stable_patch_for(info)   # (an update pack instead of the whole app: app_betas.py)
             except Exception as exc:
                 log().info("Update pack check failed: %s", exc)
-            if betas:
-                try:
-                    self._addon_update()   # (the beta add-on: a newer one, downloaded for the next start)
-                except Exception as exc:
-                    log().info("Beta add-on check failed: %s", exc)
+            try:
+                self._addons_update()   # (add-ons: newer ones, downloaded for the next start)
+            except Exception as exc:
+                log().info("Add-on check failed: %s", exc)
             if info.update_available:
                 self._pending_update = info
                 self._notify_update(str(info.latest_version))

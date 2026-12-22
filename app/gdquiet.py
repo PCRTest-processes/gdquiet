@@ -69,8 +69,8 @@ def hand_off_to_launcher() -> bool:
 def _check_imports() -> None:
     """The window library, its .NET bridge and the app itself load (no window is opened).
 
-    Testing a pack (GDQUIET_PATCH_DIR or GDQUIET_BETA_DIR set, by the release build): the
-    pack has to be in use, every module in it (and the libraries it brings) has to load on
+    Testing a pack (GDQUIET_PATCH_DIR or GDQUIET_BETA_DIR set, by the release build) or
+    add-ons (GDQUIET_ADDONS_DIR: each in a folder named its id): the pack has to be in use, every module in it (and the libraries it brings) has to load on
     this installed app, and GD Quiet has to say the pack's version. What was found is
     written to GDQUIET_CHECK_OUT, so the build can tell this check from an older app's
     (which ignores packs and would pass anyway)."""
@@ -94,20 +94,24 @@ def _check_imports() -> None:
             importlib.import_module(name)   # (libraries too: the pack may only use them later)
     import updater
 
-    addon = ""
-    if testing_beta and beta_overlay.state.get("kind") == "addon":
-        # A beta add-on: the app's own version stays; its hooks must load it.
+    found: dict[str, str] = {}
+    if os.environ.get(beta_overlay.ADDONS_ENV):
+        # Add-ons (each its own): every one in that folder must be in use and load on this
+        # app's hooks. The app's own version stays.
         import addons
 
+        for entry in beta_overlay.state.get("addons") or []:
+            if not entry.get("active"):
+                raise RuntimeError(f"add-on {entry['id']}: {entry.get('reason') or 'not used'}")
         got = addons.prepare()
-        if not got or got[0]["id"] != beta_overlay.state.get("id"):
-            raise RuntimeError(addons.problem or "the beta add-on wasn't loaded")
+        if addons.problem:
+            raise RuntimeError(addons.problem)
         for entry in got:
-            make = getattr(entry["module"], "make", None)
-            if not callable(make):
-                raise RuntimeError("the beta add-on has nothing to start")
-        addon = str(got[0]["version"])
-        layers = layers[:-1]
+            if not callable(getattr(entry["module"], "make", None)):
+                raise RuntimeError(f"add-on {entry['id']} has nothing to start")
+            found[entry["id"]] = str(entry["version"])
+        if not found:
+            raise RuntimeError("no add-on was loaded")
     if layers:
         want = layers[-1][1].get("version")
         if updater.APP_VERSION != want:
@@ -118,7 +122,7 @@ def _check_imports() -> None:
             json.dump({"ok": True, "version": updater.APP_VERSION,
                        "patch": beta_overlay.state["patch"].get("version") if beta_overlay.state["patch"].get("active") else "",
                        "beta": beta_overlay.state.get("version") if beta_overlay.state.get("active") else "",
-                       "addon": addon}, fh)
+                       "addons": found}, fh)
 
 
 def _apply_pending_backup() -> None:

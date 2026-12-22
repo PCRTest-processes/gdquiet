@@ -43,7 +43,7 @@ function showPage(page) {
   if (page === "rules" || page === "settings") balanceShown();
   if (page === "settings") ntLoad();   // (Recent notifications: its count)
   navRender();
-  if (page === "betas") betasLoop();
+  if (page === "addons") adLoop();
   if (page === "owner") ownerLoad(false);
   if (page === "backup") { snapSig = ""; if (latestState) renderSnapshots(latestState); }
   if (page === "dev") {
@@ -929,13 +929,3 @@ function renderAppsPicker(level, targets) {
     </div>`;
 }
 
-function renderBetaNotice(state) {
-  const note = $("settings-beta-note");
-  if (!note || state.is_beta_build) return;
-  if (state.beta_updates_notice) {
-    note.style.display = "block";
-    note.textContent = state.beta_updates_notice;
-  } else {
-    note.style.display = "none";
-  }
-}

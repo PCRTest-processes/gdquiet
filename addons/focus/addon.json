@@ -1,0 +1,23 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "focus",
+ "name": "Focus sound",
+ "description": "Brown noise, rain or white noise while GD Quiet mutes your music, fading out when the run ends. Made on your PC.",
+ "version": "1.0.0",
+ "entry": "lab_focus",
+ "tab": {
+  "page": "focus",
+  "label": "Focus sound",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M1.5 8h2l1.5-4 2 8 2-6 1.5 4 1-2h3\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [],
+ "js": [
+  "focus.js"
+ ],
+ "notes": [
+  "Now its own add-on: install it from the Add-ons tab"
+ ]
+}

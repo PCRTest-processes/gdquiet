@@ -62,24 +62,31 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   When the last one would, bump the middle one instead and reset the last to 0
   (after 8.3.9 comes 8.4.0, not 8.3.10). When the middle one would, bump the first
   one instead and reset the middle to 0 (after 6.9.x comes 7.0.0, not 6.10.0).
-  The beta add-on has its own version (1.0.0 and up) and follows the same rule.
+  Each add-on has its own version (1.0.0 and up) and follows the same rule.
   `scripts/release.py` refuses a version that breaks it.
 - Shortcuts: "P-C" means commit and push the changes. "PCR" means commit,
   push, and make a new release the same way as previous releases.
-- Stable and beta: the BETA ONLY INCLUDES THE BETA FEATURES (right now the
-  Headphones tab and the Beta lab tab), and they come as one beta add-on,
-  `addons/beta/` (its own code, page parts, styles, scripts and translations), which
-  only adds its own files and plugs into hooks every stable version has
-  (`app/addons.py`). Everything else is the stable app, so whatever the stable has,
-  the beta has too. Nothing but beta features is ever made for the beta, and
-  beta-feature code never goes in `app/`. One branch, `main`, holds both (the old local `stable` branch isn't used
-  any more).
-  The same add-on works on every stable version with the same hooks: with beta
-  updates on, GD Quiet installs the newest stable as usual and lays the newest
-  add-on on top. So a stable release goes out on its own
-  (`python scripts/release.py stable X.Y.Z`), and the add-on is only released when
-  the beta feature itself changes (`python scripts/release.py addon A.B.C`, tagged
-  `vA.B.C-beta`; both at once: `... stable X.Y.Z addon A.B.C`, stable first). Each
-  stable build checks the newest add-on still loads on it. If the hooks themselves
-  change (bump `HOOKS` in `app/addons.py` and `ADDON_HOOKS` in
-  `app/beta_overlay.py`), release a new add-on right after that stable.
+- Stable and add-ons: there is no beta channel any more. GD Quiet is the stable app,
+  and extra features come as ADD-ONS, each its own download and its own release,
+  picked by players on the Add-ons tab (a stable sidebar tab that lists them like
+  Apps to mute lists apps: install, update, remove). Each installed add-on gets its
+  own sub-tab under Add-ons. Right now: headphones, lights, focus, mic, callouts,
+  twitch, voice, mini, reel, levelinfo.
+  Each add-on is a folder `addons/<id>/` (`addon.json` with its id, name,
+  description, version, tab and icon; its own code in `app/`, page parts in `ui/`,
+  translations in `ui/i18n/`). It only adds its own files and plugs into hooks every
+  stable version has (`app/addons.py`); add-on code never goes in `app/`, and an
+  add-on never reuses another one's module names. What all add-ons share (the
+  Add-ons tab, `app/addon_kit.py`, the `.ad-*` styles and `addonRow`/`addonText`/
+  `addonLoop` in `app-addons.js`) is stable. One branch, `main`, holds everything.
+  An add-on works on every stable version with the same hooks, and GD Quiet keeps
+  the installed ones up to date on its own. So a stable release goes out on its own
+  (`python scripts/release.py stable X.Y.Z`), and an add-on is only released when it
+  changes: bump the version in its `addon.json`, then
+  `python scripts/release.py addon <id> A.B.C` (tagged `vA.B.C-<id>`; several:
+  `addon lights 1.0.1 addon mic 1.0.2`; every add-on whose version isn't released
+  yet: `addon all`; with a stable: `stable X.Y.Z addon all`, stable first). Each
+  stable build checks the newest of every add-on still loads on it. If the hooks
+  themselves change (bump `HOOKS` in `app/addons.py` and `ADDON_HOOKS` in
+  `app/beta_overlay.py`), bump every add-on's version and `hooks`, and release them
+  all right after that stable (`addon all`).

@@ -73,6 +73,8 @@ TRIGGERS: dict[str, tuple[str, str]] = {
     "manual": ("Only by hand (Run now or a Stream Deck link)", ""),
     # 8.0.0 (Start positions tab)
     "startpos_passed": ("I get past a start position", ""),
+    # 8.4.8 (Add-ons tab)
+    "addon_update": ("An add-on update is downloaded (used from the next start)", ""),
 }
 
 # The number each kind of trigger takes: (lowest, highest).
@@ -137,6 +139,8 @@ VARIABLES: dict[str, tuple[str, str]] = {
     "obs.recording": ("GD Quiet has OBS recording", "yes/no"),
     "pulsoid.connected": ("Pulsoid connected", "yes/no"),
     "update.available": ("A GD Quiet update is waiting", "yes/no"),
+    "addons.updates_waiting": ("Add-on updates waiting for a restart", "number"),
+    "addons.installed": ("Add-ons installed", "number"),
     "app.version": ("GD Quiet's version", "text"),
     # 7.2.0
     "level.deaths_since_best": ("Deaths on this level since your last new best (runs from the start)", "number"),
@@ -197,6 +201,8 @@ ACTIONS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "level_mute_at": ("Set this level's mute % (kept)", [("value", "number", "%")]),
     "level_favorite": ("Mark this level as a favorite, or not", [("on", "on/off", "")]),
     "startpos_done": ("Check off this attempt's start position as done (Start positions tab)", []),
+    # 8.4.8
+    "check_addons": ("Check for add-on updates (downloaded, used from the next start)", []),
 }
 # Actions that change the level being played (they skip when no saved level is open).
 LEVEL_ACTIONS = ("level_category", "level_on", "level_mute_at", "level_favorite", "startpos_done")
@@ -277,8 +283,8 @@ MAX_KEPT_PARAMS = 10
 
 
 def kept_action(raw: dict[str, Any]) -> dict[str, Any] | None:
-    """An action this GD Quiet doesn't know, kept as it was saved: a beta add-on's (like
-    "headphones") while the add-on isn't in use (beta updates off, or not downloaded yet).
+    """An action this GD Quiet doesn't know, kept as it was saved: an add-on's (like
+    "headphones") while the add-on isn't in use (not installed, or not downloaded yet).
     It's skipped when the rule runs, and works again once the add-on is back. None if it
     doesn't look like one (only plain values, a few of them, are kept)."""
     kind = str(raw.get("do") or "")

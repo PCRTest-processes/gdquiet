@@ -97,15 +97,15 @@ def download(pack: dict[str, Any], dest: Path, progress: Callable[[int, int], No
                     break
                 done += len(chunk)
                 if done > MAX_PACK_BYTES:
-                    raise PackError("The beta pack is far bigger than it should be.")
+                    raise PackError("The download is far bigger than it should be.")
                 out.write(chunk)
                 hasher.update(chunk)
                 if progress:
                     progress(done, total)
         if total and done != total:
-            raise PackError("The beta pack's download didn't finish.")
+            raise PackError("The download didn't finish.")
         if hasher.hexdigest() != str(pack["sha256"]).lower():
-            raise PackError("The beta pack didn't match GitHub's checksum, so it wasn't used.")
+            raise PackError("The download didn't match GitHub's checksum, so it wasn't used.")
         part.replace(dest)
         return dest
     except PackError:
@@ -113,7 +113,7 @@ def download(pack: dict[str, Any], dest: Path, progress: Callable[[int, int], No
         raise
     except Exception as exc:
         part.unlink(missing_ok=True)
-        raise PackError(f"Couldn't download the beta pack: {exc}") from exc
+        raise PackError(f"Couldn't download it: {exc}") from exc
 
 
 def patch_asset(release: Any, built: str) -> dict[str, Any] | None:
@@ -121,11 +121,15 @@ def patch_asset(release: Any, built: str) -> dict[str, Any] | None:
     return pack_asset(release, PATCH_RE, built) if built else None
 
 
-def stage(zip_path: Path, version: str, base: str, root: Path | None = None, kind: str = "beta") -> dict[str, Any]:
+def stage(zip_path: Path, version: str, base: str, root: Path | None = None, kind: str = "beta",
+          addon_id: str = "") -> dict[str, Any]:
     """Unpack a downloaded pack into beta.next (an update pack: patch.next), used from the
     next start. Returns its beta.json. Raises PackError (nothing is left behind)."""
     root = root or beta_overlay.data_dir()
-    next_name = beta_overlay.PATCH_NEXT_DIR if kind == "patch" else beta_overlay.NEXT_DIR   # (a beta add-on: the beta folder)
+    if kind == "addon" and addon_id:   # (an add-on: its own waiting folder, addons.next/<id>)
+        next_name = f"{beta_overlay.ADDONS_NEXT}/{addon_id}"
+    else:
+        next_name = beta_overlay.PATCH_NEXT_DIR if kind == "patch" else beta_overlay.NEXT_DIR
     tmp = root / (next_name + ".tmp")
     shutil.rmtree(tmp, ignore_errors=True)
     try:
@@ -134,17 +138,20 @@ def stage(zip_path: Path, version: str, base: str, root: Path | None = None, kin
             for member in zf.infolist():
                 name = member.filename.replace("\\", "/").rstrip("/")
                 if name and not beta_overlay._safe(name):
-                    raise PackError("The beta pack contains an unsafe file path.")
+                    raise PackError("The download contains an unsafe file path.")
             zf.extractall(tmp)
         manifest, why = beta_overlay.check_addon(tmp) if kind == "addon" else beta_overlay.check_pack(tmp, base)
         if manifest is None:
             raise PackError(why)
         if str(manifest.get("version") or "") != version:
-            raise PackError("The beta pack's version doesn't match its release.")
+            raise PackError("The download's version doesn't match its release.")
         if manifest.get("kind", "beta") != kind:
             raise PackError("That isn't the kind of pack its name says.")
+        if addon_id and str(manifest.get("id") or "") != addon_id:
+            raise PackError("That isn't the add-on its name says.")
         nxt = root / next_name
         shutil.rmtree(nxt, ignore_errors=True)
+        nxt.parent.mkdir(parents=True, exist_ok=True)
         tmp.rename(nxt)
         return manifest
     except PackError:
@@ -152,12 +159,13 @@ def stage(zip_path: Path, version: str, base: str, root: Path | None = None, kin
         raise
     except Exception as exc:
         shutil.rmtree(tmp, ignore_errors=True)
-        raise PackError(f"Couldn't unpack the beta pack: {exc}") from exc
+        raise PackError(f"Couldn't unpack it: {exc}") from exc
 
 
-def staged(root: Path | None = None, kind: str = "beta") -> dict[str, Any] | None:
-    """The beta.json of a pack waiting for the next start, if any (a beta add-on waits
-    where a beta pack does)."""
+def staged(root: Path | None = None, kind: str = "beta", addon_id: str = "") -> dict[str, Any] | None:
+    """The beta.json of a pack waiting for the next start, if any (an add-on: its own)."""
+    if addon_id:
+        return beta_overlay.read_manifest((root or beta_overlay.data_dir()) / beta_overlay.ADDONS_NEXT / addon_id)
     name = beta_overlay.PATCH_NEXT_DIR if kind == "patch" else beta_overlay.NEXT_DIR
     return beta_overlay.read_manifest((root or beta_overlay.data_dir()) / name)
 

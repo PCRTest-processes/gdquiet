@@ -1,0 +1,26 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "headphones",
+ "name": "Headphones",
+ "description": "Noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, back to how it was after the run. With 3D models of your headphones.",
+ "version": "1.0.0",
+ "entry": "hp_addon",
+ "tab": {
+  "page": "headphones",
+  "label": "Headphones",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 10V8a5.5 5.5 0 0 1 11 0v2\"/><rect x=\"2\" y=\"9.5\" width=\"3\" height=\"4.5\" rx=\"1\"/><rect x=\"11\" y=\"9.5\" width=\"3\" height=\"4.5\" rx=\"1\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [
+  "headphones.css"
+ ],
+ "js": [
+  "app-hp3d.js",
+  "app-headphones.js"
+ ],
+ "notes": [
+  "Now its own add-on: install it from the Add-ons tab"
+ ]
+}

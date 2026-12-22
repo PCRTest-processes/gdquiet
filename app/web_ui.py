@@ -247,7 +247,6 @@ class GDQuietWebApp(
         self._saved_seq = 0
         addons.prepare()   # (a beta add-on's settings join the defaults before the settings load)
         self.cfg = load_config()
-        self._beta_notice = ""
         self._active_level_name = ""
         self._active_level_key = ""
         # Difficulty of the level being played (a memory_reader.DIFFICULTIES key), if known.
@@ -1014,7 +1013,6 @@ class GDQuietWebApp(
                 }
                 for d in DIFFICULTIES
             ],
-            "beta_updates_notice": self._beta_notice,
             "memory_reading": self._memory_reading_state(cfg_copy),
             "known_problems": self._known_problems_state(cfg_copy),
             "windows_language": windows_language(),
@@ -1136,7 +1134,8 @@ class GDQuietWebApp(
                        "rules_webhook_enc", "deck_token", "level_categories", "mute_here_hotkey",
                        "level_category_settings", "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc",
                        "discord_deafen_mode", "startpos_done", "page_prefs",
-                       "setup_profiles", "setup_profile_active", "custom_sounds", "remote_token")
+                       "setup_profiles", "setup_profile_active", "custom_sounds", "remote_token",
+                       "beta_updates", "addons_wanted", "addons_moved")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
         self._clear_input_error()
@@ -1225,14 +1224,6 @@ class GDQuietWebApp(
             if not accepted:
                 self._footer_message = "Read the warning on the Game memory page and accept it first."
                 return self.get_state()
-        if key == "beta_updates" and value:
-            self._beta_notice = (
-                "Beta updates are on: the beta add-on is downloaded with the next update check and "
-                "used from the next start. It may have bugs: you can go back to stable anytime."
-            )
-        elif key == "beta_updates":
-            self._beta_notice = ""
-
         if key in _NUMERIC_BOUNDS:
             min_v, max_v, is_int = _NUMERIC_BOUNDS[key]
             parsed = float(value)
@@ -1320,12 +1311,6 @@ class GDQuietWebApp(
                 self._footer_message = (
                     f"Unmute again at only works above the mute % ({threshold:g}%) and below 100%."
                 )
-        elif key == "beta_updates":
-            self._dismissed_update_version = ""
-            if not value:
-                self._pending_update = None
-                self._dismissed_downgrade = False
-            threading.Thread(target=lambda: self._check_updates_sync(silent=False), daemon=True).start()
         elif key == "auto_deafen" and not value:
             if self.discord_ctrl.deafened_by_us:
                 with self.cfg_lock:

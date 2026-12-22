@@ -243,6 +243,8 @@ class RulesMixin(AppPart):
         safe("obs.recording", lambda: bool(self.obs_clipper._own_recording))
         safe("pulsoid.connected", lambda: bool(self._pulsoid_token()))
         safe("update.available", lambda: bool(self._pending_update is not None and self._pending_update.update_available))
+        safe("addons.updates_waiting", self._addon_updates_waiting)
+        safe("addons.installed", lambda: len(self._installed_addons()))
         out["app.version"] = APP_VERSION
         return out
 
@@ -259,7 +261,7 @@ class RulesMixin(AppPart):
         the reading thread)."""
         if event == "manual":
             return   # "Only by hand" rules run from Run now or a Stream Deck link, never from an event
-        self._addons_event(event, params)   # (a beta add-on gets every event too: app_addons.py)
+        self._addons_event(event, params)   # (add-ons get every event too: app_addons.py)
         try:
             matching = self._rules_using(event)
             if not matching:
@@ -397,7 +399,7 @@ class RulesMixin(AppPart):
             return "sound"
         if kind in R.LEVEL_ACTIONS:
             return self._rule_level_action(action, values)
-        added = self._addon_rule_action(kind, action, values)   # (a beta add-on's own actions)
+        added = self._addon_rule_action(kind, action, values)   # (add-ons' own actions)
         if added is not None:
             return added
         if kind == "watching":
@@ -414,6 +416,8 @@ class RulesMixin(AppPart):
         if kind == "sync_levels":
             self.sync_levels_now()
             return "levels syncing"
+        if kind == "check_addons":
+            return self._addons_check_now()
         if kind == "wait":
             self._rule_stop.wait(max(0.0, min(R.MAX_WAIT_S, float(action.get("value") or 0.0))))
             return ""
@@ -424,7 +428,7 @@ class RulesMixin(AppPart):
         if kind == "discord_post":
             return self._post_discord(R.fill_in(str(action.get("text") or ""), values))
         if kind not in R.ACTIONS:
-            return f"{kind}: skipped (it needs the beta add-on)"
+            return f"{kind}: skipped (it needs an add-on that isn't installed)"
         return ""
 
     # ---- Discord webhook ----
@@ -798,8 +802,8 @@ class RulesMixin(AppPart):
             "ops": [{"id": k, "label": v} for k, v in R.OPS.items()],
             "actions": [{"id": k, "label": v[0], "params": [{"name": p, "kind": t, "label": lbl} for p, t, lbl in v[1]]}
                         for k, v in R.ACTIONS.items()]
-            # (a beta add-on's action in a saved rule while the add-on isn't here: shown, kept as it is)
-            + [{"id": k, "label": f"{k} (needs the beta add-on)", "params": []} for k in self._rules_unknown_actions()],
+            # (an add-on's action in a saved rule while the add-on isn't here: shown, kept as it is)
+            + [{"id": k, "label": f"{k} (needs an add-on)", "params": []} for k in self._rules_unknown_actions()],
             "sounds": list(R.SOUNDS),
             "choices": {action: {param: [list(c) for c in cs] for param, cs in params.items()}
                         for action, params in addons.rule_choices.items()},

@@ -31,7 +31,7 @@ from updater import APP_VERSION
 MAX_OUT = 60_000
 COMMANDS: dict[str, tuple[str, str]] = {
     "help": ("help", "this list"),
-    "version": ("version", "the app, the stable version under it, its update pack and beta add-on, Python, the launcher"),
+    "version": ("version", "the app, the stable version under it, its update pack and add-ons, Python, the launcher"),
     "state": ("state [part.of.it]", "the page's state (all of it, or one part, like state remote or state cfg.theme)"),
     "cfg": ("cfg [key] | cfg key = value", "settings (secrets hidden); with = sets one, checked like the page's"),
     "log": ("log [lines] [text]", "the end of GD Quiet's log (40 lines), or only the lines with that text"),
@@ -40,10 +40,10 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "mutes": ("mutes", "Why it muted: the last mutes and unmutes"),
     "level": ("level", "the level being played, and what memory and the screen read"),
     "memory": ("memory", "the game memory reader's report"),
-    "addons": ("addons", "the beta add-on: loaded or not, and why"),
-    "packs": ("packs", "the beta folder and update pack, as the loader saw them at start"),
+    "addons": ("addons", "the add-ons: on this PC, loaded or not and why, wanted, waiting for a restart"),
+    "packs": ("packs", "the update pack and add-on folders, as the loader saw them at start"),
     "threads": ("threads", "GD Quiet's threads"),
-    "check": ("check", "check for updates now (and download the beta add-on with beta updates on)"),
+    "check": ("check", "check for updates now (and download add-on updates)"),
     "mute": ("mute | unmute", "mute or unmute the apps now (like Unmute all)"),
     "status": ("status", "the short version: watching, muted, the %, the level, Geometry Dash open"),
     "watch": ("watch on | off", "turn watching on or off"),
@@ -74,7 +74,7 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "lang": ("lang en | es | pt", "switch the language"),
     "copy": ("copy <text> | copy diag", "put text (or the diagnostic info) on the clipboard"),
     "time": ("time <command>", "run a command and say how long it took"),
-    "addon": ("addon <method> [json args]", "call the beta add-on's own page methods"),
+    "addon": ("addon <id> <method> [json args]", "call an add-on's own page methods"),
     "py": ("py <python>", "full access: run Python inside GD Quiet (app, cfg, config, log... are there; needs the admin key file)"),
     "js": ("js <javascript>", "full access: run JavaScript in GD Quiet's page and show the result (needs the admin key file)"),
     "api": ("api <method> [json args]", "full access: call any of the page's methods, like the page does (needs the admin key file)"),
@@ -134,7 +134,7 @@ class ConsoleMixin(AppPart):
             return _json({
                 "app": APP_VERSION, "stable_under_it": beta_overlay.state.get("running_base") or beta_overlay.built_version(),
                 "built": beta_overlay.built_version(), "update_pack": patch.get("version") if patch.get("active") else "",
-                "beta_add_on": beta_overlay.state.get("version") if beta_overlay.state.get("active") else "",
+                "add_ons": {e["id"]: e["version"] for e in addons.loaded},
                 "python": sys.version.split()[0], "frozen": bool(getattr(sys, "frozen", False)),
                 "launcher": self._owner_local().get("launcher"),
             })
@@ -170,11 +170,14 @@ class ConsoleMixin(AppPart):
             return self.get_memory_report()
         if name == "addons":
             return _json({"loaded": [{k: e[k] for k in ("id", "version")} | {"folder": str(e["folder"])} for e in addons.loaded],
-                          "running": sorted(self._addon_parts), "problem": addons.problem,
-                          "hooks": addons.HOOKS})
+                          "running": sorted(self._addon_parts), "problems": addons.problems,
+                          "on_this_pc": [{k: e.get(k) for k in ("id", "version", "active", "reason")} for e in beta_overlay.state.get("addons") or []],
+                          "wanted": self._wanted_addons(), "removing": sorted(beta_overlay.removing()),
+                          "busy": self._addon_busy, "message": self._addon_message, "hooks": addons.HOOKS})
         if name == "packs":
             return _json({k: v for k, v in beta_overlay.state.items() if k != "files"}
-                         | {"failed": {k: sorted(beta_overlay.failed_versions(k)) for k in ("beta", "patch")}})
+                         | {"failed": {k: sorted(beta_overlay.failed_versions(k)) for k in ["patch"] + [f"addon:{e['id']}" for e in beta_overlay.state.get("addons") or []]},
+                            "pack_busy": self._pack_busy, "pack_error": self._pack_error})
         if name == "threads":
             return "\n".join(sorted(f"{t.name}{' (daemon)' if t.daemon else ''}" for t in threading.enumerate()))
         if name == "check":
@@ -223,7 +226,7 @@ class ConsoleMixin(AppPart):
                           "percent": r.percent if r else None, "level": self._active_level_name or None,
                           "in_level": self._in_level_now(), "game_open": self._game_open(),
                           "mute_at": self._current_mute_pct(), "reading_from": "game memory" if cfg.get("memory_read_percent") else "the screen",
-                          "beta_updates": cfg.get("beta_updates"), "add_on": beta_overlay.state.get("version") if beta_overlay.state.get("active") else ""})
+                          "add_ons": sorted(self._addon_parts)})
         if name == "watch":
             want = rest.lower() in ("on", "1", "true", "yes")
             if rest.lower() not in ("on", "off", "1", "0", "true", "false", "yes", "no"):
@@ -357,11 +360,11 @@ class ConsoleMixin(AppPart):
             out = self._console_run(sub.lower(), more.strip()) if sub else ""
             return f"{out}\n({(time.perf_counter() - t0) * 1000:.1f} ms)"
         if name == "addon":
-            method, args = self._console_args(rest)
-            parts = sorted(self._addon_parts)
-            if not parts:
-                return "No beta add-on is running."
-            return _json(self.addon_call(parts[0], method, args))
+            addon_id, _, more = rest.partition(" ")
+            if addon_id not in self._addon_parts:
+                return f"No add-on called {addon_id or '(none)'} is running. Running: {', '.join(sorted(self._addon_parts)) or 'none'}."
+            method, args = self._console_args(more.strip())
+            return _json(self.addon_call(addon_id, method, args))
         if name == "api":
             import web_api
 

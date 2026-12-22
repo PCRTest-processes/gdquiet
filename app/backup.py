@@ -62,6 +62,7 @@ THIS_PC_KEYS = (
     "stats_install_id", "recording_output_id", "recording_output_renamed", "recording_output_history",
     "routed_apps_history", "start_with_windows", "heart_ble_address", "heart_ble_name",
     "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc", "discord_deafen_mode",
+    "addons_moved", "beta_updates",
 )
 
 

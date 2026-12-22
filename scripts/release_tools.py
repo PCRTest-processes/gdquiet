@@ -24,6 +24,13 @@
       with the stable release BASE_TAG. Makes OUT_DIR/pack/ (to test) and
       OUT_DIR/GDQuiet-Beta-<base>.zip. Exits 3 if this beta can't be a pack (the
       start-up file or the app's assets changed): it's then released whole.
+
+  python scripts/release_tools.py addon-pack addons/<id> VERSION OUT_DIR
+      An add-on (app/addons.py): OUT_DIR/pack/ (to test) and
+      OUT_DIR/GDQuiet-Addon-<id>-<version>.zip.
+
+  python scripts/release_tools.py addon-notes addons/<id> OUT_DIR
+      Its release notes (notes.txt) and the line the Add-ons tab reads (marker.txt).
 """
 
 from __future__ import annotations
@@ -246,11 +253,13 @@ def beta_pack(version: str, base_tag: str, out: Path, kind: str = "beta") -> Pat
 
 
 def addon_pack(source: Path, version: str, out: Path) -> Path:
-    """The beta add-on in `source` (addons/<id>: addon.json, app/*.py, ui/...) as a pack:
+    """The add-on in `source` (addons/<id>: addon.json, app/*.py, ui/...) as a pack:
     GDQuiet-Addon-<id>-<version>.zip, with its beta.json (kind "addon", app/addons.py).
     Its page files go in ui/addons/<id>/; it never replaces a file of the app."""
     meta = json.loads((source / "addon.json").read_text(encoding="utf-8"))
     addon_id = str(meta.get("id") or "")
+    if addon_id != source.name:
+        raise CantPack(f"addon.json says id {addon_id!r}, but its folder is {source.name!r}")
     if str(meta.get("version") or "") != version:
         raise CantPack(f"addon.json says version {meta.get('version')}, not {version}")
     pack = out / "pack"
@@ -280,8 +289,24 @@ def addon_pack(source: Path, version: str, out: Path) -> Path:
             if path.is_file():
                 zf.write(path, path.relative_to(pack).as_posix())
     total = sum(f["size"] for f in files.values())
-    print(f"Beta add-on {addon_id} {version}: {len(files)} files, {total // 1024} KB ({zip_path.stat().st_size // 1024} KB zipped)")
+    print(f"Add-on {addon_id} {version}: {len(files)} files, {total // 1024} KB ({zip_path.stat().st_size // 1024} KB zipped)")
     return zip_path
+
+
+def addon_notes(source: Path, out: Path) -> None:
+    """For an add-on's release: notes.txt (its "What's New") and marker.txt, the line in its
+    release notes the Add-ons tab reads (app_addons.MARKER): its id, name, description,
+    icon and hooks."""
+    meta = json.loads((source / "addon.json").read_text(encoding="utf-8"))
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "notes.txt").write_text("".join(f"- {n}\n" for n in meta.get("notes") or []) or "- First version\n", encoding="utf-8")
+    tab = meta.get("tab") if isinstance(meta.get("tab"), dict) else {}
+    marker = {"id": meta.get("id"), "name": meta.get("name"), "description": meta.get("description") or "",
+              "icon": tab.get("icon") or "", "hooks": meta.get("hooks")}
+    text = json.dumps(marker, ensure_ascii=False, separators=(",", ":"))
+    if "-->" in text:
+        raise CantPack("the add-on's details can't have --> in them")
+    (out / "marker.txt").write_text(f"<!-- gdquiet-addon {text} -->\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
@@ -293,9 +318,15 @@ if __name__ == "__main__":
         bake_version(sys.argv[2])
     elif sys.argv[1:2] == ["addon-pack"] and len(sys.argv) == 5:
         try:
-            addon_pack(Path(sys.argv[2]), sys.argv[3].lstrip("vV").removesuffix("-beta"), Path(sys.argv[4]))
+            addon_pack(Path(sys.argv[2]), sys.argv[3].lstrip("vV").split("-")[0], Path(sys.argv[4]))
         except CantPack as exc:
-            print(f"No beta add-on: {exc}")
+            print(f"No add-on: {exc}")
+            sys.exit(2)
+    elif sys.argv[1:2] == ["addon-notes"] and len(sys.argv) == 4:
+        try:
+            addon_notes(Path(sys.argv[2]), Path(sys.argv[3]))
+        except CantPack as exc:
+            print(f"No add-on: {exc}")
             sys.exit(2)
     elif sys.argv[1:2] in (["beta-pack"], ["patch-pack"]) and len(sys.argv) == 5:
         kind = "beta" if sys.argv[1] == "beta-pack" else "patch"

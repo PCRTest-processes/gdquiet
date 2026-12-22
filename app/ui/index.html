@@ -120,6 +120,16 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="2.4" fill="currentColor" stroke="none"/></svg>
         <span>OBS</span>
       </button>
+      <div class="nav-group" data-group="addons">
+        <button type="button" data-page="addons" id="nav-addons">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><path d="M11.5 9v5M9 11.5h5" stroke-linecap="round"/></svg>
+          <span>Add-ons</span>
+        </button>
+        <button type="button" class="nav-caret" data-caret="addons" aria-label="Your add-ons" aria-expanded="false" hidden>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+        </button>
+      </div>
+      <div id="nav-addon-tabs"></div>
       <div class="nav-group" data-group="settings">
         <button type="button" data-page="settings">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg>
@@ -140,10 +150,6 @@
       <button type="button" data-page="report" data-parent="settings" class="nav-sub">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2l6 11H2z"/><path d="M8 6.5v3M8 11.3v.2"/></svg>
         <span>Report a bug</span>
-      </button>
-      <button type="button" data-page="betas" id="nav-betas" class="nav-sub" data-parent="settings" hidden>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h4M6.8 2.5v4L3.2 12.6a1 1 0 0 0 .9 1.4h7.8a1 1 0 0 0 .9-1.4L9.2 6.5v-4"/><path d="M4.6 10h6.8"/></svg>
-        <span>Beta updates</span>
       </button>
       <button type="button" data-page="dev" id="nav-dev" class="nav-sub" data-parent="settings" hidden>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/></svg>
@@ -2009,10 +2015,6 @@
                   <button type="button" class="toggle" data-bool-key="known_problems_banner" aria-label="Show known problems"></button>
                 </div>
                 <div class="togrow"><span>Automatically check for updates</span><button type="button" class="toggle" data-bool-key="auto_check_updates" aria-label="Automatically check for updates"></button></div>
-                <div class="togrow">
-                  <div><span>Beta updates (opt in)</span><span class="sub-desc">Add the beta add-on (new features being tried, which may have bugs) on top of the stable version. It updates on its own, and GD Quiet keeps getting every stable update too.</span></div>
-                  <button type="button" class="toggle" data-bool-key="beta_updates" aria-label="Beta updates opt in"></button>
-                </div>
                 <div class="panel-foot-inner">
                   <button type="button" class="btn ghost sm" id="settings-check-updates-btn">Check for updates now</button>
                   <button type="button" class="btn ghost sm" id="settings-downgrade-btn" style="display:none">Downgrade to latest stable</button>
@@ -2244,57 +2246,42 @@
           </div>
         </div>
       </section>
-      <section class="view" id="view-betas">
+      <section class="view" id="view-addons">
         <div class="page-head">
-          <h1>Beta updates</h1>
-          <span class="saved"><span class="saved-txt">Saved</span></span>
-        </div>
-
-        <div class="page-narrow">
-          <div class="stack">
-            <div class="panel-group">
-              <div class="panel-title">This copy of GD Quiet</div>
-              <div class="panel pad">
-                <div class="dev-kvs">
-                  <div class="dev-kv"><span>Version</span><b id="bt-version" data-no-i18n></b></div>
-                  <div class="dev-kv"><span>Made from</span><b id="bt-made"></b></div>
-                  <div class="dev-kv" id="bt-size-row" hidden><span>Beta add-on size</span><b id="bt-size" data-no-i18n></b></div>
-                </div>
-                <p class="bt-note" id="bt-note"></p>
-                <div class="bt-ready" id="bt-ready" hidden>
-                  <span id="bt-ready-txt"></span>
-                  <button type="button" class="btn sm" id="bt-restart">Restart now</button>
-                </div>
-                <p class="bt-note bad" id="bt-error" hidden></p>
-                <div class="row-btns bt-back" id="bt-back-row" hidden>
-                  <button type="button" class="btn ghost sm" id="bt-back">Go back to stable</button>
-                  <span class="bt-back-note" id="bt-back-note">Turns beta updates off and restarts GD Quiet as the stable version. Your settings and levels stay.</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="panel-group" id="bt-features-group" hidden>
-              <div class="panel-title">Beta features in it</div>
-              <div class="panel pad"><ul class="bt-list" id="bt-features"></ul></div>
-            </div>
-
-            <div class="panel-group" id="bt-files-group" hidden>
-              <div class="panel-title">What the beta add-on downloaded</div>
-              <div class="panel pad">
-                <p class="bt-note">The beta add-on only brings its own files: GD Quiet adds them to the stable app when it starts, and the same add-on works on every stable version.</p>
-                <div id="bt-files"></div>
-              </div>
-            </div>
-
-            <div class="panel-group">
-              <div class="panel-title">Beta updates</div>
-              <div class="panel pad">
-                <div class="row-btns bt-top-btns"><button type="button" class="btn ghost sm" id="bt-check">Check for updates</button></div>
-                <div id="bt-releases"><p class="bt-note">Loading beta updates...</p></div>
-              </div>
-            </div>
+          <div class="head-meta">
+            <h1>Add-ons</h1>
+            <span class="head-sub">Extra features you can add to GD Quiet. Each one is its own download, updates on its own, and gets a tab under Add-ons.</span>
           </div>
         </div>
+
+        <div class="toolbar">
+          <div class="search">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.8"/><path d="M13.5 13.5l-3.1-3.1" stroke-linecap="round"/></svg>
+            <input type="search" id="ad-search" placeholder="Filter add-ons" aria-label="Filter add-ons" />
+          </div>
+          <button type="button" class="btn ghost sm" id="ad-refresh">Check for updates</button>
+        </div>
+
+        <div class="ad-restart" id="ad-restart" hidden>
+          <span id="ad-restart-txt">Restart GD Quiet to finish adding or removing add-ons.</span>
+          <button type="button" class="btn sm" id="ad-restart-btn">Restart now</button>
+        </div>
+
+        <div class="apps-bar">
+          <span><b id="ad-count">0 add-ons</b> &middot; <span id="ad-installed">none installed</span></span>
+          <span id="ad-busy" data-no-i18n></span>
+        </div>
+
+        <div class="list ad-store">
+          <div class="thead">
+            <span>Add-on</span>
+            <span>Status</span>
+            <span>Action</span>
+          </div>
+          <div id="ad-list-body"><div class="list-empty">Loading add-ons...</div></div>
+        </div>
+
+        <div class="foot-note">Add-ons are made by GD Quiet's developer and checked before they're used. One that keeps GD Quiet from starting is turned off on its own.</div>
       </section>
       <section class="view" id="view-report">
         <div class="page-head">
@@ -2350,7 +2337,7 @@
             <div class="panel-group">
               <div class="panel-title">Releases</div>
               <div class="panel pad" id="own-releases"><p class="sub-desc">Loading…</p></div>
-              <p class="sub-desc own-note">Install puts exactly that version on this PC through the launcher (to test it). The beta add-on comes through Settings › Beta updates. Releasing: <code>python scripts/release.py stable X.Y.Z</code> (add <code>addon A.B.C</code> when the beta feature changed).</p>
+              <p class="sub-desc own-note">Install puts exactly that version on this PC through the launcher (to test it). Add-ons come through the Add-ons tab. Releasing: <code>python scripts/release.py stable X.Y.Z</code>, and <code>addon &lt;id&gt; A.B.C</code> for an add-on that changed.</p>
             </div>
           </div>
           <div class="stack">
@@ -2687,7 +2674,6 @@
 <script src="app-overview.js"></script>
 <script src="app-balance.js"></script>
 <script src="app-discord.js"></script>
-<script src="app-betas.js"></script>
 <script src="app-i18n.js"></script>
 <script src="app-guide.js"></script>
 <script src="app-features.js"></script>

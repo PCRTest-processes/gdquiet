@@ -1,0 +1,31 @@
+      <section class="view" id="view-lights" data-addon="lights">
+        <div class="page-head">
+          <div class="head-meta"><h1>Lights</h1><span class="cap-note">Your lights react to your run</span></div>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Lights</div>
+              <div class="panel pad-rows">
+                <div class="togrow"><div><span>Lights that react to your run</span><span class="sub-desc">Your lights change color while GD Quiet mutes, and flash on a new best (and on deaths, if you like). Philips Hue, Govee (turn on LAN control in the Govee app), Nanoleaf, and OpenRGB on this PC. Only over your home network.</span></div><button type="button" class="toggle" data-bool-key="lab_lights_on" aria-label="Lights that react to your run"></button></div>
+                <div class="ad-list" id="lab-lights-list"></div>
+                <div class="ad-list" id="lab-lights-found"></div>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="lab-lights-scan">Look for lights</button></div>
+                <div class="ad-add">
+                  <div class="select-sm"><select class="inp" id="lab-lights-kind" aria-label="Kind of light"><option value="hue">Philips Hue bridge</option><option value="nanoleaf">Nanoleaf</option><option value="govee">Govee</option><option value="openrgb">OpenRGB (this PC)</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
+                  <input class="inp" id="lab-lights-host" placeholder="Its address, like 192.168.1.20" aria-label="The light's address" />
+                  <button type="button" class="btn ghost sm" id="lab-lights-add">Add</button>
+                </div>
+                <p class="sub-desc ad-msg" id="lab-lights-msg" role="status"></p>
+                <div class="setrow"><span class="l">While muted</span><div class="val"><input type="color" class="ad-color" id="lab-lights-mute" aria-label="Color while muted" /></div></div>
+                <div class="setrow"><span class="l">New best</span><div class="val"><input type="color" class="ad-color" id="lab-lights-best" aria-label="Color for a new best" /></div></div>
+                <div class="setrow"><span class="l">Brightness</span><div class="val"><input class="inp" data-num-key="lab_lights_brightness" inputmode="numeric" aria-label="Brightness" /><span class="unit">%</span></div><span class="apply-state" data-state-for="lab_lights_brightness" role="status"></span></div>
+                <div class="togrow"><div><span>Flash on deaths</span><span class="sub-desc">A short red flash when you die.</span></div><button type="button" class="toggle" data-bool-key="lab_lights_deaths" aria-label="Flash on deaths"></button></div>
+                <p class="sub-desc">OpenRGB: make profiles called <b>GD Quiet muted</b>, <b>GD Quiet best</b>, <b>GD Quiet died</b> and <b>GD Quiet normal</b>, and turn on its SDK server.</p>
+                <div class="row-btns"><button type="button" class="btn ghost sm" data-lab-lights-test="muted">Try muted</button><button type="button" class="btn ghost sm" data-lab-lights-test="best">Try a new best</button><button type="button" class="btn ghost sm" data-lab-lights-test="died">Try a death</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>

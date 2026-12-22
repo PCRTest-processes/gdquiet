@@ -1,0 +1,13 @@
+{
+ "Add": "Añadir",
+ "Answer in my Twitch chat": "Responder en mi chat de Twitch",
+ "Answer the commands": "Responder a los comandos",
+ "Listen": "Escuchar",
+ "Not signed in.": "Sin iniciar sesión.",
+ "On Twitch, enter this code:": "En Twitch, escribe este código:",
+ "Say when GD Quiet mutes": "Avisar cuando GD Quiet silencia",
+ "Sign in with Twitch": "Iniciar sesión con Twitch",
+ "Twitch chat": "Chat de Twitch",
+ "Viewers type <0>!level</0>, <1>!best</1> or <2>!attempts</2> and GD Quiet answers, as you. Only your own channel.": "Los espectadores escriben <0>!level</0>, <1>!best</1> o <2>!attempts</2> y GD Quiet responde, como tú. Solo tu propio canal.",
+ "Answers in your own Twitch chat": "Responde en tu propio chat de Twitch"
+}

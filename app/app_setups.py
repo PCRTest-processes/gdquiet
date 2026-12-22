@@ -80,7 +80,7 @@ class SetupsMixin(AppPart):
         found = False
         for p in profiles:
             if p["id"] == profile_id:
-                # (Keep what it has for settings this GD Quiet doesn't know: a beta add-on's.)
+                # (Keep what it has for settings this GD Quiet doesn't know: an add-on's.)
                 p["settings"] = {**{k: v for k, v in p["settings"].items() if SP.unknown_setting(k, v)}, **now}
                 p["saved_at"] = int(time.time())
                 found = True

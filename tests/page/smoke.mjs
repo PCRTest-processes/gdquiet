@@ -5,8 +5,9 @@
 //
 //   node smoke.mjs <path to app/ui/index.html> <state.json> [<state2.json> ...]
 //
-// With GDQ_ADDON_FILE (a JSON file: {"addons": get_addons(), "calls": {method: answer}}),
-// the page gets a beta add-on too (its tab is put on the page and opened like the others).
+// With GDQ_ADDON_FILE (a JSON file: {"addons": get_addons(), "store": get_addon_store(),
+// "calls": {"id.method": answer}}), the page gets add-ons too (their tabs are put on the page
+// under Add-ons and opened like the others).
 //
 // Each state file is a whole get_state() from the real app (made by the Python test); the
 // page gets them one after the other, like its refresh does. Prints {"errors": [...],
@@ -52,7 +53,9 @@ const special = {
   get_notifications: () => ({ items: [] }),
   get_performance: () => ({}),
   get_difficulty_icons: () => ({}),
-  get_beta_updates: () => ({ releases: [] }),
+  get_addon_store: () => (addonFake && addonFake.store ? addonFake.store : { addons: [], busy: "", message: "", restart: false, loading: false }),
+  addon_install: () => (addonFake && addonFake.store ? addonFake.store : { addons: [] }),
+  addon_remove: () => (addonFake && addonFake.store ? addonFake.store : { addons: [] }),
   get_backup_state: () => current.backup || {},
   copy_text: () => true,
   test_sound: () => true,
@@ -72,9 +75,9 @@ const fakeApi = new Proxy({}, {
     if (typeof name !== "string") return undefined;
     return (...args) => {
       calls.add(name);
-      if (name === "addon_call") {   // (a beta add-on's own calls: its fake answers)
+      if (name === "addon_call") {   // (an add-on's own calls: its fake answers)
         calls.add(`addon_call:${args[0]}.${args[1]}`);
-        const answer = addonFake && addonFake.calls ? addonFake.calls[args[1]] : null;
+        const answer = addonFake && addonFake.calls ? addonFake.calls[`${args[0]}.${args[1]}`] : null;
         return Promise.resolve(JSON.parse(JSON.stringify(answer || {})));
       }
       const answer = special[name] ? special[name]() : current;
@@ -121,9 +124,13 @@ for (const state of states) {
     await wait(30);
   }
 }
-// A beta add-on's buttons (its bind() ran): one on each of its tabs.
+// Add-ons' buttons (their bind() ran), and Install on the Add-ons tab.
 if (addonFake) {
-  for (const id of ["hp-scan", "lab-focus-test"]) {
+  window.showPage("addons");
+  await wait(100);
+  const install = window.document.querySelector('#ad-list-body [data-ad-act="install"]');
+  if (install) install.click();
+  for (const id of ["hp-scan", "lab-focus-test", "lab-mic-test", "lab-lights-scan"]) {
     try {
       const btn = window.document.getElementById(id);
       if (btn) btn.click();
@@ -162,7 +169,8 @@ await wait(100);
 const levelsText = window.document.getElementById("lvl-list").textContent;
 const platNow = window.document.getElementById("plat-now").textContent;
 const sideAcct = window.document.getElementById("side-acct").hidden ? "" : window.document.querySelector("#side-acct .side-acct-text").textContent;
+const storeRows = window.document.querySelectorAll("#ad-list-body .trow").length;
 await wait(300);
 window.close();
-process.stdout.write(JSON.stringify({ errors, pages: pages.length, page_names: pages, calls: [...calls].sort(), mute_rows: muteRows, levels_text: levelsText, features_shown: featuresShown, plat_now: platNow, side_acct: sideAcct }));
+process.stdout.write(JSON.stringify({ errors, pages: pages.length, page_names: pages, store_rows: storeRows, calls: [...calls].sort(), mute_rows: muteRows, levels_text: levelsText, features_shown: featuresShown, plat_now: platNow, side_acct: sideAcct }));
 process.exit(0);

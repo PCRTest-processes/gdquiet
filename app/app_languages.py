@@ -88,7 +88,7 @@ class LanguagesMixin(AppPart):
         code = code if isinstance(code, str) else ""
         pack = languages.load_pack(code) if code in languages.DOWNLOADED else None
         strings = pack["strings"] if pack else None
-        extra = addons.strings(code) if pack else {}   # (a beta add-on's own text)
+        extra = addons.strings(code) if pack else {}   # (the add-ons' own text)
         if extra:
             strings = {**strings, **extra}
         return {"code": code, "version": pack["version"] if pack else "", "strings": strings}

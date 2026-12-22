@@ -58,7 +58,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "always_on_top": False,
     "start_minimized": False,
     "auto_check_updates": True,
-    "beta_updates": False,
+    "beta_updates": False,   # (from before add-ons: moved to addons_wanted once, app_addons.py)
+    # The add-ons picked in the Add-ons tab (ids): installed, and kept up to date.
+    "addons_wanted": [],
+    "addons_moved": False,
     "level_label_enabled": True,
     "level_label_region": None,
     "level_auto_add": True,

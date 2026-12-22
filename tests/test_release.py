@@ -1,4 +1,4 @@
-"""scripts/release.py: the checks before the stable version or the beta add-on goes out."""
+"""scripts/release.py: the checks before the stable version or add-ons go out."""
 
 from __future__ import annotations
 
@@ -41,15 +41,38 @@ class VersionTests(unittest.TestCase):
 
 class ArgTests(unittest.TestCase):
     def test_what_to_release(self) -> None:
-        self.assertEqual(rel.parse_args(["stable", "8.4.6"]), ("8.4.6", None, False))
-        self.assertEqual(rel.parse_args(["addon", "v1.0.0-beta"]), (None, "1.0.0", False))
-        self.assertEqual(rel.parse_args(["stable", "8.4.6", "addon", "1.0.0", "--dry-run"]), ("8.4.6", "1.0.0", True))
-        for bad in ([], ["stable"], ["beta", "8.5.0"], ["stable", "1", "stable", "2"]):
-            with self.assertRaises(rel.ReleaseError):
+        self.assertEqual(rel.parse_args(["stable", "8.4.6"]), ("8.4.6", [], False))
+        self.assertEqual(rel.parse_args(["addon", "lights", "v1.0.1"]), (None, [("lights", "1.0.1")], False))
+        self.assertEqual(rel.parse_args(["stable", "8.4.6", "addon", "lights", "1.0.0", "addon", "mic", "1.0.2", "--dry-run"]),
+                         ("8.4.6", [("lights", "1.0.0"), ("mic", "1.0.2")], True))
+        for bad in ([], ["stable"], ["beta", "8.5.0"], ["stable", "1", "stable", "2"], ["addon", "1.0.0"],
+                    ["addon", "lights"], ["addon", "Lights", "1.0.0"], ["addon", "mic", "1.0.0", "addon", "mic", "1.0.1"]):
+            with self.assertRaises(rel.ReleaseError, msg=bad):
                 rel.parse_args(bad)
 
-    def test_one_add_on_folder(self) -> None:
-        self.assertEqual(rel.addon_dir().name, "beta")
+    def test_addon_all_is_every_add_on_not_released_yet(self) -> None:
+        with patch.object(rel, "unreleased_addons", return_value=[("lights", "1.0.0"), ("mic", "1.0.0")]):
+            self.assertEqual(rel.parse_args(["stable", "8.4.8", "addon", "all"]), ("8.4.8", [("lights", "1.0.0"), ("mic", "1.0.0")], False))
+        with patch.object(rel, "unreleased_addons", return_value=[]):
+            with self.assertRaisesRegex(rel.ReleaseError, "already released"):
+                rel.parse_args(["addon", "all"])
+
+    def test_each_add_on_is_its_own_folder_and_tag(self) -> None:
+        ids = rel.addon_ids()
+        for addon_id in ("headphones", "lights", "focus", "mic", "callouts", "twitch", "voice", "mini", "reel", "levelinfo"):
+            self.assertIn(addon_id, ids)
+        self.assertNotIn("beta", ids)
+        self.assertEqual(rel.addon_tag("lights", "1.0.1"), "v1.0.1-lights")
+
+    def test_add_on_tags_are_pushed_one_at_a_time(self) -> None:
+        # GitHub starts no build for a push of more than three tags at once.
+        pushed = []
+        with patch.object(rel, "run", side_effect=lambda *a, **k: pushed.append(a) or ""), patch.object(rel, "say"):
+            for addon_id in ("lights", "mic", "reel", "voice"):
+                rel.push_tag(rel.addon_tag(addon_id, "1.0.0"))
+        pushes = [a for a in pushed if a[:2] == ("git", "push")]
+        self.assertEqual(len(pushes), 4)
+        self.assertTrue(all(len([x for x in a if x.startswith("v")]) == 1 for a in pushes))
 
 
 class WaitBuildTests(unittest.TestCase):

@@ -33,7 +33,7 @@ FEATURE_SECTIONS: dict[str, tuple[str, ...]] = {
     "tracker": ("tracker",),
 }
 # Tabs marked Beta (hidden when beta features are turned down).
-BETA_TABS = ("headphones", "lab", "startpos")
+BETA_TABS = ("startpos",)
 
 
 def tabs_to_hide(layout: str, sections: list[str], beta: bool) -> list[str]:

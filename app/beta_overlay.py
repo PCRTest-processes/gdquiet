@@ -45,7 +45,14 @@ FORMAT = 1
 # Beta add-ons (addons.py, kind "addon"): only add files, so one works on every stable
 # version with the same hooks. (Kept here too: this file imports nothing from the app.)
 ADDON_FORMAT = 2
-ADDON_HOOKS = 2
+ADDON_HOOKS = 3
+# Add-ons (8.4.8 on): any number, each in its own folder %LOCALAPPDATA%\GDQuiet\addons\<id>;
+# a downloaded one waits in addons.next\<id> and one being removed is listed in
+# ADDONS_REMOVE_FILE, both done at the next start (never under a running GD Quiet).
+ADDONS_ENV = "GDQUIET_ADDONS_DIR"   # (the release build tests add-ons from another folder)
+ADDONS_NEXT = "addons.next"
+ADDONS_FAILED = "addons.failed"
+ADDONS_REMOVE_FILE = "addons-remove.json"
 MANIFEST = "beta.json"
 NEXT_DIR = "beta.next"   # a pack downloaded while GD Quiet ran: moved into place at the next start
 PACK_DIR_ENV = "GDQUIET_BETA_DIR"   # (the release build tests a pack from another folder)
@@ -59,6 +66,12 @@ PATCH_NEXT_DIR = "patch.next"
 STARTING_FILE = "packs-starting.json"
 FAILED_FILE = "packs-failed.json"
 MAX_UNFINISHED = 2
+# Several add-ons in a start that didn't finish: which one it was is found by leaving some
+# out for the next starts ({"suspects": [ids], "skip": [ids]}), not by turning them all off.
+ADDONS_CHECK_FILE = "addons-check.json"
+SKIPPED_REASON = "Off for now: GD Quiet didn't finish starting, and it's checking which add-on did that."
+SET_ASIDE_REASON = ("GD Quiet didn't finish starting with this version of it, so it was turned off. "
+                    "A newer version will be tried when there is one.")
 MAX_PACK_FILES = 2000
 
 state: dict[str, Any] = {
@@ -75,6 +88,7 @@ state: dict[str, Any] = {
     "kind": "",           # "addon" (a beta add-on) or "beta" (an older beta pack, for one stable version)
     "id": "",             # an add-on's id ("headphones")
     "folder": "",         # where the add-on in use is
+    "addons": [],         # every add-on in its folder: [{"id", "version", "active", "reason", "folder", "files", "bytes"}]
     # The stable update pack under it (same keys as above, for the "patch" layer).
     "patch": {"active": False, "present": False, "version": "", "base": "", "reason": "", "files": [], "bytes": 0},
 }
@@ -89,6 +103,98 @@ def data_dir() -> Path:
 def pack_dir() -> Path:
     override = os.environ.get(PACK_DIR_ENV)
     return Path(override) if override else data_dir() / "beta"
+
+
+def addons_dir() -> Path:
+    override = os.environ.get(ADDONS_ENV)
+    return Path(override) if override else data_dir() / "addons"
+
+
+def addons_next_dir() -> Path:
+    return data_dir() / ADDONS_NEXT
+
+
+def removing() -> set[str]:
+    """Add-ons to remove at the next start (Remove on the Add-ons tab)."""
+    try:
+        data = json.loads((data_dir() / ADDONS_REMOVE_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {str(i) for i in data if isinstance(i, str)} if isinstance(data, list) else set()
+
+
+def set_removing(ids: Any) -> None:
+    path = data_dir() / ADDONS_REMOVE_FILE
+    ids = sorted({str(i) for i in ids if isinstance(i, str) and i.isidentifier()})
+    try:
+        if ids:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(ids), encoding="utf-8")
+        else:
+            path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _addons_upkeep() -> None:
+    """At start: remove the add-ons asked to go, and put downloaded ones in place."""
+    live, nxt = addons_dir(), addons_next_dir()
+    for addon_id in removing():
+        shutil.rmtree(live / addon_id, ignore_errors=True)
+        shutil.rmtree(nxt / addon_id, ignore_errors=True)
+        shutil.rmtree(data_dir() / ADDONS_FAILED / addon_id, ignore_errors=True)
+    set_removing([])
+    if nxt.is_dir():
+        for sub in sorted(nxt.iterdir()):
+            if sub.is_dir() and sub.name.isidentifier() and (sub / MANIFEST).is_file():
+                live.mkdir(parents=True, exist_ok=True)
+                try:
+                    promote_next(root=live.parent, next_name=f"{ADDONS_NEXT}/{sub.name}", live_name=f"addons/{sub.name}")
+                    shutil.rmtree(data_dir() / ADDONS_FAILED / sub.name, ignore_errors=True)
+                except OSError:
+                    pass   # (said when it's used)
+
+
+def _activate_addons(base: str) -> list[tuple[Path, dict[str, Any]]]:
+    """Every add-on in the add-ons folder that can be used on this app (each checked on its own:
+    one that can't is left out and says why on the Add-ons tab)."""
+    state["addons"] = []
+    folder = addons_dir()
+    usable = getattr(sys, "frozen", False) or bool(os.environ.get(ADDONS_ENV))
+    skipping = set(addons_check().get("skip", [])) if not os.environ.get(ADDONS_ENV) else set()
+    layers = []
+    for sub in sorted(folder.iterdir()) if folder.is_dir() else []:
+        if not sub.is_dir() or not sub.name.isidentifier() or not (sub / MANIFEST).is_file():
+            continue   # (a swap's ".old" folder left behind, and the like)
+        found = read_manifest(sub) or {}
+        entry: dict[str, Any] = {"id": sub.name, "version": str(found.get("version") or ""), "active": False,
+                                 "reason": "", "folder": str(sub), "files": [], "bytes": 0}
+        state["addons"].append(entry)
+        if not usable:
+            entry["reason"] = "Add-ons are only used by the installed app."
+            continue
+        if sub.name in skipping:
+            entry["reason"] = SKIPPED_REASON
+            continue
+        manifest, why = check_addon(sub)
+        if manifest is None:
+            entry["reason"] = why
+        elif str(manifest.get("id") or "") != sub.name:
+            entry["reason"] = "The add-on's folder doesn't match its name."
+        else:
+            info = _pack_info(manifest)
+            entry.update(active=True, files=info["files"], bytes=info["bytes"])
+            layers.append((sub, manifest))
+    aside = data_dir() / ADDONS_FAILED
+    if aside.is_dir() and not os.environ.get(ADDONS_ENV):   # (set aside: said on the Add-ons tab)
+        here = {e["id"] for e in state["addons"]}
+        for sub in sorted(aside.iterdir()):
+            found = read_manifest(sub) if sub.is_dir() and sub.name.isidentifier() and sub.name not in here else None
+            if found:
+                state["addons"].append({"id": sub.name, "version": str(found.get("version") or ""), "active": False,
+                                        "set_aside": True, "reason": SET_ASIDE_REASON, "folder": str(sub),
+                                        "files": [], "bytes": 0})
+    return layers
 
 
 def betas_on() -> bool:
@@ -221,25 +327,25 @@ def _bundled_module(name: str) -> bool:
 
 
 def check_addon(folder: Path) -> tuple[dict[str, Any] | None, str]:
-    """(manifest, "") if the beta add-on in `folder` can be used on this app, else (None, why).
+    """(manifest, "") if the add-on in `folder` can be used on this app, else (None, why).
     Any stable version with the same hooks will do; it may only add files."""
     manifest = read_manifest(folder)
     if manifest is None:
-        return None, "The beta add-on's list of files is missing or damaged."
+        return None, "The add-on's list of files is missing or damaged."
     if manifest.get("format") != ADDON_FORMAT or manifest.get("kind") != "addon":
-        return None, "That isn't a beta add-on this GD Quiet can use."
+        return None, "That isn't an add-on this GD Quiet can use."
     if manifest.get("hooks") != ADDON_HOOKS:
-        return None, "The beta add-on is for another version of GD Quiet's add-on support: update GD Quiet."
+        return None, "This add-on is made for another version of GD Quiet: update GD Quiet, or wait for a new version of the add-on."
     addon_id = str(manifest.get("id") or "")
     if not addon_id.isidentifier() or not str(manifest.get("version") or "") or not str(manifest.get("entry") or "").isidentifier():
-        return None, "The beta add-on's list of files is damaged."
+        return None, "The add-on's list of files is damaged."
     files = manifest.get("files")
     if not isinstance(files, dict) or not files or len(files) > MAX_PACK_FILES:
-        return None, "The beta add-on's list of files is damaged."
+        return None, "The add-on's list of files is damaged."
     ui_bundled = _bundled_ui()
     for rel, info in files.items():
         if not (isinstance(rel, str) and _safe(rel) and isinstance(info, dict)):
-            return None, "The beta add-on's list of files is damaged."
+            return None, "The add-on's list of files is damaged."
         top = rel.split("/")[0]
         if top == "app":
             if not (rel.count("/") == 1 and rel.endswith(".py")) or _bundled_module(rel[4:-3]):
@@ -363,54 +469,128 @@ def guard_key(manifest: dict[str, Any], base: str) -> str:
     return f"{version}@{base}" if manifest.get("kind") == "addon" and version else version
 
 
+def _guarded_folders() -> list[tuple[str, Path]]:
+    """(kind, folder) of every pack the start guard looks after: "patch", "beta", "addon:<id>"."""
+    out = [("patch", patch_dir()), ("beta", pack_dir())]
+    if addons_dir().is_dir():
+        out += [(f"addon:{sub.name}", sub) for sub in sorted(addons_dir().iterdir()) if sub.is_dir()]
+    return out
+
+
 def _present_versions() -> dict[str, str]:
     out = {}
     patch = read_manifest(patch_dir())
     base = str((patch or {}).get("version") or "") or built_version()   # (the stable version it'll run on)
-    for kind, folder in (("patch", patch_dir()), ("beta", pack_dir())):
+    for kind, folder in _guarded_folders():
         found = read_manifest(folder)
         if found and found.get("version"):
             out[kind] = guard_key(found, base)
     return out
 
 
-def _guard_starts() -> None:
-    """At start, before any pack is used: set aside packs GD Quiet didn't start with, twice."""
-    path = data_dir() / STARTING_FILE
+def _read_json(name: str, default: Any) -> Any:
     try:
-        noted = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads((data_dir() / name).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return
-    if not isinstance(noted, dict) or int(noted.get("count") or 0) < MAX_UNFINISHED:
-        return
-    present = _present_versions()
-    failed: dict[str, list[str]] = {}
+        return default
+    return data if isinstance(data, type(default)) else default
+
+
+def _write_json(name: str, data: Any) -> None:
+    path = data_dir() / name
     try:
-        old = json.loads((data_dir() / FAILED_FILE).read_text(encoding="utf-8"))
-        failed = {k: list(v) for k, v in old.items() if isinstance(v, list)} if isinstance(old, dict) else {}
-    except (OSError, ValueError):
-        pass
-    for kind, folder in (("patch", patch_dir()), ("beta", pack_dir())):
-        version = present.get(kind)
-        if not version or noted.get(kind) != version:
-            continue
-        aside = folder.with_name(folder.name + ".failed")
-        shutil.rmtree(aside, ignore_errors=True)
-        try:
-            folder.rename(aside)
-        except OSError:
-            shutil.rmtree(folder, ignore_errors=True)
-        failed.setdefault(kind, [])
-        if version not in failed[kind]:
-            failed[kind] = (failed[kind] + [version])[-20:]
-        layer = state["patch"] if kind == "patch" else state
-        layer["reason"] = (f"GD Quiet didn't finish starting with {'update' if kind == 'patch' else 'beta'} {version.split('@')[0]} "
-                           f"{MAX_UNFINISHED} times in a row, so it was set aside.")
-    try:
-        (data_dir() / FAILED_FILE).write_text(json.dumps(failed), encoding="utf-8")
+        if data:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(data), encoding="utf-8")
+        else:
+            path.unlink(missing_ok=True)
     except OSError:
         pass
-    path.unlink(missing_ok=True)
+
+
+def addons_check() -> dict[str, list[str]]:
+    """The add-on check in progress (see ADDONS_CHECK_FILE), or {}."""
+    data = _read_json(ADDONS_CHECK_FILE, {})
+    suspects = [str(i) for i in data.get("suspects") or [] if isinstance(i, str) and i.isidentifier()]
+    skip = [i for i in (data.get("skip") or []) if i in suspects]
+    return {"suspects": suspects, "skip": skip} if suspects else {}
+
+
+def _set_aside(kind: str, folder: Path, version: str, failed: dict[str, list[str]]) -> None:
+    """Out of use for good (this version, on this stable version), so it isn't used again."""
+    if kind.startswith("addon:"):   # (to addons.failed: the Add-ons tab still says what happened)
+        aside = data_dir() / ADDONS_FAILED / folder.name
+        aside.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        aside = folder.with_name(folder.name + ".failed")
+    shutil.rmtree(aside, ignore_errors=True)
+    try:
+        folder.rename(aside)
+    except OSError:
+        shutil.rmtree(folder, ignore_errors=True)
+    failed.setdefault(kind, [])
+    if version not in failed[kind]:
+        failed[kind] = (failed[kind] + [version])[-20:]
+    if not kind.startswith("addon:"):
+        layer = state["patch"] if kind == "patch" else state
+        what = "update" if kind == "patch" else "beta"
+        layer["reason"] = (f"GD Quiet didn't finish starting with {what} {version.split('@')[0]} "
+                           f"{MAX_UNFINISHED} times in a row, so it was set aside.")
+
+
+def _blame_addon(addon_id: str, failed: dict[str, list[str]]) -> None:
+    kind, folder = f"addon:{addon_id}", addons_dir() / addon_id
+    version = _present_versions().get(kind)
+    if version and folder.is_dir():
+        _set_aside(kind, folder, version, failed)
+
+
+def _guard_starts() -> None:
+    """At start, before any pack is used: GD Quiet didn't finish starting MAX_UNFINISHED times
+    in a row with these packs. An update or beta pack in it is set aside. Add-ons: one alone
+    is set aside; of several, the one at fault is found over the next starts (some left out
+    each time: addons_check), and only it is set aside."""
+    noted = _read_json(STARTING_FILE, {})
+    if int(noted.get("count") or 0) < MAX_UNFINISHED:
+        return
+    present = _present_versions()
+    failed = {k: list(v) for k, v in _read_json(FAILED_FILE, {}).items() if isinstance(v, list)}
+    in_it = [(kind, folder) for kind, folder in _guarded_folders()
+             if present.get(kind) and noted.get(kind) == present.get(kind)]
+    others = [(k, f) for k, f in in_it if not k.startswith("addon:")]
+    loaded = [k[6:] for k, _f in in_it if k.startswith("addon:")]
+    if others:   # (an update or beta pack changes far more than an add-on: it goes first)
+        for kind, folder in others:
+            _set_aside(kind, folder, present[kind], failed)
+    elif loaded:
+        check = addons_check()
+        suspects = [i for i in check.get("suspects", []) if i in loaded] if check else loaded
+        if len(suspects) == 1:
+            _blame_addon(suspects[0], failed)
+            _write_json(ADDONS_CHECK_FILE, {})
+        elif suspects:   # (all of them left out next time, so GD Quiet starts; then halves)
+            _write_json(ADDONS_CHECK_FILE, {"suspects": suspects, "skip": suspects})
+    _write_json(FAILED_FILE, failed)
+    (data_dir() / STARTING_FILE).unlink(missing_ok=True)
+
+
+def _check_after_start() -> None:
+    """A start that worked while an add-on check was going on: the one at fault was left out."""
+    check = addons_check()
+    if not check:
+        return
+    suspects, skip = check["suspects"], check["skip"]
+    if skip != suspects:
+        suspects = skip                       # (the rest were in use, and it worked)
+    if len(suspects) == 1:
+        failed = {k: list(v) for k, v in _read_json(FAILED_FILE, {}).items() if isinstance(v, list)}
+        _blame_addon(suspects[0], failed)    # (not in use this run: it can be moved)
+        _write_json(FAILED_FILE, failed)
+        _write_json(ADDONS_CHECK_FILE, {})
+    elif suspects:
+        _write_json(ADDONS_CHECK_FILE, {"suspects": suspects, "skip": suspects[: len(suspects) // 2]})
+    else:
+        _write_json(ADDONS_CHECK_FILE, {})
 
 
 def _note_start(versions: dict[str, str]) -> None:
@@ -436,6 +616,11 @@ def started_ok() -> None:
         (data_dir() / STARTING_FILE).unlink(missing_ok=True)
     except OSError:
         pass
+    if getattr(sys, "frozen", False) and not os.environ.get(ADDONS_ENV):
+        try:
+            _check_after_start()
+        except Exception:
+            pass
 
 
 def _pack_info(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -494,7 +679,7 @@ def activate() -> bool:
     global _ui_root
     layers: list[tuple[Path, dict[str, Any]]] = []
     state["patch"] = {"active": False, "present": False, "version": "", "base": "", "reason": "", "files": [], "bytes": 0}
-    installed = getattr(sys, "frozen", False) and not os.environ.get(PACK_DIR_ENV) and not os.environ.get(PATCH_DIR_ENV)
+    installed = getattr(sys, "frozen", False) and not any(os.environ.get(e) for e in (PACK_DIR_ENV, PATCH_DIR_ENV, ADDONS_ENV))
     try:
         if installed:
             for next_name, live_name in ((PATCH_NEXT_DIR, "patch"), (NEXT_DIR, "beta")):
@@ -502,6 +687,10 @@ def activate() -> bool:
                     promote_next(next_name=next_name, live_name=live_name)
                 except OSError:
                     pass   # (each layer says so below)
+            try:
+                _addons_upkeep()
+            except Exception:
+                pass
             try:
                 _guard_starts()
             except Exception:
@@ -516,19 +705,24 @@ def activate() -> bool:
             layers.append(got)
         base = state["patch"]["version"] if got else built
         state["running_base"] = base
-        if not os.environ.get(PACK_DIR_ENV) and not os.environ.get(PATCH_DIR_ENV):
+        if not any(os.environ.get(e) for e in (PACK_DIR_ENV, PATCH_DIR_ENV, ADDONS_ENV)):
             sync_version_file(base)
         beta = _activate_beta(base)
         if beta:
             layers.append(beta)
+        try:
+            layers += _activate_addons(base)
+        except Exception as exc:
+            state["reason"] = f"The add-ons couldn't be used: {exc}"
         return bool(beta)
     except Exception as exc:   # never stop GD Quiet starting
         state["reason"] = f"The beta pack couldn't be used: {exc}"
         return False
     finally:
         if layers and installed:
-            _note_start({("patch" if m.get("kind") == "patch" else "beta"): guard_key(m, str(state.get("running_base") or ""))
-                         for _f, m in layers})
+            base_now = str(state.get("running_base") or "")
+            _note_start({("patch" if m.get("kind") == "patch" else f"addon:{m.get('id')}" if f.parent == addons_dir() else "beta"):
+                         guard_key(m, base_now) for f, m in layers})
         if layers:
             try:
                 ui = _build_ui(layers)
@@ -558,14 +752,12 @@ def _activate_beta(base: str) -> tuple[Path, dict[str, Any]] | None:
         return None
     kind = found.get("kind", "beta")
     state["kind"] = kind
-    if kind == "addon":
-        manifest, why = check_addon(folder)
-        if manifest is None:
-            state["reason"] = why
-            return None
-        state.update(_pack_info(manifest))
-        state.update(id=str(manifest.get("id") or ""), folder=str(folder), base=base)
-        return folder, manifest
+    if kind == "addon":   # (the one beta add-on from before add-ons were each their own: replaced by them)
+        state["reason"] = "Beta add-ons are now separate add-ons, on the Add-ons tab."
+        if not os.environ.get(PACK_DIR_ENV):
+            shutil.rmtree(folder, ignore_errors=True)
+            state["present"] = False
+        return None
     if kind != "beta":
         state["reason"] = "That isn't a beta pack."
         return None

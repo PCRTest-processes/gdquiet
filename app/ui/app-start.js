@@ -19,7 +19,7 @@ window.addEventListener("pywebviewready", async () => {
   practiceBind();
   goalsBind();
   devBind();
-  betasBind();
+  adBind();
   navBind();
   balanceBind();
   dappBind();

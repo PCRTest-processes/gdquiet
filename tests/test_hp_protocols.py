@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "addons" / "beta" / "app"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "addons" / "headphones" / "app"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _isolation  # noqa: E402,F401

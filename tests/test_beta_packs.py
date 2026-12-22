@@ -1,7 +1,6 @@
-"""Packs laid over the installed app when it starts (beta_overlay.py): the beta add-on (kind
-"addon", app/addons.py: made once from addons/<id>, used on every stable version), the
-older beta packs (one stable version each), found and downloaded with the update check
-(beta_packs.py, app_betas.py), and Settings > Beta updates."""
+"""Packs laid over the installed app when it starts (beta_overlay.py): the older beta packs
+(one stable version each) and what the add-ons and update packs share with them (finding,
+downloading and checking: beta_packs.py). Add-ons themselves: test_addons_tab.py."""
 
 from __future__ import annotations
 
@@ -342,7 +341,7 @@ class BuildTests(unittest.TestCase):
 
         def git(*args):
             if args[0] == "diff":
-                return "M\tapp/rules.py\nA\tapp/ui/app-betas.js\nD\tapp/ui/old.js\nD\tapp/gone.py\nM\tapp/launcher.py\nM\tapp/requirements.txt\n"
+                return "M\tapp/rules.py\nA\tapp/ui/app-addons.js\nD\tapp/ui/old.js\nD\tapp/gone.py\nM\tapp/launcher.py\nM\tapp/requirements.txt\n"
             return req   # (the same requirements: no libraries)
 
         out = Path(tempfile.mkdtemp()) / "out"
@@ -350,7 +349,7 @@ class BuildTests(unittest.TestCase):
             zip_path = self.rt.beta_pack("9.0.0-beta.1", "v8.9.0", out)
         self.assertEqual(zip_path.name, "GDQuiet-Beta-8.9.0.zip")
         manifest = json.loads((out / "pack" / "beta.json").read_text(encoding="utf-8"))
-        self.assertEqual(sorted(manifest["files"]), ["app/rules.py", "app/updater.py", "ui/app-betas.js"])
+        self.assertEqual(sorted(manifest["files"]), ["app/rules.py", "app/updater.py", "ui/app-addons.js"])
         self.assertEqual(manifest["removed_ui"], ["ui/old.js"])
         self.assertEqual(manifest["base"], "8.9.0")
         # What the build makes, the app takes.
@@ -394,224 +393,23 @@ class BuildTests(unittest.TestCase):
     def test_the_workflow_bakes_the_loaders_version(self) -> None:
         wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn("release_tools.py bake-version", wf)
-        self.assertIn("GDQUIET_BETA_DIR", wf)
+        self.assertIn("GDQUIET_ADDONS_DIR", wf)
         # (Not that BUILD_VERSION is blank: the release build writes it in before the tests run.)
 
-    def test_the_workflow_makes_the_beta_add_on_from_its_own_tag(self) -> None:
+    def test_the_workflow_makes_each_add_on_from_its_own_tag(self) -> None:
         wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        self.assertIn("if: ${{ !endsWith(github.ref_name, '-beta') }}", wf)         # the app: not for v1.0.0-beta
-        self.assertIn("if: endsWith(github.ref_name, '-beta')", wf)                 # the add-on: only for it
+        self.assertIn("if: ${{ !contains(github.ref_name, '-') || contains(github.ref_name, '-beta.') }}", wf)   # the app
+        self.assertIn("if: contains(github.ref_name, '-') && !contains(github.ref_name, '-beta')", wf)        # an add-on: v1.0.0-lights
+        self.assertIn('ID="${TAG#*-}"', wf)
         self.assertIn("release_tools.py addon-pack", wf)
+        self.assertIn("release_tools.py addon-notes", wf)
+        self.assertIn("cat out/marker.txt", wf)                                       # (the Add-ons tab reads it)
         self.assertLess(wf.index("Test it on the newest stable app"), wf.index("addon-release:"))
-        self.assertIn("Check the newest beta add-on still loads on this app", wf)   # every stable build
+        self.assertIn("Check the newest add-ons still load on this app", wf)        # every stable build
         self.assertNotIn("beta-pack", wf)                                            # (no per-stable beta packs)
 
 
-def addon_release(version: str, date: str = "2026-12-22") -> dict:
-    name = f"GDQuiet-Addon-beta-{version}.zip"
-    return {"tag_name": f"v{version}-beta", "prerelease": True, "published_at": f"{date}T00:00:00Z",
-            "body": "### What's New\n\n- Headphones: better\n\n---\n",
-            "assets": [{"name": name, "size": 200_000, "digest": "sha256:" + "a" * 64,
-                        "browser_download_url": beta_packs.DOWNLOAD_PREFIX + f"v{version}-beta/{name}"}]}
-
-
-class AppTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.w, self.app, self.done = make_app(dict(config.DEFAULT_CONFIG))
-        self.addCleanup(self.done)
-
-    def test_the_tab_data(self) -> None:
-        self.app._beta_releases = [addon_release("1.0.1"), addon_release("1.0.0", "2026-12-21"),
-                                   {"tag_name": "v8.9.0", "prerelease": False, "assets": []},
-                                   {"tag_name": "v8.5.0-beta.7", "prerelease": True, "assets": [
-                                       {"name": "GDQuiet-Beta-8.4.4.zip", "size": 1, "digest": "sha256:" + "b" * 64,
-                                        "browser_download_url": beta_packs.DOWNLOAD_PREFIX + "x"}]}]
-        self.app._beta_releases_at = 10 ** 9
-        with patch.object(beta_packs, "staged", return_value=None):
-            d = self.app.get_beta_updates()
-        self.assertEqual(d["mode"], "stable")
-        self.assertEqual([r["version"] for r in d["releases"]], ["1.0.1", "1.0.0"])   # the add-on's only
-        self.assertEqual((d["releases"][0]["pack_size"], d["releases"][0]["notes"]), (200_000, ["Headphones: better"]))
-        for key in ("pack", "ready", "busy", "error", "loading", "running", "on"):
-            self.assertIn(key, d)
-
-    def test_the_newest_add_on_is_downloaded_for_the_next_start(self) -> None:
-        with patch.object(self.app, "_beta_release_list", return_value=[addon_release("1.0.0"), addon_release("1.0.2"), addon_release("1.0.1")]), \
-                patch.object(self.app, "_installed_addon", return_value="1.0.1"), \
-                patch.object(self.app, "_stage_addon", return_value=True) as stage:
-            self.app._addon_update()
-        self.assertEqual(stage.call_args.args[0]["version"], "1.0.2")
-
-    def test_not_again_when_it_has_that_one(self) -> None:
-        for have in ("1.0.2", "1.0.3"):
-            with patch.object(self.app, "_beta_release_list", return_value=[addon_release("1.0.2")]), \
-                    patch.object(self.app, "_installed_addon", return_value=have), \
-                    patch.object(self.app, "_stage_addon") as stage:
-                self.app._addon_update()
-            stage.assert_not_called()
-
-    def test_with_betas_on_the_app_still_follows_stable_and_gets_the_add_on(self) -> None:
-        import app_updates
-        from updater import UpdateInfo
-
-        self.app.cfg["beta_updates"] = True
-        self.app._is_beta_build = False
-        info = UpdateInfo(current_version="8.9.0", latest_version="8.9.0", tag_name="v8.9.0", update_available=False,
-                          download_url="", release_url="", asset_name="", size_bytes=0, sha256="", release_notes="")
-        with patch.object(app_updates, "check_for_update", return_value=info) as check, \
-                patch.object(self.app, "_refresh_latest_stable_locked"), \
-                patch.object(self.app, "_stable_patch_for") as patch_for, \
-                patch.object(self.app, "_addon_update") as addon:
-            self.app._check_updates_sync(silent=True)
-        self.assertFalse(check.call_args.kwargs["include_prereleases"])
-        patch_for.assert_called_once()
-        addon.assert_called_once()
-        self.app.cfg["beta_updates"] = False
-        with patch.object(app_updates, "check_for_update", return_value=info), \
-                patch.object(self.app, "_refresh_latest_stable_locked"), patch.object(self.app, "_stable_patch_for"), \
-                patch.object(self.app, "_addon_update") as addon:
-            self.app._check_updates_sync(silent=True)
-        addon.assert_not_called()
-
-    def test_past_the_newest_100_releases_it_looks_further_back(self) -> None:
-        with patch.object(self.app, "_beta_release_list", return_value=[{"tag_name": f"v8.{i}.0", "assets": []} for i in range(5)]), \
-                patch.object(self.app, "_installed_addon", return_value=""), \
-                patch.object(self.app, "_older_release_pages", return_value=[addon_release("1.0.0")]) as older, \
-                patch.object(self.app, "_stage_addon", return_value=True) as stage:
-            self.app._addon_update()
-        older.assert_called_once()
-        self.assertEqual(stage.call_args.args[0]["version"], "1.0.0")
-
-    def test_one_that_cant_be_used_here_falls_back_to_the_next(self) -> None:
-        tried = []
-
-        def stage(addon, quiet=False):
-            tried.append(addon["version"])
-            return addon["version"] != "1.1.0" and True or False   # 1.1.0: made for newer hooks
-
-        with patch.object(self.app, "_beta_release_list", return_value=[addon_release("1.1.0"), addon_release("1.0.0")]), \
-                patch.object(self.app, "_installed_addon", return_value=""), \
-                patch.object(self.app, "_stage_addon", side_effect=stage):
-            self.app._addon_update()
-        self.assertEqual(tried, ["1.1.0", "1.0.0"])
-        # Turned down after downloading: not downloaded again this run.
-        with patch.object(beta_packs, "staged", return_value=None), \
-                patch.object(beta_packs, "download"), \
-                patch.object(beta_packs, "stage", side_effect=beta_packs.PackError("update GD Quiet")):
-            self.assertFalse(self.app._stage_addon(beta_packs.addon_asset(addon_release("1.1.0"))))
-        self.assertEqual([a["version"] for a in self.app._addon_candidates([addon_release("1.1.0"), addon_release("1.0.0")])], ["1.0.0"])
-        with patch.object(beta_packs, "staged", return_value=None), \
-                patch.object(beta_packs, "download", side_effect=beta_packs.PackError("offline")):
-            self.assertIsNone(self.app._stage_addon(beta_packs.addon_asset(addon_release("1.0.0"))))   # (later)
-        self.assertNotIn("1.0.0", self.app._addon_refused)
-
-    def test_set_aside_on_one_stable_version_is_tried_again_on_the_next(self) -> None:
-        with patch("app_betas._failed", return_value={"1.0.0@8.4.6"}), \
-                patch.object(beta_overlay, "running_version", return_value="8.4.6"):
-            self.assertEqual(self.app._addon_candidates([addon_release("1.0.0")]), [])
-        with patch("app_betas._failed", return_value={"1.0.0@8.4.6"}), \
-                patch.object(beta_overlay, "running_version", return_value="8.4.7"):
-            self.assertEqual(len(self.app._addon_candidates([addon_release("1.0.0")])), 1)
-        self.assertEqual(beta_overlay.guard_key({"kind": "addon", "version": "1.0.0"}, "8.4.6"), "1.0.0@8.4.6")
-        self.assertEqual(beta_overlay.guard_key({"kind": "patch", "version": "8.4.6"}, "8.4.5"), "8.4.6")
-
-    def test_a_failed_download_says_why(self) -> None:
-        with patch.object(beta_packs, "staged", return_value=None), \
-                patch.object(beta_packs, "download", side_effect=beta_packs.PackError("The beta pack didn't match GitHub's checksum, so it wasn't used.")):
-            self.assertFalse(self.app._stage_addon(beta_packs.addon_asset(addon_release("1.0.0"))))
-        self.assertIn("checksum", self.app._pack_error)
-
-    def test_the_release_list_asks_for_todays_links(self) -> None:
-        # The helper gives links in an older form unless asked (links=2): the pack's
-        # address check turned those down, so no beta pack was ever found (8.2.9).
-        import app_betas
-
-        seen = []
-        with patch.object(app_betas.online_api, "enabled", return_value=True), \
-                patch.object(app_betas.online_api, "get_json", side_effect=lambda url, ua: seen.append(url) or [{"tag_name": "v1"}]):
-            self.assertEqual(app_betas.fetch_release_list(), [{"tag_name": "v1"}])
-        self.assertIn("links=2", seen[0])
-
-    def test_page_api(self) -> None:
-        from web_api import WebApi
-
-        api = WebApi(self.app)
-        self.assertIn("releases", api.get_beta_updates())
-        self.assertIsInstance(api.restart_for_beta_pack(), dict)
-
-
-class AddonPackTests(unittest.TestCase):
-    """A beta add-on (kind "addon"): used on any stable version; it may only add files."""
-
-    def setUp(self) -> None:
-        self.tmp = Path(tempfile.mkdtemp())
-        self.pack = self.tmp / "beta"
-        self.env = patch.dict(os.environ, {beta_overlay.PACK_DIR_ENV: str(self.pack),
-                                           "LOCALAPPDATA": str(self.tmp / "local")})
-        self.env.start()
-        self.addCleanup(self.env.stop)
-
-    def addon(self, files: dict[str, bytes], **extra) -> None:
-        make_pack(self.pack, files, version="1.0.0", base="", **{
-            "format": 2, "kind": "addon", "hooks": beta_overlay.ADDON_HOOKS, "id": "thing", "entry": "bpk_thing_addon", **extra})
-
-    def test_used_on_any_stable_version(self) -> None:
-        self.addon({"app/bpk_thing_addon.py": b"X = 1\n", "ui/addons/thing/thing.js": b"//"})
-        for built in ("8.4.6", "9.3.1"):
-            with Fresh(), patch.object(beta_overlay, "BUILD_VERSION", built):
-                self.assertTrue(beta_overlay.activate())
-                self.assertEqual((beta_overlay.state["kind"], beta_overlay.state["id"]), ("addon", "thing"))
-                self.assertEqual(importlib.import_module("bpk_thing_addon").X, 1)
-
-    def test_it_never_replaces_a_part_of_the_app(self) -> None:
-        for files in ({"app/web_ui.py": b""}, {"ui/index.html": b""}, {"ui/addons/other/x.js": b""}, {"tests/x.py": b""}):
-            shutil.rmtree(self.pack, ignore_errors=True)
-            self.addon(files)
-            with Fresh():
-                self.assertFalse(beta_overlay.activate(), files)
-                self.assertTrue(beta_overlay.state["reason"])
-
-    def test_other_hooks_wait_for_an_update(self) -> None:
-        self.addon({"app/bpk_thing_addon.py": b""}, hooks=beta_overlay.ADDON_HOOKS + 1)
-        with Fresh():
-            self.assertFalse(beta_overlay.activate())
-            self.assertIn("update GD Quiet", beta_overlay.state["reason"])
-
-    def test_the_hooks_version_is_the_same_on_both_sides(self) -> None:
-        import addons
-
-        self.assertEqual(addons.HOOKS, beta_overlay.ADDON_HOOKS)
-        self.assertEqual(addons.FORMAT, beta_overlay.ADDON_FORMAT)
-
-    def test_the_build_makes_one_from_addons_folder(self) -> None:
-        import release_tools
-
-        out = self.tmp / "out"
-        zip_path = release_tools.addon_pack(ROOT / "addons" / "beta", json.loads(
-            (ROOT / "addons" / "beta" / "addon.json").read_text(encoding="utf-8"))["version"], out)
-        self.assertTrue(zip_path.name.startswith("GDQuiet-Addon-beta-"))
-        real = beta_overlay._bundled_module
-        # (Other tests here import the add-on from source: a stable app never has its modules.)
-        with patch.object(beta_overlay, "_bundled_module", side_effect=lambda name: not name.startswith(("hp_", "lab_", "beta_addon")) and real(name)):
-            manifest, why = beta_overlay.check_addon(out / "pack")
-        self.assertEqual(why, "")
-        self.assertTrue(all(rel.startswith(("app/hp_", "app/lab_", "app/beta_addon", "ui/addons/beta/")) for rel in manifest["files"]))
-        source = json.loads((ROOT / "addons" / "beta" / "addon.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["tabs"], source["tabs"])                     # (its tabs: they used to be left out)
-        self.assertEqual(manifest["js"], source["js"])
-        found = beta_packs.addon_asset({"assets": [{"name": zip_path.name, "digest": "sha256:" + "c" * 64, "size": 5,
-                                                    "browser_download_url": beta_packs.DOWNLOAD_PREFIX + "v1.0.0-beta/" + zip_path.name}]})
-        self.assertEqual((found["id"], found["version"]), ("beta", manifest["version"]))
-
-
 class PageTests(unittest.TestCase):
-    def test_the_sub_tab(self) -> None:
-        html = (ROOT / "app" / "ui" / "index.html").read_text(encoding="utf-8")
-        self.assertIn('data-page="betas" id="nav-betas"', html)
-        self.assertIn('id="view-betas"', html)
-        nav = (ROOT / "app" / "ui" / "app-nav.js").read_text(encoding="utf-8")
-        self.assertIn('"betas"', nav[nav.index("settings:"):].split("\n")[0])
-
     def test_the_app_starts_with_the_loader(self) -> None:
         text = (ROOT / "app" / "gdquiet.py").read_text(encoding="utf-8")
         first_app_import = text.index("import single_instance")
@@ -640,44 +438,6 @@ def make(folder: Path, files: dict[str, bytes], version: str, base: str, kind: s
         listed[rel] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
     (folder / "beta.json").write_text(json.dumps({"format": 1, "kind": kind, "version": version, "base": base,
                                                   "files": listed}), encoding="utf-8")
-
-
-class BackToStableTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.w, self.app, self.done = make_app(dict(config.DEFAULT_CONFIG, beta_updates=True))
-        self.addCleanup(self.done)
-
-    def test_on_a_pack_it_restarts_with_beta_updates_off(self) -> None:
-        import app_betas
-        import beta_overlay
-
-        with patch.dict(beta_overlay.state, {"active": True}), \
-                patch.object(app_betas, "launcher_path", return_value=Path("GDQuiet.exe")), \
-                patch.object(app_betas, "restart_through_launcher") as restart, \
-                patch.object(self.app, "_exit_for_update"):
-            self.app.beta_back_to_stable()
-        self.assertFalse(self.app.cfg["beta_updates"])
-        restart.assert_called_once()
-        self.assertEqual(restart.call_args.kwargs.get("target_tag", ""), "")
-
-    def test_on_a_whole_beta_it_installs_stable(self) -> None:
-        import beta_overlay
-
-        self.app._is_beta_build = True
-        with patch.dict(beta_overlay.state, {"active": False}), \
-                patch.object(self.app, "downgrade_to_stable", return_value={}) as down:
-            self.app.beta_back_to_stable()
-        down.assert_called_once()
-        self.assertFalse(self.app.cfg["beta_updates"])
-
-    def test_on_stable_it_just_turns_betas_off(self) -> None:
-        import beta_overlay
-
-        self.app._is_beta_build = False
-        with patch.dict(beta_overlay.state, {"active": False}):
-            self.app.beta_back_to_stable()
-        self.assertFalse(self.app.cfg["beta_updates"])
-        self.assertEqual(self.app._footer_message, "Beta updates are off.")
 
 
 class StartGuardTests(unittest.TestCase):

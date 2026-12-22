@@ -28,7 +28,8 @@ GROUPS = {
     "apps": ["mixer"],
     "detection": ["capture", "memory"],
     "levels": ["startpos", "practice", "goals", "platformer"],
-    "settings": ["recording", "backup", "report", "betas", "dev", "owner"],
+    "addons": [],   # (each installed add-on's tab, put there by app-addons.js)
+    "settings": ["recording", "backup", "report", "dev", "owner"],
 }
 
 
@@ -57,7 +58,7 @@ class SubTabTests(unittest.TestCase):
         grouped = re.findall(r'^        <button type="button" data-page="(\w+)"', NAV, re.M)
         tops = [p for p in top if not any(p in kids for kids in GROUPS.values())] + grouped
         self.assertEqual(sorted(tops), sorted(["overview", "apps", "deafen", "levels", "heart", "tracker", "rules",
-                                               "processing", "obs", "settings"]))
+                                               "processing", "obs", "addons", "settings"]))
         self.assertIn('id="nav-detection" data-open-group="detection"', NAV)   # (Detection: no page of its own)
 
     def test_settings_parts_moved_to_their_own_pages(self) -> None:

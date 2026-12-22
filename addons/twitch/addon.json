@@ -1,0 +1,23 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "twitch",
+ "name": "Twitch chat",
+ "description": "Viewers type !level, !best or !attempts and GD Quiet answers in your chat, as you.",
+ "version": "1.0.0",
+ "entry": "lab_twitch",
+ "tab": {
+  "page": "twitch",
+  "label": "Twitch chat",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.5 2h11v7.5l-3 3h-3L5 15v-2.5H2.5z\"/><path d=\"M7 5v3M10 5v3\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [],
+ "js": [
+  "twitch.js"
+ ],
+ "notes": [
+  "Now its own add-on: install it from the Add-ons tab"
+ ]
+}

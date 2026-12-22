@@ -1431,11 +1431,10 @@ class GDQuietTests(unittest.TestCase):
                 st = api.add_level("   ")
                 self.assertEqual(st["footer_message"], "Type a level name first.")
 
-                # The beta channel is open again.
-                with patch.object(app, "_check_updates_sync"):
-                    st = api.set_setting("beta_updates", True)
-                self.assertTrue(st["cfg"]["beta_updates"])
-                self.assertIn("Beta updates are on", st["beta_updates_notice"])
+                # Beta updates became add-ons (the Add-ons tab): the page can't turn it on.
+                st = api.set_setting("beta_updates", True)
+                self.assertFalse(st["cfg"]["beta_updates"])
+                self.assertNotIn("beta_updates_notice", st)
             finally:
                 app._cleanup_sync()
 
@@ -2587,7 +2586,7 @@ class GDQuietTests(unittest.TestCase):
             finally:
                 app._cleanup_sync()
 
-    def test_web_ui_keeps_beta_updates_and_memory_reading_needs_the_warning_accepted(self) -> None:
+    def test_web_ui_moves_beta_updates_to_add_ons_and_memory_reading_needs_the_warning_accepted(self) -> None:
         import web_ui
 
         cfg = dict(BASE_CONFIG)
@@ -2603,8 +2602,11 @@ class GDQuietTests(unittest.TestCase):
         ):
             app = web_ui.GDQuietWebApp()
             try:
-                self.assertTrue(app.cfg["beta_updates"])   # no longer forced off
-                self.assertFalse(save.called)
+                # Beta updates (one beta add-on) became add-ons: whoever had it on gets Headphones.
+                self.assertFalse(app.cfg["beta_updates"])
+                self.assertEqual(app.cfg["addons_wanted"], ["headphones"])
+                self.assertTrue(app.cfg["addons_moved"])
+                self.assertTrue(save.called)
                 api = web_ui.WebApi(app)
                 # Works in stable builds too, but only after the warning is accepted.
                 app._is_beta_build = False

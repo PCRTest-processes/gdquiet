@@ -227,7 +227,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertIn('"settings"', self.run_cmd("paths")["out"])
         self.assertEqual(self.run_cmd("theme light")["out"], "theme = 'light'")
         self.assertIn("ms)", self.run_cmd("time version")["out"])
-        self.assertIn("No beta add-on", self.run_cmd("addon get_headphones")["out"])
+        self.assertIn("No add-on called headphones", self.run_cmd("addon headphones get_headphones")["out"])
         for name in ("account", "remote", "discord", "goals", "snapshots", "audio"):
             self.assertTrue(self.run_cmd(name)["ok"], name)
 
@@ -236,7 +236,7 @@ class ConsoleTests(unittest.TestCase):
         for line in ("js 1+1", "api get_state", "restart", "py 1", "time py 1", "time api get_state"):
             self.assertIn("admin key file", self.run_cmd(line)["out"], line)          # (time can't run one for you)
         (self.home / ".gdquiet-admin-key").write_text("k" * 40, encoding="utf-8")
-        self.assertIn('"releases"', self.run_cmd("api get_beta_updates")["out"])          # any page method, like the page
+        self.assertIn('"addons"', self.run_cmd("api get_addon_store")["out"])          # any page method, like the page
         self.assertIn("No page method", self.run_cmd("api _secret")["out"])
         self.assertIn("Type the command itself", self.run_cmd("api owner_console \"help\"")["out"])   # (never hangs)
         self.assertIn("window isn't open", self.run_cmd("js 1+1")["out"])

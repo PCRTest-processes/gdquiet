@@ -1,22 +1,26 @@
-"""Release GD Quiet: the stable version, the beta add-on, or both.
+"""Release GD Quiet: the stable version, add-ons, or both.
 
-  python scripts/release.py stable 8.4.6               the stable version (from main)
-  python scripts/release.py addon 1.0.0                the beta add-on (tagged v1.0.0-beta)
-  python scripts/release.py stable 8.4.6 addon 1.0.1   both: the stable version first
+  python scripts/release.py stable 8.4.8                     the stable version (from main)
+  python scripts/release.py addon lights 1.0.1               an add-on (tagged v1.0.1-lights)
+  python scripts/release.py addon lights 1.0.1 addon mic 1.0.2   several add-ons
+  python scripts/release.py addon all                        every add-on whose version isn't released yet
+  python scripts/release.py stable 8.4.8 addon all           both: the stable version first
   (add --dry-run to stop after the checks and the tests)
 
-The beta add-on (addons/<id>, app/addons.py) works on every stable version, so a stable
-release goes out on its own: the add-on is only released when the beta feature changes.
+Each add-on (addons/<id>, app/addons.py) is its own release and works on every stable
+version with the same hooks, so a stable release goes out on its own: an add-on is only
+released when it changes (its addon.json version bumped).
 
-1. Checks the versions: no "-" in them (an add-on's tag gets "-beta" here), the middle and
-   last numbers stay under 10, the stable one is what app/updater.py says and the add-on's
-   what its addon.json says, neither tag exists yet, and the working tree is clean.
+1. Checks the versions: the middle and last numbers stay under 10, the stable one is what
+   app/updater.py says and each add-on's what its addon.json says, no tag exists yet, and
+   the working tree is clean.
 2. Runs the tests the way the release build does (the version written in first, from a
    copy of the committed files).
-3. Tags and pushes (main too) and waits for each build: the stable version first, so a new
-   add-on is tested on it.
+3. Tags and pushes (main too) and waits for the builds: the stable version first, so new
+   add-ons are tested on it. Add-on tags are pushed one at a time (GitHub starts no build
+   for a push of more than three tags).
 4. Checks what came out: the stable version's files (the Setup the same as the permanent
-   one), its update packs and GD Quiet's helper saying it's the latest; the add-on's zip.
+   one), its update packs and GD Quiet's helper saying it's the latest; each add-on's zip.
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REPO = "PCRTest-processes/gdquiet"
 HELPER = "https://gdquiet-api.plugtopower.com"
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 BUILD_WAIT_S = 45 * 60
 
 
@@ -77,30 +82,51 @@ def app_version() -> str:
     return match.group(1) if match else ""
 
 
-def addon_dir() -> Path:
-    found = [d for d in sorted((ROOT / "addons").glob("*")) if (d / "addon.json").is_file()]
-    if len(found) != 1:
-        raise ReleaseError(f"Expected exactly one beta add-on in addons/, found {len(found)}")
-    return found[0]
+def addon_ids() -> list[str]:
+    """The add-ons in addons/ (each a folder named its id, with an addon.json)."""
+    return [d.name for d in sorted((ROOT / "addons").glob("*")) if (d / "addon.json").is_file() and ID_RE.match(d.name)]
 
 
-def addon_version() -> str:
-    folder = addon_dir()
-    text = run("git", "show", f"HEAD:addons/{folder.name}/addon.json")
+def addon_version(addon_id: str) -> str:
+    """Its version as committed (what the release build packs)."""
+    try:
+        text = run("git", "show", f"HEAD:addons/{addon_id}/addon.json")
+    except ReleaseError:
+        raise ReleaseError(f"There's no add-on called {addon_id!r} in addons/ (committed)")
     return str(json.loads(text).get("version") or "")
 
 
-def check_repo(stable: str | None, addon: str | None) -> None:
+def addon_tag(addon_id: str, version: str) -> str:
+    return f"v{version}-{addon_id}"
+
+
+def tag_exists(tag: str, remote_tags: str) -> bool:
+    return bool(run("git", "tag", "-l", tag).strip()) or f"refs/tags/{tag}\n" in remote_tags + "\n"
+
+
+def check_repo(stable: str | None, addons: list[tuple[str, str]]) -> None:
     if run("git", "status", "--porcelain").strip():
         raise ReleaseError("The working tree has changes: commit them first")
     if stable and app_version() != stable:
         raise ReleaseError(f"app/updater.py says {app_version()!r}, not {stable!r}: commit the version and notes first")
-    if addon and addon_version() != addon:
-        raise ReleaseError(f"The add-on's addon.json says {addon_version()!r}, not {addon!r}: commit it first")
+    for addon_id, version in addons:
+        if addon_version(addon_id) != version:
+            raise ReleaseError(f"addons/{addon_id}/addon.json says {addon_version(addon_id)!r}, not {version!r}: commit it first")
     remote_tags = run("git", "ls-remote", "--tags", "origin")
-    for tag in ([f"v{stable}"] if stable else []) + ([f"v{addon}-beta"] if addon else []):
-        if run("git", "tag", "-l", tag).strip() or f"refs/tags/{tag}\n" in remote_tags + "\n":
+    for tag in ([f"v{stable}"] if stable else []) + [addon_tag(i, v) for i, v in addons]:
+        if tag_exists(tag, remote_tags):
             raise ReleaseError(f"The tag {tag} already exists")
+
+
+def unreleased_addons() -> list[tuple[str, str]]:
+    """`addon all`: every add-on whose committed version has no tag yet."""
+    remote_tags = run("git", "ls-remote", "--tags", "origin")
+    out = []
+    for addon_id in addon_ids():
+        version = addon_version(addon_id)
+        if not tag_exists(addon_tag(addon_id, version), remote_tags):
+            out.append((addon_id, version))
+    return out
 
 
 # ---- tests, the way the release build runs them ----
@@ -127,8 +153,8 @@ def run_tests(version: str) -> None:
 
 # ---- tagging and waiting ----
 
-def push_tag(tag: str) -> None:
-    run("git", "tag", "-a", tag, "-m", f"GD Quiet {tag[1:]}", "HEAD")
+def push_tag(tag: str, name: str = "") -> None:
+    run("git", "tag", "-a", tag, "-m", f"GD Quiet {name or tag[1:]}", "HEAD")
     run("git", "push", "-q", "origin", "main", tag)
     say(f"  pushed {tag}")
 
@@ -142,7 +168,7 @@ def wait_build(tag: str) -> None:
     run_id = ""
     sha = run("git", "rev-list", "-n", "1", tag).strip()
     while time.monotonic() < deadline:
-        runs = json.loads(run("gh", "run", "list", "--repo", REPO, "--workflow", "Build and Release", "--limit", "10",
+        runs = json.loads(run("gh", "run", "list", "--repo", REPO, "--workflow", "Build and Release", "--limit", "30",
                               "--json", "databaseId,headBranch,headSha,status,conclusion"))
         mine = [r for r in runs if r.get("headBranch") == tag and r.get("headSha") == sha]
         if mine:
@@ -179,37 +205,50 @@ def check_stable(stable: str) -> list[str]:
     return notes
 
 
-def check_addon(addon: str) -> list[str]:
-    name = f"GDQuiet-Addon-{addon_dir().name}-{addon}.zip"
-    got = assets(f"v{addon}-beta")
+def check_addon(addon_id: str, version: str) -> list[str]:
+    tag, name = addon_tag(addon_id, version), f"GDQuiet-Addon-{addon_id}-{version}.zip"
+    got = assets(tag)
     if name not in got:
-        raise ReleaseError(f"v{addon}-beta has no {name}")
-    return [f"v{addon}-beta: beta add-on {name} ({got[name]['size'] // 1024} KB)"]
+        raise ReleaseError(f"{tag} has no {name}")
+    return [f"{tag}: add-on {name} ({got[name]['size'] // 1024} KB)"]
 
 
-def parse_args(argv: list[str]) -> tuple[str | None, str | None, bool]:
+def parse_args(argv: list[str]) -> tuple[str | None, list[tuple[str, str]], bool]:
+    """(stable version or None, [(add-on id, version)], dry run)."""
     args = [a for a in argv if not a.startswith("--")]
-    stable = addon = None
-    if len(args) not in (2, 4) or len(args) % 2:
-        raise ReleaseError(__doc__ or "")
-    for what, version in zip(args[0::2], args[1::2]):
-        version = version.lstrip("vV").removesuffix("-beta")
-        if what == "stable" and stable is None:
-            stable = version
-        elif what == "addon" and addon is None:
-            addon = version
+    stable: str | None = None
+    addons: list[tuple[str, str]] = []
+    i = 0
+    while i < len(args):
+        what = args[i]
+        if what == "stable" and stable is None and i + 1 < len(args):
+            stable = args[i + 1].lstrip("vV")
+            i += 2
+        elif what == "addon" and i + 1 < len(args) and args[i + 1] == "all":
+            addons += [a for a in unreleased_addons() if a not in addons]
+            i += 2
+        elif what == "addon" and i + 2 < len(args) and ID_RE.match(args[i + 1]):
+            addon_id = args[i + 1]
+            if any(a == addon_id for a, _ in addons):
+                raise ReleaseError(f"The {addon_id} add-on is named twice")
+            addons.append((addon_id, args[i + 2].lstrip("vV")))
+            i += 3
         else:
             raise ReleaseError(__doc__ or "")
-    return stable, addon, "--dry-run" in argv
+    if stable is None and not addons:
+        raise ReleaseError("Every add-on's version is already released" if "all" in args else (__doc__ or ""))
+    return stable, addons, "--dry-run" in argv
 
 
 def main(argv: list[str]) -> int:
     try:
-        stable, addon, dry = parse_args(argv)
-        say("Checking " + " and ".join(filter(None, [stable and f"stable {stable}", addon and f"beta add-on {addon}"])) + "...")
-        for version in filter(None, (stable, addon)):
+        stable, addons, dry = parse_args(argv)
+        say("Checking " + " and ".join(filter(None, [stable and f"stable {stable}"] + [f"add-on {i} {v}" for i, v in addons])) + "...")
+        for version in [stable] if stable else []:
             check_version(version)
-        check_repo(stable, addon)
+        for _id, version in addons:
+            check_version(version)
+        check_repo(stable, addons)
         say("Running the tests the way the release build does...")
         run_tests(stable or app_version())
         if dry:
@@ -219,12 +258,17 @@ def main(argv: list[str]) -> int:
             say("Releasing the stable version...")
             push_tag(f"v{stable}")
             wait_build(f"v{stable}")
-        if addon:
-            say("Releasing the beta add-on (tested on the newest stable)...")
-            push_tag(f"v{addon}-beta")
-            wait_build(f"v{addon}-beta")
+        if addons:
+            say("Releasing the add-ons (each tested on the newest stable)...")
+            for addon_id, version in addons:
+                push_tag(addon_tag(addon_id, version), f"add-on {addon_id} {version}")
+            for addon_id, version in addons:
+                wait_build(addon_tag(addon_id, version))
         say("Checking what came out...")
-        for line in (check_stable(stable) if stable else []) + (check_addon(addon) if addon else []):
+        lines = check_stable(stable) if stable else []
+        for addon_id, version in addons:
+            lines += check_addon(addon_id, version)
+        for line in lines:
             say(f"  {line}")
         say("Done.")
         return 0

@@ -160,10 +160,8 @@ function applyState(state) {
   renderAccount(state.account);
   renderLevelLabel(state);
   renderDev(state);
-  renderBetasNav(state);
   renderSidebarTabs(cfg);
   navRender();
-  renderBetaNotice(state);
 
   // Overview
   $("ov-threshold-title").textContent = audioMode === "duck" ? "Duck threshold" : "Mute threshold";

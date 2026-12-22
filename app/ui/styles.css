@@ -945,7 +945,10 @@ textarea.inp.txt{height:auto;min-height:56px;padding:6px 7px;line-height:1.45;re
 .hr-terms code{font-family:var(--mono);font-size:11px;color:var(--accent-ink)}
 .row-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 /* Buttons last in a panel of rows (Settings > Windows notifications): room under them too. */
-.panel.pad-rows>.row-btns:last-child{margin-top:0;padding:12px 0 14px}
+.panel.pad-rows>.row-btns{margin-top:0;padding:10px 0}
+.panel.pad-rows>.row-btns:last-child{padding:12px 0 14px}
+.panel.pad-rows>p.sub-desc{margin:0;padding:8px 0}
+.panel.pad-rows>p.sub-desc:last-child{padding-bottom:12px}
 .hr-live{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 .hr-bpm{display:flex;align-items:baseline;gap:8px}
 .hr-bpm b{font-size:40px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1}
@@ -1339,34 +1342,11 @@ nav button.nav-caret.open svg{transform:none}
 .ctx-menu button:hover,.ctx-menu button:focus-visible{background:rgba(var(--hl),.07);outline:none}
 .ctx-menu button[aria-checked="true"]{color:var(--accent-ink);font-weight:600}
 .dev-kvs{display:flex;flex-direction:column;gap:0}
-/* Settings > Beta updates */
-.bt-note{margin:10px 0 0;font-size:11.5px;line-height:1.45;color:var(--muted)}
-.bt-note:empty{display:none}
-.bt-note.bad{color:var(--red)}
-.bt-ready{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:8px 10px;border-radius:6px;background:rgba(61,186,166,.08);border:1px solid var(--line);font-size:12px;color:var(--ink)}
-.bt-list{margin:0;padding-left:18px;font-size:12px;line-height:1.5;color:var(--ink)}
-.bt-list li+li{margin-top:4px}
-.bt-files-group{margin-top:10px}
-.bt-files-group summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--ink);padding:4px 0}
-.bt-files-group summary .bt-g-n{font-weight:400;color:var(--muted)}
-.bt-file{display:flex;justify-content:space-between;gap:12px;padding:4px 0 4px 14px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:11px;color:var(--muted)}
-.bt-file b{font-weight:500;color:var(--ink);overflow-wrap:anywhere;min-width:0}
-.bt-top-btns{margin:0 0 4px}
-.bt-back{margin-top:12px}
 /* Settings > Backup > Online backup */
 .cb-tog{padding-top:0}
 .cb-kvs{margin:6px 0 2px}
 .cb-kvs b.bad{color:var(--red)}
 .cb-restore-note{margin-top:8px}
-.bt-back-note{font-size:11px;color:var(--muted)}
-.bt-rel{padding:10px 0;border-top:1px solid var(--line)}
-.bt-rel-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--ink)}
-.bt-rel-head b{font-family:var(--mono);font-weight:600}
-.bt-rel-head .bt-date{color:var(--muted);font-size:11px}
-.bt-tag{font-size:10.5px;padding:1px 6px;border-radius:9px;border:1px solid var(--line);color:var(--muted)}
-.bt-tag.on{color:var(--accent);border-color:var(--accent)}
-.bt-rel-size{margin-top:3px;font-size:11px;color:var(--muted)}
-.bt-rel .bt-list{margin-top:6px;font-size:11.5px;color:var(--muted)}
 .dev-kv{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
 .dev-kv:last-child{border-bottom:0}
 .dev-kv b{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--ink);text-align:right;overflow-wrap:anywhere;min-width:0}
@@ -1811,3 +1791,25 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .remote-qr.plain .qr-on,.remote-qr.plain .qr-eye{fill:#000}
 .remote-links code.on{border-color:var(--accent);color:var(--accent-ink)}
 .remote-links:has(code + code) code{cursor:pointer}
+/* The Add-ons tab, and what add-ons' own pages share (app-addons.js). */
+.ad-restart{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:8px 10px;border-radius:2px;background:rgba(91,192,216,.08);border:1px solid var(--line2);border-left:2px solid var(--accent-ink);font-size:12px;color:var(--ink)}
+.ad-restart[hidden]{display:none}
+.ad-store .trow{cursor:default}
+.ad-store .thead,.ad-store .trow{grid-template-columns:minmax(0,1fr) 140px 96px}
+.ad-tile{color:var(--accent-ink)}
+.ad-desc{white-space:normal;max-width:none;line-height:1.4}
+.act:disabled{opacity:.55;cursor:default}
+.ad-list{display:flex;flex-direction:column}
+.ad-list:empty{display:none}
+.ad-row{display:flex;align-items:center;gap:8px;padding:8px 2px;font-size:12.5px;border-bottom:1px solid var(--line)}
+.ad-row b{font-weight:600}
+.ad-row .sub-desc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ad-add{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ad-add .select-sm{flex:0 0 180px}
+.ad-add > .inp{flex:1;min-width:0}
+.ad-msg:empty{display:none}
+.ad-color{width:42px;height:26px;padding:0 2px;background:var(--control);border:1px solid var(--line2);border-radius:2px}
+.ad-code{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:12.5px}
+.ad-code[hidden]{display:none}
+.ad-code b{font-family:var(--mono);font-size:16px;letter-spacing:.12em;color:var(--accent-ink)}
+.lvl-extra{color:var(--muted)}

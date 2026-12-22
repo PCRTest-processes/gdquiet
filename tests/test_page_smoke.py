@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 APP_DIR = ROOT / "app"
@@ -93,49 +94,65 @@ class PageSmokeTests(unittest.TestCase):
         self.assertEqual(result["side_acct"], "Player One@player")      # (the sidebar: name and picture while signed in)
 
 
-    def test_a_beta_add_on_puts_its_tab_on_the_page(self) -> None:
-        """The beta add-on (addons/beta) on the page, as app-addons.js puts it there: the page
-        folder with the add-on's files in ui/addons/beta/, like beta_overlay makes."""
+    def test_add_ons_put_their_tabs_on_the_page(self) -> None:
+        """Every add-on (addons/<id>) on the page, as app-addons.js puts them there: the page
+        folder with each add-on's files in ui/addons/<id>/, like beta_overlay makes. And the
+        Add-ons tab's list."""
         self.assertTrue(READY, "On GitHub the page tests must run: the workflow installs Node's jsdom (npm ci --prefix tests/page)")
         import addons
+        import beta_overlay
 
-        addon_dir = ROOT / "addons" / "beta"
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_addons_tab import release
+
+        folders = sorted(d for d in (ROOT / "addons").iterdir() if (d / "addon.json").is_file())
         folder = Path(tempfile.mkdtemp())
         shutil.copytree(APP_DIR / "ui", folder / "ui")
-        shutil.copytree(addon_dir / "ui", folder / "ui" / "addons" / "beta")
-        os.environ[addons.DEV_DIR_ENV] = str(addon_dir)
+        for d in folders:
+            shutil.copytree(d / "ui", folder / "ui" / "addons" / d.name)
+        os.environ[addons.DEV_DIR_ENV] = os.pathsep.join(str(d) for d in folders)
         addons.reset()
         try:
             web_ui, app, done = make_app()
             try:
                 state = json.loads(json.dumps(app.get_state(True, True), default=str))
                 parts = app.get_addons()
-                hp = app._addon_parts["beta"]
+                hp = app._addon_parts["headphones"]
                 hp.headphones_demo("sony-classic")
-                answers = {"get_headphones": hp.get_headphones(), "headphones_demo": hp.get_headphones(), "lab_state": hp.lab_state(),
-                           "level_details": {"on": True, "details": {}}}
+                answers = {"headphones.get_headphones": hp.get_headphones(), "headphones.headphones_demo": hp.get_headphones(),
+                           "levelinfo.level_details": {"on": True, "details": {}}}
+                for addon_id, part in app._addon_parts.items():
+                    if "state" in getattr(part, "PAGE_METHODS", ()):
+                        answers[f"{addon_id}.state"] = part.state()
+                app._beta_releases = [release("lights", "1.0.1"), release("weather", "1.0.0")]
+                app._beta_releases_at = 10 ** 9
+                with patch.dict(beta_overlay.state, {"addons": [{"id": "lights", "version": "1.0.0", "active": True}]}):
+                    store = app.get_addon_store()
             finally:
                 done()
         finally:
             os.environ.pop(addons.DEV_DIR_ENV, None)
             addons.reset()
         (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
-        (folder / "addon.json").write_text(json.dumps({"addons": parts, "calls": json.loads(json.dumps(answers, default=str))}), encoding="utf-8")
+        (folder / "addon.json").write_text(json.dumps({"addons": parts, "store": store, "calls": json.loads(json.dumps(answers, default=str))}),
+                                           encoding="utf-8")
         out = subprocess.run(["node", str(PAGE_TESTS / "smoke.mjs"), str(folder / "ui" / "index.html"), str(folder / "state.json")],
-                             cwd=PAGE_TESTS, capture_output=True, text=True, encoding="utf-8", timeout=180,
+                             cwd=PAGE_TESTS, capture_output=True, text=True, encoding="utf-8", timeout=240,
                              env={**os.environ, "GDQ_ADDON_FILE": str(folder / "addon.json")})
         self.assertEqual(out.returncode, 0, out.stderr[-3000:])
         result = json.loads(out.stdout)
         self.assertEqual(result["errors"], [], "\n".join(result["errors"]))
-        self.assertIn("headphones", result["page_names"])                    # its tab, after Discord deafen
         names = result["page_names"]
-        self.assertEqual(names.index("headphones"), names.index("deafen") + 1)
-        self.assertIn("addon_call:beta.get_headphones", result["calls"])   # its scripts talk to its part
-        self.assertEqual(names.index("lab"), names.index("headphones") + 1)  # (its second tab: the Beta lab)
-        self.assertIn("addon_call:beta.lab_state", result["calls"])
-        self.assertIn("addon_call:beta.headphones_scan", result["calls"])    # its buttons work (bind ran)
-        self.assertIn("addon_call:beta.focus_test", result["calls"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+        for d in folders:
+            page = json.loads((d / "addon.json").read_text(encoding="utf-8"))["tab"]["page"]
+            self.assertIn(page, names)                                        # its tab, under Add-ons
+            self.assertTrue(names.index("addons") < names.index(page) < names.index("settings"), page)
+        self.assertIn("addon_call:headphones.get_headphones", result["calls"])   # its scripts talk to its part
+        self.assertIn("addon_call:headphones.headphones_scan", result["calls"])  # its buttons work (bind ran)
+        self.assertIn("addon_call:focus.focus_test", result["calls"])
+        self.assertIn("addon_call:mic.mic_test", result["calls"])
+        self.assertIn("addon_call:lights.state", result["calls"])               # (its tab asks while it's open)
+        self.assertIn("get_addon_store", result["calls"])
+        self.assertIn("addon_install", result["calls"])                          # Install on the Add-ons tab
+        self.assertEqual(result["store_rows"], len(store["addons"]))            # (the ones here, and weather from the releases)
+        self.assertEqual(len(store["addons"]), len(folders) + 1)

@@ -1,17 +1,16 @@
-"""Beta add-ons: a beta feature (now the Headphones tab) that works on every stable version.
-
-The stable app has these hooks; an add-on only brings its own files and plugs into them.
-It never replaces a file of the app, so it keeps working when the stable app updates
-underneath it. It's downloaded with beta updates on (app_betas.py) and laid over the app
-by beta_overlay.py (kind "addon"): its Python files become importable, and its page files
-go in ui/addons/<id>/ of the page.
+"""Add-ons: extra features (Headphones, Lights, Twitch chat...) that work on every stable
+version. Each is its own download and release, picked on the Add-ons tab, and comes as its
+own files only, plugged into hooks the app has: it never replaces a file of the app, so it
+keeps working when the stable app updates underneath it. beta_overlay.py lays each one over
+the app at start (its Python files become importable; its page files go in
+ui/addons/<id>/); app_addons.py downloads them (and their updates) and runs the hooks.
 
 An add-on's beta.json says, besides its files:
-  "kind": "addon", "format": 2, "hooks": HOOKS (the version of these hooks it was made
-  for: a stable with other hooks starts without it), "id", "version" (its own, 1.0.0 and
-  up), "entry" (its Python module), "tabs" ([{"nav", "view", "nav_after"}]: its tabs' page
-  parts, files in ui/addons/<id>/, and the sidebar tab each goes after; hooks 1 had one,
-  as "nav", "view" and "nav_after"), "css", "js" (in load order).
+  "kind": "addon", "format": 2, "hooks": HOOKS (the version of these hooks it was made for:
+  a stable with other hooks starts without it), "id", "name", "description" (for the
+  Add-ons tab), "version" (its own, 1.0.0 and up), "entry" (its Python module), "tab"
+  ({"page", "label", "icon"}: its sub-tab under Add-ons; icon is an SVG), "view" (its
+  page, a file in ui/addons/<id>/), "css", "js" (in load order).
 
 Its entry module may have (all optional):
   DEFAULTS        settings it adds, with their defaults (merged into config.DEFAULT_CONFIG
@@ -26,7 +25,8 @@ Its entry module may have (all optional):
                     PAGE_METHODS: names the page may call (addon_call)
                     on_mute(muted), on_event(event, params) (what rules get: "new_best",
                     "died", "level_complete", "attempt_starts", ..., and "clip_saved"),
-                    rule_action(kind, action, values) -> str, close()
+                    tick() (every 2 seconds), rule_action(kind, action, values) -> str, close()
+add-ons may use addon_kit (a worker thread, a small data file, settings, colors).
 
 Methods of GDQuietWebApp for these hooks are in app_addons.py."""
 
@@ -35,19 +35,23 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
-HOOKS = 2   # 2 (8.4.7): on_event, several tabs, THIS_PC_KEYS, the Levels tab's row details
+import addon_kit  # noqa: F401  (packed with the app for add-ons to use)
+
+HOOKS = 3   # 3 (8.4.8): any number of add-ons, each with one tab under Add-ons, tick(), addon_kit
 FORMAT = 2
-DEV_DIR_ENV = "GDQUIET_ADDON_DIR"   # (running from source, or a test: an add-on's source folder)
+DEV_DIR_ENV = "GDQUIET_ADDON_DIR"   # (running from source, or a test: add-ons' source folders, ; between)
 
 # Filled in by prepare(): what the loaded add-ons add.
 loaded: list[dict[str, Any]] = []      # [{"id", "version", "manifest", "module", "folder"}]
 choices: dict[str, tuple[Any, ...]] = {}
 page_never_sets: set[str] = set()
 rule_choices: dict[str, dict[str, list[tuple[str, str]]]] = {}
-problem = ""                           # why an add-on in place couldn't load
+problem = ""                           # why an add-on in place couldn't load (the last one)
+problems: dict[str, str] = {}          # {id: why it couldn't load}
 _added: dict[str, Any] = {"defaults": [], "actions": [], "profile": ()}   # (what reset() takes back out)
 
 
@@ -61,26 +65,27 @@ def _source_manifest(folder: Path) -> dict[str, Any] | None:
 
 
 def active() -> list[tuple[Path, dict[str, Any], Path]]:
-    """[(folder, manifest, page folder)] of the add-on in use: the one beta_overlay put in
-    place, or (from source) the one GDQUIET_ADDON_DIR points at."""
+    """[(folder, manifest, page folder)] of the add-ons in use: the ones beta_overlay put in
+    place, or (from source) the ones GDQUIET_ADDON_DIR points at."""
+    import sys
+
     import beta_overlay
 
     out = []
-    st = beta_overlay.state
-    if st.get("active") and st.get("kind") == "addon" and st.get("folder"):
-        folder = Path(st["folder"])
-        manifest = beta_overlay.read_manifest(folder) or {}
-        out.append((folder, manifest, folder / "ui" / "addons" / str(manifest.get("id") or "")))
+    for entry in beta_overlay.state.get("addons") or []:
+        if entry.get("active"):
+            folder = Path(entry["folder"])
+            manifest = beta_overlay.read_manifest(folder) or {}
+            out.append((folder, manifest, folder / "ui" / "addons" / str(manifest.get("id") or "")))
     dev = os.environ.get(DEV_DIR_ENV)
     if dev and not out:
-        folder = Path(dev)
-        manifest = _source_manifest(folder)
-        if manifest and manifest.get("hooks") == HOOKS:
-            import sys
-
-            if str(folder / "app") not in sys.path:
-                sys.path.insert(0, str(folder / "app"))
-            out.append((folder, manifest, folder / "ui"))
+        for part in [p for p in dev.split(os.pathsep) if p]:
+            folder = Path(part)
+            manifest = _source_manifest(folder)
+            if manifest and manifest.get("hooks") == HOOKS:
+                if str(folder / "app") not in sys.path:
+                    sys.path.insert(0, str(folder / "app"))
+                out.append((folder, manifest, folder / "ui"))
     return out
 
 
@@ -122,7 +127,8 @@ def prepare() -> list[dict[str, Any]]:
             loaded.append({"id": str(manifest.get("id") or ""), "version": str(manifest.get("version") or ""),
                            "manifest": manifest, "module": module, "folder": folder, "ui": ui})
         except Exception as exc:   # never stop GD Quiet starting
-            problem = f"The beta add-on couldn't load: {exc}"
+            addon_id = str(manifest.get("id") or "")
+            problem = problems[addon_id] = f"The {manifest.get('name') or addon_id} add-on couldn't load: {exc}"
     return loaded
 
 
@@ -150,11 +156,103 @@ def reset() -> None:
     page_never_sets.clear()
     rule_choices.clear()
     problem = ""
+    problems.clear()
+
+
+# Icons: only plain drawings. The SVG is read and written out again from these parts alone
+# (anything else, like a script, a link, a picture or an event attribute, and it's refused),
+# so what reaches the page is never the text the add-on gave.
+_SVG_TAGS = {"svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon"}
+_SVG_ATTRS = {"viewbox", "width", "height", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
+              "stroke-miterlimit", "stroke-dasharray", "fill-rule", "clip-rule", "opacity", "fill-opacity",
+              "stroke-opacity", "d", "x", "y", "rx", "ry", "cx", "cy", "r", "x1", "y1", "x2", "y2", "points",
+              "transform", "xmlns"}
+_SVG_VALUE = re.compile(r"^[A-Za-z0-9 .,#%()\-:/]*$")
+_SVG_NAMES = {"viewbox": "viewBox"}
+
+
+def safe_svg(icon: Any) -> str:
+    """`icon` as a plain drawing (an <svg> of shapes only), written out again; "" if it's
+    anything else."""
+    from html.parser import HTMLParser
+
+    text = str(icon or "").strip()
+    if not text.startswith("<svg") or len(text) > 4000:
+        return ""
+
+    class Reader(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__(convert_charrefs=True)
+            self.out: list[str] = []
+            self.open: list[str] = []
+            self.bad = False
+
+        def _tag(self, tag: str, attrs: list[tuple[str, str | None]]) -> str:
+            if tag not in _SVG_TAGS or (tag == "svg") != (not self.open and not self.out):
+                self.bad = True
+                return ""
+            parts = [tag]
+            for name, value in attrs:
+                value = value or ""
+                if name not in _SVG_ATTRS or not _SVG_VALUE.match(value) or "url" in value.lower() or "script" in value.lower():
+                    self.bad = True
+                    return ""
+                if name == "xmlns" and value != "http://www.w3.org/2000/svg":
+                    self.bad = True
+                    return ""
+                parts.append(f'{_SVG_NAMES.get(name, name)}="{value}"')
+            return " ".join(parts)
+
+        def handle_starttag(self, tag, attrs):
+            made = self._tag(tag, attrs)
+            if made:
+                self.out.append(f"<{made}>")
+                self.open.append(tag)
+
+        def handle_startendtag(self, tag, attrs):
+            made = self._tag(tag, attrs)
+            if made and tag != "svg":
+                self.out.append(f"<{made}/>")
+            elif made:
+                self.bad = True
+
+        def handle_endtag(self, tag):
+            if not self.open or self.open[-1] != tag:
+                self.bad = True
+                return
+            self.open.pop()
+            self.out.append(f"</{tag}>")
+
+        def handle_data(self, data):
+            if data.strip():
+                self.bad = True
+
+        def handle_comment(self, data):
+            self.bad = True
+
+        def handle_decl(self, decl):
+            self.bad = True
+
+        def handle_pi(self, data):
+            self.bad = True
+
+        def unknown_decl(self, data):
+            self.bad = True
+
+    reader = Reader()
+    try:
+        reader.feed(text)
+        reader.close()
+    except Exception:
+        return ""
+    if reader.bad or reader.open or not reader.out or reader.out[-1] != "</svg>":
+        return ""
+    return "".join(reader.out)
 
 
 def page_parts(entry: dict[str, Any]) -> dict[str, Any]:
-    """An add-on's tab for the page: its HTML parts, and its styles and scripts (paths in
-    the page folder)."""
+    """An add-on's tab for the page: its sub-tab (page, label, icon), its page, and its styles
+    and scripts (paths in the page folder)."""
     manifest, ui = entry["manifest"], Path(entry["ui"])
     base = f"addons/{entry['id']}/"
 
@@ -166,13 +264,14 @@ def page_parts(entry: dict[str, Any]) -> dict[str, Any]:
         except OSError:
             return ""
 
-    tabs = manifest.get("tabs") if isinstance(manifest.get("tabs"), list) else [
-        {"nav": manifest.get("nav"), "view": manifest.get("view"), "nav_after": manifest.get("nav_after")}]
+    tab = manifest.get("tab") if isinstance(manifest.get("tab"), dict) else {}
     return {
         "id": entry["id"],
         "version": entry["version"],
-        "tabs": [{"nav": text(t.get("nav")), "view": text(t.get("view")), "nav_after": str(t.get("nav_after") or "")}
-                 for t in tabs if isinstance(t, dict)],
+        "name": str(manifest.get("name") or entry["id"]),
+        "tab": {"page": str(tab.get("page") or entry["id"]), "label": str(tab.get("label") or manifest.get("name") or entry["id"]),
+                "icon": safe_svg(tab.get("icon"))},
+        "view": text(manifest.get("view")),
         "css": [base + str(c) for c in manifest.get("css") or [] if isinstance(c, str)],
         "js": [base + str(j) for j in manifest.get("js") or [] if isinstance(j, str)],
     }

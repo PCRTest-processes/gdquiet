@@ -6,8 +6,8 @@ on:
 
 jobs:
   app:
-    # (A tag like v1.0.0-beta is the beta add-on: the "addon" jobs below.)
-    if: ${{ !endsWith(github.ref_name, '-beta') }}
+    # (A tag like v1.0.0-lights is an add-on: the "addon" jobs below.)
+    if: ${{ !contains(github.ref_name, '-') || contains(github.ref_name, '-beta.') }}
     runs-on: windows-latest
     timeout-minutes: 60
     outputs:
@@ -58,29 +58,37 @@ jobs:
           python scripts/release_tools.py package $ver
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # ---- The beta add-on (addons.py) on this app: one add-on works on every stable ----
-      # version with the same hooks. If the newest one doesn't load on this app, the
-      # release still goes out (beta users then run it as plain stable until a new add-on).
-      - name: Check the newest beta add-on still loads on this app
+      # ---- The add-ons (addons.py) on this app: each works on every stable version with the
+      # same hooks. If the newest of one doesn't load on this app, the release still goes out
+      # (that add-on is then left unused there until a new one is released).
+      - name: Check the newest add-ons still load on this app
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = gh api "repos/${{ github.repository }}/releases?per_page=100" --jq '[.[] | select(.draft | not) | select(any(.assets[]; .name | startswith("GDQuiet-Addon-")))][0].tag_name'
-          if (-not $tag) { Write-Output "No beta add-on released yet"; exit 0 }
-          gh release download $tag --repo "${{ github.repository }}" --pattern "GDQuiet-Addon-*.zip" --dir dist/addoncheck --clobber
-          $zip = Get-ChildItem dist/addoncheck/GDQuiet-Addon-*.zip | Select-Object -First 1
-          python -m zipfile -e $zip.FullName dist/addoncheck/pack
-          $env:GDQUIET_BETA_DIR = (Resolve-Path dist/addoncheck/pack).Path
+          $rels = gh api "repos/${{ github.repository }}/releases?per_page=100" | ConvertFrom-Json
+          $seen = @{}
+          foreach ($r in $rels) {
+            if ($r.draft) { continue }
+            foreach ($a in $r.assets) {
+              if ($a.name -match '^GDQuiet-Addon-([a-z][a-z0-9_]*)-(\d+\.\d+\.\d+)\.zip$' -and -not $seen.ContainsKey($Matches[1]) -and $r.tag_name -notlike '*-beta') {
+                $seen[$Matches[1]] = $r.tag_name
+                gh release download $r.tag_name --repo "${{ github.repository }}" --pattern $a.name --dir dist/addoncheck --clobber
+                python -m zipfile -e "dist/addoncheck/$($a.name)" "dist/addoncheck/addons/$($Matches[1])"
+              }
+            }
+          }
+          if ($seen.Count -eq 0) { Write-Output "No add-ons released yet"; exit 0 }
+          $env:GDQUIET_ADDONS_DIR = (Resolve-Path dist/addoncheck/addons).Path
           $env:GDQUIET_CHECK_OUT = Join-Path (Resolve-Path dist).Path "addoncheck.json"
           $p = Start-Process -FilePath dist/GDQuietApp.exe -ArgumentList '--check-imports' -Wait -PassThru
-          $said = if (Test-Path $env:GDQUIET_CHECK_OUT) { (Get-Content $env:GDQUIET_CHECK_OUT -Raw | ConvertFrom-Json).addon } else { "" }
+          $said = if (Test-Path $env:GDQUIET_CHECK_OUT) { (Get-Content $env:GDQUIET_CHECK_OUT -Raw | ConvertFrom-Json).addons } else { $null }
           if ($p.ExitCode -ne 0 -or -not $said) {
-            Write-Output "::warning::The beta add-on from $tag doesn't load on this app (exit $($p.ExitCode)): release a new add-on"
+            Write-Output "::warning::The newest add-ons ($($seen.Keys -join ', ')) don't all load on this app (exit $($p.ExitCode)): release new ones"
           } else {
-            Write-Output "The beta add-on $said (from $tag) loads on this app"
+            Write-Output "These add-ons load on this app: $($said | ConvertTo-Json -Compress)"
           }
 
       # ---- Update packs (stable only): what changed since each of the last few stable
@@ -198,7 +206,7 @@ jobs:
 
   release:
     needs: [app]
-    if: startsWith(github.ref, 'refs/tags/v') && !endsWith(github.ref_name, '-beta')
+    if: startsWith(github.ref, 'refs/tags/v') && (!contains(github.ref_name, '-') || contains(github.ref_name, '-beta.'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -306,12 +314,11 @@ jobs:
             --data-binary @out/releases.json "$API/v1/admin/releases"
           echo
 
-  # ---- The beta add-on (addons.py): a tag like v1.0.0-beta ----
-  # Only the add-on (addons/<id>): it works on every stable version with the same hooks,
-  # so it's made once and only released again when the beta feature itself changes. It's
-  # tested on the newest stable app before it goes out.
+  # ---- An add-on (addons.py): a tag like v1.0.0-lights (its version, then its id) ----
+  # Only that add-on (addons/<id>): it works on every stable version with the same hooks,
+  # so it's only released again when it changes. Tested on the newest stable app first.
   addon:
-    if: endsWith(github.ref_name, '-beta')
+    if: contains(github.ref_name, '-') && !contains(github.ref_name, '-beta')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -322,36 +329,41 @@ jobs:
       - run: pip install -r app/requirements.txt
       - run: npm ci --prefix tests/page   # (the page tests run the page in jsdom)
       - run: python -m unittest discover -s tests -v
-      - name: Make the beta add-on
+      - name: Make the add-on
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          DIRS=$(ls -d addons/*/ 2>/dev/null | while read d; do [ -f "$d/addon.json" ] && echo "$d"; done)
-          if [ "$(echo "$DIRS" | grep -c .)" != "1" ]; then echo "::error::Expected exactly one add-on in addons/, found: $DIRS"; exit 1; fi
-          python scripts/release_tools.py addon-pack "${DIRS%/}" "$TAG" dist/addon
-          python -c "import json; m = json.load(open('${DIRS%/}/addon.json', encoding='utf-8')); open('dist/addon/notes.txt', 'w', encoding='utf-8').write('\n'.join('- ' + n for n in m.get('notes') or m.get('features') or []) + '\n')"
+          ID="${TAG#*-}"
+          VER="${TAG%%-*}"
+          if [ ! -f "addons/$ID/addon.json" ]; then echo "::error::No add-on called $ID in addons/"; exit 1; fi
+          python scripts/release_tools.py addon-pack "addons/$ID" "${VER#v}" dist/addon
+          python scripts/release_tools.py addon-notes "addons/$ID" dist/addon
+          mkdir -p "dist/addontest/$ID" && cp -r dist/addon/pack/. "dist/addontest/$ID/"
+          echo "$ID" > dist/addon/id.txt
       - name: Test it on the newest stable app
         shell: pwsh
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $id = (Get-Content dist/addon/id.txt).Trim()
           $tag = gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name
           gh release download $tag --repo "${{ github.repository }}" --pattern GDQuiet-App.zip --dir dist/stable --clobber
           python -m zipfile -e dist/stable/GDQuiet-App.zip dist/stable/app
-          $env:GDQUIET_BETA_DIR = (Resolve-Path dist/addon/pack).Path
+          $env:GDQUIET_ADDONS_DIR = (Resolve-Path dist/addontest).Path
           $env:GDQUIET_CHECK_OUT = Join-Path (Resolve-Path dist).Path "addoncheck.json"
           $p = Start-Process -FilePath dist/stable/app/GDQuietApp.exe -ArgumentList '--check-imports' -Wait -PassThru
-          $said = if (Test-Path $env:GDQUIET_CHECK_OUT) { (Get-Content $env:GDQUIET_CHECK_OUT -Raw | ConvertFrom-Json).addon } else { "" }
-          if ($p.ExitCode -ne 0 -or -not $said) { Write-Error "The beta add-on doesn't load on stable $tag (exit $($p.ExitCode))"; exit 1 }
-          Write-Output "The beta add-on $said loads on stable $tag"
+          $said = if (Test-Path $env:GDQUIET_CHECK_OUT) { (Get-Content $env:GDQUIET_CHECK_OUT -Raw | ConvertFrom-Json).addons.$id } else { "" }
+          if ($p.ExitCode -ne 0 -or -not $said) { Write-Error "The $id add-on doesn't load on stable $tag (exit $($p.ExitCode))"; exit 1 }
+          Write-Output "The $id add-on $said loads on stable $tag"
       - uses: actions/upload-artifact@v7
         with:
           name: addon
           path: |
             dist/addon/GDQuiet-Addon-*.zip
             dist/addon/notes.txt
+            dist/addon/marker.txt
 
   addon-release:
     needs: [addon]
@@ -373,7 +385,9 @@ jobs:
             echo ""
             echo "---"
             echo ""
-            echo "The beta add-on: GD Quiet downloads it by itself with **beta updates** on (Settings), and puts it on top of the stable version you have. The same add-on works on every stable version."
+            echo "A GD Quiet add-on: install it from the **Add-ons** tab in GD Quiet, which keeps it up to date. It works on every stable version made for it."
+            echo ""
+            cat out/marker.txt   # (what the Add-ons tab shows: app_addons.py reads it)
           } > out/release_body.md
       - name: Upload release assets
         uses: softprops/action-gh-release@v3

@@ -52,15 +52,6 @@ class WebApi:
     def clear_notifications(self) -> dict[str, Any]:
         return self._app.clear_notifications()
 
-    def get_beta_updates(self) -> dict[str, Any]:
-        return self._app.get_beta_updates()
-
-    def beta_back_to_stable(self) -> dict[str, Any]:
-        return self._app.beta_back_to_stable()
-
-    def restart_for_beta_pack(self) -> dict[str, Any]:
-        return self._app.restart_for_beta_pack()
-
     def new_remote_link(self) -> dict[str, Any]:
         return self._app.new_remote_link()
 
@@ -70,10 +61,22 @@ class WebApi:
     def get_mute_log(self) -> dict[str, Any]:
         return self._app.get_mute_log()
 
-    # ---- beta add-ons (addons.py) ----
+    # ---- add-ons (addons.py) ----
 
     def get_addons(self) -> dict[str, Any]:
         return self._app.get_addons()
+
+    def get_addon_store(self) -> dict[str, Any]:
+        return self._app.get_addon_store()
+
+    def addon_install(self, addon_id: Any = "") -> dict[str, Any]:
+        return self._app.addon_install(addon_id)
+
+    def addon_remove(self, addon_id: Any = "") -> dict[str, Any]:
+        return self._app.addon_remove(addon_id)
+
+    def addon_restart(self) -> dict[str, Any]:
+        return self._app.addon_restart()
 
     def addon_call(self, addon_id: Any = "", method: Any = "", args: Any = None) -> Any:
         return self._app.addon_call(addon_id, method, args)
