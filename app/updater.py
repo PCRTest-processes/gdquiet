@@ -18,13 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.4.8"
+APP_VERSION = "8.4.9"
 PATCH_NOTES = """
-- New Add-ons tab: extra features you can install, update and remove, each with its own tab under Add-ons (Headphones, Lights, Focus sound, Microphone, Spoken callouts, Twitch chat, Voice commands, Mini window, Best-runs reel and Level details)
-- Beta updates are now add-ons: if you had them on, the features you used are installed for you
-- Add-ons update on their own, and one that keeps GD Quiet from starting is found and turned off by itself (the Add-ons tab says which)
-- Rules: check for add-on updates, run a rule when an add-on update is downloaded, and test how many are waiting
-- Fixed buttons sitting against the edge of some panels
+- Add-ons tab: add-ons that haven't had a new version in a while stay listed and keep getting their updates
+- Add-ons tab: fewer requests when it looks for add-ons, and a version that was taken down isn't offered again
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

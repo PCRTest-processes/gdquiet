@@ -229,6 +229,20 @@ class PageTests(unittest.TestCase):
         for model in ("sony-classic", "sony-sleek", "soundcore", "buds-round", "buds-disc"):
             self.assertIn(f'"{model}"', js)
 
+    def test_review_fixes_in_the_3d(self) -> None:
+        js = (UI / "app-hp3d.js").read_text(encoding="utf-8")
+        # the right Galaxy bud is mirrored inside the group the opening animation scales
+        self.assertIn("const outer = new T.Group();", js)
+        self.assertEqual(js.count("return outer;"), 2)
+        # a pressed control goes back to its own (possibly squashed) shape
+        self.assertIn("obj.userData.baseScale = obj.scale.clone()", js)
+        self.assertNotIn("p.scale.setScalar(1)", js)
+        # the plates on the right cups' faces are part of the touch panel
+        for part in ('touchPart(side, shellOn(pO', 'touchPart(side, shellOn({ ...pO', 'touchPart(side, shellOn({ a: O.a * Pn.a'):
+            self.assertIn(part, js)
+        # the cups hang straight from the band (they used to be turned open)
+        self.assertNotIn("turn:", js)
+
     def test_stable_has_no_headphones_in_it(self) -> None:
         app_ui = ROOT / "app" / "ui"
         for name in ("index.html", "styles.css", "app-render.js", "app-start.js"):

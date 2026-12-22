@@ -5,7 +5,7 @@
  "id": "headphones",
  "name": "Headphones",
  "description": "Noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, back to how it was after the run. With 3D models of your headphones.",
- "version": "1.0.0",
+ "version": "1.0.1",
  "entry": "hp_addon",
  "tab": {
   "page": "headphones",
@@ -21,6 +21,9 @@
   "app-headphones.js"
  ],
  "notes": [
-  "Now its own add-on: install it from the Add-ons tab"
+  "New 3D models shaped after photos of the real headphones: the cups hang straight from the band, the band is one smooth arc, and the hinges, microphones and ports are where they really are",
+  "Galaxy Buds2 Pro: domed buds with their vents, microphones and ear tips, and the case's lid as it really is",
+  "Sony WF-1000XM5: a low, rounded case and buds with glossy faces",
+  "The earbuds' noise-cancelling glow is lighter, and the open case fits in the picture"
  ]
 }

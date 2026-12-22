@@ -117,7 +117,8 @@ class CatalogTests(unittest.TestCase):
 class StoreTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp())
-        env = patch.dict(os.environ, {"LOCALAPPDATA": str(self.tmp)})
+        # (its own settings folder too: the older releases are kept in a file there)
+        env = patch.dict(os.environ, {"LOCALAPPDATA": str(self.tmp), "APPDATA": str(self.tmp / "roaming")})
         env.start()
         self.addCleanup(env.stop)
         self.w, self.app, done = make_app(dict(config.DEFAULT_CONFIG))
@@ -232,17 +233,27 @@ class ReviewFixTests(StoreTests):
             self.app._addons_tick()
         self.app._closing = False
 
-    def test_add_ons_past_the_newest_100_releases_are_found_and_kept(self) -> None:
-        newest = [release("lights", "1.0.1")] + [{"tag_name": f"v8.{i // 10}.{i % 10}", "assets": []} for i in range(99)]
+    def test_add_ons_past_the_newest_releases_are_found_and_kept(self) -> None:
+        # (GD Quiet's helper gives the newest 30: lights among them pushes levelinfo off it)
+        newest = [release("lights", "1.0.1")] + [{"tag_name": f"v8.{i // 10}.{i % 10}", "assets": []} for i in range(29)]
         self.app._beta_releases = newest
-        with patch.object(self.app, "_older_release_pages", return_value=[release("levelinfo", "1.0.0")]) as older:
+        old = [release("levelinfo", "1.0.0", date="2026-06-01")]
+        with patch.object(self.app, "_older_release_pages", return_value=(old, True)) as older:
             found = app_addons.catalog(self.app._addon_releases(wait=True))
             self.assertEqual(sorted(found), ["levelinfo", "lights"])                      # (lights alone used to hide it)
             again = app_addons.catalog(self.app._addon_releases())
         older.assert_called_once()                                                          # (kept: not asked for again)
         self.assertIn("levelinfo", again)
+        # Kept in a file: a restart doesn't ask again for 12 hours.
+        with patch.dict(beta_overlay.state, {"addons": []}):
+            w2, app2, done2 = make_app(dict(config.DEFAULT_CONFIG))
+        self.addCleanup(done2)
+        app2._beta_releases, app2._beta_releases_at = newest, 10 ** 9
+        with patch.object(app2, "_older_release_pages") as older2:
+            self.assertIn("levelinfo", app_addons.catalog(app2._addon_releases(wait=True)))
+        older2.assert_not_called()
         self.app._addon_older_at = 0.0
-        with patch.object(self.app, "_older_release_pages", return_value=[]) as older, \
+        with patch.object(self.app, "_older_release_pages", return_value=([], True)) as older, \
                 patch.object(app_addons.threading, "Thread") as thread:
             self.app._addon_releases()                                                      # (from the page: never waits)
         older.assert_not_called()
@@ -252,6 +263,71 @@ class ReviewFixTests(StoreTests):
         with patch.object(self.app, "_older_release_pages") as older:
             self.app._addon_releases(wait=True)                                             # (not a full list: no more)
         older.assert_not_called()
+        import re
+
+        import online_api
+
+        helper_page = int(re.search(r"per_page=(\d+)", online_api.RELEASES_URL).group(1))
+        self.assertEqual(app_addons.FULL_PAGE, helper_page)                                 # (the helper's page size)
+
+    def test_a_lookup_cut_short_keeps_what_was_found_before(self) -> None:
+        newest = [{"tag_name": f"v8.{i // 10}.{i % 10}", "assets": []} for i in range(30)]
+        self.app._beta_releases = newest
+        old = [release("levelinfo", "1.0.0", date="2026-06-01")]
+        with patch.object(self.app, "_older_release_pages", return_value=(old, True)):
+            self.app._addon_releases(wait=True)
+        self.app._addon_older_at = 0.0
+        with patch.object(self.app, "_older_release_pages", return_value=(newest, False)):   # (page 2 failed)
+            self.assertIn("levelinfo", app_addons.catalog(self.app._addon_releases(wait=True)))
+        import time as _t
+
+        self.assertLess(_t.time() - self.app._addon_older_at, app_addons.LOOK_BACK_S)       # (tried again within the hour)
+        self.assertGreater(_t.time() - self.app._addon_older_at, app_addons.LOOK_BACK_S - 3700)
+
+    def test_a_release_taken_down_isnt_offered_from_the_kept_list(self) -> None:
+        fresh = [release("reel", "1.0.0", date="2026-12-20")] + [{"tag_name": f"v8.0.{i}", "published_at": "2026-12-21T00:00:00Z", "assets": []} for i in range(29)]
+        kept = [release("lights", "1.0.2", date="2026-12-21"),       # newer than the oldest fresh one, and gone from it: taken down
+                release("reel", "1.0.0", date="2026-12-20"),         # (also in the fresh list)
+                release("levelinfo", "1.0.0", date="2026-06-01")]
+        left = app_addons.older_than(kept, fresh)
+        self.assertEqual([r["tag_name"] for r in left], ["v1.0.0-levelinfo"])
+
+    def test_the_helper_first_github_only_past_it(self) -> None:
+        import online_api
+
+        env = patch.dict(os.environ)   # (the tests turn downloads off: this one fakes them)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("GDQUIET_NO_DOWNLOADS", None)
+        page = lambda n, off=0: [{"tag_name": f"v{off + i}", "assets": []} for i in range(n)]
+        with patch.object(online_api, "enabled", return_value=True), \
+                patch.object(online_api, "get_json", return_value=page(60)), \
+                patch.object(app_addons.urllib.request, "urlopen", side_effect=AssertionError("no GitHub")):
+            got, complete = self.app._older_release_pages()
+        self.assertEqual((len(got), complete), (60, True))                                  # (all of them: no GitHub request)
+
+        class Resp:
+            def __init__(self, data): self.data = data
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return json.dumps(self.data).encode()
+
+        asked = []
+        def urlopen(req, timeout=10):
+            asked.append(req.full_url)
+            return Resp(page(20, 100))
+        with patch.object(online_api, "enabled", return_value=True), \
+                patch.object(online_api, "get_json", return_value=page(100)), \
+                patch.object(app_addons.urllib.request, "urlopen", side_effect=urlopen):
+            got, complete = self.app._older_release_pages()
+        self.assertEqual((len(got), complete), (120, True))
+        self.assertEqual(len(asked), 1)
+        self.assertIn("page=2", asked[0])                                                   # (the helper's 100 are page 1)
+        with patch.object(online_api, "enabled", return_value=True), \
+                patch.object(online_api, "get_json", return_value=page(100)), \
+                patch.object(app_addons.urllib.request, "urlopen", side_effect=OSError("rate limited")):
+            got, complete = self.app._older_release_pages()
+        self.assertEqual((len(got), complete), (100, False))
 
     def test_one_that_cant_start_says_why_on_the_tab(self) -> None:
         addons.problems["reel"] = "The Best-runs reel add-on couldn't start: boom"

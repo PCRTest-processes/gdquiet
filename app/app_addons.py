@@ -17,15 +17,21 @@ from typing import Any
 import addons
 import beta_overlay
 import beta_packs
+import online_api
 from app_helpers import AppPart
 from diagnostics import log
 from updater import RELEASES_LIST_API_URL, is_newer_version, launcher_path, restart_through_launcher
 
 MAX_CALL_ARGS = 8
 TICK_S = 2.0
-LOOK_BACK_S = 12 * 3600   # past the newest 100 releases for add-ons: at most this often
+LOOK_BACK_S = 12 * 3600   # past the newest releases for add-ons: at most this often
 LOOK_BACK_PAGES = 9
-FULL_PAGE = 100                 # (the newest releases come 100 at a time: a full list may have more)
+# The newest releases come 30 at a time from GD Quiet's helper (100 from GitHub): a list that
+# long may have more behind it.
+FULL_PAGE = 30
+GITHUB_PAGE = 100
+OLDER_FILE = "addon-releases-older.json"   # (in GD Quiet's settings folder)
+HELPER_MORE_URL = f"{online_api.API_BASE}/v1/releases?per_page=100&links=2"
 # A release's add-on details, written into its notes by the release build:
 #   <!-- gdquiet-addon {"id": "...", "name": "...", "description": "...", "hooks": 3} -->
 MARKER = re.compile(r"<!--\s*gdquiet-addon\s+(\{.*?\})\s*-->", re.S)
@@ -34,6 +40,22 @@ MARKER = re.compile(r"<!--\s*gdquiet-addon\s+(\{.*?\})\s*-->", re.S)
 OLD_BETA_FEATURES = {"lab_lights_on": "lights", "lab_focus_on": "focus", "lab_mic_on": "mic", "lab_twitch_on": "twitch",
                      "lab_callouts_on": "callouts", "lab_voice_on": "voice", "lab_mini_on": "mini",
                      "lab_levelinfo_on": "levelinfo"}
+
+
+def slim_release(r: dict[str, Any]) -> dict[str, Any]:
+    """What the Add-ons tab needs of a release (kept in OLDER_FILE)."""
+    assets = [{k: a.get(k) for k in ("name", "size", "digest", "browser_download_url")} for a in r.get("assets") or [] if isinstance(a, dict)]
+    return {"tag_name": r.get("tag_name"), "published_at": r.get("published_at"), "body": r.get("body"), "assets": assets}
+
+
+def older_than(older: list[Any], fresh: list[Any]) -> list[Any]:
+    """The releases in `older` that come before every one in `fresh` (the newest list): one
+    newer than those, missing from it, was taken down since, and isn't offered again."""
+    tags = {r.get("tag_name") for r in fresh if isinstance(r, dict)}
+    dates = [str(r.get("published_at")) for r in fresh if isinstance(r, dict) and r.get("published_at")]
+    oldest = min(dates) if dates else ""
+    return [r for r in older if isinstance(r, dict) and r.get("tag_name") not in tags
+            and (not oldest or str(r.get("published_at") or "") < oldest)]
 
 
 def catalog(releases: list[Any]) -> dict[str, dict[str, Any]]:
@@ -64,9 +86,10 @@ def catalog(releases: list[Any]) -> dict[str, dict[str, Any]]:
 class AddonsMixin(AppPart):
     _addon_parts: dict[str, Any] = {}
     _addon_refused: frozenset[str] | set[str] = frozenset()   # versions turned down after downloading, this run
-    _addon_older: list[Any] = []     # releases past the newest 100 (see _addon_releases)
-    _addon_older_at = 0.0
+    _addon_older: list[Any] = []     # releases past the newest ones (see _addon_releases)
+    _addon_older_at = 0.0          # (wall-clock time: kept with them in OLDER_FILE)
     _addon_older_busy = False
+    _addon_older_loaded = False
     _addon_checking = False
     _addon_busy = ""
     _addon_message = ""
@@ -142,47 +165,90 @@ class AddonsMixin(AppPart):
         return out
 
     def _addon_releases(self, wait: bool = False) -> list[Any]:
-        """The releases to find add-ons in: the newest 100 (the list the helper and GitHub
-        give), and when that list is full, the older ones too (an add-on that isn't updated
-        often is pushed off it). The older ones are looked up at most every LOOK_BACK_S and
-        kept: in the background (never on a call from the page), or now with `wait` (the
-        update checker's own thread)."""
+        """The releases to find add-ons in: the newest ones (30 from the helper, 100 from
+        GitHub), and when that list is full, the older add-on releases too (an add-on that
+        isn't updated often is pushed off it). Those are looked up at most every LOOK_BACK_S
+        (kept in a file, so a restart doesn't ask again): in the background (never on a call
+        from the page), or now with `wait` (the update checker's own thread)."""
         releases = self._beta_release_list(force=False)
-        if len(releases) >= FULL_PAGE:
-            stale = not self._addon_older_at or time.monotonic() - self._addon_older_at >= LOOK_BACK_S
-            if stale and wait:
-                self._refresh_older_releases()
-            elif stale and not self._addon_older_busy:
-                self._addon_older_busy = True
-                threading.Thread(target=self._refresh_older_releases, daemon=True, name="GDQuiet-AddonList").start()
-        return releases + list(self._addon_older)
+        if len(releases) < FULL_PAGE:
+            return releases
+        if not self._addon_older_loaded:
+            self._load_older_releases()
+        stale = time.time() - self._addon_older_at >= LOOK_BACK_S
+        if stale and wait:
+            self._refresh_older_releases()
+        elif stale and not self._addon_older_busy:
+            self._addon_older_busy = True
+            threading.Thread(target=self._refresh_older_releases, daemon=True, name="GDQuiet-AddonList").start()
+        return releases + older_than(self._addon_older, releases)
+
+    def _load_older_releases(self) -> None:
+        self._addon_older_loaded = True
+        from config import app_data_dir
+
+        try:
+            data = json.loads((app_data_dir() / OLDER_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if isinstance(data, dict) and isinstance(data.get("releases"), list):
+            self._addon_older = [r for r in data["releases"] if isinstance(r, dict)]
+            at = data.get("at")
+            self._addon_older_at = float(at) if isinstance(at, (int, float)) and not isinstance(at, bool) else 0.0
 
     def _refresh_older_releases(self) -> None:
+        from config import app_data_dir
+
         try:
-            got = self._older_release_pages()
-            if got or not self._addon_older:
-                self._addon_older = got
-            self._addon_older_at = time.monotonic()
+            got, complete = self._older_release_pages()
+            found = [slim_release(r) for r in got if beta_packs.addon_asset(r)]
+            # (A lookup cut short keeps what was found before: it may only have the newest ones.)
+            if complete or not self._addon_older:
+                self._addon_older = found
+            # (When it was cut short, it's tried again in an hour, not twelve.)
+            self._addon_older_at = time.time() - (0 if complete else LOOK_BACK_S - 3600)
+            try:
+                (app_data_dir() / OLDER_FILE).write_text(json.dumps({"at": self._addon_older_at, "releases": self._addon_older}),
+                                                         encoding="utf-8")
+            except OSError:
+                pass
+        except Exception as exc:
+            log().info("Add-ons: couldn't look through older releases: %s", exc)
         finally:
             self._addon_older_busy = False
 
-    def _older_release_pages(self) -> list[Any]:
-        """Releases past the newest 100, from GitHub (page 2 on)."""
+    def _older_release_pages(self) -> tuple[list[Any], bool]:
+        """(the newest 100 releases and the ones before them, whether every page came). The
+        helper's newest 100 first (no GitHub request); GitHub's later pages only if that list
+        is full, 100 at a time, stopping at the first page that isn't."""
         if os.environ.get("GDQUIET_NO_DOWNLOADS"):
-            return []
+            return [], False
         out: list[Any] = []
-        for page in range(2, LOOK_BACK_PAGES + 2):
+        first = 1
+        if online_api.enabled():
+            try:
+                data = online_api.get_json(HELPER_MORE_URL, "GDQuiet-Addons")
+            except Exception:
+                data = None
+            if isinstance(data, list):
+                out += data
+                if len(data) < GITHUB_PAGE:
+                    return out, True
+                first = 2   # (the helper's 100 are GitHub's first page)
+        for page in range(first, LOOK_BACK_PAGES + 2):
             try:
                 req = urllib.request.Request(f"{RELEASES_LIST_API_URL}&page={page}", headers={
                     "User-Agent": "GDQuiet-Addons", "Accept": "application/vnd.github+json"})
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
             except Exception:
-                break
-            if not isinstance(data, list) or not data:
-                break
+                return out, False
+            if not isinstance(data, list):
+                return out, False
             out += data
-        return out
+            if len(data) < GITHUB_PAGE:
+                break
+        return out, True
 
     def get_addon_store(self) -> dict[str, Any]:
         """The Add-ons tab: every add-on there is for this GD Quiet, and what this PC has."""

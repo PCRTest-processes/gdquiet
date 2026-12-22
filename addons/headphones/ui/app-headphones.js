@@ -1,4 +1,4 @@
-// GD Quiet's Headphones tab (the beta add-on: addons.py, app-addons.js). Your headphones' noise mode, the 3D model
+// GD Quiet's Headphones add-on tab (addons.py, app-addons.js). Your headphones' noise mode, the 3D model
 // (app-hp3d.js), connecting, the demo pairs, and what GD Quiet switches when it mutes.
 
 let hpData = null;
