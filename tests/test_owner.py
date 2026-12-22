@@ -153,6 +153,105 @@ class OwnerTests(unittest.TestCase):
         self.assertEqual(restart.call_args.kwargs["target_tag"], "v9.0.1")
 
 
+class ConsoleTests(unittest.TestCase):
+    """Creator tools > Console: the developer's commands, and py (full access) only on their PC."""
+
+    def setUp(self) -> None:
+        self.web_ui, self.app, done = make_app()
+        self.addCleanup(done)
+        self.api = self.web_ui.WebApi(self.app)
+        self.home = Path(tempfile.mkdtemp())
+        patcher = patch.dict(os.environ, {"USERPROFILE": str(self.home)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def sign_in(self, username: str) -> None:
+        p = patch.object(self.app.auth, "to_state", return_value=account(username))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def run_cmd(self, line: str) -> dict:
+        return self.api.owner_console(line)
+
+    def test_only_for_the_developer(self) -> None:
+        self.assertFalse(self.run_cmd("help")["ok"])
+        self.sign_in("someoneelse")
+        self.assertIn("only for", self.run_cmd("version")["out"])
+
+    def test_commands(self) -> None:
+        self.sign_in("couskody")
+        out = self.run_cmd("help")["out"]
+        for name in ("version", "state", "cfg", "log", "py", "mutes"):
+            self.assertIn(name, out)
+        self.assertIn('"app"', self.run_cmd("version")["out"])
+        self.assertEqual(self.run_cmd("state cfg.theme")["out"], '"dark"')
+        self.assertIn("Unknown command", self.run_cmd("nope")["out"])
+        self.assertIn("MainThread", self.run_cmd("threads")["out"])
+        self.assertIn("loaded", self.run_cmd("addons")["out"])
+
+    def test_cfg_hides_secrets_and_sets_like_the_page(self) -> None:
+        self.sign_in("couskody")
+        self.app.cfg["remote_token"] = "s3cret-value"
+        self.assertNotIn("s3cret-value", self.run_cmd("cfg")["out"])
+        self.assertIn("(hidden)", self.run_cmd("cfg remote_token")["out"])
+        self.assertEqual(self.run_cmd("cfg theme = light")["out"], 'theme = "light"')
+        self.assertEqual(self.app.cfg["theme"], "light")
+        self.run_cmd("cfg theme = neon")                                   # not a choice: turned down
+        self.assertEqual(self.app.cfg["theme"], "light")
+        self.assertIn("No setting", self.run_cmd("cfg nonsense = 1")["out"])
+
+    def test_py_needs_the_admin_key_file_on_this_pc(self) -> None:
+        self.sign_in("couskody")
+        self.assertIn("admin key file", self.run_cmd("py 1 + 1")["out"])
+        (self.home / ".gdquiet-admin-key").write_text("k" * 40, encoding="utf-8")
+        self.assertEqual(self.run_cmd("py 1 + 1")["out"], "2")
+        self.assertEqual(self.run_cmd("py app.current_want_mute")["out"], "False")
+        self.assertEqual(self.run_cmd("py x = 5; print(x * 2)")["out"], "10")
+        self.assertEqual(self.run_cmd("py x")["out"], "5")                    # (kept between commands)
+        self.assertIn("ZeroDivisionError", self.run_cmd("py 1 / 0")["out"])
+        self.assertIn("SyntaxError", self.run_cmd("py def (")["out"])
+
+    def test_many_more_commands(self) -> None:
+        self.sign_in("couskody")
+        with patch.object(self.app, "_game_open", return_value=False):
+            status = self.run_cmd("status")["out"]
+        self.assertIn('"watching"', status)
+        self.assertEqual(self.run_cmd("watch off")["out"], "Watching off.")
+        self.assertFalse(self.app.cfg["watch_enabled"])
+        self.assertIn("Mute % now 62", self.run_cmd("pct 62")["out"])
+        self.app.cfg["level_profiles"] = {"id:1": {"name": "Bloodbath", "level_id": "1", "enabled": True, "mute_at_percent": 70.0}}
+        self.assertIn("Bloodbath", self.run_cmd("levels blood")["out"])
+        self.assertEqual(self.run_cmd("rules")["out"], "No rules.")
+        self.assertIn("m", self.run_cmd("uptime")["out"])
+        self.assertIn("MB", self.run_cmd("gc")["out"])
+        self.assertIn('"settings"', self.run_cmd("paths")["out"])
+        self.assertEqual(self.run_cmd("theme light")["out"], "theme = 'light'")
+        self.assertIn("ms)", self.run_cmd("time version")["out"])
+        self.assertIn("No beta add-on", self.run_cmd("addon get_headphones")["out"])
+        for name in ("account", "remote", "discord", "goals", "snapshots", "audio"):
+            self.assertTrue(self.run_cmd(name)["ok"], name)
+
+    def test_full_access_commands_need_the_key_file(self) -> None:
+        self.sign_in("couskody")
+        for line in ("js 1+1", "api get_state", "restart", "py 1", "time py 1", "time api get_state"):
+            self.assertIn("admin key file", self.run_cmd(line)["out"], line)          # (time can't run one for you)
+        (self.home / ".gdquiet-admin-key").write_text("k" * 40, encoding="utf-8")
+        self.assertIn('"releases"', self.run_cmd("api get_beta_updates")["out"])          # any page method, like the page
+        self.assertIn("No page method", self.run_cmd("api _secret")["out"])
+        self.assertIn("Type the command itself", self.run_cmd("api owner_console \"help\"")["out"])   # (never hangs)
+        self.assertIn("window isn't open", self.run_cmd("js 1+1")["out"])
+
+    def test_log(self) -> None:
+        self.sign_in("couskody")
+        import config
+
+        path = config.app_data_dir() / "gdquiet.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("one\nmuted at 50%\nthree\n", encoding="utf-8")
+        self.assertEqual(self.run_cmd("log 2")["out"], "muted at 50%\nthree")
+        self.assertEqual(self.run_cmd("log muted")["out"], "muted at 50%")
+
+
 class OwnerFixTests(unittest.TestCase):
     """The code review's findings: errors that looked like "None", Install under a pack,
     Install during an update, and admin key files saved by PowerShell."""

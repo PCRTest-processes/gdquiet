@@ -18,10 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.4.6"
+APP_VERSION = "8.4.7"
 PATCH_NOTES = """
-- Beta updates now come as a beta add-on: the Headphones tab works on every stable version, so beta players get each stable update straight away and the add-on only updates when the Headphones tab changes
-- Settings > Beta updates shows the beta add-on and its versions
+- Beta updates: the beta add-on can now have several tabs and react to your runs, ready for the new Beta lab (beta add-on 1.1.0)
+- Rules and setup profiles keep the beta add-on's parts while it isn't there
+- Creator tools: a console with commands for looking inside GD Quiet and fixing problems (developer only)
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

@@ -2350,7 +2350,7 @@
             <div class="panel-group">
               <div class="panel-title">Releases</div>
               <div class="panel pad" id="own-releases"><p class="sub-desc">Loading…</p></div>
-              <p class="sub-desc own-note">Install puts exactly that version on this PC through the launcher (to test it). Betas that only have a beta pack go through Settings › Beta updates. Releasing is still <code>python scripts/release_both.py STABLE BETA</code>.</p>
+              <p class="sub-desc own-note">Install puts exactly that version on this PC through the launcher (to test it). The beta add-on comes through Settings › Beta updates. Releasing: <code>python scripts/release.py stable X.Y.Z</code> (add <code>addon A.B.C</code> when the beta feature changed).</p>
             </div>
           </div>
           <div class="stack">
@@ -2386,6 +2386,18 @@
               </div>
             </div>
           </div>
+        </div>
+        <div class="panel-group own-console-group">
+          <div class="panel-title">Console</div>
+          <div class="panel own-console">
+            <pre class="own-console-out" id="own-console-out" aria-live="polite">Type help for the commands. py runs Python inside GD Quiet (full access, on this PC only).</pre>
+            <div class="own-console-line">
+              <span class="own-console-prompt">&gt;</span>
+              <textarea class="own-console-in" id="own-console-in" rows="1" spellcheck="false" autocomplete="off" aria-label="Console command"></textarea>
+              <button type="button" class="btn ghost sm" id="own-console-run">Run</button>
+            </div>
+          </div>
+          <p class="sub-desc own-note">Enter runs it, Shift+Enter adds a line, Up and Down go through what you ran, Ctrl+L clears.</p>
         </div>
       </section>
 

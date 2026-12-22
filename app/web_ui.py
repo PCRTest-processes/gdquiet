@@ -162,6 +162,7 @@ from app_lists import ListsMixin
 from app_platformer import PLATFORMER_MODES, PlatformerMixin, clock_text
 from app_features import FeaturesMixin
 from app_addons import AddonsMixin
+from app_console import ConsoleMixin
 import addons
 import languages
 from web_api import WebApi  # noqa: F401 (web_ui.WebApi: tests and run_web_app)
@@ -223,7 +224,7 @@ class GDQuietWebApp(
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
     DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
     LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
-    MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin,
+    MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin, ConsoleMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 

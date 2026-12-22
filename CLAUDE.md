@@ -66,13 +66,13 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   `scripts/release.py` refuses a version that breaks it.
 - Shortcuts: "P-C" means commit and push the changes. "PCR" means commit,
   push, and make a new release the same way as previous releases.
-- Stable and beta: the BETA ONLY INCLUDES THE BETA FEATURE (right now the
-  Headphones tab), and it comes as a beta add-on: `addons/<id>/` (its own code,
-  page parts, styles, scripts and translations), which only adds its own files and
-  plugs into hooks every stable version has (`app/addons.py`). Everything else is
-  the stable app, so whatever the stable has, the beta has too. Nothing but the
-  beta feature is ever made for the beta, and beta-feature code never goes in
-  `app/`. One branch, `main`, holds both (the old local `stable` branch isn't used
+- Stable and beta: the BETA ONLY INCLUDES THE BETA FEATURES (right now the
+  Headphones tab and the Beta lab tab), and they come as one beta add-on,
+  `addons/beta/` (its own code, page parts, styles, scripts and translations), which
+  only adds its own files and plugs into hooks every stable version has
+  (`app/addons.py`). Everything else is the stable app, so whatever the stable has,
+  the beta has too. Nothing but beta features is ever made for the beta, and
+  beta-feature code never goes in `app/`. One branch, `main`, holds both (the old local `stable` branch isn't used
   any more).
   The same add-on works on every stable version with the same hooks: with beta
   updates on, GD Quiet installs the newest stable as usual and lays the newest

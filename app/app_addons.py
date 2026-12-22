@@ -55,6 +55,17 @@ class AddonsMixin(AppPart):
                 except Exception:
                     log().exception("Beta add-on %s: on_mute failed", addon_id)
 
+    def _addons_event(self, event: str, params: dict[str, Any]) -> None:
+        """Something happened (what rules get, and "clip_saved"): tell the add-on. Never
+        raises (it's called from the reading thread)."""
+        for addon_id, part in self._addon_parts.items():
+            hook = getattr(part, "on_event", None)
+            if callable(hook):
+                try:
+                    hook(event, dict(params))
+                except Exception:
+                    log().exception("Beta add-on %s: on_event(%s) failed", addon_id, event)
+
     def _addon_rule_action(self, kind: str, action: dict[str, Any], values: dict[str, Any]) -> str | None:
         """A rule's action that a beta add-on added (None: not one of theirs)."""
         for part in self._addon_parts.values():

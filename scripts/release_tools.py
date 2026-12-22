@@ -271,8 +271,7 @@ def addon_pack(source: Path, version: str, out: Path) -> Path:
         shutil.copyfile(src, dest)
         data = dest.read_bytes()
         files[rel] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
-    manifest = {k: meta[k] for k in ("kind", "format", "hooks", "id", "name", "version", "entry", "nav_after",
-                                     "nav", "view", "css", "js", "features") if k in meta}
+    manifest = {k: v for k, v in meta.items() if k != "files"}   # (all of it: its tabs, scripts, notes...)
     manifest["files"] = files
     (pack / "beta.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     zip_path = out / f"GDQuiet-Addon-{addon_id}-{version}.zip"

@@ -28,3 +28,7 @@ winrt-Windows.Foundation.Collections==4!10.0.28000.2957
 winrt-Windows.Devices.Bluetooth.Rfcomm==4!10.0.28000.2957
 winrt-Windows.Networking==4!10.0.28000.2957
 winrt-Windows.Networking.Sockets==4!10.0.28000.2957
+# Windows' speech recognition: used by the beta add-on's voice commands (Beta lab), so every
+# stable version has it and the add-on needs no libraries of its own.
+winrt-Windows.Media.SpeechRecognition==4!10.0.28000.2957
+winrt-Windows.Globalization==4!10.0.28000.2957

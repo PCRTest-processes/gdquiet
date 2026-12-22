@@ -1,4 +1,4 @@
-"""Headphones (the beta add-on, addons/headphones): the connection's state (hp_manager) over a
+"""Headphones (in the beta add-on, addons/beta): the connection's state (hp_manager) over a
 pretend Bluetooth link, the demo pairs, and GD Quiet switching noise cancelling on while it
 mutes and back after, with the add-on plugged into GD Quiet's hooks (app/addons.py)."""
 
@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ADDON = ROOT / "addons" / "headphones"
+ADDON = ROOT / "addons" / "beta"
 sys.path.insert(0, str(ROOT / "app"))
 sys.path.insert(0, str(ADDON / "app"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -134,7 +134,8 @@ class ManagerTests(unittest.TestCase):
 class AppTests(unittest.TestCase):
     def setUp(self) -> None:
         self.web_ui, self.app, self.done = with_addon()
-        self.hp = self.app._addon_parts["headphones"]
+        self.beta = self.app._addon_parts["beta"]
+        self.hp = self.beta.headphones
         self.hp.headphones_demo("sony-classic")
         self.hp.headphones_set_mode("ambient")
 
@@ -177,13 +178,14 @@ class AppTests(unittest.TestCase):
 
     def test_the_page_reaches_only_its_own_methods(self) -> None:
         api = self.web_ui.WebApi(self.app)
-        self.assertEqual(api.addon_call("headphones", "headphones_demo", ["buds-round"])["model"], "buds-round")
-        self.assertIn("error", api.addon_call("headphones", "_set", []))          # not in PAGE_METHODS
+        self.assertEqual(api.addon_call("beta", "headphones_demo", ["buds-round"])["model"], "buds-round")
+        self.assertIn("error", api.addon_call("beta", "_set", []))          # not in PAGE_METHODS
         self.assertIn("error", api.addon_call("nope", "get_headphones", []))
         parts = api.get_addons()["addons"]
-        self.assertEqual([p["id"] for p in parts], ["headphones"])
-        self.assertIn('data-page="headphones"', parts[0]["nav"])
-        self.assertEqual(parts[0]["js"], ["addons/headphones/app-hp3d.js", "addons/headphones/app-headphones.js"])
+        self.assertEqual([p["id"] for p in parts], ["beta"])
+        self.assertIn('data-page="headphones"', parts[0]["tabs"][0]["nav"])
+        self.assertIn('data-page="lab"', parts[0]["tabs"][1]["nav"])
+        self.assertEqual(parts[0]["js"], ["addons/beta/app-hp3d.js", "addons/beta/app-headphones.js", "addons/beta/app-lab.js"])
         self.assertIn("hp_on_mute", __import__("setup_profiles").PROFILE_KEYS)
         self.app.set_setting("hp_device_id", "sneaky")                     # only the add-on itself sets it
         self.assertEqual(self.app.cfg["hp_device_id"], "")
@@ -217,9 +219,9 @@ class AppTests(unittest.TestCase):
 class PageTests(unittest.TestCase):
     def test_the_tab_and_its_3d(self) -> None:
         self.assertIn('<span>Headphones <span class="beta-tag">Beta</span></span>', (UI / "nav.html").read_text(encoding="utf-8"))
-        self.assertIn('<section class="view" id="view-headphones" data-addon="headphones">', (UI / "view.html").read_text(encoding="utf-8"))
+        self.assertIn('<section class="view" id="view-headphones" data-addon="beta">', (UI / "view.html").read_text(encoding="utf-8"))
         js = (UI / "app-hp3d.js").read_text(encoding="utf-8")
-        self.assertIn('s.src = "addons/headphones/vendor/three.min.js"', js)   # loaded only when the tab opens
+        self.assertIn('s.src = "addons/beta/vendor/three.min.js"', js)   # loaded only when the tab opens
         self.assertTrue((UI / "vendor" / "three.min.js").is_file())
         self.assertIn("MIT", (UI / "vendor" / "three.LICENSE.txt").read_text(encoding="utf-8"))
         self.assertIn("else HP3D.stop();", (UI / "app-headphones.js").read_text(encoding="utf-8"))

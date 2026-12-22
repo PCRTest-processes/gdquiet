@@ -109,6 +109,9 @@ class WebApi:
     def owner_open(self, what: Any = "") -> bool:
         return self._app.owner_open(_text(what))
 
+    def owner_console(self, line: Any = "") -> dict[str, Any]:
+        return self._app.owner_console(line if isinstance(line, str) else "")
+
     def save_setup_profile(self, name: Any = "") -> dict[str, Any]:
         return self._app.save_setup_profile(name)
 

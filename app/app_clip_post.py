@@ -49,6 +49,7 @@ class ClipPostMixin(AppPart):
 
     def _clip_saved(self, path: Path, reason: str) -> None:
         """The clipper finished a clip (its own thread): post it if that's turned on."""
+        self._addons_event("clip_saved", {"path": str(path), "reason": reason, "level": self._active_level_name})
         with self.cfg_lock:
             wanted = bool(self.cfg.get("obs_clip_discord", False)) and bool(self.cfg.get("obs_clip_enabled", False))
         if wanted and not self._closing:

@@ -560,52 +560,7 @@ function bindEvents() {
     await mutate((a) => a.pick_region_now());
   });
 
-  // Settings
-  // Number settings save themselves: on Enter or when you leave the box. Where the
-  // Apply buttons were, it says what's happening: "Enter to save", "Saved", "Not a number".
-  document.querySelectorAll(".view input[data-num-key]").forEach((inp) => {
-    const key = inp.dataset.numKey;
-    const saved = () => {
-      const v = latestState && latestState.cfg ? latestState.cfg[key] : undefined;
-      return v === undefined || v === null ? "" : String(v);
-    };
-    inp.addEventListener("input", () => {
-      setApplyState(key, inp.value.trim() === saved() ? "" : "edit");
-    });
-    inp.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") inp.blur();
-      if (e.key === "Escape") {
-        inp.value = saved();
-        setApplyState(key, "");
-        inp.blur();
-      }
-    });
-    inp.addEventListener("change", async () => {
-      const raw = inp.value.trim();
-      if (raw === saved()) {
-        setApplyState(key, "");
-        return;
-      }
-      const val = parseFloat(raw);
-      // Not a number: send it anyway, so GD Quiet says "That needs to be a number."
-      await mutate((a) => a.set_setting(key, Number.isNaN(val) ? raw : val));
-      if (Number.isNaN(val)) {
-        setApplyState(key, "bad");
-      } else {
-        setApplyState(key, "saved");
-        flashSaved();
-      }
-    });
-  });
-  document.querySelectorAll("button.toggle[data-bool-key]").forEach((tog) => {
-    tog.addEventListener("click", async () => {
-      const key = tog.dataset.boolKey;
-      const next = !tog.classList.contains("on");
-      tog.classList.toggle("on", next);
-      await mutate((a) => a.set_setting(key, next));
-      flashSaved();
-    });
-  });
+  bindSettingControls(document);
   // Starting % by difficulty: save when a box loses focus or Enter is pressed.
   const saveDiffPct = async (inp) => {
     await mutate((a) => a.set_difficulty_start_pct(inp.dataset.diffKey, inp.value.trim()));
@@ -1008,5 +963,58 @@ function levelCategoriesBind() {
     pickedLevels.clear();
     flashSaved();
     rerenderLevels();
+  });
+}
+
+// Settings' own controls: a number box (data-num-key) saves itself on Enter or when you leave
+// it, and a switch (data-bool-key) saves on click. Also for a beta add-on's tab, put on the
+// page later (app-addons.js calls this for it); each control is wired once.
+function bindSettingControls(root) {
+  // Number settings save themselves: on Enter or when you leave the box. Where the
+  // Apply buttons were, it says what's happening: "Enter to save", "Saved", "Not a number".
+  root.querySelectorAll(".view input[data-num-key]:not([data-setting-bound])").forEach((inp) => {
+    inp.dataset.settingBound = "1";
+    const key = inp.dataset.numKey;
+    const saved = () => {
+      const v = latestState && latestState.cfg ? latestState.cfg[key] : undefined;
+      return v === undefined || v === null ? "" : String(v);
+    };
+    inp.addEventListener("input", () => {
+      setApplyState(key, inp.value.trim() === saved() ? "" : "edit");
+    });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") inp.blur();
+      if (e.key === "Escape") {
+        inp.value = saved();
+        setApplyState(key, "");
+        inp.blur();
+      }
+    });
+    inp.addEventListener("change", async () => {
+      const raw = inp.value.trim();
+      if (raw === saved()) {
+        setApplyState(key, "");
+        return;
+      }
+      const val = parseFloat(raw);
+      // Not a number: send it anyway, so GD Quiet says "That needs to be a number."
+      await mutate((a) => a.set_setting(key, Number.isNaN(val) ? raw : val));
+      if (Number.isNaN(val)) {
+        setApplyState(key, "bad");
+      } else {
+        setApplyState(key, "saved");
+        flashSaved();
+      }
+    });
+  });
+  root.querySelectorAll("button.toggle[data-bool-key]:not([data-setting-bound])").forEach((tog) => {
+    tog.dataset.settingBound = "1";
+    tog.addEventListener("click", async () => {
+      const key = tog.dataset.boolKey;
+      const next = !tog.classList.contains("on");
+      tog.classList.toggle("on", next);
+      await mutate((a) => a.set_setting(key, next));
+      flashSaved();
+    });
   });
 }

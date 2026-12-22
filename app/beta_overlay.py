@@ -45,7 +45,7 @@ FORMAT = 1
 # Beta add-ons (addons.py, kind "addon"): only add files, so one works on every stable
 # version with the same hooks. (Kept here too: this file imports nothing from the app.)
 ADDON_FORMAT = 2
-ADDON_HOOKS = 1
+ADDON_HOOKS = 2
 MANIFEST = "beta.json"
 NEXT_DIR = "beta.next"   # a pack downloaded while GD Quiet ran: moved into place at the next start
 PACK_DIR_ENV = "GDQUIET_BETA_DIR"   # (the release build tests a pack from another folder)

@@ -1656,6 +1656,16 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .lvl-rank{color:var(--accent-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .lists-status:empty{display:none}
 .lists-status.bad{color:var(--amber)}
+/* Settings > Creator tools > Console. */
+.own-console-group{margin-top:16px}
+.own-console{display:flex;flex-direction:column;background:var(--sunken)}
+.own-console-out{margin:0;padding:10px 12px;min-height:180px;max-height:420px;overflow:auto;font-family:var(--mono);font-size:12px;line-height:1.45;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.own-console-out .cmd{color:var(--accent-ink)}
+.own-console-out .bad{color:var(--red)}
+.own-console-line{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-top:1px solid var(--line)}
+.own-console-prompt{font-family:var(--mono);color:var(--accent-ink);line-height:26px}
+.own-console-in{flex:1;min-height:26px;max-height:160px;resize:none;padding:4px 6px;font-family:var(--mono);font-size:12px;color:var(--ink);background:var(--surface);border:1px solid var(--line2);border-radius:2px}
+.own-console-in:focus{outline:1px solid var(--accent-ink);outline-offset:0}
 /* Make GD Quiet yours (app-features.js). */
 .feat-modal{width:min(640px,100%)}
 .feat-q{display:flex;flex-direction:column;gap:7px}

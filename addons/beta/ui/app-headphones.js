@@ -35,7 +35,7 @@ async function hpLoop() {
 async function hpLoad() {
   if (!api()) return;
   try {
-    renderHeadphones(await addonCall("headphones", "get_headphones"));
+    renderHeadphones(await addonCall("beta", "get_headphones"));
   } catch (_) {}
 }
 
@@ -115,7 +115,7 @@ function renderHeadphones(d) {
       b.title = HP_COLOR_NAMES[c] || c;
       b.setAttribute("aria-label", HP_COLOR_NAMES[c] || c);
       b.style.background = def.colors[c][0];
-      b.addEventListener("click", async () => renderHeadphones(await addonCall("headphones", "set_headphones_color", model, c)));
+      b.addEventListener("click", async () => renderHeadphones(await addonCall("beta", "set_headphones_color", model, c)));
       sw.appendChild(b);
     });
   }
@@ -148,7 +148,7 @@ function renderHeadphones(d) {
       if (dev.supported) row.appendChild(hrEl("span", d.device && d.device.id === dev.id ? (d.status === "connected" ? "Connected" : "...") : "Connect", "hp-dev-go"));
       row.addEventListener("click", async () => {
         if (!dev.supported) return;
-        renderHeadphones(await addonCall("headphones", "headphones_connect", dev.id));
+        renderHeadphones(await addonCall("beta", "headphones_connect", dev.id));
       });
       list.appendChild(row);
     });
@@ -162,7 +162,7 @@ function renderHeadphones(d) {
     (d.demo_models || []).forEach((m) => {
       const b = hrEl("button", HP_DEMO_NAMES[m] || m, "hp-chip" + (d.status === "demo" && d.demo_model === m ? " on" : ""));
       b.type = "button";
-      b.addEventListener("click", async () => renderHeadphones(await addonCall("headphones", "headphones_demo", m)));
+      b.addEventListener("click", async () => renderHeadphones(await addonCall("beta", "headphones_demo", m)));
       demo.appendChild(b);
     });
   }
@@ -181,7 +181,7 @@ async function hpAction(action) {
       hpFlash("Connect your headphones (or pick a demo pair) to use their buttons.");
       return;
     }
-    renderHeadphones(await addonCall("headphones", "headphones_action", action));
+    renderHeadphones(await addonCall("beta", "headphones_action", action));
   } else if (action === "power" || action === "case") {
     const box = $("hp-battery");
     box.classList.remove("flash");
@@ -206,24 +206,24 @@ function headphonesBind() {
   document.querySelectorAll("#hp-modes [data-hp-mode]").forEach((b) => {
     b.addEventListener("click", async () => {
       if (!api()) return;
-      renderHeadphones(await addonCall("headphones", "headphones_set_mode", b.dataset.hpMode, null, null));
+      renderHeadphones(await addonCall("beta", "headphones_set_mode", b.dataset.hpMode, null, null));
     });
   });
   const range = $("hp-level-range");
   range.addEventListener("input", () => { hpLevelDrag = true; $("hp-level-val").textContent = range.value; });
   range.addEventListener("change", async () => {
     hpLevelDrag = false;
-    renderHeadphones(await addonCall("headphones", "headphones_set_mode", "ambient", Number(range.value), $("hp-voice").checked));
+    renderHeadphones(await addonCall("beta", "headphones_set_mode", "ambient", Number(range.value), $("hp-voice").checked));
   });
   $("hp-voice").addEventListener("change", async () => {
-    renderHeadphones(await addonCall("headphones", "headphones_set_mode", "ambient", Number(range.value), $("hp-voice").checked));
+    renderHeadphones(await addonCall("beta", "headphones_set_mode", "ambient", Number(range.value), $("hp-voice").checked));
   });
   $("hp-scan").addEventListener("click", async () => {
     if (!api() || hpScanning) return;
     hpScanning = true;
     if (hpData) renderHeadphones(hpData);
     try {
-      renderHeadphones(await addonCall("headphones", "headphones_scan"));
+      renderHeadphones(await addonCall("beta", "headphones_scan"));
     } finally {
       hpScanning = false;
       if (hpData) renderHeadphones(hpData);
@@ -231,7 +231,7 @@ function headphonesBind() {
   });
   $("hp-disconnect").addEventListener("click", async () => {
     if (!api()) return;
-    renderHeadphones(hpData && hpData.status === "demo" ? await addonCall("headphones", "headphones_demo", "") : await addonCall("headphones", "headphones_disconnect"));
+    renderHeadphones(hpData && hpData.status === "demo" ? await addonCall("beta", "headphones_demo", "") : await addonCall("beta", "headphones_disconnect"));
   });
   $("hp-on-mute").addEventListener("change", async () => {
     await mutate((a) => a.set_setting("hp_on_mute", $("hp-on-mute").value));

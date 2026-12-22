@@ -94,15 +94,15 @@ class PageSmokeTests(unittest.TestCase):
 
 
     def test_a_beta_add_on_puts_its_tab_on_the_page(self) -> None:
-        """The Headphones add-on (addons/headphones) on the page, as app-addons.js puts it there:
-        the page folder with the add-on's files in ui/addons/headphones/, like beta_overlay makes."""
+        """The beta add-on (addons/beta) on the page, as app-addons.js puts it there: the page
+        folder with the add-on's files in ui/addons/beta/, like beta_overlay makes."""
         self.assertTrue(READY, "On GitHub the page tests must run: the workflow installs Node's jsdom (npm ci --prefix tests/page)")
         import addons
 
-        addon_dir = ROOT / "addons" / "headphones"
+        addon_dir = ROOT / "addons" / "beta"
         folder = Path(tempfile.mkdtemp())
         shutil.copytree(APP_DIR / "ui", folder / "ui")
-        shutil.copytree(addon_dir / "ui", folder / "ui" / "addons" / "headphones")
+        shutil.copytree(addon_dir / "ui", folder / "ui" / "addons" / "beta")
         os.environ[addons.DEV_DIR_ENV] = str(addon_dir)
         addons.reset()
         try:
@@ -110,9 +110,10 @@ class PageSmokeTests(unittest.TestCase):
             try:
                 state = json.loads(json.dumps(app.get_state(True, True), default=str))
                 parts = app.get_addons()
-                hp = app._addon_parts["headphones"]
+                hp = app._addon_parts["beta"]
                 hp.headphones_demo("sony-classic")
-                answers = {"get_headphones": hp.get_headphones(), "headphones_demo": hp.get_headphones()}
+                answers = {"get_headphones": hp.get_headphones(), "headphones_demo": hp.get_headphones(), "lab_state": hp.lab_state(),
+                           "level_details": {"on": True, "details": {}}}
             finally:
                 done()
         finally:
@@ -129,7 +130,11 @@ class PageSmokeTests(unittest.TestCase):
         self.assertIn("headphones", result["page_names"])                    # its tab, after Discord deafen
         names = result["page_names"]
         self.assertEqual(names.index("headphones"), names.index("deafen") + 1)
-        self.assertIn("addon_call:headphones.get_headphones", result["calls"])   # its script talks to its part
+        self.assertIn("addon_call:beta.get_headphones", result["calls"])   # its scripts talk to its part
+        self.assertEqual(names.index("lab"), names.index("headphones") + 1)  # (its second tab: the Beta lab)
+        self.assertIn("addon_call:beta.lab_state", result["calls"])
+        self.assertIn("addon_call:beta.headphones_scan", result["calls"])    # its buttons work (bind ran)
+        self.assertIn("addon_call:beta.focus_test", result["calls"])
 
 
 if __name__ == "__main__":

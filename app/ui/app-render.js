@@ -685,7 +685,7 @@ function renderLevels(allLevels) {
     "|" + targets.map((t) => t.process_name).join(",") + "|" + [...openGroups].sort().join(",") +
     "|" + JSON.stringify(cats) + "|" + [...closedCats].sort().join(",") + "|" + [...hiddenCats].sort().join(",") + "|" + levelSelectMode + "|" + [...pickedLevels].sort().join(",") +
     "|" + renamingCat + "|" + armedCatDelete + "|" + JSON.stringify((latestState && latestState.level_category_settings) || {}) +
-    "|" + [...catSettingsOpen].sort().join(",") + "|" + levelMenuKey;
+    "|" + [...catSettingsOpen].sort().join(",") + "|" + levelMenuKey + "|" + addonsLevelSig();
   const typing =
     document.activeElement && list.contains(document.activeElement) &&
     document.activeElement.matches("input[data-level-threshold], input[data-level-until], input[data-cat-rename-inp], input[data-cat-threshold]");
@@ -769,6 +769,7 @@ function renderLevels(allLevels) {
               diffTxt,
               idTxt,
               ...listTxt,
+              ...addonsLevelBits(l),
               `<button type="button" class="lvl-apps-btn" data-level-apps title="Choose which apps this level mutes">${apps}</button>`,
             ])}
             ${statsTxt}${groupPick}${child ? "" : catPick}

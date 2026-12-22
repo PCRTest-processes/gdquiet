@@ -33,7 +33,7 @@ class ChoiceTests(unittest.TestCase):
             self.assertNotIn(keep, app_features.tabs_to_hide("simple", [], False))
 
     def test_every_tab_named_is_on_the_page(self) -> None:
-        for tab in {t for tabs in app_features.FEATURE_SECTIONS.values() for t in tabs} | set(app_features.BETA_TABS) - {"headphones"}:
+        for tab in {t for tabs in app_features.FEATURE_SECTIONS.values() for t in tabs} | set(app_features.BETA_TABS) - {"headphones", "lab"}:   # (the beta add-on's own)
             self.assertIn(f'data-page="{tab}"', PAGE, tab)
         for section in app_features.FEATURE_SECTIONS:
             self.assertIn(f'<input type="checkbox" value="{section}"', PAGE, section)

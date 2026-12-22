@@ -1,0 +1,38 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 2,
+ "id": "beta",
+ "name": "GD Quiet Beta",
+ "version": "1.1.0",
+ "entry": "beta_addon",
+ "tabs": [
+  {
+   "nav": "nav.html",
+   "view": "view.html",
+   "nav_after": "deafen"
+  },
+  {
+   "nav": "lab-nav.html",
+   "view": "lab-view.html",
+   "nav_after": "headphones"
+  }
+ ],
+ "css": [
+  "headphones.css",
+  "lab.css"
+ ],
+ "js": [
+  "app-hp3d.js",
+  "app-headphones.js",
+  "app-lab.js"
+ ],
+ "features": [
+  "The Headphones tab: noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, with 3D models built to the real headphones' size and shape, and demo pairs",
+  "The Beta lab tab: lights that react to your run, a focus sound while muted, muting your microphone, Twitch chat, spoken callouts, voice commands, a mini window, best-runs reels and level details"
+ ],
+ "notes": [
+  "New Beta lab tab: lights that react to your run (Philips Hue, Govee, Nanoleaf, OpenRGB), a focus sound while GD Quiet mutes, muting your microphone too, Twitch chat commands, spoken callouts, voice commands, a mini window, best-runs reels and level details. Each is off until you turn it on",
+  "Needs GD Quiet 8.4.7 or newer (older versions keep the Headphones-only add-on 1.0.0)"
+ ]
+}

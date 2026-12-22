@@ -259,6 +259,7 @@ class RulesMixin(AppPart):
         the reading thread)."""
         if event == "manual":
             return   # "Only by hand" rules run from Run now or a Stream Deck link, never from an event
+        self._addons_event(event, params)   # (a beta add-on gets every event too: app_addons.py)
         try:
             matching = self._rules_using(event)
             if not matching:

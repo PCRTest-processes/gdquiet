@@ -121,6 +121,18 @@ for (const state of states) {
     await wait(30);
   }
 }
+// A beta add-on's buttons (its bind() ran): one on each of its tabs.
+if (addonFake) {
+  for (const id of ["hp-scan", "lab-focus-test"]) {
+    try {
+      const btn = window.document.getElementById(id);
+      if (btn) btn.click();
+    } catch (err) {
+      note(`clicking ${id}`, err);
+    }
+  }
+  await wait(200);
+}
 // Make GD Quiet yours: answered the way a player would.
 let featuresShown = false;
 try {

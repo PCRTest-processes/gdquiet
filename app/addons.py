@@ -9,8 +9,9 @@ go in ui/addons/<id>/ of the page.
 An add-on's beta.json says, besides its files:
   "kind": "addon", "format": 2, "hooks": HOOKS (the version of these hooks it was made
   for: a stable with other hooks starts without it), "id", "version" (its own, 1.0.0 and
-  up), "entry" (its Python module), "nav_after" (the sidebar tab its tab goes after),
-  "nav", "view" (its page parts, files in ui/addons/<id>/), "css", "js" (in load order).
+  up), "entry" (its Python module), "tabs" ([{"nav", "view", "nav_after"}]: its tabs' page
+  parts, files in ui/addons/<id>/, and the sidebar tab each goes after; hooks 1 had one,
+  as "nav", "view" and "nav_after"), "css", "js" (in load order).
 
 Its entry module may have (all optional):
   DEFAULTS        settings it adds, with their defaults (merged into config.DEFAULT_CONFIG
@@ -18,11 +19,14 @@ Its entry module may have (all optional):
   CHOICES         {setting: allowed values} (set_setting refuses anything else)
   PROFILE_KEYS    settings kept in setup profiles
   PAGE_NEVER_SETS settings only the add-on changes (never as a plain setting from the page)
+  THIS_PC_KEYS    settings kept on this PC only (not in backups or the online backup)
   RULE_ACTIONS    {id: (label, [(param, kind, label)])}: actions for rules (kind "choice":
                   RULE_CHOICES[id][param] is [(value, label)])
   make(app)       its part of the app: an object that may have
                     PAGE_METHODS: names the page may call (addon_call)
-                    on_mute(muted), rule_action(kind, action, values) -> str, close()
+                    on_mute(muted), on_event(event, params) (what rules get: "new_best",
+                    "died", "level_complete", "attempt_starts", ..., and "clip_saved"),
+                    rule_action(kind, action, values) -> str, close()
 
 Methods of GDQuietWebApp for these hooks are in app_addons.py."""
 
@@ -34,7 +38,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-HOOKS = 1
+HOOKS = 2   # 2 (8.4.7): on_event, several tabs, THIS_PC_KEYS, the Levels tab's row details
 FORMAT = 2
 DEV_DIR_ENV = "GDQUIET_ADDON_DIR"   # (running from source, or a test: an add-on's source folder)
 
@@ -86,6 +90,7 @@ def prepare() -> list[dict[str, Any]]:
     global problem
     if loaded:
         return loaded
+    import backup
     import config
     import rules
     import setup_profiles
@@ -99,6 +104,11 @@ def prepare() -> list[dict[str, Any]]:
                     _added["defaults"].append(key)
             choices.update(getattr(module, "CHOICES", None) or {})
             page_never_sets.update(getattr(module, "PAGE_NEVER_SETS", None) or ())
+            this_pc = tuple(k for k in (getattr(module, "THIS_PC_KEYS", None) or ()) if k not in backup.THIS_PC_KEYS)
+            if this_pc:
+                backup.THIS_PC_KEYS = tuple(backup.THIS_PC_KEYS) + this_pc
+                backup.CLOUD_LEAVE_OUT = frozenset(backup.CLOUD_LEAVE_OUT) | set(this_pc)
+                _added["this_pc"] = tuple(_added.get("this_pc") or ()) + this_pc
             extra_profile = tuple(k for k in (getattr(module, "PROFILE_KEYS", None) or ()) if k not in setup_profiles.PROFILE_KEYS)
             setup_profiles.PROFILE_KEYS = tuple(setup_profiles.PROFILE_KEYS) + extra_profile
             _added["profile"] = tuple(_added["profile"]) + extra_profile
@@ -120,17 +130,21 @@ def prepare() -> list[dict[str, Any]]:
 def reset() -> None:
     """Take back what prepare() added (the tests start many GD Quiets in one run)."""
     global problem
+    import backup
     import config
     import rules
     import setup_profiles
 
+    this_pc = tuple(_added.get("this_pc") or ())
+    backup.THIS_PC_KEYS = tuple(k for k in backup.THIS_PC_KEYS if k not in this_pc)
+    backup.CLOUD_LEAVE_OUT = frozenset(k for k in backup.CLOUD_LEAVE_OUT if k not in this_pc)
     for key in _added["defaults"]:
         config.DEFAULT_CONFIG.pop(key, None)
     for action in _added["actions"]:
         rules.ACTIONS.pop(action, None)
         rules.CHOICES.pop(action, None)
     setup_profiles.PROFILE_KEYS = tuple(k for k in setup_profiles.PROFILE_KEYS if k not in _added["profile"])
-    _added.update(defaults=[], actions=[], profile=())
+    _added.update(defaults=[], actions=[], profile=(), this_pc=())
     loaded.clear()
     choices.clear()
     page_never_sets.clear()
@@ -152,12 +166,13 @@ def page_parts(entry: dict[str, Any]) -> dict[str, Any]:
         except OSError:
             return ""
 
+    tabs = manifest.get("tabs") if isinstance(manifest.get("tabs"), list) else [
+        {"nav": manifest.get("nav"), "view": manifest.get("view"), "nav_after": manifest.get("nav_after")}]
     return {
         "id": entry["id"],
         "version": entry["version"],
-        "nav_after": str(manifest.get("nav_after") or ""),
-        "nav": text(manifest.get("nav")),
-        "view": text(manifest.get("view")),
+        "tabs": [{"nav": text(t.get("nav")), "view": text(t.get("view")), "nav_after": str(t.get("nav_after") or "")}
+                 for t in tabs if isinstance(t, dict)],
         "css": [base + str(c) for c in manifest.get("css") or [] if isinstance(c, str)],
         "js": [base + str(j) for j in manifest.get("js") or [] if isinstance(j, str)],
     }

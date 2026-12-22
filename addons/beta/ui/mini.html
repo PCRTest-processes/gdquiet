@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- The beta add-on's mini window (lab_mini.py): the live %, muted or not, best and attempts. -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>GD Quiet mini</title>
+<style>
+  :root{--bg:#16171a;--ink:#eceff4;--muted:#a5abb8;--faint:#767c8a;--green:#4fb06d;--red:#d9625d;--amber:#d9a441;--accent:#2d7e8f;--line:#2e3138}
+  :root[data-theme="light"]{--bg:#f2f3f5;--ink:#1b1e24;--muted:#4a5160;--faint:#6b7282;--green:#2b8a49;--red:#c13c37;--amber:#a8740f;--line:#d6dae1}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:12px/1.35 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;user-select:none}
+  body{display:flex;flex-direction:column;justify-content:center;gap:3px;padding:8px 12px;border-left:3px solid var(--green)}
+  body.muted{border-left-color:var(--red)}
+  body.paused{border-left-color:var(--amber)}
+  .top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+  .pct{font-family:"Cascadia Mono",Consolas,monospace;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+  .state{font-size:11px;font-weight:600;color:var(--green)}
+  .muted .state{color:var(--red)}
+  .paused .state{color:var(--amber)}
+  .bar{position:relative;height:4px;background:var(--line);border-radius:2px;overflow:hidden}
+  .bar i{position:absolute;inset:0 auto 0 0;width:0;background:var(--accent)}
+  .bar u{position:absolute;top:0;bottom:0;width:2px;background:var(--red);display:none}
+  .sub{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+</head>
+<body class="pywebview-drag-region">
+  <div class="top"><span class="pct" id="pct">--%</span><span class="state" id="state">Watching</span></div>
+  <div class="bar"><i id="fill"></i><u id="mark"></u></div>
+  <div class="sub" id="sub">Not in a level</div>
+<script>
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const light = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+  function show(s) {
+    const theme = s.theme === "system" ? (light && light.matches ? "light" : "dark") : s.theme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    const has = typeof s.percent === "number";
+    $("pct").textContent = has ? `${s.percent.toFixed(2)}%` : s.platformer || "--%";
+    $("fill").style.width = has ? `${Math.max(0, Math.min(100, s.percent))}%` : "0";
+    const at = typeof s.mute_at === "number" ? s.mute_at : null;
+    $("mark").style.display = at === null ? "none" : "block";
+    if (at !== null) $("mark").style.left = `${at}%`;
+    document.body.className = "pywebview-drag-region " + (s.muted ? "muted" : s.watching ? "" : "paused");
+    $("state").textContent = s.muted ? "Muted" : s.watching ? "Watching" : "Paused";
+    const bits = [s.level || "Not in a level"];
+    if (s.level && s.best) bits.push(`Best ${Number(s.best).toFixed(2).replace(/\.?0+$/, "")}%`);
+    if (s.level && s.attempts) bits.push(`${Number(s.attempts).toLocaleString()} att`);
+    $("sub").textContent = bits.join(" · ");
+  }
+  async function loop() {
+    try {
+      if (window.pywebview && window.pywebview.api) show(await window.pywebview.api.get_mini());
+    } catch (_) {}
+    setTimeout(loop, 100);
+  }
+  window.addEventListener("pywebviewready", loop);
+</script>
+</body>
+</html>

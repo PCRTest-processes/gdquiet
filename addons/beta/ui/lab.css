@@ -1,0 +1,16 @@
+/* The Beta lab tab (the beta add-on). */
+.lab-list{display:flex;flex-direction:column}
+.lab-list:empty{display:none}
+.lab-row{display:flex;align-items:center;gap:8px;padding:6px 2px;font-size:12.5px;border-top:1px solid var(--line)}
+.lab-row:first-child{border-top:0}
+.lab-row b{font-weight:600}
+.lab-row .sub-desc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lab-add{display:flex;align-items:center;gap:8px}
+.lab-add .select-sm{flex:0 0 180px}
+.lab-add > .inp{flex:1;min-width:0}
+.lab-msg:empty{display:none}
+.lab-color{width:42px;height:26px;padding:0 2px;background:var(--control);border:1px solid var(--line2);border-radius:2px}
+.lab-code{display:flex;align-items:center;gap:10px;font-size:12.5px}
+.lab-code[hidden]{display:none}
+.lab-code b{font-family:var(--mono);font-size:16px;letter-spacing:.12em;color:var(--accent-ink)}
+.lvl-lab{color:var(--muted)}

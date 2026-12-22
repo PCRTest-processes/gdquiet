@@ -142,7 +142,68 @@ function renderOwner() {
   }
 }
 
+// ---- the console ----
+
+const ownConsoleHistory = [];
+let ownConsoleAt = -1;
+
+function ownConsoleAdd(text, cls) {
+  const out = $("own-console-out");
+  const line = document.createElement("div");
+  if (cls) line.className = cls;
+  line.textContent = text;
+  out.appendChild(line);
+  while (out.childNodes.length > 400) out.removeChild(out.firstChild);
+  out.scrollTop = out.scrollHeight;
+}
+
+async function ownConsoleRun() {
+  const input = $("own-console-in");
+  const line = input.value.trim();
+  if (!line) return;
+  input.value = "";
+  input.rows = 1;
+  if (ownConsoleHistory[ownConsoleHistory.length - 1] !== line) ownConsoleHistory.push(line);
+  if (ownConsoleHistory.length > 100) ownConsoleHistory.shift();
+  ownConsoleAt = -1;
+  if (line === "clear") {
+    $("own-console-out").textContent = "";
+    return;
+  }
+  ownConsoleAdd(`> ${line}`, "cmd");
+  const a = api();
+  if (!a || !a.owner_console) return;
+  try {
+    const res = await a.owner_console(line);
+    if (res && res.out) ownConsoleAdd(res.out, res.ok ? "" : "bad");
+  } catch (err) {
+    ownConsoleAdd(String(err), "bad");
+  }
+}
+
+function ownConsoleBind() {
+  const input = $("own-console-in");
+  $("own-console-run").addEventListener("click", ownConsoleRun);
+  input.addEventListener("input", () => { input.rows = Math.min(8, input.value.split("\n").length); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      ownConsoleRun();
+    } else if (e.key === "l" && e.ctrlKey) {
+      e.preventDefault();
+      $("own-console-out").textContent = "";
+    } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !input.value.includes("\n") && ownConsoleHistory.length) {
+      e.preventDefault();
+      if (e.key === "ArrowUp") ownConsoleAt = ownConsoleAt < 0 ? ownConsoleHistory.length - 1 : Math.max(0, ownConsoleAt - 1);
+      else ownConsoleAt = ownConsoleAt < 0 ? -1 : ownConsoleAt + 1;
+      if (ownConsoleAt >= ownConsoleHistory.length) ownConsoleAt = -1;
+      input.value = ownConsoleAt < 0 ? "" : ownConsoleHistory[ownConsoleAt];
+    }
+  });
+}
+
 function ownerBind() {
+  ownConsoleBind();
   $("own-refresh").addEventListener("click", () => ownerLoad(true));
   $("view-owner").addEventListener("click", async (e) => {
     const open = e.target.closest("[data-own-open]");

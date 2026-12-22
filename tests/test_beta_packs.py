@@ -408,7 +408,7 @@ class BuildTests(unittest.TestCase):
 
 
 def addon_release(version: str, date: str = "2026-12-22") -> dict:
-    name = f"GDQuiet-Addon-headphones-{version}.zip"
+    name = f"GDQuiet-Addon-beta-{version}.zip"
     return {"tag_name": f"v{version}-beta", "prerelease": True, "published_at": f"{date}T00:00:00Z",
             "body": "### What's New\n\n- Headphones: better\n\n---\n",
             "assets": [{"name": name, "size": 200_000, "digest": "sha256:" + "a" * 64,
@@ -587,18 +587,21 @@ class AddonPackTests(unittest.TestCase):
         import release_tools
 
         out = self.tmp / "out"
-        zip_path = release_tools.addon_pack(ROOT / "addons" / "headphones", json.loads(
-            (ROOT / "addons" / "headphones" / "addon.json").read_text(encoding="utf-8"))["version"], out)
-        self.assertTrue(zip_path.name.startswith("GDQuiet-Addon-headphones-"))
+        zip_path = release_tools.addon_pack(ROOT / "addons" / "beta", json.loads(
+            (ROOT / "addons" / "beta" / "addon.json").read_text(encoding="utf-8"))["version"], out)
+        self.assertTrue(zip_path.name.startswith("GDQuiet-Addon-beta-"))
         real = beta_overlay._bundled_module
         # (Other tests here import the add-on from source: a stable app never has its modules.)
-        with patch.object(beta_overlay, "_bundled_module", side_effect=lambda name: not name.startswith("hp_") and real(name)):
+        with patch.object(beta_overlay, "_bundled_module", side_effect=lambda name: not name.startswith(("hp_", "lab_", "beta_addon")) and real(name)):
             manifest, why = beta_overlay.check_addon(out / "pack")
         self.assertEqual(why, "")
-        self.assertTrue(all(rel.startswith(("app/hp_", "ui/addons/headphones/")) for rel in manifest["files"]))
+        self.assertTrue(all(rel.startswith(("app/hp_", "app/lab_", "app/beta_addon", "ui/addons/beta/")) for rel in manifest["files"]))
+        source = json.loads((ROOT / "addons" / "beta" / "addon.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["tabs"], source["tabs"])                     # (its tabs: they used to be left out)
+        self.assertEqual(manifest["js"], source["js"])
         found = beta_packs.addon_asset({"assets": [{"name": zip_path.name, "digest": "sha256:" + "c" * 64, "size": 5,
                                                     "browser_download_url": beta_packs.DOWNLOAD_PREFIX + "v1.0.0-beta/" + zip_path.name}]})
-        self.assertEqual((found["id"], found["version"]), ("headphones", manifest["version"]))
+        self.assertEqual((found["id"], found["version"]), ("beta", manifest["version"]))
 
 
 class PageTests(unittest.TestCase):

@@ -49,7 +49,7 @@ class ArgTests(unittest.TestCase):
                 rel.parse_args(bad)
 
     def test_one_add_on_folder(self) -> None:
-        self.assertEqual(rel.addon_dir().name, "headphones")
+        self.assertEqual(rel.addon_dir().name, "beta")
 
 
 class WaitBuildTests(unittest.TestCase):
