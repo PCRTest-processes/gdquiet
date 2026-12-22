@@ -78,6 +78,7 @@ def catalog(releases: list[Any]) -> dict[str, dict[str, Any]]:
         out[asset["id"]] = asset | {"name": str(meta.get("name") or asset["id"])[:60],
                                     "description": str(meta.get("description") or "")[:300],
                                     "icon": addons.safe_svg(meta.get("icon")),
+                                    "beta": meta.get("beta") is True,
                                     "notes": beta_packs.whats_new(str(r.get("body") or "")),
                                     "date": str(r.get("published_at") or "")[:10], "tag": str(r.get("tag_name") or "")}
     return out
@@ -260,6 +261,7 @@ class AddonsMixin(AppPart):
         installed = self._installed_addons()
         states = {str(e["id"]): e for e in beta_overlay.state.get("addons") or []}
         going = beta_overlay.removing()
+        beta_on = self._addons_beta_on()
         rows = []
         for addon_id in sorted(set(found) | set(installed)):
             latest = found.get(addon_id) or {}
@@ -278,14 +280,18 @@ class AddonsMixin(AppPart):
                 status = "available"
             here = next((e for e in addons.loaded if e["id"] == addon_id), None)
             man = (here or {}).get("manifest") or {}
+            beta = bool(latest.get("beta")) if latest else man.get("beta") is True
+            if beta and not beta_on and status == "available":
+                continue   # (beta add-ons: only once they're turned on, above the list; one on this PC always shows)
             rows.append({"id": addon_id, "name": latest.get("name") or man.get("name") or addon_id,
                          "description": latest.get("description") or man.get("description") or "",
                          "icon": latest.get("icon") or addons.safe_svg((man.get("tab") if isinstance(man.get("tab"), dict) else {}).get("icon")),
                          "latest": latest.get("version") or "", "installed": have, "waiting": waiting, "status": status,
-                         "size": int(latest.get("size") or 0), "notes": latest.get("notes") or [],
+                         "size": int(latest.get("size") or 0), "notes": latest.get("notes") or [], "beta": beta,
                          "reason": addons.problems.get(addon_id, "") if entry.get("active", True) else str(entry.get("reason") or "")})
         rows.sort(key=lambda r: (r["status"] == "available", r["name"].lower()))
-        return {"addons": rows, "busy": self._addon_busy, "message": self._addon_message,
+        hidden = sum(1 for k, v in found.items() if v.get("beta") and k not in installed) if not beta_on else 0
+        return {"addons": rows, "busy": self._addon_busy, "message": self._addon_message, "beta_on": beta_on, "beta_hidden": hidden,
                 "restart": any(r["status"] in ("restart", "removing") for r in rows),
                 "loading": cached is None}
 
@@ -298,6 +304,9 @@ class AddonsMixin(AppPart):
             beta_overlay.set_removing(going - {addon_id})
         self._set_wanted(self._wanted_addons() + [addon_id])
         latest = catalog(self._addon_releases()).get(addon_id)
+        if latest is not None and latest.get("beta") and not self._addons_beta_on() and addon_id not in self._installed_addons():
+            self._addon_message = "Turn on beta add-ons first (above the list)."
+            return self.get_addon_store()
         if latest is None:
             if addon_id in self._installed_addons():
                 return self.get_addon_store()
@@ -308,6 +317,23 @@ class AddonsMixin(AppPart):
 
     def _start_addon_download(self, addon: dict[str, Any]) -> None:
         threading.Thread(target=self._stage_addon, args=(addon,), daemon=True, name="GDQuiet-AddonGet").start()
+
+    def _addons_beta_on(self) -> bool:
+        with self.cfg_lock:
+            return bool(self.cfg.get("addons_beta", False))
+
+    def addon_beta(self, on: Any, agreed: Any = False) -> dict[str, Any]:
+        """The Add-ons tab's "Beta add-ons" switch: on only once the warning is agreed to."""
+        want = on is True
+        if want and agreed is not True:
+            self._addon_message = "Agree to the warning to turn on beta add-ons."
+            return self.get_addon_store()
+        with self.cfg_lock:
+            self.cfg["addons_beta"] = want
+        self._save_cfg()
+        self._addon_message = ""
+        log().info("Add-ons: beta add-ons %s", "on" if want else "off")
+        return self.get_addon_store()
 
     def addon_remove(self, addon_id: Any) -> dict[str, Any]:
         """Remove an add-on: at the next start (its parts are running until then)."""

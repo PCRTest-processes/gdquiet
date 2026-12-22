@@ -1813,3 +1813,10 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .ad-code[hidden]{display:none}
 .ad-code b{font-family:var(--mono);font-size:16px;letter-spacing:.12em;color:var(--accent-ink)}
 .lvl-extra{color:var(--muted)}
+.ad-beta{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:10px;padding:9px 12px;border:1px solid var(--line);border-radius:2px;background:var(--surface);font-size:12.5px;color:var(--ink)}
+.ad-beta-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ad-beta-modal{width:min(480px,100%)}
+.ad-beta-list{margin:0;padding-left:18px;font-size:12.5px;line-height:1.5;color:var(--ink)}
+.ad-beta-list li+li{margin-top:4px}
+.ad-beta-agree{margin-top:2px}
+.app-name .beta-tag{margin-left:6px}

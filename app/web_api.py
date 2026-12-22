@@ -75,6 +75,9 @@ class WebApi:
     def addon_remove(self, addon_id: Any = "") -> dict[str, Any]:
         return self._app.addon_remove(addon_id)
 
+    def addon_beta(self, on: Any = False, agreed: Any = False) -> dict[str, Any]:
+        return self._app.addon_beta(on, agreed)
+
     def addon_restart(self) -> dict[str, Any]:
         return self._app.addon_restart()
 

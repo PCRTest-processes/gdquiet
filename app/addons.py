@@ -269,6 +269,7 @@ def page_parts(entry: dict[str, Any]) -> dict[str, Any]:
         "id": entry["id"],
         "version": entry["version"],
         "name": str(manifest.get("name") or entry["id"]),
+        "beta": manifest.get("beta") is True,
         "tab": {"page": str(tab.get("page") or entry["id"]), "label": str(tab.get("label") or manifest.get("name") or entry["id"]),
                 "icon": safe_svg(tab.get("icon"))},
         "view": text(manifest.get("view")),

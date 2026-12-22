@@ -18,10 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.4.9"
+APP_VERSION = "8.5.0"
 PATCH_NOTES = """
-- Add-ons tab: add-ons that haven't had a new version in a while stay listed and keep getting their updates
-- Add-ons tab: fewer requests when it looks for add-ons, and a version that was taken down isn't offered again
+- Add-ons tab: a Beta add-ons switch above the list. Add-ons still being tried only show once you turn it on (after agreeing to a short warning), marked Beta
+- Beta for now: Headphones, Lights, Twitch chat, Voice commands and the Mini window. Ones you already have keep working and updating
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

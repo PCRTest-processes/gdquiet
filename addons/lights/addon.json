@@ -5,7 +5,8 @@
  "id": "lights",
  "name": "Lights",
  "description": "Philips Hue, Govee, Nanoleaf and OpenRGB lights change color while GD Quiet mutes, and flash on a new best.",
- "version": "1.0.0",
+ "beta": true,
+ "version": "1.0.1",
  "entry": "lab_lights",
  "tab": {
   "page": "lights",
@@ -18,6 +19,6 @@
   "lights.js"
  ],
  "notes": [
-  "Now its own add-on: install it from the Add-ons tab"
+  "Now a beta add-on: it shows on the Add-ons tab with Beta add-ons turned on (it keeps working and updating if you have it)"
  ]
 }

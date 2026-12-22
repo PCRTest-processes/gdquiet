@@ -61,6 +61,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "beta_updates": False,   # (from before add-ons: moved to addons_wanted once, app_addons.py)
     # The add-ons picked in the Add-ons tab (ids): installed, and kept up to date.
     "addons_wanted": [],
+    # The Add-ons tab's "Beta add-ons" switch (shows add-ons still being tried; turned on only
+    # after agreeing to its warning: app_addons.addon_beta).
+    "addons_beta": False,
     "addons_moved": False,
     "level_label_enabled": True,
     "level_label_region": None,

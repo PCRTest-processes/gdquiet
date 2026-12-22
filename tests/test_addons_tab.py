@@ -33,9 +33,9 @@ import config  # noqa: E402
 ICON = '<svg viewBox="0 0 16 16"><path d="M2 2h12"/></svg>'
 
 
-def release(addon_id: str, version: str, hooks: int = addons.HOOKS, date: str = "2026-12-22", marker: bool = True) -> dict:
+def release(addon_id: str, version: str, hooks: int = addons.HOOKS, date: str = "2026-12-22", marker: bool = True, beta: bool = False) -> dict:
     name = f"GDQuiet-Addon-{addon_id}-{version}.zip"
-    meta = {"id": addon_id, "name": addon_id.title(), "description": f"The {addon_id} add-on.", "icon": ICON, "hooks": hooks}
+    meta = {"id": addon_id, "name": addon_id.title(), "description": f"The {addon_id} add-on.", "icon": ICON, "hooks": hooks, "beta": beta}
     body = "### What's New\n\n- Better\n\n---\n\n" + (f"<!-- gdquiet-addon {json.dumps(meta)} -->\n" if marker else "")
     return {"tag_name": f"v{version}-{addon_id}", "prerelease": True, "published_at": f"{date}T00:00:00Z", "body": body,
             "assets": [{"name": name, "size": 20_000, "digest": "sha256:" + "a" * 64,
@@ -380,6 +380,61 @@ class RuleTests(StoreTests):
                 patch.object(self.app, "_rules_event") as event:
             self.app._stage_addon(mic)                                                     # (a first install: not an update)
         event.assert_not_called()
+
+
+class BetaAddonTests(StoreTests):
+    """The Add-ons tab's "Beta add-ons" switch: beta add-ons only show once it's on, and it
+    only goes on once its warning is agreed to."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.app._beta_releases = [release("lights", "1.0.1"), release("twitch", "1.0.1", beta=True),
+                                   release("reel", "1.0.0", beta=True), release("mic", "1.0.0")]
+
+    def test_hidden_until_turned_on(self) -> None:
+        d = self.app.get_addon_store()
+        rows = {r["id"]: r for r in d["addons"]}
+        self.assertNotIn("twitch", rows)                                                   # (beta, not on this PC: hidden)
+        self.assertIn("reel", rows)                                                        # (beta, but installed here: shown)
+        self.assertTrue(rows["reel"]["beta"])
+        self.assertFalse(rows["lights"]["beta"])
+        self.assertEqual((d["beta_on"], d["beta_hidden"]), (False, 1))
+        with patch.object(self.app, "_start_addon_download") as start:
+            self.app.addon_install("twitch")                                               # (can't get round the switch)
+        start.assert_not_called()
+        self.assertIn("beta add-ons", self.app._addon_message)
+
+    def test_only_on_after_agreeing(self) -> None:
+        self.app.addon_beta(True)                                                          # (not agreed)
+        self.assertFalse(self.app.cfg["addons_beta"])
+        self.app.set_setting("addons_beta", True)                                          # (not as a plain setting either)
+        self.assertFalse(self.app.cfg["addons_beta"])
+        d = self.app.addon_beta(True, True)
+        self.assertTrue(self.app.cfg["addons_beta"])
+        self.assertIn("twitch", {r["id"] for r in d["addons"]})
+        with patch.object(self.app, "_start_addon_download") as start:
+            self.app.addon_install("twitch")
+        start.assert_called_once()
+        self.assertFalse(self.app.addon_beta(False)["beta_on"])                            # (off: straight away)
+
+    def test_the_release_build_writes_the_flag(self) -> None:
+        import release_tools
+
+        for addon_id, beta in (("headphones", True), ("lights", True), ("twitch", True), ("voice", True), ("mini", True),
+                               ("mic", False), ("focus", False), ("callouts", False), ("reel", False), ("levelinfo", False)):
+            out = Path(tempfile.mkdtemp())
+            release_tools.addon_notes(ROOT / "addons" / addon_id, out)
+            marker = json.loads((out / "marker.txt").read_text(encoding="utf-8").split("gdquiet-addon ", 1)[1].rsplit(" -->", 1)[0])
+            self.assertIs(marker["beta"], beta, addon_id)
+
+    def test_the_switch_and_its_warning_on_the_page(self) -> None:
+        html = (ROOT / "app" / "ui" / "index.html").read_text(encoding="utf-8")
+        for part in ('id="ad-beta-toggle"', 'id="ad-beta-modal"', 'id="ad-beta-agree"', 'id="ad-beta-ok" disabled'):
+            self.assertIn(part, html)
+        self.assertNotIn('data-bool-key="addons_beta"', html)                             # (never a plain switch)
+        js = (ROOT / "app" / "ui" / "app-addons.js").read_text(encoding="utf-8")
+        self.assertIn("api().addon_beta(true, agreed)", js)
+        self.assertIn('<span class="beta-tag">Beta</span>', js)
 
 
 class MoveFromBetaUpdatesTests(unittest.TestCase):

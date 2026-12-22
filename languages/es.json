@@ -2538,5 +2538,19 @@
  "No add-ons for this version of GD Quiet yet. Check again later.": "Aún no hay complementos para esta versión de GD Quiet. Vuelve a mirar más tarde.",
  "none installed": "ninguno instalado",
  "That add-on isn't available right now.": "Ese complemento no está disponible ahora.",
- "Close and open GD Quiet to finish.": "Cierra y abre GD Quiet para terminar."
+ "Close and open GD Quiet to finish.": "Cierra y abre GD Quiet para terminar.",
+ "Add-ons still being tried. They may have bugs or stop working, and they're marked Beta.": "Complementos que aún se están probando. Pueden tener errores o dejar de funcionar, y están marcados como Beta.",
+ "Beta add-ons": "Complementos beta",
+ "Beta add-ons <0>Beta</0>": "Complementos beta <0>Beta</0>",
+ "Beta add-ons are still being tried. Before you turn them on:": "Los complementos beta aún se están probando. Antes de activarlos:",
+ "I understand, and I want to see beta add-ons": "Lo entiendo y quiero ver los complementos beta",
+ "If one keeps GD Quiet from starting, it's turned off on its own.": "Si uno impide que GD Quiet se abra, se desactiva solo.",
+ "Some control other things (headphones, lights, Twitch, Windows speech) in ways their makers don't document, so they may not work with yours.": "Algunos controlan otras cosas (auriculares, luces, Twitch, la voz de Windows) de formas que sus fabricantes no documentan, así que puede que no funcionen con los tuyos.",
+ "They may have bugs, or stop working after an update.": "Pueden tener errores o dejar de funcionar tras una actualización.",
+ "Turn on beta add-ons": "Activar complementos beta",
+ "Turn on beta add-ons?": "¿Activar complementos beta?",
+ "You can turn them off here anytime. Ones you've installed stay until you remove them.": "Puedes desactivarlos aquí cuando quieras. Los que hayas instalado se quedan hasta que los quites.",
+ "On: add-ons still being tried show in the list, marked Beta. They may have bugs or stop working.": "Activado: los complementos que aún se están probando aparecen en la lista, marcados como Beta. Pueden tener errores o dejar de funcionar.",
+ "Agree to the warning to turn on beta add-ons.": "Acepta el aviso para activar los complementos beta.",
+ "Turn on beta add-ons first (above the list).": "Activa primero los complementos beta (encima de la lista)."
 }

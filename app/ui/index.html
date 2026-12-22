@@ -2262,6 +2262,14 @@
           <button type="button" class="btn ghost sm" id="ad-refresh">Check for updates</button>
         </div>
 
+        <div class="ad-beta">
+          <div class="ad-beta-text">
+            <span>Beta add-ons <span class="beta-tag">Beta</span></span>
+            <span class="sub-desc" id="ad-beta-desc">Add-ons still being tried. They may have bugs or stop working, and they're marked Beta.</span>
+          </div>
+          <button type="button" class="toggle" id="ad-beta-toggle" aria-label="Beta add-ons"></button>
+        </div>
+
         <div class="ad-restart" id="ad-restart" hidden>
           <span id="ad-restart-txt">Restart GD Quiet to finish adding or removing add-ons.</span>
           <button type="button" class="btn sm" id="ad-restart-btn">Restart now</button>
@@ -2545,6 +2553,28 @@
   </div>
 </div>
 <!-- Make GD Quiet yours (app-features.js): stays until it's answered. -->
+<div class="modal-scrim" id="ad-beta-modal" hidden>
+  <div class="modal ad-beta-modal" role="dialog" aria-modal="true" aria-labelledby="ad-beta-title">
+    <div class="modal-head">
+      <h2 id="ad-beta-title">Turn on beta add-ons?</h2>
+      <button type="button" class="modal-x" id="ad-beta-x" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <p class="sub-desc">Beta add-ons are still being tried. Before you turn them on:</p>
+      <ul class="ad-beta-list">
+        <li>They may have bugs, or stop working after an update.</li>
+        <li>Some control other things (headphones, lights, Twitch, Windows speech) in ways their makers don't document, so they may not work with yours.</li>
+        <li>If one keeps GD Quiet from starting, it's turned off on its own.</li>
+        <li>You can turn them off here anytime. Ones you've installed stay until you remove them.</li>
+      </ul>
+      <label class="check ad-beta-agree"><input type="checkbox" id="ad-beta-agree" />I understand, and I want to see beta add-ons</label>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn primary sm" id="ad-beta-ok" disabled>Turn on beta add-ons</button>
+      <button type="button" class="btn ghost sm" id="ad-beta-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
 <div class="modal-scrim feat-scrim" id="feat-modal" hidden>
   <div class="modal feat-modal" role="dialog" aria-modal="true" aria-labelledby="feat-title">
     <div class="modal-head">

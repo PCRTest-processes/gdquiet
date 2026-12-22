@@ -5,7 +5,8 @@
  "id": "twitch",
  "name": "Twitch chat",
  "description": "Viewers type !level, !best or !attempts and GD Quiet answers in your chat, as you.",
- "version": "1.0.0",
+ "beta": true,
+ "version": "1.0.1",
  "entry": "lab_twitch",
  "tab": {
   "page": "twitch",
@@ -18,6 +19,6 @@
   "twitch.js"
  ],
  "notes": [
-  "Now its own add-on: install it from the Add-ons tab"
+  "Now a beta add-on: it shows on the Add-ons tab with Beta add-ons turned on (it keeps working and updating if you have it)"
  ]
 }

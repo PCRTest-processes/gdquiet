@@ -74,6 +74,12 @@ function addonNavButton(a) {
   btn.innerHTML = tab.icon || "";   // (only a plain drawing: addons.safe_svg)
   const label = document.createElement("span");
   label.textContent = tab.label || a.name || a.id;
+  if (a.beta) {
+    const tag = document.createElement("span");
+    tag.className = "beta-tag";
+    tag.textContent = "Beta";
+    label.append(" ", tag);
+  }
   btn.append(label);
   $("nav-addon-tabs").append(btn);
   NAV_GROUPS.addons.push(tab.page);
@@ -203,7 +209,7 @@ function adRowHtml(a) {
         <span class="tile ad-tile">${icon}</span>
         <div style="min-width:0">
           <div class="app-title-line">
-            <span class="app-name">${escapeHtml(a.name)}</span>
+            <span class="app-name">${escapeHtml(a.name)}${a.beta ? ' <span class="beta-tag">Beta</span>' : ""}</span>
             <span class="app-exe" data-no-i18n>${escapeHtml(ver ? `v${ver}` : "")}</span>
           </div>
           <div class="app-win ad-desc">${escapeHtml(bits.join(" · "))}</div>
@@ -224,6 +230,11 @@ function adRender(d) {
   addonText("ad-installed", installed ? `${installed} installed` : "none installed");
   addonText("ad-busy", d.busy || d.message || "");
   $("ad-restart").hidden = !d.restart;
+  $("ad-beta-toggle").classList.toggle("on", Boolean(d.beta_on));
+  $("ad-beta-toggle").setAttribute("aria-pressed", String(Boolean(d.beta_on)));
+  addonText("ad-beta-desc", d.beta_on
+    ? "On: add-ons still being tried show in the list, marked Beta. They may have bugs or stop working."
+    : `Add-ons still being tried. They may have bugs or stop working, and they're marked Beta.${d.beta_hidden ? ` (${d.beta_hidden} hidden)` : ""}`);
   const body = $("ad-list-body");
   const sig = JSON.stringify([rows, d.busy, q]);
   if (body.dataset.sig === sig) return;
@@ -267,6 +278,29 @@ function adBind() {
     } catch (_) {}
     setTimeout(adLoop, 600);
   });
+  // Beta add-ons: turned on only after agreeing to the warning; off straight away.
+  const betaModal = (open) => {
+    $("ad-beta-modal").hidden = !open;
+    $("ad-beta-agree").checked = false;
+    $("ad-beta-ok").disabled = true;
+    if (open) $("ad-beta-agree").focus();
+  };
+  $("ad-beta-toggle").addEventListener("click", async () => {
+    if (adData && adData.beta_on) {
+      try { adRender(await api().addon_beta(false, false)); } catch (_) {}
+    } else {
+      betaModal(true);
+    }
+  });
+  $("ad-beta-agree").addEventListener("change", () => { $("ad-beta-ok").disabled = !$("ad-beta-agree").checked; });
+  $("ad-beta-ok").addEventListener("click", async () => {
+    const agreed = $("ad-beta-agree").checked;
+    betaModal(false);
+    try { adRender(await api().addon_beta(true, agreed)); } catch (_) {}
+  });
+  $("ad-beta-cancel").addEventListener("click", () => betaModal(false));
+  $("ad-beta-x").addEventListener("click", () => betaModal(false));
+  $("ad-beta-modal").addEventListener("keydown", (e) => { if (e.key === "Escape") betaModal(false); });
   $("ad-restart-btn").addEventListener("click", async () => {
     $("ad-restart-btn").disabled = true;
     try {

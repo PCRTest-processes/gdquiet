@@ -1135,7 +1135,7 @@ class GDQuietWebApp(
                        "level_category_settings", "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc",
                        "discord_deafen_mode", "startpos_done", "page_prefs",
                        "setup_profiles", "setup_profile_active", "custom_sounds", "remote_token",
-                       "beta_updates", "addons_wanted", "addons_moved")
+                       "beta_updates", "addons_wanted", "addons_moved", "addons_beta")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
         self._clear_input_error()
