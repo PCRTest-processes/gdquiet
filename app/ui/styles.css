@@ -503,6 +503,12 @@ ol.steps code{font-family:var(--mono);font-size:11.5px;color:var(--accent-ink);b
 /* ---------- Levels: personal bests ---------- */
 .lvl-face{width:30px;height:30px;flex:none;object-fit:contain;margin-right:2px}
 .lvl-face.none{display:inline-block}
+/* Faces shown by name: the pictures are in one style sheet (faceStyles), not in every row. */
+.face-bg{display:inline-block;background:center/contain no-repeat}
+/* The end of the Levels list while there are more rows to show (they're added as it scrolls into view). */
+.lvl-more-rows{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:8px 0 2px;padding:9px 12px;font:inherit;font-size:12px;color:var(--muted);background:transparent;border:1px dashed var(--line2);border-radius:10px;cursor:pointer}
+.lvl-more-rows:hover{color:var(--ink);background:var(--control);border-style:solid}
+.lvl-more-rows .n{color:var(--faint)}
 .mem-opts.locked,.mem-live.locked{opacity:.5;pointer-events:none}
 .mem-live-empty{font-size:12px;color:var(--faint)}
 .mem-live-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
@@ -1717,9 +1723,38 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .guide-foot [hidden]{display:none}
 
 /* Settings > Best % and attempts > Save file. */
-.savefile-box{display:flex;flex-direction:column;gap:6px;padding:4px 0 8px}
+/* Settings > Best % and attempts > Geometry Dash's save file: what was read from it, and its buttons. */
+.savefile-box{display:flex;flex-direction:column;gap:10px;margin:2px 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:2px;background:var(--surface)}
 .savefile-box[hidden]{display:none}
+.sf-head{display:flex;align-items:center;gap:10px}
+.sf-icon{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:2px;background:var(--accent-soft);color:var(--accent-ink)}
+.sf-icon svg{width:18px;height:18px}
+.sf-title{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1;font-size:12.5px;color:var(--ink)}
+.sf-pill{display:inline-flex;align-items:center;gap:6px;flex:none;padding:2px 9px;border:1px solid var(--line2);border-radius:11px;font-size:11px;color:var(--muted);background:var(--control)}
+.sf-pill .dot{width:6px;height:6px;border-radius:50%;background:var(--faint)}
+.sf-pill.ok{color:var(--green)}
+.sf-pill.ok .dot{background:var(--green)}
+.sf-pill.bad{color:var(--red)}
+.sf-pill.bad .dot{background:var(--red)}
+.sf-pill.busy{color:var(--amber)}
+.sf-pill.busy .dot{background:var(--amber);animation:sf-blink 1s ease-in-out infinite}
+@keyframes sf-blink{50%{opacity:.25}}
+.sf-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sf-stats[hidden]{display:none}
+.sf-stat{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:2px;background:var(--sunken)}
+.sf-stat b{font-size:18px;font-weight:600;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+.sf-stat span{font-size:11px;color:var(--muted)}
+.sf-stat.new{border-color:var(--accent);background:var(--accent-soft)}
+.sf-stat.new b{color:var(--accent-ink)}
+.sf-stat.new.none{border-color:var(--line);background:var(--sunken)}
+.sf-stat.new.none b{color:var(--faint)}
+.savefile-status[hidden]{display:none}
 .savefile-status.bad{color:var(--red)}
+.sf-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.sf-foot>.sub-desc{flex:1 1 260px;min-width:0}
+.sf-foot .row-btns{flex:none;margin-top:0}
+.autostart-note{color:var(--amber)}
+.autostart-note[hidden]{display:none}
 
 /* Settings > Setup profiles, and the Overview's quick switch. */
 .setups-box{display:flex;flex-direction:column;gap:8px;padding:4px 0 6px}

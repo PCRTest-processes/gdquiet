@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import time
@@ -126,6 +127,104 @@ class AutostartTests(unittest.TestCase):
             self.assertTrue(autostart.set_autostart(False, None))
             self.assertIsNone(autostart.current_command())
             self.assertTrue(autostart.set_autostart(False, None))   # already gone: fine
+
+    def test_the_tests_never_use_the_real_startup_list(self) -> None:
+        import autostart
+
+        self.assertNotIn("CurrentVersion", autostart._key(autostart.RUN_KEY))
+        self.assertNotIn("CurrentVersion", autostart._key(autostart.APPROVED_KEY))
+        with patch.dict(os.environ, {autostart.TEST_KEY_ENV: ""}):
+            self.assertEqual(autostart._key(autostart.RUN_KEY), autostart.RUN_KEY)   # (the app: the real one)
+
+    def test_switched_off_in_windows_own_list(self) -> None:
+        import autostart
+
+        class Key:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        for data, off in ((b"\x03\x00\x00\x00", True), (b"\x02\x00\x00\x00", False), (b"\x07", True), (b"", False)):
+            fake = type("winreg", (), {"HKEY_CURRENT_USER": 1, "OpenKey": staticmethod(lambda *a: Key()),
+                                       "QueryValueEx": staticmethod(lambda _k, _n, d=data: (d, 3))})
+            with patch.dict(sys.modules, {"winreg": fake}):
+                self.assertEqual(autostart.disabled_in_windows(), off, data)
+
+
+class AutostartSyncTests(unittest.TestCase):
+    """The startup entry follows the setting: put back if it went missing (and said in the log),
+    checked again while GD Quiet runs and at close."""
+
+    def setUp(self) -> None:
+        from _helpers import make_app
+        import config
+
+        cfg = dict(config.DEFAULT_CONFIG)
+        cfg["start_with_windows"] = True
+        self.web_ui, self.app, done = make_app(cfg)
+        self.addCleanup(done)
+        self.exe = Path(r"C:\GD Quiet\GDQuiet.exe")
+        self.entry: dict[str, str] = {}
+        for name, fn in (("current_command", lambda: self.entry.get("cmd")),
+                         ("set_autostart", self.fake_set),
+                         ("disabled_in_windows", lambda: self.entry.get("off") == "1")):
+            p = patch.object(self.web_ui.autostart, name, side_effect=fn)
+            p.start()
+            self.addCleanup(p.stop)
+        p = patch.object(self.web_ui, "startup_executable_path", return_value=self.exe)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def fake_set(self, enabled, exe):
+        if enabled:
+            self.entry["cmd"] = self.web_ui.autostart.command_for(exe)
+        else:
+            self.entry.pop("cmd", None)
+        return True
+
+    def test_a_missing_entry_is_put_back_and_logged(self) -> None:
+        with self.assertLogs("gdquiet", "INFO") as logs:
+            self.app._sync_autostart("checked while running")
+        self.assertEqual(self.entry["cmd"], f'"{self.exe}" --autostart')
+        self.assertIn("was missing, added it again (checked while running)", "\n".join(logs.output))
+        self.assertEqual(self.app._autostart_note, "")
+
+    def test_setting_off_removes_it(self) -> None:
+        self.entry["cmd"] = "x"
+        self.app.cfg["start_with_windows"] = False
+        self.app._sync_autostart()
+        self.assertNotIn("cmd", self.entry)
+
+    def test_windows_refusing_or_skipping_it_is_said_on_the_page(self) -> None:
+        self.web_ui.autostart.set_autostart.side_effect = lambda *a: False
+        with self.assertLogs("gdquiet", "WARNING"):
+            self.app._sync_autostart()
+        self.assertIn("didn't allow", self.app.get_state(False, True)["autostart_note"])
+        self.web_ui.autostart.set_autostart.side_effect = self.fake_set
+        self.entry["off"] = "1"                      # switched off in Task Manager > Startup apps
+        self.app._sync_autostart()
+        self.assertIn("Task Manager", self.app.get_state(False, True)["autostart_note"])
+
+    def test_checked_again_while_running(self) -> None:
+        calls = []
+        self.app.AUTOSTART_CHECK_S = 0
+        self.app._closing = False
+
+        def once(when=""):
+            calls.append(when)
+            self.app._closing = True
+        with patch.object(self.app, "_sync_autostart", side_effect=once):
+            self.app._autostart_loop()
+        self.assertEqual(calls, ["checked while running"])
+        self.app._closing = False
+
+    def test_and_at_close_in_the_installed_app(self) -> None:
+        with patch.object(self.web_ui, "is_packaged_executable", return_value=True), \
+                patch.object(self.app, "_sync_autostart") as sync:
+            self.app._cleanup_sync()
+        sync.assert_called_once_with("at close")
 
 
 class RunTests(unittest.TestCase):

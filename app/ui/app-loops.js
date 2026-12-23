@@ -28,7 +28,8 @@ async function pollLoop() {
   try {
     if (api() && activeMutations === 0 && !pageHidden()) {
       const epochAtStart = mutationEpoch;
-      const st = await api().get_state(wantPreview(), true);
+      // (The levels the page has: left out of the answer while they're the same.)
+      const st = await api().get_state(wantPreview(), true, (latestState && latestState.levels_sig) || "");
       if (activeMutations === 0 && epochAtStart === mutationEpoch) {
         applyState(st);
       }

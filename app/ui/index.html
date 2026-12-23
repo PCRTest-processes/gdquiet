@@ -2005,7 +2005,7 @@
               <div class="panel pad-rows">
                 <div class="togrow"><span>Always on top</span><button type="button" class="toggle" data-bool-key="always_on_top" aria-label="Always on top"></button></div>
                 <div class="togrow">
-                  <div><span>Start with Windows</span><span class="sub-desc">Opens GD Quiet minimized when you sign in, so muting is ready before you start Geometry Dash.</span></div>
+                  <div><span>Start with Windows</span><span class="sub-desc">Opens GD Quiet minimized when you sign in, so muting is ready before you start Geometry Dash.</span><span class="sub-desc autostart-note" id="autostart-note" role="status" hidden></span></div>
                   <button type="button" class="toggle" data-bool-key="start_with_windows" aria-label="Start with Windows"></button>
                 </div>
                 <div class="togrow"><span>Start minimized</span><button type="button" class="toggle" data-bool-key="start_minimized" aria-label="Start minimized"></button></div>
@@ -2061,9 +2061,21 @@
                   <div class="select-sm src-sel"><select class="inp" id="set-stats-source" aria-label="Best % and attempts"><option value="memory">Game memory</option><option value="save_file">Geometry Dash's save file</option><option value="screen">Counted by GD Quiet</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
                 </div>
                 <div class="savefile-box" id="savefile-box" hidden>
-                  <span class="sub-desc">GD Quiet reads Geometry Dash's save file when the game saves it (when you close it, and now and then while you play). It only reads the file: nothing is changed in Geometry Dash.</span>
+                  <div class="sf-head">
+                    <span class="sf-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5h8l3 3v12h-11z"/><path d="M12.5 2.5v3h3"/><path d="M7.5 10h5M7.5 13h5"/></svg></span>
+                    <div class="sf-title"><b>Geometry Dash's save file</b><span class="sub-desc" id="savefile-when">Not read yet</span></div>
+                    <span class="sf-pill" id="savefile-pill"><span class="dot"></span><span id="savefile-pill-txt">Waiting</span></span>
+                  </div>
+                  <div class="sf-stats" id="savefile-stats" hidden>
+                    <div class="sf-stat"><b id="savefile-n-levels">0</b><span>levels in it</span></div>
+                    <div class="sf-stat"><b id="savefile-n-matched">0</b><span>on your Levels tab</span></div>
+                    <div class="sf-stat new" id="savefile-new"><b id="savefile-n-new">0</b><span>played, not added yet</span></div>
+                  </div>
                   <span class="sub-desc savefile-status" id="savefile-status" role="status"></span>
-                  <div class="row-btns"><button type="button" class="btn ghost sm" id="savefile-read-btn">Read it now</button><button type="button" class="btn ghost sm" id="savefile-add-btn">Add my levels from it</button></div>
+                  <div class="sf-foot">
+                    <span class="sub-desc">GD Quiet reads it when the game saves it (when you close it, and now and then while you play). It only reads the file: nothing is changed in Geometry Dash.</span>
+                    <div class="row-btns"><button type="button" class="btn ghost sm" id="savefile-read-btn">Read it now</button><button type="button" class="btn primary sm" id="savefile-add-btn" title="Adds them switched off, with their difficulty and Geometry Dash's numbers, and no % yet. Undo takes them away again.">Add my levels from it</button></div>
+                  </div>
                 </div>
                 <div class="togrow">
                   <div><span>If game memory can't be read</span><span class="sub-desc">For example after a Geometry Dash update. Applies to the parts set to Game memory.</span></div>

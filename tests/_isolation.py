@@ -11,6 +11,8 @@
   Firewall never asks about Python during the tests.
 - GDQUIET_NO_ONLINE_API keeps update checks off GD Quiet's Cloudflare helper
   (tests that mock GitHub see only GitHub; online_api tests turn it back on).
+- GDQUIET_TEST_RUN_KEY: Start with Windows looks in a registry key that doesn't exist,
+  so no test adds, changes or removes the real startup entry.
 """
 
 import os
@@ -29,3 +31,6 @@ os.environ["GDQUIET_REMOTE_HOST"] = "127.0.0.1"   # the phone remote on this PC 
 os.environ["GDQUIET_ASSUME_OBS_RUNNING"] = "1"   # clip tests use a fake OBS (see obs_clips.obs_running)
 os.environ["GDQUIET_NO_DND"] = "1"   # never Windows' real Do not disturb (dnd.QuietHours)
 os.environ["GDQUIET_NO_SOUNDS"] = "1"   # no chimes from the tests (window_audio.play_chime)
+# Start with Windows: a key that doesn't exist, never the real startup entry (autostart.py). A test
+# app starting "installed" with the setting off used to remove the real one on this PC.
+os.environ["GDQUIET_TEST_RUN_KEY"] = r"Software\GDQuiet-tests-none"

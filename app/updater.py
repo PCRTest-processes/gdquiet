@@ -18,10 +18,12 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.5.2"
+APP_VERSION = "8.5.3"
 PATCH_NOTES = """
-- Add-ons tab: click an add-on's name for its details (what it does, what it needs, what's new)
-- Beta add-ons: the ? by the Beta tag says why it's beta and what it needs, and the Beta tag shows how far it is: code made, published, reviewed, tested, staff confidence, then beta removed
+- Add my levels from the save file: levels now come with their difficulty (and stars) from Geometry Dash's save, and levels already on the Levels tab get theirs too
+- Much faster with hundreds of levels: the Levels list shows them a batch at a time (more as you scroll), and isn't redrawn while you're on another tab
+- A new look for Settings > Best % and attempts > Geometry Dash's save file: what's in it at a glance, and an Add button that says how many
+- Start with Windows: GD Quiet checks its startup entry while it runs and puts it back if anything removed it, and says so if Windows has it switched off in Task Manager
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

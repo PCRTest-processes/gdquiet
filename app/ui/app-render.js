@@ -33,7 +33,10 @@ function showPage(page) {
   clearTimeout(appsRefreshTimer);
   if (page === "apps" || page === "mixer") appsRefreshTimer = setTimeout(appsRefreshLoop, 1500);
 
-  if (page === "levels") deathLoop();
+  if (page === "levels") {
+    deathLoop();
+    if (latestState) renderLevels(latestState.levels || []);   // (not drawn while on another tab)
+  }
   if (page === "startpos") startposLoop();
   addonsPage(page);   // (a beta add-on's tab: app-addons.js)
   if (page === "practice") practiceLoop();
@@ -329,6 +332,7 @@ async function loadDifficultyIcons() {
       const icons = (await api().get_difficulty_icons()) || {};
       if (Object.keys(icons).length > Object.keys(diffIcons).length) {
         diffIcons = icons;
+        faceStyles();
         levelsSignature = "";  // redraw the Levels list with the faces
         const box = $("set-diff-pcts");
         if (box) box.dataset.sig = "";
@@ -345,6 +349,31 @@ function faceImg(difficulty, cls, label) {
   const src = diffIcons[difficulty];
   return src ? `<img class="${cls}" src="${escapeHtml(src)}" alt="${escapeHtml(label || "")}" title="${escapeHtml(label || "")}" />` : "";
 }
+// The faces once in a style sheet, so a long list shows each by name (faceTag) instead of
+// carrying the whole picture in every row: hundreds of levels made the Levels list slow.
+function faceStyles() {
+  let el = document.getElementById("face-styles");
+  if (!el) {
+    el = document.createElement("style");
+    el.id = "face-styles";
+    document.head.appendChild(el);
+  }
+  el.textContent = Object.entries(diffIcons)
+    .filter(([key, src]) => /^[a-z_]+$/.test(key) && /^data:image\/[a-z+]+;base64,[A-Za-z0-9+/=]+$/.test(String(src)))
+    .map(([key, src]) => `.face-bg.f-${key}{background-image:url("${src}")}`)
+    .join("\n");
+}
+function faceTag(difficulty, cls, label) {
+  if (!diffIcons[difficulty] || !/^[a-z_]+$/.test(difficulty)) return "";
+  return `<span class="${cls} face-bg f-${difficulty}" role="img" aria-label="${escapeHtml(label || "")}" title="${escapeHtml(label || "")}"></span>`;
+}
+// The Levels list shows this many rows, and more as you scroll down to the end of it
+// (drawing hundreds at once made every change to the list slow).
+const LEVELS_BATCH = 100;
+let levelsShown = LEVELS_BATCH;
+let levelsShownFor = "";
+// The levels a startpos copy can go under (filled into its "Under" menu when it's opened).
+let levelParentChoices = [];
 let openGroups = new Set(); // levels whose startpos copies are shown
 // Levels tab categories: sections you folded (by name, "" is "No category"), "Select"
 // mode and the levels ticked in it, the category being renamed, and a remove waiting
@@ -640,6 +669,11 @@ function renderDemonLists(state) {
 
 function renderLevels(allLevels) {
   const list = $("lvl-list");
+  // Not on the Levels tab: drawn when it's opened (showPage), not on every refresh behind it.
+  if (!$("view-levels").classList.contains("on")) {
+    levelsSignature = "";
+    return;
+  }
   const query = ($("lvl-search").value || "").trim().toLowerCase();
   const sortSel = $("lvl-sort");
   const how = (latestState && latestState.cfg && latestState.cfg.levels_sort) || "name";
@@ -654,6 +688,12 @@ function renderLevels(allLevels) {
     (l) => chip(l) && (!query || l.name.toLowerCase().includes(query) || String(l.level_id || "").includes(query))
   );
   const levels = sortLevels(filtered, sortSel.value || how);
+  // A new search, filter or order starts from the top again, with the first rows.
+  const shownFor = query + "|" + levelFilter + "|" + (sortSel.value || how);
+  if (shownFor !== levelsShownFor) {
+    levelsShownFor = shownFor;
+    levelsShown = LEVELS_BATCH;
+  }
   // Startpos copies go under the level they're a copy of (when it's in the list too).
   const shownKeys = new Set(levels.map((l) => l.key));
   const kids = {};
@@ -685,16 +725,31 @@ function renderLevels(allLevels) {
     "|" + targets.map((t) => t.process_name).join(",") + "|" + [...openGroups].sort().join(",") +
     "|" + JSON.stringify(cats) + "|" + [...closedCats].sort().join(",") + "|" + [...hiddenCats].sort().join(",") + "|" + levelSelectMode + "|" + [...pickedLevels].sort().join(",") +
     "|" + renamingCat + "|" + armedCatDelete + "|" + JSON.stringify((latestState && latestState.level_category_settings) || {}) +
-    "|" + [...catSettingsOpen].sort().join(",") + "|" + levelMenuKey + "|" + addonsLevelSig();
+    "|" + [...catSettingsOpen].sort().join(",") + "|" + levelMenuKey + "|" + addonsLevelSig() + "|" + levelsShown;
   const typing =
     document.activeElement && list.contains(document.activeElement) &&
     document.activeElement.matches("input[data-level-threshold], input[data-level-until], input[data-cat-rename-inp], input[data-cat-threshold]");
   if (sig === levelsSignature || typing) return;
   levelsSignature = sig;
   // Levels a startpos copy can go under: every level that isn't a copy itself.
-  const parentChoices = allLevels
+  levelParentChoices = allLevels
     .filter((p) => !p.startpos)
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+    .map((p) => [p.key, p.name]);
+  // Only so many rows (the one being played always): "Show more" (or scrolling to it) adds more.
+  let budget = levelsShown;
+  let cut = 0;
+  const take = (items) => items.filter((r) => {
+    if (budget > 0 || r.l.active) {
+      budget -= 1;
+      return true;
+    }
+    cut += 1;
+    return false;
+  });
+  const moreRows = () => cut
+    ? `<button type="button" class="lvl-more-rows" data-level-more-rows>Show more levels <span class="n">${cut} more</span></button>`
+    : "";
   const rowHtml = ({ l, child, count, open }) => {
       const key = escapeHtml(l.key);
       const group = count
@@ -705,10 +760,9 @@ function renderLevels(allLevels) {
       let groupPick = "";
       if (l.startpos || l.parent_choice) {
         const choice = l.parent_choice || "";
-        const opts = parentChoices
-          .filter((p) => p.key !== l.key)
-          .map((p) => `<option value="${escapeHtml(p.key)}"${choice === p.key ? " selected" : ""}>${escapeHtml(p.name)}</option>`)
-          .join("");
+        // Only the chosen level for now: the rest are put in when the menu is opened (levelParentMenu).
+        const chosen = choice && choice !== "none" ? levelParentChoices.find(([k]) => k === choice) : null;
+        const opts = chosen ? `<option value="${escapeHtml(chosen[0])}" selected>${escapeHtml(chosen[1])}</option>` : "";
         const autoName = !choice && l.parent ? (allLevels.find((p) => p.key === l.parent) || {}).name : "";
         // Its own line: inline, a long level name pushed the list out of the row.
         groupPick = `<label class="lvl-under" title="Which level this startpos copy is listed under"><span>Under</span><select data-level-parent aria-label="Group ${escapeHtml(l.name)} under">
@@ -753,7 +807,7 @@ function renderLevels(allLevels) {
               "lvl-stats",
             )
           : "";
-      const face = l.difficulty ? faceImg(l.difficulty, "lvl-face", l.difficulty_name) : "";
+      const face = l.difficulty ? faceTag(l.difficulty, "lvl-face", l.difficulty_name) : "";
       const fav = `<button type="button" class="lvl-fav${l.favorite ? " on" : ""}" data-level-fav aria-pressed="${l.favorite ? "true" : "false"}" title="${l.favorite ? "Remove from favorites" : "Favorite: keep at the top"}" aria-label="${l.favorite ? "Remove" : "Add"} ${escapeHtml(l.name)} ${l.favorite ? "from" : "to"} favorites"><svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" fill="none"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg></button>`;
       const pick = levelSelectMode
         ? `<input type="checkbox" class="lvl-pick" data-level-pick${pickedLevels.has(l.key) ? " checked" : ""} aria-label="Select ${escapeHtml(l.name)}" />`
@@ -802,7 +856,8 @@ function renderLevels(allLevels) {
   // With categories (and not one category's filter): a section per category, folded
   // or open, then "No category". Startpos copies stay with their level.
   if (!cats.length || levelFilter.startsWith("cat:")) {
-    list.innerHTML = rows.map(rowHtml).join("");
+    list.innerHTML = take(rows).map(rowHtml).join("") + moreRows();
+    watchMoreRows();
     return;
   }
   const sections = new Map([...cats, ""].map((c) => [c, []]));
@@ -844,9 +899,43 @@ function renderLevels(allLevels) {
       return `<div class="lvl-cat-head${open ? " open" : ""}" data-cat="${escapeHtml(name)}">
           <button type="button" class="lvl-cat-toggle" data-cat-toggle aria-expanded="${open}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>${label}<span class="n">${counted}</span></button>
           <span class="lvl-cat-acts">${acts}</span>
-        </div>${settings}${open ? items.map(rowHtml).join("") : ""}${open && !items.length ? '<div class="lvl-cat-empty">No levels here yet. Pick this category on a level, or use Select to move several.</div>' : ""}`;
+        </div>${settings}${open ? take(items).map(rowHtml).join("") : ""}${open && !items.length ? '<div class="lvl-cat-empty">No levels here yet. Pick this category on a level, or use Select to move several.</div>' : ""}`;
     })
-    .join("");
+    .join("") + moreRows();
+  watchMoreRows();
+}
+
+// More rows of the Levels list as "Show more levels" scrolls into view (or is clicked).
+let moreRowsWatch = null;
+function showMoreLevels() {
+  levelsShown += LEVELS_BATCH;
+  if (latestState) renderLevels(latestState.levels || []);
+}
+function watchMoreRows() {
+  if (moreRowsWatch) moreRowsWatch.disconnect();
+  const btn = document.querySelector("#lvl-list [data-level-more-rows]");
+  if (!btn || typeof IntersectionObserver === "undefined") return;
+  moreRowsWatch = new IntersectionObserver((seen) => {
+    if (seen.some((e) => e.isIntersecting)) {
+      moreRowsWatch.disconnect();
+      setTimeout(showMoreLevels, 0);
+    }
+  }, { rootMargin: "300px" });
+  moreRowsWatch.observe(btn);
+}
+// A startpos copy's "Under" menu, when it's opened: every level it can go under.
+function levelParentMenu(sel) {
+  if (sel.dataset.filled) return;
+  sel.dataset.filled = "1";
+  const row = sel.closest("[data-key]");
+  const own = row ? row.dataset.key : "";
+  const keep = sel.value;
+  [...sel.options].slice(2).forEach((o) => o.remove());   // (after "Automatic" and "Nothing")
+  const opts = levelParentChoices
+    .filter(([k]) => k !== own)
+    .map(([k, name]) => { const o = document.createElement("option"); o.value = k; o.textContent = name; return o; });
+  sel.append(...opts);
+  sel.value = keep;
 }
 
 // Game memory tab: what's being read right now.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import atexit
+import hashlib
 from copy import deepcopy
 import ctypes
 from ctypes import wintypes
@@ -516,7 +517,8 @@ class GDQuietWebApp(
 
         if is_packaged_executable():
             cleanup_stale_update_files(current_executable_path())
-            self._sync_autostart()
+            self._sync_autostart("at start")
+            threading.Thread(target=self._autostart_loop, daemon=True, name="GDQuiet-Autostart").start()
             threading.Thread(target=self._keep_launcher_current, daemon=True).start()
 
         # The language picked in Settings: downloaded if it isn't on this PC (or is for an older version).
@@ -783,10 +785,13 @@ class GDQuietWebApp(
                       "tracker_memory", "rules", "rules_webhook_enc", "deck_token",
                       "discord_app_secret_enc", "discord_app_tokens_enc", "setup_profiles", "remote_token")   # (the Rules tab asks for its rules itself)
 
-    def get_state(self, want_preview: bool = True, slim: bool = False) -> dict[str, Any]:
+    def get_state(self, want_preview: bool = True, slim: bool = False, levels_sig: str = "") -> dict[str, Any]:
         """Everything the page shows. `want_preview`: the Screen capture page (the only
         place the capture preview shows) is open; otherwise the preview isn't encoded.
-        `slim` (the page's own refresh): settings it never reads are left out."""
+        `slim` (the page's own refresh): settings it never reads are left out.
+        `levels_sig`: the `levels_sig` of the levels the page has. When they're still the
+        same, "levels" is left out ("levels_same": true): with hundreds of levels they're
+        most of the state, and the page asks for it several times a second."""
         with self.cfg_lock:
             cfg_copy = dict(self.cfg)
         overlay_running = self.obs_overlay_server.running and bool(cfg_copy.get("obs_overlay_enabled", False))
@@ -942,7 +947,9 @@ class GDQuietWebApp(
             and self._latest_stable.is_downgrade
         )
 
-        return {
+        levels = self._levels_state(cfg_copy)
+        lsig = hashlib.blake2b(json.dumps(levels, sort_keys=True, default=str).encode("utf-8"), digest_size=8).hexdigest()
+        state = {
             "app_version": APP_VERSION,
             "is_beta_build": self._is_beta_build,
             "dnd_available": self.dnd.available,
@@ -998,7 +1005,9 @@ class GDQuietWebApp(
             },
             "account": self.auth.to_state(),
             "level_sync": self.level_sync.to_state(),
-            "levels": self._levels_state(cfg_copy),
+            "levels": levels,
+            "levels_sig": lsig,
+            "autostart_note": self._autostart_note,
             "demon_lists": self._lists_state(cfg_copy),
             "platformer": self._platformer_state(cfg_copy),
             "features": self._features_state(cfg_copy),
@@ -1058,6 +1067,10 @@ class GDQuietWebApp(
                 "verdict": verdict,
             },
         }
+        if levels_sig and levels_sig == lsig:
+            del state["levels"]
+            state["levels_same"] = True
+        return state
 
     # ---- Settings & Controls ----
 
@@ -1480,16 +1493,45 @@ class GDQuietWebApp(
 
     # ---- Start with Windows ----
 
-    def _sync_autostart(self) -> None:
-        """Keep the Windows startup entry matching the setting (and this exe's path)."""
+    AUTOSTART_CHECK_S = 300.0     # how often the Windows startup entry is checked while GD Quiet runs
+    _autostart_note = ""          # Settings > Start with Windows: a problem with it, for the page
+
+    def _sync_autostart(self, when: str = "") -> None:
+        """Keep the Windows startup entry matching the setting (and this exe's path).
+        Checked at start, every few minutes and at close: an entry gone missing while the
+        setting was on (another program's clean-up, or anything else) is put back, and said
+        in the log, so Start with Windows doesn't quietly stop working."""
         with self.cfg_lock:
             wanted = bool(self.cfg.get("start_with_windows", False))
         exe = startup_executable_path()
         have = autostart.current_command()
+        at = f" ({when})" if when else ""
         if wanted and have != autostart.command_for(exe):
-            autostart.set_autostart(True, exe)
+            if not autostart.set_autostart(True, exe):
+                log().warning("Start with Windows: Windows didn't allow adding the startup entry%s", at)
+            elif have is None:
+                log().info("Start with Windows: the startup entry was missing, added it again%s", at)
+            else:
+                log().info("Start with Windows: the startup entry now opens this install%s", at)
         elif not wanted and have is not None:
             autostart.set_autostart(False, None)
+        problem = ""
+        if wanted and autostart.current_command() is None:
+            problem = "Windows didn't allow adding GD Quiet to its startup list. Turn this off and on again to try again."
+        elif wanted and autostart.disabled_in_windows():
+            problem = "GD Quiet is switched off in Windows' own startup list, so Windows skips it. Turn it on in Task Manager > Startup apps."
+        self._autostart_note = problem
+
+    def _autostart_loop(self) -> None:
+        while not self._closing:
+            for _ in range(int(self.AUTOSTART_CHECK_S)):
+                if self._closing:
+                    return
+                time.sleep(1.0)
+            try:
+                self._sync_autostart("checked while running")
+            except Exception:
+                log().exception("Couldn't check the Windows startup entry")
 
     def _apply_start_with_windows(self, enabled: bool) -> None:
         if not is_packaged_executable():
@@ -1501,6 +1543,9 @@ class GDQuietWebApp(
                 else "GD Quiet won't start with Windows."
             )
             ok = True
+            self._autostart_note = (
+                "GD Quiet is switched off in Windows' own startup list, so Windows skips it. Turn it on in Task Manager > Startup apps."
+                if enabled and autostart.disabled_in_windows() else "")
         else:
             self._footer_message = "Windows didn't allow changing the startup setting."
             ok = False
@@ -1672,6 +1717,11 @@ class GDQuietWebApp(
             self._flush_stats(force=True)
         except Exception:
             pass
+        if is_packaged_executable():
+            try:
+                self._sync_autostart("at close")   # (so it's there for the next sign-in)
+            except Exception:
+                pass
         try:
             self.heart.stop()
             self.heart_store.close()

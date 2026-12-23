@@ -101,6 +101,7 @@ class SaveFileMixin(AppPart):
         with self.cfg_lock:
             if self._stats_source() != "save_file":
                 return 0, 0   # (switched away while it was being read)
+            ratings = bool(self.cfg.get("memory_read_difficulty", True))   # (Stars and difficulty: Off)
             profiles = dict(self.cfg.get("level_profiles") or {})
             for key, profile in list(profiles.items()):
                 if not isinstance(profile, dict):
@@ -114,8 +115,10 @@ class SaveFileMixin(AppPart):
                                           "gd_practice_best": saved.practice_best}
                 values = {k: v for k, v in values.items()
                           if not isinstance(profile.get(k), (int, float)) or isinstance(profile.get(k), bool) or v > profile[k]}
-                if saved.stars is not None and profile.get("stars") is None:
+                if ratings and saved.stars is not None and profile.get("stars") is None:
                     values["stars"] = saved.stars
+                if ratings and saved.difficulty and not profile.get("difficulty"):
+                    values["difficulty"] = saved.difficulty
                 if values:
                     profiles[key] = {**profile, **values}
                     changed += 1
@@ -166,6 +169,7 @@ class SaveFileMixin(AppPart):
         levels = dict(self._savefile_levels)
         added: list[str] = []
         with self.cfg_lock:
+            ratings = bool(self.cfg.get("memory_read_difficulty", True))   # (Stars and difficulty: Off)
             profiles = dict(self.cfg.get("level_profiles") or {})
             known = {level_id_of(k, p) for k, p in profiles.items() if isinstance(p, dict)}
             for lid, saved in sorted(levels.items()):
@@ -175,8 +179,10 @@ class SaveFileMixin(AppPart):
                 profile = new_auto_added_profile(saved.name, lid)
                 profile.update({"gd_attempts": saved.attempts, "gd_best": saved.best,
                                 "gd_practice_best": saved.practice_best})
-                if saved.stars is not None:
+                if ratings and saved.stars is not None:
                     profile["stars"] = saved.stars
+                if ratings and saved.difficulty:
+                    profile["difficulty"] = saved.difficulty
                 profiles[key] = profile
                 added.append(key)
             if added:

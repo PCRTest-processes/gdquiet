@@ -192,7 +192,17 @@ function bindEvents() {
     await mutate((a) => a.set_setting("levels_sort", e.target.value));
   });
   const levelList = $("lvl-list");
+  // A startpos copy's "Under" menu gets its levels when it's opened (not in every row up front).
+  const fillParentMenu = (e) => {
+    if (e.target.matches && e.target.matches("select[data-level-parent]")) levelParentMenu(e.target);
+  };
+  levelList.addEventListener("pointerdown", fillParentMenu);
+  levelList.addEventListener("focusin", fillParentMenu);
   levelList.addEventListener("click", async (e) => {
+    if (e.target.closest("[data-level-more-rows]")) {
+      showMoreLevels();
+      return;
+    }
     const picker = e.target.closest(".lvl-apps");
     if (picker) {
       const key = picker.dataset.key;

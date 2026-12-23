@@ -2,8 +2,21 @@
 
 function applyState(state) {
   if (!state) return;
+  if (state.levels_same && !state.levels) {
+    // The levels weren't sent again (the same as last time): keep the ones the page has.
+    // If another refresh came in between, they may be one refresh old: the next one sends them.
+    const prev = latestState || {};
+    state.levels = prev.levels || [];
+    if (prev.levels_sig !== state.levels_sig) state.levels_sig = "";
+  }
   latestState = state;
   const cfg = state.cfg || {};
+  // Settings > Start with Windows: Windows not taking it (or skipping it in its own startup list).
+  const autoNote = $("autostart-note");
+  if (autoNote) {
+    autoNote.hidden = !state.autostart_note;
+    if (autoNote.textContent !== (state.autostart_note || "")) autoNote.textContent = state.autostart_note || "";
+  }
   const status = state.status || {};
   const reading = state.reading || {};
   const test = state.test || {};
@@ -723,18 +736,36 @@ function renderStatsSource(state, memoryUnlocked) {
   if (document.activeElement !== sel && sel.value !== want) sel.value = want;
   $("savefile-box").hidden = want !== "save_file";
   if (want !== "save_file") return;
-  let text = "";
-  if (info.busy) text = t("Reading the save file…");
-  else if (info.ok === false) text = info.message || t("Geometry Dash's save file couldn't be read.");
-  else if (info.ok) {
-    text = t("Read {0} levels from it ({1} of them on your Levels tab).")
-      .replace("{0}", String(info.levels || 0)).replace("{1}", String(info.matched || 0));
+  const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  const busy = Boolean(info.busy);
+  const ok = info.ok === true;
+  const bad = info.ok === false;
+  $("savefile-pill").className = "sf-pill" + (busy ? " busy" : bad ? " bad" : ok ? " ok" : "");
+  setText($("savefile-pill-txt"), busy ? t("Reading…") : bad ? t("Couldn't read it") : ok ? t("Read") : t("Waiting"));
+  let when = t("Not read yet");
+  if (info.at && ok) {
+    const ago = Math.max(0, Date.now() / 1000 - info.at);
+    when = ago < 60 ? t("Read just now")
+      : ago < 3600 ? t("Read {0} min ago").replace("{0}", String(Math.floor(ago / 60)))
+      : t("Read at {0}").replace("{0}", new Date(info.at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
   }
+  setText($("savefile-when"), when);
+  // What's in it: the levels, how many are on the Levels tab, and the played ones that aren't.
+  $("savefile-stats").hidden = !ok;
+  const n = (v) => Number(v || 0).toLocaleString();
+  setText($("savefile-n-levels"), n(info.levels));
+  setText($("savefile-n-matched"), n(info.matched));
+  setText($("savefile-n-new"), n(info.can_add));
+  $("savefile-new").classList.toggle("none", !(info.can_add > 0));
   const status = $("savefile-status");
-  if (status.textContent !== text) status.textContent = text;
-  status.classList.toggle("bad", info.ok === false);
-  $("savefile-read-btn").disabled = Boolean(info.busy);
-  $("savefile-add-btn").hidden = !(info.can_add > 0);
+  const problem = bad ? info.message || t("Geometry Dash's save file couldn't be read.") : "";
+  setText(status, problem);
+  status.hidden = !problem;
+  status.classList.toggle("bad", bad);
+  $("savefile-read-btn").disabled = busy;
+  const add = $("savefile-add-btn");
+  add.hidden = !(info.can_add > 0);
+  setText(add, info.can_add === 1 ? t("Add 1 level") : t("Add {0} levels").replace("{0}", n(info.can_add)));
 }
 
 // Settings > Sounds: the file each one plays (or GD Quiet's own chime).

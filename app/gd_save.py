@@ -14,7 +14,9 @@ plist in Geometry Dash's own short form (<d> dict, <k> key, <s> text, <i> whole 
   GLM_10  daily and weekly levels    GLM_16  gauntlet levels
 
 and in each level: k1 level ID, k2 name, k18 attempts, k19 best % (normal mode),
-k20 best % in practice, k26 stars. Your own levels (in CCLocalLevels.dat) have no ID and
+k20 best % in practice, k26 stars, and its difficulty: k9/k10 its rating (votes and their
+sum, as GD's level server gives them), k25 demon, k76 demon tier, k33 auto, k7 the face of
+GD's own levels. Your own levels (in CCLocalLevels.dat) have no ID and
 aren't read."""
 
 from __future__ import annotations
@@ -26,6 +28,8 @@ import xml.etree.ElementTree as ET
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
+
+from memory_reader import level_difficulty
 
 SAVE_NAME = "CCGameManager.dat"
 LEVEL_LISTS = ("GLM_01", "GLM_03", "GLM_10", "GLM_16")
@@ -45,6 +49,7 @@ class SavedLevel:
     best: int
     practice_best: int
     stars: int | None = None
+    difficulty: str | None = None   # a memory_reader.DIFFICULTIES key or "unrated"; None if the save doesn't say
 
 
 def save_path() -> Path:
@@ -80,6 +85,26 @@ def _number(el: ET.Element | None) -> int | None:
         return None
 
 
+def _true(el: ET.Element | None) -> bool:
+    return el is not None and (el.tag == "t" or (el.tag in ("i", "s") and (el.text or "").strip() not in ("", "0")))
+
+
+# The keys of a level's difficulty in the save: its rating (k9 votes, k10 their sum, as on GD's
+# level server), demon (k25), its demon tier (k76), auto (k33) and, for GD's own levels, the face (k7).
+_DIFFICULTY_KEYS = ("k7", "k9", "k10", "k25", "k26", "k33", "k76")
+
+
+def _difficulty(level_id: int, values: dict[str, ET.Element], stars: int | None) -> str | None:
+    """The level's difficulty, worked out the way game memory's is (memory_reader.level_difficulty)."""
+    if not any(k in values for k in _DIFFICULTY_KEYS):
+        return None
+    return level_difficulty(
+        level_id, stars or 0, _true(values.get("k25")) or stars == 10, _number(values.get("k76")) or 0, _true(values.get("k33")),
+        gd_difficulty=_number(values.get("k7")), ratings=_number(values.get("k9")) or 0,
+        ratings_sum=_number(values.get("k10")) or 0,
+    )
+
+
 def _level(el: ET.Element) -> SavedLevel | None:
     kids = list(el)
     values: dict[str, ET.Element] = {}
@@ -98,6 +123,7 @@ def _level(el: ET.Element) -> SavedLevel | None:
         best=max(0, min(100, _number(values.get("k19")) or 0)),
         practice_best=max(0, min(100, _number(values.get("k20")) or 0)),
         stars=stars if stars is not None and stars >= 0 else None,
+        difficulty=_difficulty(level_id, values, stars if stars is not None and stars >= 0 else None),
     )
 
 
@@ -125,7 +151,8 @@ def parse(xml: bytes) -> dict[int, SavedLevel]:
                     if old is not None:
                         level = SavedLevel(level.level_id, level.name or old.name, max(level.attempts, old.attempts),
                                            max(level.best, old.best), max(level.practice_best, old.practice_best),
-                                           level.stars if level.stars is not None else old.stars)
+                                           level.stars if level.stars is not None else old.stars,
+                                           level.difficulty or old.difficulty)
                     out[level.level_id] = level
                 el.clear()
             elif depth == in_list and el.tag == "d":

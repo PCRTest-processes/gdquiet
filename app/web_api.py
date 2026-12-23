@@ -22,8 +22,8 @@ class WebApi:
     def __init__(self, app: GDQuietWebApp) -> None:
         self._app = app
 
-    def get_state(self, want_preview: bool = True, slim: bool = False) -> dict[str, Any]:
-        return self._app.get_state(want_preview, slim)
+    def get_state(self, want_preview: bool = True, slim: bool = False, levels_sig: str = "") -> dict[str, Any]:
+        return self._app.get_state(want_preview, slim, str(levels_sig or ""))
 
     def window_minimize(self) -> None:
         self._app.window_minimize()
