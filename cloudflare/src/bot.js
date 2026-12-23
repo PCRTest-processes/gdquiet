@@ -498,16 +498,56 @@ async function sha256(text) {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function hookAllowed(request, env) {
+  const given = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  return Boolean(env.STATUS_HOOK_SECRET && given && (await sha256(given)) === (await sha256(env.STATUS_HOOK_SECRET)));
+}
+const hookJson = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
 /** POST /v1/bot/status-hook (Bearer STATUS_HOOK_SECRET): the Google Apps Script that watches the
  *  status page (gas/status-watcher.js) saw it change. The status message and incidents are
  *  brought up to date right away. */
 export async function statusHook(request, env, ctx) {
-  const given = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!env.STATUS_HOOK_SECRET || !given || (await sha256(given)) !== (await sha256(env.STATUS_HOOK_SECRET))) {
-    return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "Content-Type": "application/json" } });
+  if (!(await hookAllowed(request, env))) return hookJson({ error: "unauthorized" }, 401);
+  return hookJson({ ok: true, ...(await syncStatus(env)) });
+}
+
+// "New to GD Quiet": given by the server's onboarding ("Do you use GD Quiet yet?" > Not yet),
+// taken away again this many days after joining (dailyHook).
+export const NEW_ROLE = "New to GD Quiet";
+export const NEW_ROLE_DAYS = 14;
+
+/** Take NEW_ROLE away from everyone who joined more than NEW_ROLE_DAYS ago, in every server set up. */
+export async function expireNewRole(env, nowMs = Date.now()) {
+  if (!env.DISCORD_BOT_TOKEN) return { removed: 0 };
+  let removed = 0;
+  for (const g of await guilds(env)) {
+    try {
+      const role = ((await discord(env, "GET", `/guilds/${g.guild_id}/roles`)) || []).find((r) => r && r.name === NEW_ROLE);
+      if (!role) continue;
+      let after = "0";
+      for (let page = 0; page < 25; page++) {
+        const members = (await discord(env, "GET", `/guilds/${g.guild_id}/members?limit=1000&after=${after}`)) || [];
+        for (const m of members) {
+          const joined = Date.parse((m && m.joined_at) || "");
+          if (!(m.roles || []).includes(role.id) || !Number.isFinite(joined) || nowMs - joined < NEW_ROLE_DAYS * 86400_000) continue;
+          await discord(env, "DELETE", `/guilds/${g.guild_id}/members/${m.user.id}/roles/${role.id}`);
+          removed += 1;
+        }
+        if (members.length < 1000) break;
+        after = members[members.length - 1].user.id;
+      }
+    } catch (err) {
+      console.error("bot new-role cleanup failed for a server:", String(err && err.message || err));
+    }
   }
-  const result = await syncStatus(env);
-  return new Response(JSON.stringify({ ok: true, ...result }), { headers: { "Content-Type": "application/json" } });
+  return { removed };
+}
+
+/** POST /v1/bot/daily-hook (Bearer STATUS_HOOK_SECRET): once a day from gas/status-watcher.js. */
+export async function dailyHook(request, env) {
+  if (!(await hookAllowed(request, env))) return hookJson({ error: "unauthorized" }, 401);
+  return hookJson({ ok: true, ...(await expireNewRole(env)) });
 }
 
 /** /v1/admin/instatus/incident went through: post it now, with its message (the summary

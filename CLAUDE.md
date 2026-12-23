@@ -128,8 +128,13 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   releases, add-on-releases, announcements), community, support (help, bug-reports,
   suggestions, add-ons), beta (Beta Tester and Staff only), staff (Staff only), voice
   (General, playing-gd, afk). In start here and updates only Staff, the developer and
-  the bot can post. Roles: Developer, Staff, Beta Tester, then the ping roles Updates
-  (new versions), Status Alerts (incidents) and Add-on Updates (add-on versions).
+  the bot can post. Roles, top to bottom: Developer, the bot, Staff, Beta Tester, the
+  demon flair roles (Extreme to Easy Demon), Streamer, Content Creator, Level Creator,
+  Beta Interested, GD Quiet User, New to GD Quiet, Classic, Platformer, Español,
+  Português, then the ping roles Updates (new versions), Status Alerts (incidents) and
+  Add-on Updates (add-on versions). The server's onboarding questions hand most of them
+  out; Beta Tester is only given by hand. "New to GD Quiet" is taken off 14 days after
+  joining: the Apps Script calls `POST /v1/bot/daily-hook` (same secret) once a day.
 - Changing the bot: test with `tests/worker_bot.mjs` (a fake Discord), deploy with
   `npx wrangler deploy` from `cloudflare/`. New tables go in `schema.sql`; a new column
   on an existing table also needs an `ALTER TABLE` on the live database.

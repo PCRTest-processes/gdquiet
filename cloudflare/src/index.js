@@ -1,6 +1,6 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
-import { interactions, syncStatus, incidentPosted, announceReleases, statusHook } from "./bot.js";
+import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook } from "./bot.js";
 
 // GD Quiet's online helper (Cloudflare Worker).
 //
@@ -39,6 +39,8 @@ import { interactions, syncStatus, incidentPosted, announceReleases, statusHook 
 //                              It also posts status and new releases in the servers that ran /setup
 //   POST /v1/bot/status-hook   the status page changed (gas/status-watcher.js, Bearer STATUS_HOOK_SECRET):
 //                              the bot's status message and incidents are brought up to date
+//   POST /v1/bot/daily-hook    once a day (gas/status-watcher.js, same secret): the "New to GD Quiet"
+//                              role is taken off members who joined more than 14 days ago
 //
 //   POST /v1/admin/releases    the release workflow pushes GitHub's release list  } Bearer
 //   PUT  /v1/admin/file/<sha>  the release workflow uploads a release file         } PUBLISH_KEY
@@ -96,6 +98,7 @@ async function route(request, env, ctx) {
   if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env, ctx);
   if (path === "/v1/discord/interactions" && method === "POST") return interactions(request, env, ctx);
   if (path === "/v1/bot/status-hook" && method === "POST") return statusHook(request, env, ctx);
+  if (path === "/v1/bot/daily-hook" && method === "POST") return dailyHook(request, env);
   if (path === "/v1/admin/instatus" && method === "GET") return instatusOverview(request, env);
   if (path === "/v1/admin/instatus/incident" && method === "POST") return instatusIncident(request, env, "", ctx);
   c = path.match(/^\/v1\/admin\/instatus\/incident\/([A-Za-z0-9_-]{5,60})\/update$/);

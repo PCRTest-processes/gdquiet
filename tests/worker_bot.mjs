@@ -36,6 +36,8 @@ let components = { components: [{ name: "Download Link", status: "OPERATIONAL" }
 const calls = [];
 let nextId = 100;
 const messages = new Map();
+let members = [];
+const removedRoles = [];
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   if (url === `${STATUS_PAGE}/summary.json`) return Response.json(summary);
@@ -45,6 +47,10 @@ globalThis.fetch = async (url, init = {}) => {
     const body = init.body ? JSON.parse(init.body) : undefined;
     assert.equal(init.headers.Authorization, "Bot token-1");
     calls.push({ method: init.method, path, body });
+    if (path === "/guilds/555555/roles") return Response.json([{ id: "900", name: bot.NEW_ROLE }, { id: "901", name: "Updates" }]);
+    if (path.startsWith("/guilds/555555/members?")) return Response.json(members);
+    const rm = /^\/guilds\/555555\/members\/(\d+)\/roles\/(\d+)$/.exec(path);
+    if (rm && init.method === "DELETE") { removedRoles.push([rm[1], rm[2]]); return new Response(null, { status: 204 }); }
     const m = /^\/channels\/(\d+)\/messages(?:\/(\d+))?$/.exec(path);
     if (m && init.method === "POST") { const id = String(nextId++); messages.set(id, body); return Response.json({ id }); }
     if (m && init.method === "PATCH") { if (!messages.has(m[2])) return new Response("{}", { status: 404 }); messages.set(m[2], body); return Response.json({ id: m[2] }); }
@@ -270,6 +276,18 @@ list = [rel("v8.5.4", "### What's New\n- Newer", 20_000), rel("v1.0.3-lights", m
 await push(list);
 assert.deepEqual(calls.filter((c) => c.method === "POST").map((c) => [c.path, c.body.embeds[0].title]),
   [["/channels/222222/messages", "GD Quiet 8.5.4 is out"], ["/channels/888888/messages", "Add-on: Lights 1.0.3 (Beta)"]]);
+
+// ---- "New to GD Quiet" comes off 14 days after joining (the daily hook, same secret)
+const daysAgo = (d) => new Date(Date.now() - d * 86400_000).toISOString();
+members = [
+  { user: { id: "1001" }, roles: ["900"], joined_at: daysAgo(20) },          // joined 20 days ago: taken off
+  { user: { id: "1002" }, roles: ["900", "901"], joined_at: daysAgo(3) },    // 3 days: kept
+  { user: { id: "1003" }, roles: ["901"], joined_at: daysAgo(40) },          // doesn't have it
+];
+const daily = (auth) => worker.fetch(new Request("https://x/v1/bot/daily-hook", { method: "POST", body: "{}", headers: auth ? { Authorization: auth } : {} }), env, ctx);
+assert.equal((await daily("Bearer wrong")).status, 401);
+assert.deepEqual(await (await daily("Bearer hook-secret")).json(), { ok: true, removed: 1 });
+assert.deepEqual(removedRoles, [["1001", "900"]]);
 
 // ---- pieces
 assert.equal(bot.addonMarker("x <!-- gdquiet-addon {bad json} -->"), null);

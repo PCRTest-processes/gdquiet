@@ -13,6 +13,9 @@
 // Instatus directly (or by its own monitors) reaches Discord within about a minute.
 // (Changes made through GD Quiet's /admin go out right away without this script.)
 //
+// Once a day it also calls /v1/bot/daily-hook: the bot takes the "New to GD Quiet" role
+// (from the server's onboarding) off everyone who joined more than 14 days ago.
+//
 // Setup (one time, a few minutes):
 //   1. Go to https://script.google.com, New project, name it "gdquiet-status-watcher".
 //   2. Replace the default Code.gs content with this file.
@@ -21,7 +24,7 @@
 //        STATUS_HOOK_SECRET  = <the same secret as the Worker's STATUS_HOOK_SECRET>
 //   4. In the editor, run setupTriggers() once and allow what it asks for (external
 //      requests and triggers). Run it again after pasting an updated copy of this file:
-//      it replaces the old trigger.
+//      it replaces the old triggers (checkStatus every minute, dailyCleanup once a day).
 //   5. Run testPing() to check the Worker answers ({"ok":true,...}). Done: checkStatus()
 //      now runs every minute, and the Executions page shows each run.
 //
@@ -98,10 +101,29 @@ function md5Hex(text) {
   return digest.map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
 }
 
+// Once a day: the bot takes "New to GD Quiet" off members who joined over 14 days ago.
+function dailyCleanup() {
+  var props = PropertiesService.getScriptProperties();
+  var workerUrl = props.getProperty('WORKER_URL');
+  var secret = props.getProperty('STATUS_HOOK_SECRET');
+  if (!workerUrl || !secret) {
+    throw new Error('Set WORKER_URL and STATUS_HOOK_SECRET in Script Properties first.');
+  }
+  var resp = UrlFetchApp.fetch(workerUrl.replace(/\/+$/, '') + '/v1/bot/daily-hook', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + secret },
+    payload: '{}',
+    muteHttpExceptions: true
+  });
+  console.log('Daily cleanup: ' + resp.getResponseCode() + ' ' + resp.getContentText());
+}
+
 function setupTriggers() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('checkStatus').timeBased().everyMinutes(1).create();
-  console.log('Trigger installed: checkStatus every minute.');
+  ScriptApp.newTrigger('dailyCleanup').timeBased().everyDays(1).atHour(4).create();
+  console.log('Triggers installed: checkStatus every minute, dailyCleanup every day around 4 AM.');
 }
 
 // Run by hand to check WORKER_URL and STATUS_HOOK_SECRET: the Worker brings the status
