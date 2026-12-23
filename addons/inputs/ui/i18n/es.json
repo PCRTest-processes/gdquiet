@@ -1,0 +1,11 @@
+{
+ "A click, Space, Up or W lights it up. It only shows what you press: nothing is pressed or changed for you.": "Un clic, Espacio, Arriba o W lo encienden. Solo muestra lo que pulsas: no se pulsa ni se cambia nada por ti.",
+ "Copy the address": "Copiar la dirección",
+ "In OBS, add a <0>Browser</0> source with this address:": "En OBS, añade una fuente <0>Navegador</0> con esta dirección:",
+ "Input display": "Pulsaciones en pantalla",
+ "Input display <0>Beta</0>": "Pulsaciones en pantalla <0>Beta</0>",
+ "Reset the count": "Reiniciar la cuenta",
+ "Show my jumps in OBS": "Mostrar mis saltos en OBS",
+ "Width 260, height 70. The background is see-through.": "Ancho 260, alto 70. El fondo es transparente.",
+ "Your jumps, shown in OBS": "Tus saltos, en OBS"
+}

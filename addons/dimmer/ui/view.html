@@ -1,0 +1,20 @@
+      <section class="view" id="view-dimmer" data-addon="dimmer">
+        <div class="page-head">
+          <div class="head-meta"><h1>Dim other screens <span class="beta-tag">Beta</span></h1><span class="cap-note">Your other monitors dark during the hard part</span></div>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Dim other screens</div>
+              <div class="panel pad-rows">
+                <div class="togrow"><div><span>Dim my other screens</span><span class="sub-desc">The monitor Geometry Dash is on stays as it is. Clicks go through the dark.</span></div><button type="button" class="toggle" data-bool-key="dim_on" aria-label="Dim my other screens"></button></div>
+                <div class="setrow"><span class="l">When</span><div class="val"><div class="select-sm"><select class="inp" id="dim-when" aria-label="When to dim"><option value="muted">While GD Quiet mutes</option><option value="level">While I am in a level</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="setrow"><span class="l">How dark</span><div class="val"><input class="inp" data-num-key="dim_amount" inputmode="numeric" aria-label="How dark" /><span class="unit">%</span></div><span class="apply-state" data-state-for="dim_amount" role="status"></span></div>
+                <p class="sub-desc ad-msg" id="dim-msg" role="status"></p>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="dim-test">Try it (3 seconds)</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>

@@ -716,7 +716,7 @@ class RulesMixin(AppPart):
                 self._rules_event("died", percent=event.get("peak"))
                 self._rules_streak(event)
             elif event.get("type") == "complete":
-                self._rules_event("level_complete", percent=100.0)
+                self._rules_event("level_complete", percent=100.0, full=event.get("full") is not False)
                 if event.get("full") is not False and event.get("level"):
                     self._rule_streak[str(event["level"])] = 0
         if new_attempt:

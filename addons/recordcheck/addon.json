@@ -1,0 +1,26 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "recordcheck",
+ "name": "Record check",
+ "description": "Before you send a record to Pointercrate or AREDL: checks your video's picture, frame rate and sound, and reminds you what reviewers look for.",
+ "beta": true,
+ "version": "1.0.0",
+ "entry": "rc_check",
+ "tab": {
+  "page": "recordcheck",
+  "label": "Record check",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2\" y=\"3\" width=\"12\" height=\"9\" rx=\"1.5\"/><path d=\"M5.5 7.5l1.8 1.8L10.5 6\"/><path d=\"M5 14h6\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [
+  "recordcheck.css"
+ ],
+ "js": [
+  "recordcheck.js"
+ ],
+ "notes": [
+  "First version (beta)"
+ ]
+}

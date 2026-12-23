@@ -18,10 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.5.0"
+APP_VERSION = "8.5.1"
 PATCH_NOTES = """
-- Add-ons tab: a Beta add-ons switch above the list. Add-ons still being tried only show once you turn it on (after agreeing to a short warning), marked Beta
-- Beta for now: Headphones, Lights, Twitch chat, Voice commands and the Mini window. Ones you already have keep working and updating
+- Ready for ten new beta add-ons on the Add-ons tab: Record check, Input display, Breaks, Phone alerts, Dim other screens, Controller rumble, Daily levels, Milestones, Level notes and Best screenshots
+- Add-ons can now tell beating a level from finishing it from a start position
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

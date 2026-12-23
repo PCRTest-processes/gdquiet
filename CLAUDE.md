@@ -77,7 +77,10 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   translations in `ui/i18n/`). `"beta": true` in its `addon.json` makes it a beta
   add-on: marked Beta, and only listed for players who turned on "Beta add-ons" above
   the list (after agreeing to its warning); one already installed always shows and
-  updates. It only adds its own files and plugs into hooks every
+  updates. Every new add-on starts as beta, and only stops being beta once it has
+  actually been tested on a real PC (or has been out a while without problems):
+  untested code is never rated above 6 out of 10 for confidence, and anything rated 6
+  or below stays beta. It only adds its own files and plugs into hooks every
   stable version has (`app/addons.py`); add-on code never goes in `app/`, and an
   add-on never reuses another one's module names. What all add-ons share (the
   Add-ons tab, `app/addon_kit.py`, the `.ad-*` styles and `addonRow`/`addonText`/

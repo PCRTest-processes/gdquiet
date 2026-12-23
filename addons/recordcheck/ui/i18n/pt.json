@@ -1,0 +1,10 @@
+{
+ "Check a video...": "Verificar um vídeo...",
+ "Check each clip GD Quiet saves": "Verificar cada clipe que o GD Quiet salva",
+ "Checked": "Verificados",
+ "Checks a record's video before you send it": "Verifica o vídeo de um recorde antes de enviá-lo",
+ "Each clip from the OBS tab's auto-clips is checked as it's saved.": "Cada clipe dos clipes automáticos da aba OBS é verificado ao ser salvo.",
+ "It looks at the file only: the picture, the frame rate, whether there is sound, and the length. Listen for your clicks yourself.": "Só olha o arquivo: a imagem, os quadros por segundo, se há som e a duração. Ouça seus cliques você mesmo.",
+ "Record check": "Verificação do recorde",
+ "Record check <0>Beta</0>": "Verificação do recorde <0>Beta</0>"
+}

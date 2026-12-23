@@ -1,0 +1,21 @@
+      <section class="view" id="view-inputs" data-addon="inputs">
+        <div class="page-head">
+          <div class="head-meta"><h1>Input display <span class="beta-tag">Beta</span></h1><span class="cap-note">Your jumps, shown in OBS</span></div>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Input display</div>
+              <div class="panel pad-rows">
+                <div class="togrow"><div><span>Show my jumps in OBS</span><span class="sub-desc">A click, Space, Up or W lights it up. It only shows what you press: nothing is pressed or changed for you.</span></div><button type="button" class="toggle" data-bool-key="inp_on" aria-label="Show my jumps in OBS"></button></div>
+                <div class="setrow"><span class="l">Port</span><div class="val"><input class="inp" data-num-key="inp_port" inputmode="numeric" aria-label="Port" /><span class="unit"></span></div><span class="apply-state" data-state-for="inp_port" role="status"></span></div>
+                <div class="ad-code" id="inp-link" hidden><span>In OBS, add a <b>Browser</b> source with this address:</span><b id="inp-url" data-no-i18n></b></div>
+                <p class="sub-desc">Width 260, height 70. The background is see-through.</p>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="inp-copy">Copy the address</button><button type="button" class="btn ghost sm" id="inp-reset">Reset the count</button></div>
+                <p class="sub-desc ad-msg" id="inp-msg" role="status"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>

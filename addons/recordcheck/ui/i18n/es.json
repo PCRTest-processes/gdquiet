@@ -1,0 +1,10 @@
+{
+ "Check a video...": "Revisar un video...",
+ "Check each clip GD Quiet saves": "Revisar cada clip que guarda GD Quiet",
+ "Checked": "Revisados",
+ "Checks a record's video before you send it": "Revisa el video de un récord antes de enviarlo",
+ "Each clip from the OBS tab's auto-clips is checked as it's saved.": "Cada clip de los clips automáticos de la pestaña OBS se revisa al guardarse.",
+ "It looks at the file only: the picture, the frame rate, whether there is sound, and the length. Listen for your clicks yourself.": "Solo mira el archivo: la imagen, los fotogramas por segundo, si hay sonido y la duración. Escucha tus clics tú mismo.",
+ "Record check": "Revisión del récord",
+ "Record check <0>Beta</0>": "Revisión del récord <0>Beta</0>"
+}

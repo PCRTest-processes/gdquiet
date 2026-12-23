@@ -1,0 +1,24 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "shots",
+ "name": "Best screenshots",
+ "description": "A picture of Geometry Dash's window each time you get a new best or beat a level, saved in Pictures with the level and the % in its name.",
+ "beta": true,
+ "version": "1.0.0",
+ "entry": "sht_capture",
+ "tab": {
+  "page": "shots",
+  "label": "Best screenshots",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 5h2.5l1.2-2h4.6l1.2 2H14v8H2z\"/><circle cx=\"8\" cy=\"9\" r=\"2.4\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [],
+ "js": [
+  "shots.js"
+ ],
+ "notes": [
+  "First version (beta)"
+ ]
+}

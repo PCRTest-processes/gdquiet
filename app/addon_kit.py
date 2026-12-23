@@ -18,7 +18,9 @@ import asyncio  # noqa: E402,F401
 import colorsys  # noqa: E402,F401
 import comtypes.client  # noqa: E402,F401  (Windows' voice, SAPI)
 import ssl  # noqa: E402,F401
-import wave  # noqa: E402,F401
+import wave
+
+import PIL.ImageGrab  # noqa: F401  (Best screenshots captures with it: nothing else in the app imports it)  # noqa: E402,F401
 
 
 class Worker:

@@ -1,0 +1,24 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "daily",
+ "name": "Daily levels",
+ "description": "Geometry Dash's daily and weekly levels right now, with one click to add one to your Levels.",
+ "beta": true,
+ "version": "1.0.0",
+ "entry": "dly_levels",
+ "tab": {
+  "page": "daily",
+  "label": "Daily levels",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2\" y=\"3\" width=\"12\" height=\"11\" rx=\"1.5\"/><path d=\"M2 6.5h12M5.5 1.5v3M10.5 1.5v3\"/><path d=\"M8 8.2l.8 1.6 1.7.2-1.3 1.1.4 1.7L8 11.9l-1.6.9.4-1.7-1.3-1.1 1.7-.2z\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [],
+ "js": [
+  "daily.js"
+ ],
+ "notes": [
+  "First version (beta)"
+ ]
+}

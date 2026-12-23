@@ -1,0 +1,24 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "phone",
+ "name": "Phone alerts",
+ "description": "A notification on your phone for a new best, beating a level or reaching a goal, through the free ntfy app (no account).",
+ "beta": true,
+ "version": "1.0.0",
+ "entry": "ph_alerts",
+ "tab": {
+  "page": "phone",
+  "label": "Phone alerts",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"4.5\" y=\"1.5\" width=\"7\" height=\"13\" rx=\"1.5\"/><path d=\"M7 12.5h2\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [],
+ "js": [
+  "phone.js"
+ ],
+ "notes": [
+  "First version (beta)"
+ ]
+}

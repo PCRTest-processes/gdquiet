@@ -1,0 +1,20 @@
+      <section class="view" id="view-breaks" data-addon="breaks">
+        <div class="page-head">
+          <div class="head-meta"><h1>Breaks <span class="beta-tag">Beta</span></h1><span class="cap-note">A reminder to take a break</span></div>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Breaks</div>
+              <div class="panel pad-rows">
+                <div class="togrow"><div><span>Remind me to take breaks</span><span class="sub-desc">Shown at the end of an attempt, never in the middle of a run.</span></div><button type="button" class="toggle" data-bool-key="brk_on" aria-label="Remind me to take breaks"></button></div>
+                <div class="setrow"><span class="l">After this long playing</span><div class="val"><input class="inp" data-num-key="brk_minutes" inputmode="numeric" aria-label="After this long playing" /><span class="unit">min</span></div><span class="apply-state" data-state-for="brk_minutes" role="status"></span></div>
+                <div class="setrow"><span class="l">Or after this many attempts (0: off)</span><div class="val"><input class="inp" data-num-key="brk_attempts" inputmode="numeric" aria-label="Or after this many attempts (0: off)" /><span class="unit"></span></div><span class="apply-state" data-state-for="brk_attempts" role="status"></span></div>
+                <p class="sub-desc ad-msg" id="brk-msg" role="status"></p>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="brk-test">Show one now</button><button type="button" class="btn ghost sm" id="brk-reset">I just had a break</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>

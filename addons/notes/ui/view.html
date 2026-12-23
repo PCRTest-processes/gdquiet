@@ -1,0 +1,27 @@
+      <section class="view" id="view-notes" data-addon="notes">
+        <div class="page-head">
+          <div class="head-meta"><h1>Level notes <span class="beta-tag">Beta</span></h1><span class="cap-note">Your notes for each level</span></div>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Level notes</div>
+              <div class="panel pad-rows">
+                <div class="togrow"><div><span>Remind me when I open the level</span><span class="sub-desc">Its first line shows as GD Quiet's alert.</span></div><button type="button" class="toggle" data-bool-key="nts_remind" aria-label="Remind me when I open the level"></button></div>
+                <div class="setrow nts-pick"><span class="l">Level</span><div class="val"><div class="select-sm"><select class="inp" id="nts-level" aria-label="Level"></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <textarea class="inp nts-text" id="nts-text" rows="6" maxlength="2000" placeholder="The hard parts, which start positions to practice from, what to fix..." aria-label="Notes"></textarea>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="nts-save">Save notes</button></div>
+                <p class="sub-desc ad-msg" id="nts-msg" role="status"></p>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">Levels with notes</div>
+              <div class="panel pad-rows">
+                <div class="ad-list" id="nts-list"></div>
+                <p class="sub-desc ad-msg" id="nts-empty" role="status"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>

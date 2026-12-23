@@ -1,0 +1,6 @@
+.rc-results .ad-row b{min-width:14px}
+.rc-ok b{color:var(--green)}
+.rc-bad b{color:var(--red)}
+.rc-look b{color:var(--muted)}
+.rc-check{padding-left:14px}
+.rc-check .sub-desc{white-space:normal}

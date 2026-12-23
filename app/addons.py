@@ -24,7 +24,8 @@ Its entry module may have (all optional):
   make(app)       its part of the app: an object that may have
                     PAGE_METHODS: names the page may call (addon_call)
                     on_mute(muted), on_event(event, params) (what rules get: "new_best",
-                    "died", "level_complete", "attempt_starts", ..., and "clip_saved"),
+                    "died", "level_complete" (with full: False when it didn't start at 0%),
+                    "attempt_starts", ..., and "clip_saved"),
                     tick() (every 2 seconds), rule_action(kind, action, values) -> str, close()
 add-ons may use addon_kit (a worker thread, a small data file, settings, colors).
 

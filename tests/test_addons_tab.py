@@ -588,7 +588,8 @@ class BuildTests(unittest.TestCase):
         import release_tools
 
         ids = sorted(d.name for d in (ROOT / "addons").iterdir() if (d / "addon.json").is_file())
-        self.assertEqual(ids, ["callouts", "focus", "headphones", "levelinfo", "lights", "mic", "mini", "reel", "twitch", "voice"])
+        self.assertEqual(ids, sorted(["callouts", "focus", "headphones", "levelinfo", "lights", "mic", "mini", "reel", "twitch", "voice",
+                                      "recordcheck", "inputs", "breaks", "phone", "dimmer", "rumble", "daily", "milestones", "notes", "shots"]))
         real = beta_overlay._bundled_module
         for addon_id in ids:
             with self.subTest(addon=addon_id):

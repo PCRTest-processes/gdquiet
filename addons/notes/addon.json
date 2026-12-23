@@ -1,0 +1,26 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "notes",
+ "name": "Level notes",
+ "description": "Your own notes for each level (the hard parts, what to practice), on the Levels tab and as a reminder when you open the level.",
+ "beta": true,
+ "version": "1.0.0",
+ "entry": "nts_levels",
+ "tab": {
+  "page": "notes",
+  "label": "Level notes",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3.5 1.5h6l3 3v10h-9z\"/><path d=\"M9.5 1.5v3h3M5.5 8h5M5.5 10.5h5M5.5 5.5h2\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [
+  "notes.css"
+ ],
+ "js": [
+  "notes.js"
+ ],
+ "notes": [
+  "First version (beta)"
+ ]
+}

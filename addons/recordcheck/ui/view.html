@@ -1,0 +1,26 @@
+      <section class="view" id="view-recordcheck" data-addon="recordcheck">
+        <div class="page-head">
+          <div class="head-meta"><h1>Record check <span class="beta-tag">Beta</span></h1><span class="cap-note">Checks a record's video before you send it</span></div>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Record check</div>
+              <div class="panel pad-rows">
+                <div class="togrow"><div><span>Check each clip GD Quiet saves</span><span class="sub-desc">Each clip from the OBS tab's auto-clips is checked as it's saved.</span></div><button type="button" class="toggle" data-bool-key="rc_auto" aria-label="Check each clip GD Quiet saves"></button></div>
+                <p class="sub-desc">It looks at the file only: the picture, the frame rate, whether there is sound, and the length. Listen for your clicks yourself.</p>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="rc-pick">Check a video...</button></div>
+                <p class="sub-desc ad-msg" id="rc-msg" role="status"></p>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">Checked</div>
+              <div class="panel pad-rows">
+                <div class="ad-list rc-results" id="rc-results"></div>
+                <p class="sub-desc ad-msg" id="rc-empty" role="status"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
