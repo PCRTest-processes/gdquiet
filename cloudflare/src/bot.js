@@ -7,7 +7,8 @@
 //   /status   what's working and what isn't (the /admin flags and the status page's incidents)
 //   /latest   the newest GD Quiet, its patch notes and where to get it
 //   /addons   the add-ons, newest version of each (Beta marked)
-//   /setup    (Manage Server) the channels it posts in: status, releases, and a role to ping
+//   /setup    (Manage Server) the channels it posts in (status, releases) and a role to ping for each
+//             kind of post: new versions, problems and outages, new add-on versions
 //
 // What it posts, in each server that ran /setup:
 //   - status channel: one "GD Quiet status" message, edited in place whenever a part's flag or
@@ -95,6 +96,13 @@ function option(it, name) {
   return o ? String(o.value) : "";
 }
 
+// The roles /setup can ping, each for its own kind of post (bot_guilds column, option name, what it's for).
+export const PING_ROLES = [
+  ["ping_role", "releases_role", "new GD Quiet versions"],
+  ["status_role", "status_role", "problems and outages (each new incident)"],
+  ["addon_role", "addons_role", "new add-on versions"],
+];
+
 async function setup(it, env, ctx) {
   const guild = String(it.guild_id || "");
   if (!guild) return "Run /setup in a server.";
@@ -104,26 +112,30 @@ async function setup(it, env, ctx) {
   const id = (v) => (/^\d{5,25}$/.test(v) ? v : "");
   const status = id(option(it, "status_channel"));
   const releases = id(option(it, "releases_channel"));
-  const role = id(option(it, "ping_role"));
-  if (!status && !releases) return "Pick a status channel, a releases channel, or both.";
+  // (ping_role: the one role the first /setup had, for new versions.)
+  const picked = Object.fromEntries(PING_ROLES.map(([col, opt]) => [col, id(option(it, opt)) || (col === "ping_role" ? id(option(it, "ping_role")) : "")]));
   const old = await env.DB.prepare("SELECT * FROM bot_guilds WHERE guild_id = ?").bind(guild).first();
+  if (!status && !releases && !Object.values(picked).some(Boolean) && !old) return "Pick a status channel, a releases channel, or both.";
   const statusChannel = status || (old && old.status_channel) || null;
+  const releasesChannel = releases || (old && old.releases_channel) || null;
+  const roles = Object.fromEntries(PING_ROLES.map(([col]) => [col, picked[col] || (old && old[col]) || null]));
   const moved = old && old.status_channel !== statusChannel;
   await env.DB.prepare(
-    `INSERT INTO bot_guilds (guild_id, status_channel, releases_channel, ping_role, live_message, live_hash, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO bot_guilds (guild_id, status_channel, releases_channel, ping_role, status_role, addon_role, live_message, live_hash, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(guild_id) DO UPDATE SET status_channel = excluded.status_channel, releases_channel = excluded.releases_channel,
-       ping_role = excluded.ping_role, live_message = excluded.live_message, live_hash = excluded.live_hash, updated_at = excluded.updated_at`
-  ).bind(guild, statusChannel, releases || (old && old.releases_channel) || null, role || (old && old.ping_role) || null,
+       ping_role = excluded.ping_role, status_role = excluded.status_role, addon_role = excluded.addon_role,
+       live_message = excluded.live_message, live_hash = excluded.live_hash, updated_at = excluded.updated_at`
+  ).bind(guild, statusChannel, releasesChannel, roles.ping_role, roles.status_role, roles.addon_role,
          moved || !old ? null : old.live_message, moved || !old ? null : old.live_hash, now()).run();
   await seedAnnounced(env);   // releases from before /setup aren't announced; the next one is
   if (env.DISCORD_BOT_TOKEN) ctx.waitUntil(syncStatus(env).catch((e) => console.error("status sync:", String(e))));
   const lines = ["Set up."];
   if (statusChannel) lines.push(`Status: <#${statusChannel}> (a status message that stays up to date, and each incident)`);
-  const rel = releases || (old && old.releases_channel);
-  if (rel) lines.push(`Releases: <#${rel}> (each new GD Quiet and add-on version)`);
-  const r = role || (old && old.ping_role);
-  if (r) lines.push(`Pinged for new versions: <@&${r}>`);
+  if (releasesChannel) lines.push(`Releases: <#${releasesChannel}> (each new GD Quiet and add-on version)`);
+  for (const [col, , what] of PING_ROLES) {
+    if (roles[col]) lines.push(`Pinged for ${what}: <@&${roles[col]}>`);
+  }
   if (!env.DISCORD_BOT_TOKEN) lines.push("Posting starts once the bot's token is added to the server (DISCORD_BOT_TOKEN).");
   return lines.join("\n");
 }
@@ -331,8 +343,13 @@ function updateEmbed(i, message) {
 async function postIncident(env, g, i, message, row) {
   if (!row) {
     if (i.status === "RESOLVED") return;   // (resolved before it was ever posted: nothing to say)
-    const msg = await discord(env, "POST", `/channels/${g.status_channel}/messages`,
-                              { embeds: [incidentEmbed(i, message)], allowed_mentions: NO_PINGS });
+    // A new problem pings the status role (if one was picked); its updates and maintenance don't.
+    const ping = g.status_role && i.status !== "MAINTENANCE" ? g.status_role : "";
+    const msg = await discord(env, "POST", `/channels/${g.status_channel}/messages`, {
+      content: ping ? `<@&${ping}>` : undefined,
+      embeds: [incidentEmbed(i, message)],
+      allowed_mentions: ping ? { roles: [ping] } : NO_PINGS,
+    });
     await env.DB.prepare("INSERT OR REPLACE INTO bot_incidents (guild_id, incident_id, message_id, status, updated_at) VALUES (?, ?, ?, ?, ?)")
       .bind(g.guild_id, i.id, msg.id, i.status, now()).run();
     return;
@@ -456,11 +473,12 @@ export async function announceReleases(env, list) {
     const stable = STABLE_TAG.test(r.tag_name);
     for (const g of targets) {
       try {
-        const ping = stable && g.ping_role ? `<@&${g.ping_role}>` : "";
+        // New versions ping the releases role, add-ons the add-on role (each if picked).
+        const role = stable ? g.ping_role : g.addon_role;
         await discord(env, "POST", `/channels/${g.releases_channel}/messages`, {
-          content: ping || undefined,
+          content: role ? `<@&${role}>` : undefined,
           embeds: [stable ? releaseEmbed(r) : addonEmbed(r)],
-          allowed_mentions: ping ? { roles: [g.ping_role] } : NO_PINGS,
+          allowed_mentions: role ? { roles: [role] } : NO_PINGS,
         });
         announced += 1;
       } catch (err) {

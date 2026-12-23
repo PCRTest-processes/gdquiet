@@ -122,8 +122,20 @@ assert.match(out.data.content, /Posting starts once the bot's token/);
 await settle();
 assert.equal(calls.length, 0);
 const g = sqlite.prepare("SELECT * FROM bot_guilds").get();
-assert.deepEqual([g.guild_id, g.status_channel, g.releases_channel, g.ping_role], ["555555", "111111", "222222", "333333"]);
+assert.deepEqual([g.guild_id, g.status_channel, g.releases_channel, g.ping_role], ["555555", "111111", "222222", "333333"]);   // (the old one-role option)
 assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM bot_announced").get().n, list.length, "releases from before /setup count as announced");
+// A role for each kind of post: /setup again with only the roles keeps the channels.
+out = await (await setup(String(0x20), [{ name: "status_role", value: "444444" }, { name: "addons_role", value: "666666" }])).json();
+assert.match(out.data.content, /Status: <#111111>/);
+assert.match(out.data.content, /Pinged for new GD Quiet versions: <@&333333>/);
+assert.match(out.data.content, /Pinged for problems and outages \(each new incident\): <@&444444>/);
+assert.match(out.data.content, /Pinged for new add-on versions: <@&666666>/);
+out = await (await setup(String(0x20), [{ name: "releases_role", value: "777777" }])).json();
+assert.match(out.data.content, /Pinged for new GD Quiet versions: <@&777777>/);
+out = await (await setup(String(0x20), [{ name: "releases_role", value: "333333" }])).json();
+const g2 = sqlite.prepare("SELECT * FROM bot_guilds").get();
+assert.deepEqual([g2.status_channel, g2.releases_channel, g2.ping_role, g2.status_role, g2.addon_role], ["111111", "222222", "333333", "444444", "666666"]);
+await settle();
 
 // ---- with the token: the status message, then the incidents
 env.DISCORD_BOT_TOKEN = "token-1";
@@ -134,6 +146,8 @@ assert.match(messages.get(live).embeds[0].title, /some things have problems/);
 assert.equal(messages.get(live).allowed_mentions.parse.length, 0, "never pings");
 const incMsg = sqlite.prepare("SELECT * FROM bot_incidents WHERE incident_id = 'inc1'").get();
 assert.equal(messages.get(incMsg.message_id).embeds[0].title, "Screen reading mutes early");
+assert.equal(messages.get(incMsg.message_id).content, "<@&444444>", "a new incident pings the status role");
+assert.deepEqual(messages.get(incMsg.message_id).allowed_mentions, { roles: ["444444"] });
 
 calls.length = 0;
 await bot.syncStatus(env);
@@ -175,12 +189,14 @@ let posted = calls.find((c) => c.method === "POST" && c.body.embeds && c.body.em
 assert.ok(posted, JSON.stringify(calls));
 assert.equal(posted.body.embeds[0].description, "Updating fails for some players.");
 assert.deepEqual(posted.body.embeds[0].fields.map((f) => f.value), ["Investigating", "Partly down"]);
+assert.equal(posted.body.content, "<@&444444>");
 // ...and its update: the message edited and a reply with the update's text.
 calls.length = 0;
 r = await admin("/v1/admin/instatus/incident/inc2x/update", { message: "Fixed in 8.5.3.", status: "RESOLVED", statuses: [{ id: "c1", status: "OPERATIONAL" }] });
 assert.equal(r.status, 200, await r.clone().text());
 await settle();
 const resolvedReply = calls.find((c) => c.body && c.body.message_reference);
+assert.deepEqual(resolvedReply.body.allowed_mentions, { parse: [] }, "updates don't ping");
 assert.match(resolvedReply.body.embeds[0].description, /Resolved\*\*\nFixed in 8\.5\.3\./);
 assert.equal(sqlite.prepare("SELECT status FROM bot_incidents WHERE incident_id = 'inc2x'").get().status, "RESOLVED");
 globalThis.fetch = realFetch;
@@ -206,7 +222,8 @@ assert.equal(posts[0].body.embeds[0].title, "GD Quiet 8.5.3 is out", "the stable
 assert.equal(posts[0].body.content, "<@&333333>");
 assert.deepEqual(posts[0].body.allowed_mentions, { roles: ["333333"] });
 assert.equal(posts[1].body.embeds[0].title, "Add-on: Lights 1.0.2 (Beta)");
-assert.equal(posts[1].body.content, undefined);
+assert.equal(posts[1].body.content, "<@&666666>", "an add-on pings the add-on role");
+assert.deepEqual(posts[1].body.allowed_mentions, { roles: ["666666"] });
 calls.length = 0;
 await push(list);
 assert.equal(calls.filter((c) => c.path === "/channels/222222/messages").length, 0, "announced once");

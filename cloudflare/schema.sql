@@ -120,12 +120,15 @@ CREATE TABLE IF NOT EXISTS addon_confidence (
 );
 
 -- The Discord bot (src/bot.js). Where it posts in each server, set with /setup: the status
--- channel (with the status message it keeps editing), the releases channel, a role to ping.
+-- channel (with the status message it keeps editing), the releases channel, and the roles it pings.
+-- (status_role and addon_role came later: on the live database they were added with ALTER TABLE.)
 CREATE TABLE IF NOT EXISTS bot_guilds (
   guild_id         TEXT PRIMARY KEY,
   status_channel   TEXT,
   releases_channel TEXT,
-  ping_role        TEXT,
+  ping_role        TEXT,   -- pinged for new GD Quiet versions
+  status_role      TEXT,   -- pinged for each new incident (problems and outages)
+  addon_role       TEXT,   -- pinged for new add-on versions
   live_message     TEXT,   -- the status message's id (edited in place)
   live_hash        TEXT,   -- what it shows, so it's only edited when that changes
   updated_at       INTEGER NOT NULL
