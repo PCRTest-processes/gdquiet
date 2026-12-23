@@ -29,7 +29,8 @@
     "default_member_permissions": "32",
     "options": [
       { "name": "status_channel", "description": "Status: a message kept up to date, and each incident", "type": 7, "channel_types": [0, 5], "required": false },
-      { "name": "releases_channel", "description": "Each new GD Quiet and add-on version", "type": 7, "channel_types": [0, 5], "required": false },
+      { "name": "releases_channel", "description": "Each new GD Quiet version (and add-ons, without an add-ons channel)", "type": 7, "channel_types": [0, 5], "required": false },
+      { "name": "addons_channel", "description": "Each new add-on version, in a channel of its own", "type": 7, "channel_types": [0, 5], "required": false },
       { "name": "releases_role", "description": "A role to ping for each new GD Quiet version", "type": 8, "required": false },
       { "name": "status_role", "description": "A role to ping when there's a new problem or outage", "type": 8, "required": false },
       { "name": "addons_role", "description": "A role to ping for each new add-on version", "type": 8, "required": false }

@@ -96,3 +96,41 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   themselves change (bump `HOOKS` in `app/addons.py` and `ADDON_HOOKS` in
   `app/beta_overlay.py`), bump every add-on's version and `hooks`, and release them
   all right after that stable (`addon all`).
+
+## Discord bot and server
+
+- The GD Quiet bot runs inside the online helper's Worker (`cloudflare/src/bot.js`), the
+  way the school status bot does it: Discord sends slash commands to
+  `https://gdquiet-api.plugtopower.com/v1/discord/interactions`, signed and checked
+  against the app's public key (app id and public key are in `cloudflare/wrangler.toml`).
+- Secrets, on Cloudflare and GitHub: `DISCORD_BOT_TOKEN`, `DISCORD_CLIENT_ID`,
+  `DISCORD_CLIENT_SECRET`, `STATUS_HOOK_SECRET` (also in the Apps Script's Script Properties;
+  a copy is in `%USERPROFILE%\.gdquiet-status-hook-secret`). Never put them in the repo, a commit, a log or a message.
+- Commands (`cloudflare/scripts/commands_schema.json`, registered by
+  `.github/workflows/register_commands.yml` when they change, or
+  `node cloudflare/scripts/register_commands.mjs`): `/status`, `/latest`, `/addons`, and
+  `/setup` (Manage Server) with `status_channel`, `releases_channel`, `addons_channel`,
+  `releases_role`, `status_role`, `addons_role`.
+- It posts on its own, so there's nothing extra to do:
+  - status channel: one status message edited in place, and a message per incident
+    with a reply for each update. A new incident pings the status role. Incidents
+    posted through `/v1/admin/instatus/incident` (the status page rules above) go out
+    right away. Anything set on Instatus directly is caught by a Google Apps Script,
+    `gas/status-watcher.js` (pasted into script.google.com, runs every minute): it
+    fingerprints the status page's public `summary.json` and `v2/components.json` and
+    calls `POST /v1/bot/status-hook` (Bearer `STATUS_HOOK_SECRET`) when they change. The
+    Worker has no cron. The status message shows the status page's parts merged with
+    the `/admin` flags (the worse of the two wins).
+  - releases channel: each new GD Quiet version (pings the releases role); add-on
+    releases channel: each new add-on version (pings the add-on role). Both come from
+    the release workflow's push, each version once (`bot_announced`).
+- The server: categories start here (welcome, rules, download, faq), updates (status,
+  releases, add-on-releases, announcements), community, support (help, bug-reports,
+  suggestions, add-ons), beta (Beta Tester and Staff only), staff (Staff only), voice
+  (General, playing-gd, afk). In start here and updates only Staff, the developer and
+  the bot can post. Roles: Developer, Staff, Beta Tester, then the ping roles Updates
+  (new versions), Status Alerts (incidents) and Add-on Updates (add-on versions).
+- Changing the bot: test with `tests/worker_bot.mjs` (a fake Discord), deploy with
+  `npx wrangler deploy` from `cloudflare/`. New tables go in `schema.sql`; a new column
+  on an existing table also needs an `ALTER TABLE` on the live database.
+- Never post test messages in the real server.

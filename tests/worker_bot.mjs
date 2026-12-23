@@ -32,12 +32,14 @@ const settle = async () => { while (waits.length) await waits.shift(); };
 
 // ---- fakes: the status page's summary and Discord's API
 let summary = { activeIncidents: [] };
+let components = { components: [{ name: "Download Link", status: "OPERATIONAL" }, { name: "Windows App", status: "OPERATIONAL" }] };
 const calls = [];
 let nextId = 100;
 const messages = new Map();
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   if (url === `${STATUS_PAGE}/summary.json`) return Response.json(summary);
+  if (url === `${STATUS_PAGE}/v2/components.json`) return Response.json(components);
   if (url.startsWith("https://discord.com/api/v10/")) {
     const path = url.slice("https://discord.com/api/v10".length);
     const body = init.body ? JSON.parse(init.body) : undefined;
@@ -74,11 +76,25 @@ summary = { activeIncidents: [{ id: "inc1", name: "Screen reading mutes early", 
 let out = await (await signed({ type: 2, data: { name: "status" } })).json();
 let embed = out.data.embeds[0];
 assert.equal(out.type, 4);
-assert.match(embed.title, /some things have problems/);
-assert.match(embed.description, /🟡 Screen reading — Mutes a little early\./);
-assert.match(embed.description, /🟢 Download link/);
-assert.match(embed.fields[0].value, /\[Screen reading mutes early\]\(https:\/\/gd-quiet-status\.instatus\.com\/inc1\) · Cause found/);
-assert.equal(embed.fields[0].value.includes("Old"), false, "resolved ones aren't listed");
+assert.equal(embed.title, "🟡 Some things have problems");
+assert.match(embed.description, /^1 part has problems right now/);
+const field = (e, name) => (e.fields.find((f) => f.name === name) || {}).value || "";
+assert.match(field(embed, "Problems"), /🟡 \*\*Screen reading\*\*: Problems\n-# Mutes a little early\./);
+assert.match(field(embed, "Open incidents"), /\[Screen reading mutes early\]\(https:\/\/gd-quiet-status\.instatus\.com\/inc1\)\n-# Cause found/);
+assert.equal(field(embed, "Open incidents").includes("Old"), false, "resolved ones aren't listed");
+assert.match(field(embed, "In the app"), /🟡 Screen reading/);
+assert.match(field(embed, "Online"), /🟢 Download link/);
+assert.equal(out.data.components[0].components[0].url, STATUS_PAGE, "a button to the status page");
+
+// A part set on the status page itself (not through /admin) shows too, the worse one winning.
+components.components[1].status = "PARTIALOUTAGE";
+embed = bot.buildStatusEmbed({}, [], components.components);
+assert.match(field(embed, "Problems"), /🟠 \*\*Windows app\*\*: Partly down/);
+assert.match(field(embed, "In the app"), /🟠 Windows app/);
+components.components[1].status = "OPERATIONAL";
+embed = bot.buildStatusEmbed({}, [], components.components);
+assert.equal(embed.title, "🟢 All systems working");
+assert.equal(embed.fields.some((f) => f.name === "Problems"), false);
 
 // ---- /latest and /addons, from the release list
 const day = 86400_000;
@@ -142,7 +158,9 @@ env.DISCORD_BOT_TOKEN = "token-1";
 await bot.syncStatus(env);
 assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["POST /channels/111111/messages", "POST /channels/111111/messages"]);
 const live = sqlite.prepare("SELECT live_message FROM bot_guilds").get().live_message;
-assert.match(messages.get(live).embeds[0].title, /some things have problems/);
+assert.equal(messages.get(live).embeds[0].title, "🟡 Some things have problems");
+assert.match(messages.get(live).embeds[0].description, /Last change <t:\d+:R>/);
+assert.equal(messages.get(live).components[0].components[0].style, 5);
 assert.equal(messages.get(live).allowed_mentions.parse.length, 0, "never pings");
 const incMsg = sqlite.prepare("SELECT * FROM bot_incidents WHERE incident_id = 'inc1'").get();
 assert.equal(messages.get(incMsg.message_id).embeds[0].title, "Screen reading mutes early");
@@ -168,6 +186,21 @@ assert.ok(paths.includes(`PATCH /channels/111111/messages/${incMsg.message_id}`)
 const replyCall = calls.find((c) => c.method === "POST" && c.body.message_reference);
 assert.equal(replyCall.body.message_reference.message_id, incMsg.message_id);
 assert.match(replyCall.body.embeds[0].description, /Fix released, watching/);
+
+// ---- the status page changed (gas/status-watcher.js): only with the hook's secret
+const hook = (auth) => worker.fetch(new Request("https://x/v1/bot/status-hook", { method: "POST", body: "{}", headers: auth ? { Authorization: auth } : {} }), env, ctx);
+assert.equal((await hook("")).status, 401);
+env.STATUS_HOOK_SECRET = "hook-secret";
+assert.equal((await hook("Bearer wrong")).status, 401);
+components.components[0].status = "MAJOROUTAGE";   // set on Instatus directly
+calls.length = 0;
+let hr = await hook("Bearer hook-secret");
+assert.equal(hr.status, 200);
+assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), [`PATCH /channels/111111/messages/${live}`], "the status message follows it");
+assert.equal(messages.get(live).embeds[0].title, "🔴 Something is down");
+assert.match(messages.get(live).embeds[0].fields.find((f) => f.name === "Problems").value, /🔴 \*\*Download link\*\*: Down/);
+components.components[0].status = "OPERATIONAL";
+await hook("Bearer hook-secret");
 
 // ---- /admin posts an incident: in Discord right away, with its message
 const admin = (path, body) => worker.fetch(new Request("https://x" + path, { method: "POST", body: JSON.stringify(body), headers: { Authorization: "Bearer admin" } }), env, ctx);
@@ -227,6 +260,16 @@ assert.deepEqual(posts[1].body.allowed_mentions, { roles: ["666666"] });
 calls.length = 0;
 await push(list);
 assert.equal(calls.filter((c) => c.path === "/channels/222222/messages").length, 0, "announced once");
+
+// ---- an add-ons channel: add-on versions go there, new GD Quiet versions stay in releases
+out = await (await setup(String(0x20), [{ name: "addons_channel", value: "888888" }])).json();
+assert.match(out.data.content, /Add-ons: <#888888>/);
+assert.match(out.data.content, /Releases: <#222222> \(each new GD Quiet version\)/);
+calls.length = 0;
+list = [rel("v8.5.4", "### What's New\n- Newer", 20_000), rel("v1.0.3-lights", marker({ name: "Lights", beta: true }), 10_000), ...list];
+await push(list);
+assert.deepEqual(calls.filter((c) => c.method === "POST").map((c) => [c.path, c.body.embeds[0].title]),
+  [["/channels/222222/messages", "GD Quiet 8.5.4 is out"], ["/channels/888888/messages", "Add-on: Lights 1.0.3 (Beta)"]]);
 
 // ---- pieces
 assert.equal(bot.addonMarker("x <!-- gdquiet-addon {bad json} -->"), null);

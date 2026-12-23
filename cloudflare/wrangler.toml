@@ -9,9 +9,10 @@ keep_vars = true
 # Served on the site's own domain (the workers.dev address carries the account name).
 routes = [{ pattern = "gdquiet-api.plugtopower.com", custom_domain = true }]
 
-# The Discord bot (src/bot.js): its status message and incidents are checked every 2 minutes.
+# No cron: the Discord bot's status checks are done by a Google Apps Script
+# (gas/status-watcher.js), which calls POST /v1/bot/status-hook when the status page changes.
 [triggers]
-crons = ["*/2 * * * *"]
+crons = []
 
 # The Discord app (not secret): its id, and the public key Discord's requests are checked with.
 [vars]
@@ -34,6 +35,7 @@ bucket_name = "gdquiet-files"
 #   ADMIN_KEY     opens /admin (the developer dashboard)
 #   INSTATUS_KEY  optional: an Instatus API key (dashboard.instatus.com/developer), lets /admin post incidents
 #   BUG_WEBHOOK_URL optional: a Discord webhook URL; each "Report a bug" is posted there (with screenshots)
+#   STATUS_HOOK_SECRET  lets gas/status-watcher.js call /v1/bot/status-hook (also its Script Properties)
 #   DISCORD_BOT_TOKEN   the Discord bot's token (Developer Portal > Bot): lets it post and edit its messages
 #   DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET  the Discord app's OAuth2 client (also GitHub secrets:
 #                       the command registration workflow can use them when there's no bot token)

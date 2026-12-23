@@ -1,6 +1,6 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
-import { interactions, syncStatus, incidentPosted, announceReleases } from "./bot.js";
+import { interactions, syncStatus, incidentPosted, announceReleases, statusHook } from "./bot.js";
 
 // GD Quiet's online helper (Cloudflare Worker).
 //
@@ -36,8 +36,9 @@ import { interactions, syncStatus, incidentPosted, announceReleases } from "./bo
 //   POST /v1/admin/instatus/incident/<id>/update post an update (or resolve it)      } INSTATUS_KEY secret
 //
 //   POST /v1/discord/interactions  the Discord bot's slash commands (src/bot.js; signed by Discord).
-//                              It also posts status and new releases in the servers that ran /setup;
-//                              the cron (every 2 minutes) keeps its status message up to date
+//                              It also posts status and new releases in the servers that ran /setup
+//   POST /v1/bot/status-hook   the status page changed (gas/status-watcher.js, Bearer STATUS_HOOK_SECRET):
+//                              the bot's status message and incidents are brought up to date
 //
 //   POST /v1/admin/releases    the release workflow pushes GitHub's release list  } Bearer
 //   PUT  /v1/admin/file/<sha>  the release workflow uploads a release file         } PUBLISH_KEY
@@ -77,10 +78,6 @@ export default {
     }
   },
 
-  // The Discord bot's status message and incidents (src/bot.js), every 2 minutes (wrangler.toml).
-  async scheduled(event, env, ctx) {
-    ctx.waitUntil(syncStatus(env).catch((err) => console.error("bot status sync:", err && err.stack || String(err))));
-  },
 };
 
 async function route(request, env, ctx) {
@@ -98,6 +95,7 @@ async function route(request, env, ctx) {
   if (path === "/v1/admin/status" && method === "GET") return adminStatus(request, env);
   if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env, ctx);
   if (path === "/v1/discord/interactions" && method === "POST") return interactions(request, env, ctx);
+  if (path === "/v1/bot/status-hook" && method === "POST") return statusHook(request, env, ctx);
   if (path === "/v1/admin/instatus" && method === "GET") return instatusOverview(request, env);
   if (path === "/v1/admin/instatus/incident" && method === "POST") return instatusIncident(request, env, "", ctx);
   c = path.match(/^\/v1\/admin\/instatus\/incident\/([A-Za-z0-9_-]{5,60})\/update$/);

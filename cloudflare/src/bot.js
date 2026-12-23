@@ -14,10 +14,13 @@
 //   - status channel: one "GD Quiet status" message, edited in place whenever a part's flag or
 //     an incident changes; and a message per incident (edited as it changes, with a reply for
 //     each new status, so people get notified)
-//   - releases channel: each new GD Quiet version and each new add-on version, once
+//   - releases channel: each new GD Quiet version, once; add-on versions too, unless an add-ons
+//     channel was picked (then they go there)
 //
-// Incidents come from the status page (its public summary.json, every 2 minutes by the
-// cron) and, right away, from /v1/admin/instatus/incident (index.js calls incidentPosted).
+// The status comes from the status page (its public summary.json and v2/components.json)
+// and the /admin flags. It's checked when the Google Apps Script watching the status page
+// (gas/status-watcher.js, every minute) says it changed (POST /v1/bot/status-hook), and
+// right away after /v1/admin/instatus/incident (index.js calls incidentPosted) or a flag.
 // New releases come from the release workflow's push (index.js calls announceReleases).
 
 import { COMPONENTS, STATUS_PAGE, readFlags, loadReleaseCache, whatsNew, newestFirst } from "./index.js";
@@ -80,7 +83,7 @@ export async function interactions(request, env, ctx) {
   if (it.type !== 2) return reply({ type: 4, data: { content: "That isn't something I know.", flags: EPHEMERAL } });
   const name = it.data && it.data.name;
   try {
-    if (name === "status") return reply({ type: 4, data: { embeds: [await statusEmbed(env)] } });
+    if (name === "status") return reply({ type: 4, data: { embeds: [await statusEmbed(env)], components: statusButtons() } });
     if (name === "latest") return reply({ type: 4, data: { embeds: [await latestEmbed(env)] } });
     if (name === "addons") return reply({ type: 4, data: { embeds: [await addonsEmbed(env)] } });
     if (name === "setup") return reply({ type: 4, data: { content: await setup(it, env, ctx), flags: EPHEMERAL } });
@@ -112,27 +115,31 @@ async function setup(it, env, ctx) {
   const id = (v) => (/^\d{5,25}$/.test(v) ? v : "");
   const status = id(option(it, "status_channel"));
   const releases = id(option(it, "releases_channel"));
+  const addons = id(option(it, "addons_channel"));
   // (ping_role: the one role the first /setup had, for new versions.)
   const picked = Object.fromEntries(PING_ROLES.map(([col, opt]) => [col, id(option(it, opt)) || (col === "ping_role" ? id(option(it, "ping_role")) : "")]));
   const old = await env.DB.prepare("SELECT * FROM bot_guilds WHERE guild_id = ?").bind(guild).first();
-  if (!status && !releases && !Object.values(picked).some(Boolean) && !old) return "Pick a status channel, a releases channel, or both.";
+  if (!status && !releases && !addons && !Object.values(picked).some(Boolean) && !old) return "Pick a status channel, a releases channel, or both.";
   const statusChannel = status || (old && old.status_channel) || null;
   const releasesChannel = releases || (old && old.releases_channel) || null;
+  const addonsChannel = addons || (old && old.addons_channel) || null;   // (none: add-ons go in the releases channel)
   const roles = Object.fromEntries(PING_ROLES.map(([col]) => [col, picked[col] || (old && old[col]) || null]));
   const moved = old && old.status_channel !== statusChannel;
   await env.DB.prepare(
-    `INSERT INTO bot_guilds (guild_id, status_channel, releases_channel, ping_role, status_role, addon_role, live_message, live_hash, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO bot_guilds (guild_id, status_channel, releases_channel, addons_channel, ping_role, status_role, addon_role, live_message, live_hash, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(guild_id) DO UPDATE SET status_channel = excluded.status_channel, releases_channel = excluded.releases_channel,
+       addons_channel = excluded.addons_channel,
        ping_role = excluded.ping_role, status_role = excluded.status_role, addon_role = excluded.addon_role,
        live_message = excluded.live_message, live_hash = excluded.live_hash, updated_at = excluded.updated_at`
-  ).bind(guild, statusChannel, releasesChannel, roles.ping_role, roles.status_role, roles.addon_role,
+  ).bind(guild, statusChannel, releasesChannel, addonsChannel, roles.ping_role, roles.status_role, roles.addon_role,
          moved || !old ? null : old.live_message, moved || !old ? null : old.live_hash, now()).run();
   await seedAnnounced(env);   // releases from before /setup aren't announced; the next one is
   if (env.DISCORD_BOT_TOKEN) ctx.waitUntil(syncStatus(env).catch((e) => console.error("status sync:", String(e))));
   const lines = ["Set up."];
   if (statusChannel) lines.push(`Status: <#${statusChannel}> (a status message that stays up to date, and each incident)`);
-  if (releasesChannel) lines.push(`Releases: <#${releasesChannel}> (each new GD Quiet and add-on version)`);
+  if (releasesChannel) lines.push(`Releases: <#${releasesChannel}> (each new GD Quiet${addonsChannel ? "" : " and add-on"} version)`);
+  if (addonsChannel) lines.push(`Add-ons: <#${addonsChannel}> (each new add-on version)`);
   for (const [col, , what] of PING_ROLES) {
     if (roles[col]) lines.push(`Pinged for ${what}: <@&${roles[col]}>`);
   }
@@ -142,7 +149,7 @@ async function setup(it, env, ctx) {
 
 // ---------------------------------------------------------------- what it shows
 
-let summaryCache = { at: 0, ok: false, incidents: [] };
+let pageCache = { at: 0, ok: false, incidents: [], components: [] };
 
 /** The status page's open incidents, with their ids (index.js's openIncidents drops them). */
 export function summaryIncidents(summary) {
@@ -156,47 +163,114 @@ export function summaryIncidents(summary) {
   return [...list, ...maint].filter((i) => i.id && i.name && i.status !== "RESOLVED" && i.status !== "COMPLETED").slice(0, 10);
 }
 
-async function incidentsNow(fresh = false) {
-  if (!fresh && Date.now() - summaryCache.at < 60_000) return summaryCache;
-  try {
-    const resp = await fetch(`${STATUS_PAGE}/summary.json`, { headers: { "Accept": "application/json", "User-Agent": "GDQuiet-Bot" } });
-    if (!resp.ok) throw new Error(String(resp.status));
-    summaryCache = { at: Date.now(), ok: true, incidents: summaryIncidents(await resp.json()) };
-  } catch (_) {
-    summaryCache = { ...summaryCache, at: Date.now() - 30_000, ok: false };
-  }
-  return summaryCache;
+/** The status page's parts and how each is (its public v2/components.json). */
+export function pageComponents(data) {
+  const list = data && Array.isArray(data.components) ? data.components : [];
+  return list.map((c) => ({ name: clean(c && c.name, 100), status: clean(c && c.status, 30).toUpperCase() }))
+    .filter((c) => c.name).slice(0, 50);
 }
 
-export function buildStatusEmbed(flags, incidents) {
+/** The status page right now: its incidents and its parts (both public, no key needed). */
+async function pageNow(fresh = false) {
+  if (!fresh && Date.now() - pageCache.at < 60_000) return pageCache;
+  const get = async (path) => {
+    const resp = await fetch(`${STATUS_PAGE}/${path}`, { headers: { "Accept": "application/json", "User-Agent": "GDQuiet-Bot" } });
+    if (!resp.ok) throw new Error(`${path}: ${resp.status}`);
+    return resp.json();
+  };
+  const [summary, comps] = await Promise.allSettled([get("summary.json"), get("v2/components.json")]);
+  pageCache = {
+    at: summary.status === "fulfilled" ? Date.now() : Date.now() - 30_000,
+    ok: summary.status === "fulfilled",
+    incidents: summary.status === "fulfilled" ? summaryIncidents(summary.value) : pageCache.incidents,
+    components: comps.status === "fulfilled" ? pageComponents(comps.value) : pageCache.components,
+  };
+  return pageCache;
+}
+
+// How each part can be, worst last: the status page's own words, and the /admin flags'.
+const LEVELS = ["working", "maintenance", "degraded", "partial", "down"];
+const LOOK = {
+  working: ["🟢", "Working"], maintenance: ["🔧", "Maintenance"], degraded: ["🟡", "Problems"],
+  partial: ["🟠", "Partly down"], down: ["🔴", "Down"],
+};
+const FROM_PAGE = { OPERATIONAL: "working", UNDERMAINTENANCE: "maintenance", DEGRADEDPERFORMANCE: "degraded",
+                    PARTIALOUTAGE: "partial", MAJOROUTAGE: "down" };
+const FROM_FLAG = { working: "working", problems: "degraded", down: "down" };
+const worse = (a, b) => (LEVELS.indexOf(b) > LEVELS.indexOf(a) ? b : a);
+const key = (name) => String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+
+// The two columns of the status message (by part; anything else goes under Online).
+const IN_THE_APP = new Set(["windows-app", "memory-reading", "screen-reading", "obs", "discord-deafen", "heart-rate"]);
+
+/** Every part: GD Quiet's own list (index.js COMPONENTS), each as the worse of its /admin flag
+ *  and the status page's part of the same name (set on Instatus directly, or by its monitors). */
+export function partsNow(flags, components) {
+  const page = new Map((components || []).map((c) => [key(c.name), c]));
   const parts = COMPONENTS.map(([id, name]) => {
     const f = flags[id];
-    const st = f && f.status !== "working" ? f.status : "working";
-    return { name, st, message: st === "working" ? "" : clean(f.message, 300) };
+    const fromFlag = f && f.status !== "working" ? FROM_FLAG[f.status] || "degraded" : "working";
+    const c = page.get(key(name));
+    page.delete(key(name));
+    const fromPage = c ? FROM_PAGE[c.status] || "working" : "working";
+    return { id, name, level: worse(fromFlag, fromPage), message: f && f.status !== "working" ? clean(f.message, 200) : "",
+             app: IN_THE_APP.has(id) };
   });
-  const worst = parts.some((p) => p.st === "down") ? "down" : parts.some((p) => p.st === "problems") || incidents.length ? "problems" : "working";
-  const lines = parts.map((p) => `${DOT[p.st]} ${p.name}${p.message ? ` — ${p.message}` : ""}`);
+  // Parts only the status page has.
+  for (const c of page.values()) parts.push({ id: "", name: c.name, level: FROM_PAGE[c.status] || "working", message: "", app: false });
+  return parts;
+}
+
+export function buildStatusEmbed(flags, incidents, components = [], changedAt = 0) {
+  const parts = partsNow(flags, components);
+  const worst = parts.reduce((w, p) => worse(w, p.level), "working");
+  const bad = parts.filter((p) => p.level !== "working");
+  const color = worst === "working" ? (incidents.length ? COLORS.problems : COLORS.working)
+    : worst === "maintenance" ? COLORS.maintenance : worst === "down" ? COLORS.down : COLORS.problems;
+  const title = worst === "working" && !incidents.length ? "All systems working"
+    : worst === "down" ? "Something is down"
+    : worst === "maintenance" && bad.every((p) => p.level === "maintenance") ? "Maintenance in progress"
+    : "Some things have problems";
+  const summary = !bad.length && !incidents.length ? "Everything in GD Quiet is working normally."
+    : bad.length ? `${bad.length} ${bad.length === 1 ? "part has" : "parts have"} problems right now. The rest is working.`
+    : "Everything is working, and there's an open incident below.";
+  const line = (p) => `${LOOK[p.level][0]} ${p.name}`;
   const embed = {
-    title: worst === "working" ? "GD Quiet: everything is working" : worst === "down" ? "GD Quiet: something is down" : "GD Quiet: some things have problems",
+    author: { name: "GD Quiet status" },
+    title: `${LOOK[worst === "working" && incidents.length ? "degraded" : worst][0]} ${title}`,
     url: STATUS_PAGE,
-    color: COLORS[worst],
-    description: lines.join("\n").slice(0, 3500),
+    color,
+    description: summary + (changedAt ? `\n-# Last change <t:${changedAt}:R>` : ""),
     fields: [],
-    footer: { text: "Status page: gd-quiet-status.instatus.com" },
+    footer: { text: "Updates on its own · gd-quiet-status.instatus.com" },
   };
+  if (bad.length) {
+    embed.fields.push({
+      name: "Problems",
+      value: bad.map((p) => `${LOOK[p.level][0]} **${p.name}**: ${LOOK[p.level][1]}${p.message ? `\n-# ${p.message}` : ""}`).join("\n").slice(0, 1024),
+    });
+  }
   if (incidents.length) {
     embed.fields.push({
       name: "Open incidents",
-      value: incidents.map((i) => `${(INCIDENT_LOOK[i.status] || INCIDENT_LOOK.INVESTIGATING)[2]} [${i.name}](${i.url}) · ${(INCIDENT_LOOK[i.status] || INCIDENT_LOOK.INVESTIGATING)[0]}`)
-        .join("\n").slice(0, 1024),
+      value: incidents.map((i) => {
+        const [label, , dot] = INCIDENT_LOOK[i.status] || INCIDENT_LOOK.INVESTIGATING;
+        return `${dot} [${i.name}](${i.url})\n-# ${label}`;
+      }).join("\n").slice(0, 1024),
     });
   }
+  embed.fields.push({ name: "In the app", value: parts.filter((p) => p.app).map(line).join("\n").slice(0, 1024) || "-", inline: true });
+  embed.fields.push({ name: "Online", value: parts.filter((p) => !p.app).map(line).join("\n").slice(0, 1024) || "-", inline: true });
   return embed;
 }
 
+/** A button under the status message: the status page (a link: nothing comes back to the bot). */
+// (A function: STATUS_PAGE comes from index.js, which is still loading when this file is.)
+export const statusButtons = () => [{ type: 1, components: [{ type: 2, style: 5, label: "Open the status page", url: STATUS_PAGE }] }];
+
 async function statusEmbed(env) {
-  const [flags, sum] = await Promise.all([readFlags(env), incidentsNow()]);
-  return { ...buildStatusEmbed(flags, sum.incidents), timestamp: new Date().toISOString() };
+  const [flags, page] = await Promise.all([readFlags(env), pageNow()]);
+  return { ...buildStatusEmbed(flags, page.incidents, page.components), timestamp: new Date().toISOString() };
 }
 
 const STABLE_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -375,24 +449,23 @@ export async function syncStatus(env) {
   if (!env.DISCORD_BOT_TOKEN) return { posted: false };
   const list = (await guilds(env)).filter((g) => g.status_channel);
   if (!list.length) return { posted: false };
-  const [flags, sum] = await Promise.all([readFlags(env), incidentsNow(true)]);
-  const embed = buildStatusEmbed(flags, sum.incidents);
-  const hash = await hashOf(embed);
+  const [flags, sum] = await Promise.all([readFlags(env), pageNow(true)]);
+  const hash = await hashOf(buildStatusEmbed(flags, sum.incidents, sum.components));   // (without the time it changed)
   const open = new Map(sum.incidents.map((i) => [i.id, i]));
   for (const g of list) {
     try {
       if (g.live_hash !== hash || !g.live_message) {
-        const stamped = { ...embed, timestamp: new Date().toISOString() };
+        const stamped = { ...buildStatusEmbed(flags, sum.incidents, sum.components, now()), timestamp: new Date().toISOString() };
         let id = g.live_message;
         if (id) {
           try {
-            await discord(env, "PATCH", `/channels/${g.status_channel}/messages/${id}`, { embeds: [stamped] });
+            await discord(env, "PATCH", `/channels/${g.status_channel}/messages/${id}`, { embeds: [stamped], components: statusButtons() });
           } catch (err) {
             if (err.status !== 404) throw err;
             id = null;   // deleted: a new one
           }
         }
-        if (!id) id = (await discord(env, "POST", `/channels/${g.status_channel}/messages`, { embeds: [stamped], allowed_mentions: NO_PINGS })).id;
+        if (!id) id = (await discord(env, "POST", `/channels/${g.status_channel}/messages`, { embeds: [stamped], components: statusButtons(), allowed_mentions: NO_PINGS })).id;
         await env.DB.prepare("UPDATE bot_guilds SET live_message = ?, live_hash = ? WHERE guild_id = ?").bind(id, hash, g.guild_id).run();
       }
       if (!sum.ok) continue;   // (the status page didn't answer: incidents are left as they are)
@@ -418,6 +491,23 @@ export async function syncStatus(env) {
     }
   }
   return { posted: true };
+}
+
+async function sha256(text) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(text)));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** POST /v1/bot/status-hook (Bearer STATUS_HOOK_SECRET): the Google Apps Script that watches the
+ *  status page (gas/status-watcher.js) saw it change. The status message and incidents are
+ *  brought up to date right away. */
+export async function statusHook(request, env, ctx) {
+  const given = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!env.STATUS_HOOK_SECRET || !given || (await sha256(given)) !== (await sha256(env.STATUS_HOOK_SECRET))) {
+    return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "Content-Type": "application/json" } });
+  }
+  const result = await syncStatus(env);
+  return new Response(JSON.stringify({ ok: true, ...result }), { headers: { "Content-Type": "application/json" } });
 }
 
 /** /v1/admin/instatus/incident went through: post it now, with its message (the summary
@@ -457,7 +547,7 @@ async function seedAnnounced(env) {
 /** The release workflow pushed the list: post each new GD Quiet and add-on version, once. */
 export async function announceReleases(env, list) {
   if (!env.DISCORD_BOT_TOKEN) return { announced: 0 };
-  const targets = (await guilds(env)).filter((g) => g.releases_channel);
+  const targets = (await guilds(env)).filter((g) => g.releases_channel || g.addons_channel);
   if (!targets.length) return { announced: 0 };
   let announced = 0;
   const fresh = newestFirst(list || []).filter((r) => {
@@ -472,10 +562,13 @@ export async function announceReleases(env, list) {
     if (!claim || !claim.meta || claim.meta.changes !== 1) continue;
     const stable = STABLE_TAG.test(r.tag_name);
     for (const g of targets) {
+      // Add-ons in their own channel when one was picked, else with the new versions.
+      const channel = stable ? g.releases_channel : g.addons_channel || g.releases_channel;
+      if (!channel) continue;
       try {
         // New versions ping the releases role, add-ons the add-on role (each if picked).
         const role = stable ? g.ping_role : g.addon_role;
-        await discord(env, "POST", `/channels/${g.releases_channel}/messages`, {
+        await discord(env, "POST", `/channels/${channel}/messages`, {
           content: role ? `<@&${role}>` : undefined,
           embeds: [stable ? releaseEmbed(r) : addonEmbed(r)],
           allowed_mentions: role ? { roles: [role] } : NO_PINGS,

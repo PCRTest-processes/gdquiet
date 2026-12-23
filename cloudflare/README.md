@@ -53,12 +53,15 @@ against the app's public key in `wrangler.toml`), so there's nothing else to kee
 
 - Commands: `/status`, `/latest`, `/addons`, and `/setup` (Manage Server) to pick the
   status channel, the releases channel and a role to ping for new versions.
-- Status channel: one status message, edited whenever a part's flag or an incident changes
-  (the cron checks every 2 minutes; `/admin` changes go out right away), and a message per
-  incident, edited as it changes, with a reply for each new status.
+- Status channel: one status message (the status page's parts merged with the `/admin`
+  flags), edited whenever something changes, and a message per incident, edited as it
+  changes, with a reply for each new status. `/admin` changes go out right away; changes
+  made on Instatus directly come from the Google Apps Script `gas/status-watcher.js`
+  (every minute), which calls `POST /v1/bot/status-hook` (Bearer `STATUS_HOOK_SECRET`).
+  The Worker has no cron.
 - Releases channel: each new GD Quiet and add-on version, once, when the release workflow
   pushes the release list. Releases from before `/setup` aren't posted.
-- Secrets: `DISCORD_BOT_TOKEN` (posting; nothing is posted without it), and
+- Secrets: `DISCORD_BOT_TOKEN` (posting; nothing is posted without it), `STATUS_HOOK_SECRET`, and
   `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`. Tables: `bot_guilds`, `bot_incidents`,
   `bot_announced` (in `schema.sql`).
 - Commands are registered from `scripts/commands_schema.json` by
