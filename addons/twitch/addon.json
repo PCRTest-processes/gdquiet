@@ -6,7 +6,15 @@
  "name": "Twitch chat",
  "description": "Viewers type !level, !best or !attempts and GD Quiet answers in your chat, as you.",
  "beta": true,
- "version": "1.0.1",
+ "beta_reason": "Signing in and answering in chat haven't been tried end to end with a real Twitch account yet.",
+ "requires": [
+  "A Twitch account: it answers in your own channel"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.2",
  "entry": "lab_twitch",
  "tab": {
   "page": "twitch",
@@ -19,6 +27,6 @@
   "twitch.js"
  ],
  "notes": [
-  "Now a beta add-on: it shows on the Add-ons tab with Beta add-ons turned on (it keeps working and updating if you have it)"
+  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
  ]
 }

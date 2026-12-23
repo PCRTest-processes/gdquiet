@@ -114,7 +114,9 @@ class CatalogTests(unittest.TestCase):
                          '<svg viewBox="0 0 16 16"><path d="M2 2h12"/></svg>')
 
 
-class StoreTests(unittest.TestCase):
+class StoreBase(unittest.TestCase):
+    """A GD Quiet with some add-ons out and two on this PC (no tests of its own)."""
+
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp())
         # (its own settings folder too: the older releases are kept in a file there)
@@ -133,6 +135,8 @@ class StoreTests(unittest.TestCase):
     def rows(self) -> dict:
         return {r["id"]: r for r in self.app.get_addon_store()["addons"]}
 
+
+class StoreTests(StoreBase):
     def test_the_list(self) -> None:
         rows = self.rows()
         self.assertEqual(rows["lights"]["status"], "update")                         # 1.0.0 here, 1.0.1 out
@@ -225,7 +229,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(self.app._addon_message, "Close and open GD Quiet to finish.")
 
 
-class ReviewFixTests(StoreTests):
+class ReviewFixTests(StoreBase):
     def test_the_tick_thread_starting_before_closing_is_set(self) -> None:
         # (It starts from __init__, before web_ui sets _closing: it died at once.)
         del self.app._closing
@@ -349,7 +353,7 @@ class ReviewFixTests(StoreTests):
         self.assertFalse((app_data_dir() / "beta_reel.json").exists())
 
 
-class RuleTests(StoreTests):
+class RuleTests(StoreBase):
     def test_rules_can_check_for_add_on_updates(self) -> None:
         import rules as R
 
@@ -382,7 +386,7 @@ class RuleTests(StoreTests):
         event.assert_not_called()
 
 
-class BetaAddonTests(StoreTests):
+class BetaAddonTests(StoreBase):
     """The Add-ons tab's "Beta add-ons" switch: beta add-ons only show once it's on, and it
     only goes on once its warning is agreed to."""
 
@@ -435,6 +439,134 @@ class BetaAddonTests(StoreTests):
         js = (ROOT / "app" / "ui" / "app-addons.js").read_text(encoding="utf-8")
         self.assertIn("api().addon_beta(true, agreed)", js)
         self.assertIn('<span class="beta-tag">Beta</span>', js)
+
+
+class BetaProgressTests(StoreBase):
+    """The "?" by the Beta tag (why, and what it needs), the steps to losing the tag, and the
+    staff's confidence (on GD Quiet's helper; the owner counts as 3)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        r = release("twitch", "1.0.2", beta=True)
+        meta = {"id": "twitch", "name": "Twitch chat", "description": "x", "icon": ICON, "hooks": addons.HOOKS, "beta": True,
+                "beta_reason": "Not tried with a real account yet.", "requires": ["A Twitch account"],
+                "progress": {"reviewed": True, "tested": False}}
+        r["body"] = "### What's New\n\n- x\n\n---\n\n<!-- gdquiet-addon " + json.dumps(meta) + " -->"
+        self.app._beta_releases = [r, release("lights", "1.0.1"), release("mic", "1.0.0"), release("reel", "1.0.0")]
+        self.app.addon_beta(True, True)
+
+    def rows(self) -> dict:
+        with patch.object(self.app, "_addons_confidence", return_value=self.votes):
+            return {r["id"]: r for r in self.app.get_addon_store()["addons"]}
+
+    votes = {"needed": 3, "addons": {}}
+
+    def test_why_what_it_needs_and_the_step_its_on(self) -> None:
+        row = self.rows()["twitch"]
+        self.assertEqual((row["beta_reason"], row["requires"]), ("Not tried with a real account yet.", ["A Twitch account"]))
+        self.assertEqual([s["id"] for s in row["steps"]], ["made", "published", "reviewed", "tested", "staff", "removed"])
+        self.assertEqual([s["done"] for s in row["steps"]], [True, True, True, False, False, False])
+        self.assertEqual(row["step"], 3)                                                      # (on "Tested")
+        mic = self.rows()["mic"]
+        self.assertTrue(all(s["done"] for s in mic["steps"]))                                 # (not beta: all done)
+        self.assertEqual(mic["step"], 6)
+
+    def test_staff_confidence_counts_toward_three(self) -> None:
+        steps, step = app_addons.beta_steps(True, True, {"reviewed": True, "tested": True}, 2, 3)
+        self.assertEqual(step, 4)                                                             # (2 of 3 staff: still on it)
+        steps, step = app_addons.beta_steps(True, True, {"reviewed": True, "tested": True}, 3, 3)
+        self.assertEqual(step, 5)                                                             # (on "Beta removed")
+        self.votes = {"needed": 3, "addons": {"twitch": {"total": 3, "votes": [{"staff": "owner", "weight": 3}]}}}
+        row = self.rows()["twitch"]
+        self.assertEqual(row["confidence"], {"total": 3, "needed": 3, "owner": True})
+        self.assertTrue(row["steps"][4]["done"])
+
+    def test_only_the_owner_gives_confidence(self) -> None:
+        sent = []
+
+        class Resp:
+            def __init__(self, data): self.data = data
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return json.dumps(self.data).encode()
+
+        def urlopen(req, timeout=10):
+            sent.append(req)
+            return Resp({"needed": 3, "addons": {"twitch": {"total": 3, "votes": [{"staff": "owner", "weight": 3}]}}})
+
+        import app_owner
+
+        with patch.object(app_addons.urllib.request, "urlopen", side_effect=urlopen), \
+                patch.object(app_owner, "read_admin_key", return_value="k" * 40):
+            with patch.object(self.app, "_is_owner", return_value=False):
+                self.app.addon_confidence("twitch", True)                                     # (not the owner)
+            self.assertEqual(sent, [])
+            self.assertIn("Only the owner", self.app._addon_message)
+            with patch.object(self.app, "_is_owner", return_value=True):
+                d = self.app.addon_confidence("twitch", True)
+                self.assertTrue(d["owner"])
+        body = json.loads(sent[0].data)
+        self.assertEqual((body["addon"], body["staff"], body["confident"], body["version"]), ("twitch", "owner", True, "1.0.2"))
+        self.assertEqual(sent[0].get_header("Authorization"), "Bearer " + "k" * 40)
+        self.assertTrue(sent[0].full_url.endswith("/v1/admin/addons/confidence"))
+        self.assertEqual(self.app._addon_confidence["addons"]["twitch"]["total"], 3)
+
+    def test_the_release_build_writes_it_all(self) -> None:
+        import release_tools
+
+        out = Path(tempfile.mkdtemp())
+        release_tools.addon_notes(ROOT / "addons" / "lights", out)
+        marker = json.loads((out / "marker.txt").read_text(encoding="utf-8").split("gdquiet-addon ", 1)[1].rsplit(" -->", 1)[0])
+        self.assertTrue(marker["beta_reason"])
+        self.assertTrue(marker["requires"])
+        self.assertEqual(marker["progress"], {"reviewed": True, "tested": False})
+        for d in (ROOT / "addons").iterdir():
+            meta = json.loads((d / "addon.json").read_text(encoding="utf-8"))
+            self.assertTrue(meta.get("requires"), d.name)
+            self.assertEqual(bool(meta.get("beta_reason")), meta.get("beta") is True, d.name)    # (every beta one says why)
+
+    def test_an_older_release_falls_back_to_the_manifest_field_by_field(self) -> None:
+        self.app._beta_releases = [release("twitch", "1.0.1", beta=True)]                    # (a marker without the new fields)
+        man = {"name": "Twitch chat", "beta": True, "beta_reason": "From the manifest.", "requires": ["A Twitch account"],
+               "progress": {"reviewed": True, "tested": False}}
+        with patch.object(addons, "loaded", [{"id": "twitch", "version": "1.0.1", "manifest": man}]):
+            row = self.rows()["twitch"]
+        self.assertEqual((row["beta_reason"], row["requires"]), ("From the manifest.", ["A Twitch account"]))
+        self.assertTrue(row["steps"][2]["done"])                                              # (reviewed, from the manifest)
+
+    def test_a_failed_confidence_lookup_doesnt_turn_the_helper_off(self) -> None:
+        import online_api
+
+        self.app._addon_confidence, self.app._addon_confidence_at = None, 0.0
+        env = patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("GDQUIET_NO_DOWNLOADS", None)
+        with patch.object(online_api, "enabled", return_value=True), \
+                patch.object(online_api, "note_failure") as noted, patch.object(online_api, "get_json") as helper_get, \
+                patch.object(app_addons.urllib.request, "urlopen", side_effect=OSError("500")), \
+                patch.object(app_addons.threading, "Thread", side_effect=lambda target, **k: type("T", (), {"start": lambda self: target()})()):
+            self.assertEqual(self.app._addons_confidence(), {"needed": 3, "addons": {}})
+        noted.assert_not_called()
+        helper_get.assert_not_called()
+
+    def test_the_page_parts(self) -> None:
+        html = (ROOT / "app" / "ui" / "index.html").read_text(encoding="utf-8")
+        for part in ('id="ad-why-pop"', 'id="ad-info-modal"', 'id="ad-info-body"', 'id="ad-info-act"'):
+            self.assertIn(part, html)
+        js = (ROOT / "app" / "ui" / "app-addons.js").read_text(encoding="utf-8")
+        for part in ("data-ad-why", "data-ad-steps", "data-ad-details", "function adSteps", "api().addon_confidence("):
+            self.assertIn(part, js)
+
+    def test_the_helper_keeps_the_confidence(self) -> None:
+        import shutil
+        import subprocess
+
+        if not shutil.which("node"):
+            self.skipTest("Node isn't installed")
+        out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_addons.mjs")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr[-2000:])
+        self.assertIn("ok", out.stdout)
 
 
 class MoveFromBetaUpdatesTests(unittest.TestCase):

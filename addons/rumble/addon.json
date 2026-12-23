@@ -6,7 +6,15 @@
  "name": "Controller rumble",
  "description": "A buzz on your Xbox controller for a new best, a longer one for beating a level. It never changes your inputs.",
  "beta": true,
- "version": "1.0.0",
+ "beta_reason": "New, and not yet tried with a real controller.",
+ "requires": [
+  "An Xbox controller (or one Windows treats as one) connected to this PC"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.1",
  "entry": "rmb_xinput",
  "tab": {
   "page": "rumble",
@@ -19,6 +27,6 @@
   "rumble.js"
  ],
  "notes": [
-  "First version (beta)"
+  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
  ]
 }

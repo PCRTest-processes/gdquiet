@@ -2552,5 +2552,20 @@
  "You can turn them off here anytime. Ones you've installed stay until you remove them.": "Você pode desativá-los aqui quando quiser. Os que você instalou ficam até você removê-los.",
  "On: add-ons still being tried show in the list, marked Beta. They may have bugs or stop working.": "Ativado: os complementos ainda em teste aparecem na lista, marcados como Beta. Podem ter erros ou parar de funcionar.",
  "Agree to the warning to turn on beta add-ons.": "Aceite o aviso para ativar os complementos beta.",
- "Turn on beta add-ons first (above the list).": "Ative primeiro os complementos beta (acima da lista)."
+ "Turn on beta add-ons first (above the list).": "Ative primeiro os complementos beta (acima da lista).",
+ "Click the Beta tag to see how far it is.": "Clique na etiqueta Beta para ver quanto falta.",
+ "It needs": "Precisa de",
+ "Why it's beta": "Por que é beta",
+ "Code made": "Código feito",
+ "Code published": "Código publicado",
+ "Code reviewed": "Código revisado",
+ "Tested": "Testado",
+ "Staff confidence": "Confiança da equipe",
+ "Beta removed": "Beta removida",
+ "How far it is": "Quanto falta",
+ "About": "Sobre",
+ "What's new": "Novidades",
+ "Take back my confidence": "Retirar minha confiança",
+ "I'm confident in it (counts as 3 staff)": "Confio nele (conta como 3 da equipe)",
+ "Nothing extra": "Nada extra"
 }

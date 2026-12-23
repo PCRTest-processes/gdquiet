@@ -5,7 +5,14 @@
  "id": "focus",
  "name": "Focus sound",
  "description": "Brown noise, rain or white noise while GD Quiet mutes your music, fading out when the run ends. Made on your PC.",
- "version": "1.0.0",
+ "requires": [
+  "Nothing extra"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": true
+ },
+ "version": "1.0.1",
  "entry": "lab_focus",
  "tab": {
   "page": "focus",
@@ -18,6 +25,6 @@
   "focus.js"
  ],
  "notes": [
-  "Now its own add-on: install it from the Add-ons tab"
+  "Its details on the Add-ons tab (click its name): what it needs"
  ]
 }

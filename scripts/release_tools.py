@@ -302,7 +302,9 @@ def addon_notes(source: Path, out: Path) -> None:
     (out / "notes.txt").write_text("".join(f"- {n}\n" for n in meta.get("notes") or []) or "- First version\n", encoding="utf-8")
     tab = meta.get("tab") if isinstance(meta.get("tab"), dict) else {}
     marker = {"id": meta.get("id"), "name": meta.get("name"), "description": meta.get("description") or "",
-              "icon": tab.get("icon") or "", "hooks": meta.get("hooks"), "beta": meta.get("beta") is True}
+              "icon": tab.get("icon") or "", "hooks": meta.get("hooks"), "beta": meta.get("beta") is True,
+              "beta_reason": meta.get("beta_reason") or "", "requires": [str(r) for r in meta.get("requires") or []][:8],
+              "progress": {k: (meta.get("progress") or {}).get(k) is True for k in ("reviewed", "tested")}}
     text = json.dumps(marker, ensure_ascii=False, separators=(",", ":"))
     if "-->" in text:
         raise CantPack("the add-on's details can't have --> in them")

@@ -6,7 +6,16 @@
  "name": "Phone alerts",
  "description": "A notification on your phone for a new best, beating a level or reaching a goal, through the free ntfy app (no account).",
  "beta": true,
- "version": "1.0.0",
+ "beta_reason": "New, and no real alert has been sent to a phone yet.",
+ "requires": [
+  "The free ntfy app on your phone (no account)",
+  "An internet connection"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.1",
  "entry": "ph_alerts",
  "tab": {
   "page": "phone",
@@ -19,6 +28,6 @@
   "phone.js"
  ],
  "notes": [
-  "First version (beta)"
+  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
  ]
 }

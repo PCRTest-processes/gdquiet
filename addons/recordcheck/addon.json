@@ -6,7 +6,15 @@
  "name": "Record check",
  "description": "Before you send a record to Pointercrate or AREDL: checks your video's picture, frame rate and sound, and reminds you what reviewers look for.",
  "beta": true,
- "version": "1.0.0",
+ "beta_reason": "New, and only tried on test videos so far.",
+ "requires": [
+  "The OBS tab's auto-clips (to check clips as they're saved), or a video file to pick"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.1",
  "entry": "rc_check",
  "tab": {
   "page": "recordcheck",
@@ -21,6 +29,6 @@
   "recordcheck.js"
  ],
  "notes": [
-  "First version (beta)"
+  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
  ]
 }

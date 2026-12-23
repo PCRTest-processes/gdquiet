@@ -5,7 +5,14 @@
  "id": "callouts",
  "name": "Spoken callouts",
  "description": "Says your new bests, levels beaten and goals reached out loud once the run is over (never during it).",
- "version": "1.0.0",
+ "requires": [
+  "Windows' built-in voice"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": true
+ },
+ "version": "1.0.1",
  "entry": "lab_callouts",
  "tab": {
   "page": "callouts",
@@ -18,6 +25,6 @@
   "callouts.js"
  ],
  "notes": [
-  "Now its own add-on: install it from the Add-ons tab"
+  "Its details on the Add-ons tab (click its name): what it needs"
  ]
 }

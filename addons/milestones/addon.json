@@ -6,7 +6,15 @@
  "name": "Milestones",
  "description": "Badges for what you've done: 1,000 attempts on a level, your first 50%+ run, ten levels beaten, and more.",
  "beta": true,
- "version": "1.0.0",
+ "beta_reason": "New, and not yet used in real play.",
+ "requires": [
+  "Levels in GD Quiet: it counts their attempts and bests"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.1",
  "entry": "mst_badges",
  "tab": {
   "page": "milestones",
@@ -21,6 +29,6 @@
   "milestones.js"
  ],
  "notes": [
-  "First version (beta)"
+  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
  ]
 }

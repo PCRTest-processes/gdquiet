@@ -6,7 +6,15 @@
  "name": "Best screenshots",
  "description": "A picture of Geometry Dash's window each time you get a new best or beat a level, saved in Pictures with the level and the % in its name.",
  "beta": true,
- "version": "1.0.0",
+ "beta_reason": "New: capturing the game's window hasn't been tried in real play yet.",
+ "requires": [
+  "Geometry Dash in a window or borderless window"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.1",
  "entry": "sht_capture",
  "tab": {
   "page": "shots",
@@ -19,6 +27,6 @@
   "shots.js"
  ],
  "notes": [
-  "First version (beta)"
+  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
  ]
 }

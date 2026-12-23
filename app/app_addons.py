@@ -58,6 +58,24 @@ def older_than(older: list[Any], fresh: list[Any]) -> list[Any]:
             and (not oldest or str(r.get("published_at") or "") < oldest)]
 
 
+# A beta add-on's way to losing its Beta tag (the Add-ons tab shows which step it's on).
+STEPS = (("made", "Code made"), ("published", "Code published"), ("reviewed", "Code reviewed"), ("tested", "Tested"),
+         ("staff", "Staff confidence"), ("removed", "Beta removed"))
+CONFIDENCE_FRESH_S = 300
+CONFIDENCE_URL = f"{online_api.API_BASE}/v1/addons/confidence"
+CONFIDENCE_SET_URL = f"{online_api.API_BASE}/v1/admin/addons/confidence"
+
+
+def beta_steps(beta: bool, published: bool, progress: dict[str, Any], confidence: int, needed: int) -> tuple[list[dict[str, Any]], int]:
+    """([{"id", "label", "done"}], the step it's on: the first not done, or len when all are)."""
+    done = {"made": True, "published": published, "reviewed": progress.get("reviewed") is True,
+            "tested": progress.get("tested") is True, "staff": confidence >= needed, "removed": not beta}
+    if not beta:
+        done = {k: True for k in done}
+    steps = [{"id": sid, "label": label, "done": bool(done[sid])} for sid, label in STEPS]
+    return steps, next((i for i, st in enumerate(steps) if not st["done"]), len(steps))
+
+
 def catalog(releases: list[Any]) -> dict[str, dict[str, Any]]:
     """{id: the newest release of each add-on made for these hooks}, with its details."""
     out: dict[str, dict[str, Any]] = {}
@@ -79,6 +97,10 @@ def catalog(releases: list[Any]) -> dict[str, dict[str, Any]]:
                                     "description": str(meta.get("description") or "")[:300],
                                     "icon": addons.safe_svg(meta.get("icon")),
                                     "beta": meta.get("beta") is True,
+                                    "beta_reason": str(meta.get("beta_reason") or "")[:400],
+                                    "requires": [str(r)[:300] for r in meta.get("requires") or [] if isinstance(r, str)][:8],
+                                    "progress": {k: (meta.get("progress") or {}).get(k) is True for k in ("reviewed", "tested")}
+                                    if isinstance(meta.get("progress"), dict) else {},
                                     "notes": beta_packs.whats_new(str(r.get("body") or "")),
                                     "date": str(r.get("published_at") or "")[:10], "tag": str(r.get("tag_name") or "")}
     return out
@@ -92,6 +114,9 @@ class AddonsMixin(AppPart):
     _addon_older_busy = False
     _addon_older_loaded = False
     _addon_checking = False
+    _addon_confidence: dict[str, Any] | None = None
+    _addon_confidence_at = 0.0
+    _addon_confidence_busy = False
     _addon_busy = ""
     _addon_message = ""
 
@@ -262,6 +287,8 @@ class AddonsMixin(AppPart):
         states = {str(e["id"]): e for e in beta_overlay.state.get("addons") or []}
         going = beta_overlay.removing()
         beta_on = self._addons_beta_on()
+        confidence = self._addons_confidence()
+        needed = int(confidence.get("needed") or 3)
         rows = []
         for addon_id in sorted(set(found) | set(installed)):
             latest = found.get(addon_id) or {}
@@ -283,15 +310,27 @@ class AddonsMixin(AppPart):
             beta = bool(latest.get("beta")) if latest else man.get("beta") is True
             if beta and not beta_on and status == "available":
                 continue   # (beta add-ons: only once they're turned on, above the list; one on this PC always shows)
+            # (Field by field: a release from before these fields existed has none of them, and the
+            # manifest on this PC, or in the source, may.)
+            info = {"beta_reason": latest.get("beta_reason") or str(man.get("beta_reason") or ""),
+                    "requires": latest.get("requires") or [str(r) for r in man.get("requires") or [] if isinstance(r, str)][:8],
+                    "progress": latest.get("progress") or (man.get("progress") if isinstance(man.get("progress"), dict) else {})}
+            votes = (confidence.get("addons") or {}).get(addon_id) or {}
+            total = int(votes.get("total") or 0)
+            steps, step = beta_steps(beta, bool(latest), info.get("progress") or {}, total, needed)
             rows.append({"id": addon_id, "name": latest.get("name") or man.get("name") or addon_id,
                          "description": latest.get("description") or man.get("description") or "",
                          "icon": latest.get("icon") or addons.safe_svg((man.get("tab") if isinstance(man.get("tab"), dict) else {}).get("icon")),
                          "latest": latest.get("version") or "", "installed": have, "waiting": waiting, "status": status,
                          "size": int(latest.get("size") or 0), "notes": latest.get("notes") or [], "beta": beta,
+                         "beta_reason": info.get("beta_reason") or "", "requires": info.get("requires") or [],
+                         "steps": steps, "step": step, "confidence": {"total": total, "needed": needed,
+                                                                      "owner": any(v.get("staff") == "owner" for v in votes.get("votes") or [])},
                          "reason": addons.problems.get(addon_id, "") if entry.get("active", True) else str(entry.get("reason") or "")})
         rows.sort(key=lambda r: (r["status"] == "available", r["name"].lower()))
         hidden = sum(1 for k, v in found.items() if v.get("beta") and k not in installed) if not beta_on else 0
         return {"addons": rows, "busy": self._addon_busy, "message": self._addon_message, "beta_on": beta_on, "beta_hidden": hidden,
+                "owner": self._addons_owner_can_vote(),
                 "restart": any(r["status"] in ("restart", "removing") for r in rows),
                 "loading": cached is None}
 
@@ -317,6 +356,67 @@ class AddonsMixin(AppPart):
 
     def _start_addon_download(self, addon: dict[str, Any]) -> None:
         threading.Thread(target=self._stage_addon, args=(addon,), daemon=True, name="GDQuiet-AddonGet").start()
+
+    def _addons_confidence(self) -> dict[str, Any]:
+        """The staff's confidence in each beta add-on (from GD Quiet's helper), kept a few
+        minutes; looked up in the background, never on a call from the page."""
+        cached = self._addon_confidence
+        stale = time.monotonic() - self._addon_confidence_at >= CONFIDENCE_FRESH_S
+        if (stale or cached is None) and not self._addon_confidence_busy and online_api.enabled() \
+                and not os.environ.get("GDQUIET_NO_DOWNLOADS"):
+            self._addon_confidence_busy = True
+
+            def fetch() -> None:
+                # (A plain request, not online_api.get_json: a failure there turns the helper off for
+                # an hour for everything, and this is only the confidence shown on the Add-ons tab.)
+                try:
+                    req = urllib.request.Request(CONFIDENCE_URL, headers={"User-Agent": "GDQuiet-Addons"})
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        data = json.loads(resp.read().decode("utf-8"))
+                    if isinstance(data, dict) and isinstance(data.get("addons"), dict):
+                        self._addon_confidence = data
+                except Exception as exc:
+                    log().info("Add-ons: couldn't read staff confidence: %s", exc)
+                finally:
+                    self._addon_confidence_at = time.monotonic()
+                    self._addon_confidence_busy = False
+
+            threading.Thread(target=fetch, daemon=True, name="GDQuiet-AddonConfidence").start()
+        return cached or {"needed": 3, "addons": {}}
+
+    def _addons_owner_can_vote(self) -> bool:
+        """The owner (their Discord account signed in) with the helper's admin key on this PC."""
+        from app_owner import read_admin_key
+
+        return bool(self._is_owner() and read_admin_key())
+
+    def addon_confidence(self, addon_id: Any, confident: Any = True) -> dict[str, Any]:
+        """The owner's confidence in a beta add-on (counts as 3 staff on GD Quiet's helper), or
+        taking it back. Staff members' (1 each) are for later."""
+        from app_owner import read_admin_key
+
+        if not isinstance(addon_id, str) or not addon_id.isidentifier():
+            return self.get_addon_store()
+        key = read_admin_key()
+        if not (self._is_owner() and key):
+            self._addon_message = "Only the owner can give confidence (signed in, with the admin key on this PC)."
+            return self.get_addon_store()
+        latest = catalog(self._addon_releases()).get(addon_id) or {}
+        body = json.dumps({"addon": addon_id, "staff": "owner", "confident": confident is not False,
+                           "version": str(latest.get("version") or self._installed_addons().get(addon_id, ""))}).encode()
+        req = urllib.request.Request(CONFIDENCE_SET_URL, data=body, method="POST", headers={
+            "Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "GDQuiet-Addons"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except Exception as exc:
+            self._addon_message = f"Couldn't save your confidence: {exc}"
+            return self.get_addon_store()
+        if isinstance(data, dict) and isinstance(data.get("addons"), dict):
+            self._addon_confidence, self._addon_confidence_at = data, time.monotonic()
+        self._addon_message = ""
+        log().info("Add-ons: owner confidence in %s %s", addon_id, "given" if confident is not False else "taken back")
+        return self.get_addon_store()
 
     def _addons_beta_on(self) -> bool:
         with self.cfg_lock:

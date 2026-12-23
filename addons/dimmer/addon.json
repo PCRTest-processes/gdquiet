@@ -6,7 +6,15 @@
  "name": "Dim other screens",
  "description": "Darkens your other monitors while GD Quiet mutes (or while you're in a level), and brings them back after.",
  "beta": true,
- "version": "1.0.0",
+ "beta_reason": "New: it puts windows over your other monitors, and it hasn't been tried in real play yet.",
+ "requires": [
+  "More than one monitor"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.1",
  "entry": "dim_screens",
  "tab": {
   "page": "dimmer",
@@ -19,6 +27,6 @@
   "dimmer.js"
  ],
  "notes": [
-  "First version (beta)"
+  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
  ]
 }

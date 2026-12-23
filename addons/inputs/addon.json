@@ -6,7 +6,15 @@
  "name": "Input display",
  "description": "An overlay for OBS that shows your jumps (click, Space, Up or W) as you press them, with a press count and presses per second.",
  "beta": true,
- "version": "1.0.0",
+ "beta_reason": "New, and not yet tried in OBS on a real stream.",
+ "requires": [
+  "OBS (a Browser source)"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.1",
  "entry": "inp_display",
  "tab": {
   "page": "inputs",
@@ -19,6 +27,6 @@
   "inputs.js"
  ],
  "notes": [
-  "First version (beta)"
+  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
  ]
 }

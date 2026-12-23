@@ -81,7 +81,8 @@ class AllTests(NewApp):
         for addon_id in IDS:
             meta = json.loads((ROOT / "addons" / addon_id / "addon.json").read_text(encoding="utf-8"))
             self.assertIs(meta["beta"], True, addon_id)                                  # (new: beta until tried)
-            self.assertEqual((meta["version"], meta["hooks"]), ("1.0.0", addons.HOOKS), addon_id)
+            self.assertRegex(meta["version"], r"^1\.\d\.\d$", addon_id)
+            self.assertEqual(meta["hooks"], addons.HOOKS, addon_id)
             self.assertTrue(parts[addon_id]["beta"])
             self.assertIn(f'id="view-{meta["tab"]["page"]}"', parts[addon_id]["view"])
             self.assertIsInstance(self.api.addon_call(addon_id, "state", []), dict, addon_id)

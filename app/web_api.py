@@ -78,6 +78,9 @@ class WebApi:
     def addon_beta(self, on: Any = False, agreed: Any = False) -> dict[str, Any]:
         return self._app.addon_beta(on, agreed)
 
+    def addon_confidence(self, addon_id: Any = "", confident: Any = True) -> dict[str, Any]:
+        return self._app.addon_confidence(addon_id, confident)
+
     def addon_restart(self) -> dict[str, Any]:
         return self._app.addon_restart()
 

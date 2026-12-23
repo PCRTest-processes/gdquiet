@@ -25,6 +25,11 @@ import { HEART_PAGE_HTML } from "./heart_page.js";
 //   GET  /v1/status            the parts flagged right now, with their messages, and the status
 //                              page's open incidents (read from its public summary)
 //   GET/POST /v1/admin/status  read / set those flags (Bearer ADMIN_KEY)
+//   GET  /v1/addons/confidence the staff's confidence in each beta add-on (the Add-ons tab's
+//                              "Staff confidence" step: CONFIDENCE_NEEDED to pass it)
+//   POST /v1/admin/addons/confidence  give or take back one's confidence (Bearer ADMIN_KEY: for now
+//                              only the owner, whose counts as OWNER_WEIGHT staff; staff members, each
+//                              counting 1, are for later)
 //   GET  /v1/admin/instatus    the Instatus page's components and open incidents      } Bearer ADMIN_KEY; passed on to
 //   POST /v1/admin/instatus/incident             post an incident                    } Instatus's API with the
 //   POST /v1/admin/instatus/incident/<id>/update post an update (or resolve it)      } INSTATUS_KEY secret
@@ -78,6 +83,8 @@ async function route(request, env, ctx) {
   let c = path.match(/^\/health\/([a-z-]{2,40})$/);
   if (c && (method === "GET" || method === "HEAD")) return componentHealth(c[1], env);
   if (path === "/v1/status" && method === "GET") return publicStatus(env);
+  if (path === "/v1/addons/confidence" && method === "GET") return addonConfidence(env);
+  if (path === "/v1/admin/addons/confidence" && method === "POST") return setAddonConfidence(request, env);
   if (path === "/v1/admin/status" && method === "GET") return adminStatus(request, env);
   if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env);
   if (path === "/v1/admin/instatus" && method === "GET") return instatusOverview(request, env);
@@ -1345,6 +1352,43 @@ async function health(env) {
 }
 
 // ---------------------------------------------------------------- helpers
+
+// ---- staff confidence in beta add-ons ----
+
+export const CONFIDENCE_NEEDED = 3;
+export const OWNER_WEIGHT = 3;   // (the owner counts as three staff members)
+const ADDON_ID = /^[a-z][a-z0-9_]{0,39}$/;
+const STAFF_ID = /^[a-z0-9_-]{1,40}$/;
+
+async function addonConfidence(env) {
+  const rows = (await env.DB.prepare("SELECT addon, staff, weight, version, updated_at FROM addon_confidence ORDER BY addon, updated_at").all()).results || [];
+  const addons = {};
+  for (const r of rows) {
+    const a = addons[r.addon] || (addons[r.addon] = { total: 0, votes: [] });
+    a.total += Number(r.weight) || 0;
+    a.votes.push({ staff: r.staff, weight: Number(r.weight) || 0, version: r.version, updated_at: r.updated_at });
+  }
+  return json({ needed: CONFIDENCE_NEEDED, addons }, 200, { "Cache-Control": "public, max-age=60" });
+}
+
+async function setAddonConfidence(request, env) {
+  if (!(await isAdmin(request, env))) return json({ error: "unauthorized" }, 401);
+  let body;
+  try { body = await request.json(); } catch (_) { return json({ error: "bad json" }, 400); }
+  const addon = String(body && body.addon || "");
+  const staff = String(body && body.staff || "owner");
+  const version = String(body && body.version || "").slice(0, 20);
+  if (!ADDON_ID.test(addon) || !STAFF_ID.test(staff)) return json({ error: "bad add-on or staff" }, 400);
+  if (body.confident === false) {
+    await env.DB.prepare("DELETE FROM addon_confidence WHERE addon = ? AND staff = ?").bind(addon, staff).run();
+  } else {
+    const weight = staff === "owner" ? OWNER_WEIGHT : 1;
+    await env.DB.prepare("INSERT INTO addon_confidence (addon, staff, weight, version, updated_at) VALUES (?, ?, ?, ?, ?) " +
+      "ON CONFLICT(addon, staff) DO UPDATE SET weight = excluded.weight, version = excluded.version, updated_at = excluded.updated_at")
+      .bind(addon, staff, weight, version, Math.floor(Date.now() / 1000)).run();
+  }
+  return addonConfidence(env);
+}
 
 function json(body, status = 200, headers = {}) {
   return new Response(JSON.stringify(body), {

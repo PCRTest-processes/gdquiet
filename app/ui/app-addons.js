@@ -209,7 +209,9 @@ function adRowHtml(a) {
         <span class="tile ad-tile">${icon}</span>
         <div style="min-width:0">
           <div class="app-title-line">
-            <span class="app-name">${escapeHtml(a.name)}${a.beta ? ' <span class="beta-tag">Beta</span>' : ""}</span>
+            <button type="button" class="app-name ad-name" data-ad-details title="Details">${escapeHtml(a.name)}</button>${a.beta
+              ? ' <button type="button" class="beta-tag ad-beta-btn" data-ad-steps title="How far it is">Beta</button><button type="button" class="ad-why" data-ad-why aria-label="Why it\'s beta and what it needs" title="Why it\'s beta and what it needs">?</button>'
+              : ""}
             <span class="app-exe" data-no-i18n>${escapeHtml(ver ? `v${ver}` : "")}</span>
           </div>
           <div class="app-win ad-desc">${escapeHtml(bits.join(" · "))}</div>
@@ -235,6 +237,7 @@ function adRender(d) {
   addonText("ad-beta-desc", d.beta_on
     ? "On: add-ons still being tried show in the list, marked Beta. They may have bugs or stop working."
     : `Add-ons still being tried. They may have bugs or stop working, and they're marked Beta.${d.beta_hidden ? ` (${d.beta_hidden} hidden)` : ""}`);
+  if (adInfoOpen) adInfo(adInfoOpen.id, adInfoOpen.mode, true);
   const body = $("ad-list-body");
   const sig = JSON.stringify([rows, d.busy, q]);
   if (body.dataset.sig === sig) return;
@@ -269,6 +272,11 @@ function adBind() {
     setTimeout(adLoad, 1500);
   });
   $("ad-list-body").addEventListener("click", async (e) => {
+    const row = e.target.closest("[data-ad]");
+    const which = row && (adData && adData.addons || []).find((a) => a.id === row.dataset.ad);
+    if (which && e.target.closest("[data-ad-why]")) { adWhy(which, e.target.closest("[data-ad-why]")); return; }
+    if (which && e.target.closest("[data-ad-steps]")) { adInfo(which.id, "steps"); return; }
+    if (which && e.target.closest("[data-ad-details]")) { adInfo(which.id, "details"); return; }
     const btn = e.target.closest("[data-ad-act]");
     if (!btn) return;
     const id = btn.closest("[data-ad]").dataset.ad;
@@ -277,6 +285,28 @@ function adBind() {
       adRender(btn.dataset.adAct === "remove" ? await api().addon_remove(id) : await api().addon_install(id));
     } catch (_) {}
     setTimeout(adLoop, 600);
+  });
+  // The "?" popup closes when you click anywhere else; the details close with Close, X or Escape.
+  document.addEventListener("click", (e) => {
+    if (!$("ad-why-pop").hidden && !e.target.closest("#ad-why-pop") && !e.target.closest("[data-ad-why]")) $("ad-why-pop").hidden = true;
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("ad-why-pop").hidden = true; adInfoClose(); } });
+  $("ad-info-x").addEventListener("click", adInfoClose);
+  $("ad-info-close").addEventListener("click", adInfoClose);
+  $("ad-info-act").addEventListener("click", async () => {
+    const a = adInfoOpen && (adData.addons || []).find((x) => x.id === adInfoOpen.id);
+    if (!a) return;
+    $("ad-info-act").disabled = true;
+    try {
+      adRender(a.status === "available" || a.status === "update" || a.status === "removing" ? await api().addon_install(a.id) : await api().addon_remove(a.id));
+    } catch (_) {}
+    $("ad-info-act").disabled = false;
+  });
+  $("ad-info-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-ad-vote]");
+    if (!b || !adInfoOpen) return;
+    b.disabled = true;
+    try { adRender(await api().addon_confidence(adInfoOpen.id, b.dataset.adVote === "yes")); } catch (_) {}
   });
   // Beta add-ons: turned on only after agreeing to the warning; off straight away.
   const betaModal = (open) => {
@@ -308,4 +338,97 @@ function adBind() {
     } catch (_) {}
     $("ad-restart-btn").disabled = false;
   });
+}
+
+// ---- an add-on's details, why it's beta, and how far it is ----
+
+let adInfoOpen = null;   // {id, mode}: the details window on screen
+
+function adEl(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+// The "?" by the Beta tag: why it's beta, and what it needs.
+function adWhy(a, anchor) {
+  const pop = $("ad-why-pop");
+  addonText("ad-why-reason", a.beta_reason || "It's still being tried.");
+  $("ad-why-needs").replaceChildren(...(a.requires && a.requires.length ? a.requires : ["Nothing extra"]).map((r) => adEl("li", "", r)));
+  pop.hidden = false;
+  const r = anchor.getBoundingClientRect(), z = typeof uiZoom === "function" ? uiZoom() : 1;
+  pop.style.left = `${Math.min(window.innerWidth / z - 340, r.left / z)}px`;
+  pop.style.top = `${r.bottom / z + 6}px`;
+}
+
+// The steps a beta add-on goes through before its Beta tag comes off, and the one it's on.
+function adSteps(a, owner) {
+  const box = adEl("div", "ad-steps");
+  const list = adEl("ol", "ad-step-list");
+  (a.steps || []).forEach((st, i) => {
+    const li = adEl("li", st.done ? "done" : i === a.step ? "now" : "todo");
+    li.append(adEl("i", "ad-step-dot", st.done ? "✓" : String(i + 1)));
+    const t = adEl("span", "ad-step-label", st.label);
+    if (st.id === "staff") {
+      const c = a.confidence || { total: 0, needed: 3 };
+      t.append(adEl("small", "", ` · ${Math.min(c.total, c.needed)} of ${c.needed} staff`));
+    }
+    if (i === a.step) t.append(adEl("small", "ad-step-now", " · it's on this step"));
+    li.append(t);
+    list.append(li);
+  });
+  box.append(list);
+  if (a.beta) {
+    const c = a.confidence || { total: 0, needed: 3, owner: false };
+    const staff = adEl("div", "ad-staff");
+    staff.append(adEl("b", "", "Staff confidence"),
+      adEl("span", "sub-desc", `${c.needed} staff have to say they're confident in it before its Beta tag can come off. ` +
+        `So far: ${Math.min(c.total, c.needed)} of ${c.needed}. The owner counts as 3.`));
+    if (owner) {
+      const b = adEl("button", "btn sm " + (c.owner ? "ghost" : "primary"), c.owner ? "Take back my confidence" : "I'm confident in it (counts as 3 staff)");
+      b.type = "button";
+      b.dataset.adVote = c.owner ? "no" : "yes";
+      staff.append(b);
+    }
+    box.append(staff);
+  }
+  return box;
+}
+
+function adInfo(id, mode, refresh) {
+  const a = (adData && adData.addons || []).find((x) => x.id === id);
+  if (!a) { adInfoClose(); return; }
+  if (refresh && $("ad-info-modal").hidden) return;
+  adInfoOpen = { id, mode };
+  $("ad-info-icon").innerHTML = a.icon || "";   // (a plain drawing only: addons.safe_svg)
+  addonText("ad-info-name", a.name);
+  $("ad-info-tags").innerHTML = a.beta ? '<span class="beta-tag">Beta</span>' : "";
+  const body = $("ad-info-body");
+  const parts = [];
+  const section = (title, ...kids) => { const s = adEl("div", "ad-info-sec"); s.append(adEl("b", "ad-info-k", title), ...kids); return s; };
+  const ver = a.installed ? `Version ${a.installed} on this PC` + (a.latest && a.latest !== a.installed ? `, ${a.latest} out` : "") : a.latest ? `Version ${a.latest}` : "";
+  const about = section("About", adEl("p", "", a.description || ""), adEl("span", "sub-desc", [ver, a.size ? adSize(a.size) : ""].filter(Boolean).join(" · ")));
+  const needs = adEl("ul", "ad-info-list");
+  needs.replaceChildren(...(a.requires && a.requires.length ? a.requires : ["Nothing extra"]).map((r) => adEl("li", "", r)));
+  const needsSec = section("It needs", needs);
+  const notes = adEl("ul", "ad-info-list");
+  notes.replaceChildren(...(a.notes || []).map((n) => adEl("li", "", n)));
+  const notesSec = a.notes && a.notes.length ? section("What's new", notes) : null;
+  const betaSec = a.beta ? section("Why it's beta", adEl("p", "", a.beta_reason || "It's still being tried.")) : null;
+  const stepsSec = a.beta ? section("How far it is", adSteps(a, adData.owner)) : null;
+  if (mode === "steps") parts.push(stepsSec, betaSec, about, needsSec, notesSec);
+  else parts.push(about, betaSec, needsSec, stepsSec, notesSec);
+  body.replaceChildren(...parts.filter(Boolean));
+  if (a.reason) body.prepend(adEl("p", "ad-info-warn", `Not in use: ${a.reason}`));
+  const act = a.status === "available" ? "Install" : a.status === "update" ? "Update" : a.status === "removing" ? "Keep it" : "Remove";
+  addonText("ad-info-act", act);
+  $("ad-info-act").className = "btn sm " + (act === "Remove" ? "ghost" : "primary");
+  $("ad-info-act").disabled = Boolean(adData.busy);
+  $("ad-info-modal").hidden = false;
+}
+
+function adInfoClose() {
+  adInfoOpen = null;
+  $("ad-info-modal").hidden = true;
 }

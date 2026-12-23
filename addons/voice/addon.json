@@ -6,7 +6,17 @@
  "name": "Voice commands",
  "description": "Say \"quiet mute\", \"quiet pause\" or \"quiet clip\". Windows' own speech recognition, on your PC.",
  "beta": true,
- "version": "1.0.1",
+ "beta_reason": "It uses Windows' speech recognition, which needs the right Windows settings, and it hasn't been tried on a real PC yet.",
+ "requires": [
+  "A microphone",
+  "Windows letting desktop apps use the microphone",
+  "Windows' speech recognition for your language"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.2",
  "entry": "lab_voice",
  "tab": {
   "page": "voice",
@@ -19,6 +29,6 @@
   "voice.js"
  ],
  "notes": [
-  "Now a beta add-on: it shows on the Add-ons tab with Beta add-ons turned on (it keeps working and updating if you have it)"
+  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
  ]
 }

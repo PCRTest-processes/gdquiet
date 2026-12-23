@@ -6,7 +6,15 @@
  "name": "Breaks",
  "description": "A gentle reminder to stretch or drink some water after a while of playing. Only between attempts, never mid-run.",
  "beta": true,
- "version": "1.0.0",
+ "beta_reason": "New, and not yet tried in real play.",
+ "requires": [
+  "Nothing extra"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.1",
  "entry": "brk_remind",
  "tab": {
   "page": "breaks",
@@ -19,6 +27,6 @@
   "breaks.js"
  ],
  "notes": [
-  "First version (beta)"
+  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
  ]
 }

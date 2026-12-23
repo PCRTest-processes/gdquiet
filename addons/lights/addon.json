@@ -6,7 +6,16 @@
  "name": "Lights",
  "description": "Philips Hue, Govee, Nanoleaf and OpenRGB lights change color while GD Quiet mutes, and flash on a new best.",
  "beta": true,
- "version": "1.0.1",
+ "beta_reason": "It talks to four makers' lights over your network, and it hasn't been tried with real lights yet.",
+ "requires": [
+  "Philips Hue (with its bridge), Govee (LAN control turned on in the Govee app), Nanoleaf, or OpenRGB on this PC",
+  "The lights on the same network as this PC"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.2",
  "entry": "lab_lights",
  "tab": {
   "page": "lights",
@@ -19,6 +28,6 @@
   "lights.js"
  ],
  "notes": [
-  "Now a beta add-on: it shows on the Add-ons tab with Beta add-ons turned on (it keeps working and updating if you have it)"
+  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
  ]
 }

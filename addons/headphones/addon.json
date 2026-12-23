@@ -6,7 +6,16 @@
  "name": "Headphones",
  "description": "Noise cancelling on Sony, Galaxy Buds and Soundcore headphones while GD Quiet mutes, back to how it was after the run. With 3D models of your headphones.",
  "beta": true,
- "version": "1.0.2",
+ "beta_reason": "It controls your headphones with protocols their makers don't publish (worked out by open-source projects), and it hasn't been tried with real headphones yet.",
+ "requires": [
+  "Supported headphones paired with this PC by Bluetooth: Sony WH-1000XM3 to XM6, WF-1000XM3 to XM5, LinkBuds; Galaxy Buds Pro, Buds2, Buds2 Pro, Buds FE, Buds Live; Soundcore Life Q30, Q35",
+  "Bluetooth on this PC"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.3",
  "entry": "hp_addon",
  "tab": {
   "page": "headphones",
@@ -22,6 +31,6 @@
   "app-headphones.js"
  ],
  "notes": [
-  "Now a beta add-on: it shows on the Add-ons tab with Beta add-ons turned on (it keeps working and updating if you have it)"
+  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
  ]
 }

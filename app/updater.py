@@ -18,10 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.5.1"
+APP_VERSION = "8.5.2"
 PATCH_NOTES = """
-- Ready for ten new beta add-ons on the Add-ons tab: Record check, Input display, Breaks, Phone alerts, Dim other screens, Controller rumble, Daily levels, Milestones, Level notes and Best screenshots
-- Add-ons can now tell beating a level from finishing it from a start position
+- Add-ons tab: click an add-on's name for its details (what it does, what it needs, what's new)
+- Beta add-ons: the ? by the Beta tag says why it's beta and what it needs, and the Beta tag shows how far it is: code made, published, reviewed, tested, staff confidence, then beta removed
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

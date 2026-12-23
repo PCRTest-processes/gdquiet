@@ -107,3 +107,14 @@ CREATE TABLE IF NOT EXISTS status_flags (
 CREATE TABLE IF NOT EXISTS crash_seen (signature TEXT NOT NULL, app_version TEXT NOT NULL, sender TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS crash_seen_by ON crash_seen (signature, app_version, created_at);
 CREATE TABLE IF NOT EXISTS crash_alerts (signature TEXT NOT NULL, app_version TEXT NOT NULL, created_at INTEGER NOT NULL, incident_id TEXT, PRIMARY KEY (signature, app_version));
+
+-- Staff confidence in beta add-ons (the Add-ons tab's "Staff confidence" step): one row per
+-- add-on and staff member. The owner's counts as 3 (weight), a staff member's as 1.
+CREATE TABLE IF NOT EXISTS addon_confidence (
+  addon       TEXT NOT NULL,      -- the add-on's id
+  staff       TEXT NOT NULL,      -- "owner", or a staff member's id (later)
+  weight      INTEGER NOT NULL,   -- how many staff it counts as
+  version     TEXT NOT NULL,      -- the add-on's version it was given for
+  updated_at  INTEGER NOT NULL,   -- unix seconds
+  PRIMARY KEY (addon, staff)
+);

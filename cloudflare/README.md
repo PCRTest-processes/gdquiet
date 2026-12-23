@@ -10,6 +10,8 @@ GD Quiet's online helper, live at https://gdquiet-api.plugtopower.com
 | `GET /health` | for Instatus: `200` when the database, R2 and the release list all work, else `503` |
 | `POST /v1/report` | crash reports, and "Send report" in older versions; 5 an hour per address |
 | `POST /v1/bug`, `PUT /v1/bug/<id>/file/<n>`, `POST /v1/bug/<id>/done` | "Report a bug" in the app's Settings: the report (same 5-an-hour limit), up to 4 screenshots streamed into R2 with the token the first call gave, then "done", which posts it to Discord |
+| `GET /v1/addons/confidence` | the staff's confidence in each beta add-on (the Add-ons tab shows it; 3 needed) |
+| `POST /v1/admin/addons/confidence` | give or take back confidence in an add-on (needs `ADMIN_KEY`; the owner counts as 3 staff) |
 | `POST /v1/admin/releases`, `PUT /v1/admin/file/<sha256>` | used by the release workflow (needs `PUBLISH_KEY`) |
 
 The app and launcher always fall back to GitHub and check every download

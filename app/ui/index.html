@@ -2553,6 +2553,26 @@
   </div>
 </div>
 <!-- Make GD Quiet yours (app-features.js): stays until it's answered. -->
+<div class="ad-why-pop" id="ad-why-pop" role="dialog" aria-labelledby="ad-why-title" hidden>
+  <b id="ad-why-title">Why it's beta</b>
+  <p id="ad-why-reason"></p>
+  <b class="ad-why-k">It needs</b>
+  <ul id="ad-why-needs"></ul>
+  <span class="sub-desc">Click the Beta tag to see how far it is.</span>
+</div>
+<div class="modal-scrim" id="ad-info-modal" hidden>
+  <div class="modal ad-info-modal" role="dialog" aria-modal="true" aria-labelledby="ad-info-name">
+    <div class="modal-head">
+      <div class="ad-info-head"><span class="tile ad-tile" id="ad-info-icon"></span><h2 id="ad-info-name" data-no-i18n></h2><span id="ad-info-tags"></span></div>
+      <button type="button" class="modal-x" id="ad-info-x" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body" id="ad-info-body"></div>
+    <div class="modal-foot">
+      <button type="button" class="btn primary sm" id="ad-info-act"></button>
+      <button type="button" class="btn ghost sm" id="ad-info-close">Close</button>
+    </div>
+  </div>
+</div>
 <div class="modal-scrim" id="ad-beta-modal" hidden>
   <div class="modal ad-beta-modal" role="dialog" aria-modal="true" aria-labelledby="ad-beta-title">
     <div class="modal-head">
