@@ -608,12 +608,15 @@ export async function announceReleases(env, list) {
       try {
         // New versions ping the releases role, add-ons the add-on role (each if picked).
         const role = stable ? g.ping_role : g.addon_role;
-        await discord(env, "POST", `/channels/${channel}/messages`, {
+        const msg = await discord(env, "POST", `/channels/${channel}/messages`, {
           content: role ? `<@&${role}>` : undefined,
           embeds: [stable ? releaseEmbed(r) : addonEmbed(r)],
           allowed_mentions: role ? { roles: [role] } : NO_PINGS,
         });
         announced += 1;
+        // An announcement channel: published, so servers following it get it too. (In a plain
+        // text channel Discord refuses, which is fine.)
+        if (msg && msg.id) await discord(env, "POST", `/channels/${channel}/messages/${msg.id}/crosspost`).catch(() => null);
       } catch (err) {
         console.error("bot release post failed for a server:", String(err && err.message || err));
       }

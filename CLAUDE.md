@@ -135,6 +135,11 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   Add-on Updates (add-on versions). The server's onboarding questions hand most of them
   out; Beta Tester is only given by hand. "New to GD Quiet" is taken off 14 days after
   joining: the Apps Script calls `POST /v1/bot/daily-hook` (same secret) once a day.
+- Community is on. help, bug-reports and suggestions are forum channels (with tags);
+  releases, add-on-releases and announcements are announcement channels. Discord's
+  Community updates go to #mod-log, AutoMod alerts too (Staff and Developer exempt;
+  a rule blocks invite and scam links). Verification is Medium. The permanent invite
+  is https://discord.gg/r9Rn27mSWa.
 - Changing the bot: test with `tests/worker_bot.mjs` (a fake Discord), deploy with
   `npx wrangler deploy` from `cloudflare/`. New tables go in `schema.sql`; a new column
   on an existing table also needs an `ALTER TABLE` on the live database.

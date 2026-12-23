@@ -51,6 +51,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (path.startsWith("/guilds/555555/members?")) return Response.json(members);
     const rm = /^\/guilds\/555555\/members\/(\d+)\/roles\/(\d+)$/.exec(path);
     if (rm && init.method === "DELETE") { removedRoles.push([rm[1], rm[2]]); return new Response(null, { status: 204 }); }
+    if (/^\/channels\/\d+\/messages\/\d+\/crosspost$/.test(path)) return Response.json({});
     const m = /^\/channels\/(\d+)\/messages(?:\/(\d+))?$/.exec(path);
     if (m && init.method === "POST") { const id = String(nextId++); messages.set(id, body); return Response.json({ id }); }
     if (m && init.method === "PATCH") { if (!messages.has(m[2])) return new Response("{}", { status: 404 }); messages.set(m[2], body); return Response.json({ id: m[2] }); }
@@ -274,8 +275,9 @@ assert.match(out.data.content, /Releases: <#222222> \(each new GD Quiet version\
 calls.length = 0;
 list = [rel("v8.5.4", "### What's New\n- Newer", 20_000), rel("v1.0.3-lights", marker({ name: "Lights", beta: true }), 10_000), ...list];
 await push(list);
-assert.deepEqual(calls.filter((c) => c.method === "POST").map((c) => [c.path, c.body.embeds[0].title]),
+assert.deepEqual(calls.filter((c) => c.method === "POST" && !c.path.endsWith("/crosspost")).map((c) => [c.path, c.body.embeds[0].title]),
   [["/channels/222222/messages", "GD Quiet 8.5.4 is out"], ["/channels/888888/messages", "Add-on: Lights 1.0.3 (Beta)"]]);
+assert.equal(calls.filter((c) => c.path.endsWith("/crosspost")).length, 2, "each published for servers following the channel");
 
 // ---- "New to GD Quiet" comes off 14 days after joining (the daily hook, same secret)
 const daysAgo = (d) => new Date(Date.now() - d * 86400_000).toISOString();
