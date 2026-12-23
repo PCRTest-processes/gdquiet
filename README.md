@@ -2,6 +2,8 @@
 
 Standalone Windows app (`GDQuiet.exe`) that reads your level percentage directly from Geometry Dash's window or screen (no Geode mod required), mutes or ducks **only the open windows you select**, and optionally **auto-deafens Discord** using your Discord Toggle Deafen hotkey.
 
+**[Download](https://plugtopower.com/gdquiet)** · **[Join the Discord](https://discord.gg/ZbeF56aUQJ)** (updates, status, help, suggestions and beta testing) · **[Status](https://gd-quiet-status.instatus.com)**
+
 ## Features
 
 - **No Geode Mod Needed:** Reads the percentage text directly from the top 10% of `GeometryDash.exe` (or drag your own box with **Pick Screen Region**).

@@ -350,19 +350,20 @@ export function addonsList(list) {
   const best = new Map();
   for (const r of list) {
     const m = ADDON_TAG.exec(String(r && r.tag_name || ""));
-    if (!m || m[4] === "beta" || r.prerelease) continue;
+    if (!m || m[4] === "beta") continue;   // (add-on releases are GitHub pre-releases, so they never count as GD Quiet's latest)
     const have = best.get(m[4]);
     if (!have || newer(versionOf(m), have.v) > 0) best.set(m[4], { v: versionOf(m), r });
   }
   return [...best.entries()].map(([id, { v, r }]) => {
     const d = addonMarker(r.body) || {};
-    return { id, name: clean(d.name || id, 60), version: v.join("."), beta: Boolean(d.beta), description: clean(d.description, 140) };
+    return { id, name: clean(d.name || id, 60), version: v.join("."), beta: Boolean(d.beta), description: clean(d.description, 400) };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 async function addonsEmbed(env) {
   const all = addonsList(await releases(env));
-  const lines = all.map((a) => `**${a.name}** ${a.version}${a.beta ? " · Beta" : ""}${a.description ? `\n${a.description}` : ""}`);
+  const short = (t) => (t.length > 140 ? t.slice(0, 139).replace(/\s+\S*$/, "") + "…" : t);   // (the embed's 4,000 characters, for 20+ add-ons)
+  const lines = all.map((a) => `**${a.name}** ${a.version}${a.beta ? " · Beta" : ""}${a.description ? `\n${short(a.description)}` : ""}`);
   return {
     title: `GD Quiet add-ons (${all.length})`,
     color: COLORS.accent,
@@ -608,7 +609,8 @@ export async function announceReleases(env, list) {
   const fresh = newestFirst(list || []).filter((r) => {
     const tag = String(r && r.tag_name || "");
     const at = Date.parse(r.published_at || r.created_at || "") / 1000;
-    return !r.draft && !r.prerelease && (STABLE_TAG.test(tag) || (ADDON_TAG.test(tag) && !tag.endsWith("-beta")))
+    // (Add-on releases are GitHub pre-releases: they're announced too; GD Quiet's own pre-releases aren't.)
+    return !r.draft && ((STABLE_TAG.test(tag) && !r.prerelease) || (ADDON_TAG.test(tag) && !tag.endsWith("-beta")))
       && Number.isFinite(at) && now() - at < ANNOUNCE_MAX_AGE_S;
   }).reverse();   // oldest first, so a stable comes before the add-ons released after it
   for (const r of fresh) {

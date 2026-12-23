@@ -1,6 +1,6 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
-import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook } from "./bot.js";
+import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList } from "./bot.js";
 
 // GD Quiet's online helper (Cloudflare Worker).
 //
@@ -8,6 +8,8 @@ import { interactions, syncStatus, incidentPosted, announceReleases, statusHook,
 //                              links=2: download links under the renamed account, see linksFor);
 //                              ?per_page=N keeps the newest N, ?lite=1 only what the launcher reads
 //   GET  /v1/releases/latest   the newest stable release, same shape as GitHub's /releases/latest
+//   GET  /v1/addons            the newest version of each add-on: id, name, version, beta, description
+//                              (for the website's add-on list; a few KB instead of the whole release list)
 //   GET  /v1/notes             every version's own patch notes, newest first (kept in D1 for good);
 //                              ?since=7.4.0 (after it) &until=7.7.0 (up to it) &betas=1
 //   GET  /dl/<tag>/<file>      a release file from R2; the first request copies it from GitHub
@@ -106,6 +108,7 @@ async function route(request, env, ctx) {
   if (path === "/v1/releases" && method === "GET") return releasesResponse(url, env, ctx, false);
   if (path === "/v1/releases/latest" && method === "GET") return releasesResponse(url, env, ctx, true);
   if (path === "/v1/notes" && method === "GET") return notesResponse(url, env, ctx);
+  if (path === "/v1/addons" && method === "GET") return addonsResponse(env, ctx);
 
   let m = path.match(/^\/dl\/([^/]+)\/([^/]+)$/);
   if (m && (method === "GET" || method === "HEAD")) {
@@ -226,6 +229,11 @@ async function saveReleaseNotes(env, releases) {
      ON CONFLICT(tag) DO UPDATE SET prerelease = excluded.prerelease, published_at = excluded.published_at, notes = excluded.notes
      WHERE release_notes.notes IS NOT excluded.notes OR release_notes.prerelease IS NOT excluded.prerelease`
   ).bind(JSON.stringify(rows)).run();
+}
+
+async function addonsResponse(env, ctx) {
+  const list = addonsList(await releaseList(env, ctx));
+  return json({ addons: list }, 200, { "Cache-Control": `public, max-age=${EDGE_CACHE_S}`, "Access-Control-Allow-Origin": "*" });
 }
 
 const NOTES_MAX = 200;   // versions in one /v1/notes answer

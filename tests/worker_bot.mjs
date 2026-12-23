@@ -106,8 +106,9 @@ assert.equal(embed.fields.some((f) => f.name === "Problems"), false);
 // ---- /latest and /addons, from the release list
 const day = 86400_000;
 const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
+// (Add-on releases are GitHub pre-releases, as the release workflow makes them.)
 const rel = (tag, body, msAgo = 0, extra = {}) => ({ tag_name: tag, name: tag, body, html_url: `https://github.com/x/releases/tag/${tag}`,
-  published_at: iso(msAgo), created_at: iso(msAgo), assets: [], ...extra });
+  published_at: iso(msAgo), created_at: iso(msAgo), assets: [], prerelease: /-[a-z][a-z0-9]*$/.test(tag) && !tag.includes("-beta"), ...extra });
 const marker = (d) => `Notes\n<!-- gdquiet-addon ${JSON.stringify(d)} -->`;
 let list = [
   rel("v8.5.2", "### What's New\n- Old thing\n\n---\n### Install GD Quiet\nsteps", 5 * day),
@@ -127,6 +128,10 @@ embed = (await (await signed({ type: 2, data: { name: "latest" } })).json()).dat
 assert.equal(embed.title, "GD Quiet 8.5.2 is out");
 assert.match(embed.description, /- Old thing/);
 assert.equal(embed.description.includes("Install GD Quiet"), false);
+// The website's add-on list: the newest of each, small, and readable from another site.
+const addonsResp = await worker.fetch(new Request("https://x/v1/addons"), env, ctx);
+assert.equal(addonsResp.headers.get("Access-Control-Allow-Origin"), "*");
+assert.deepEqual((await addonsResp.json()).addons.map((a) => [a.id, a.version, a.beta]), [["lights", "1.0.1", true], ["mic", "1.0.0", false]]);
 embed = (await (await signed({ type: 2, data: { name: "addons" } })).json()).data.embeds[0];
 assert.equal(embed.title, "GD Quiet add-ons (2)");
 assert.match(embed.description, /\*\*Lights\*\* 1\.0\.1 · Beta\nLights follow your runs\./);

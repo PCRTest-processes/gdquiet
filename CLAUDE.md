@@ -139,7 +139,9 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   releases, add-on-releases and announcements are announcement channels. Discord's
   Community updates go to #mod-log, AutoMod alerts too (Staff and Developer exempt;
   a rule blocks invite and scam links). Verification is Medium. The permanent invite
-  is https://discord.gg/r9Rn27mSWa.
+  is https://discord.gg/r9Rn27mSWa; the website and README use their own,
+  https://discord.gg/ZbeF56aUQJ (so joins from the site can be counted). The server widget is on
+  (the website shows how many are online).
 - Applications (`cloudflare/src/applications.js`): the applications category has #apply (a
   permanent message with "Apply for Staff" and "Apply for Beta Tester" buttons; only Staff
   post there) and #applications (only Staff see it). A button opens a form in Discord; what's
@@ -147,6 +149,9 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   an Administrator can decide those; Beta Tester needs the Beta Interested role, and Staff
   decide. Approving gives the role; the applicant gets a DM. One open application per person
   per kind, 7 days after a denial. Table `bot_applications`; `/setup applications_channel`.
+- The website (plugtopower.com/gdquiet, its own repo) lists the add-ons live from
+  `GET /v1/addons`. GitHub marks add-on releases as pre-releases: the bot and `/v1/addons`
+  count them anyway (GD Quiet's own pre-releases aren't announced).
 - Changing the bot: test with `tests/worker_bot.mjs` and `tests/worker_applications.mjs` (a fake Discord), deploy with
   `npx wrangler deploy` from `cloudflare/`. New tables go in `schema.sql`; a new column
   on an existing table also needs an `ALTER TABLE` on the live database.
