@@ -32,6 +32,7 @@ const ROLES = [{ id: "801", name: "Staff" }, { id: "802", name: "Beta Tester" },
 const calls = [];
 const messages = new Map();
 let nextId = 5000;
+let dmsClosed = false;
 globalThis.fetch = async (url, init = {}) => {
   const path = String(url).replace("https://discord.com/api/v10", "");
   const body = init.body ? JSON.parse(init.body) : undefined;
@@ -39,6 +40,9 @@ globalThis.fetch = async (url, init = {}) => {
   if (path === "/guilds/555555/roles") return Response.json(ROLES);
   if (/^\/guilds\/555555\/members\/\d+\/roles\/\d+$/.test(path)) return new Response(null, { status: 204 });
   if (path === "/users/@me/channels") return Response.json({ id: "999999" });
+  if (path === "/channels/999999/messages" && dmsClosed) return new Response('{"code":50278}', { status: 400 });
+  if (path === "/channels/777700/threads") return Response.json({ id: "666666" });
+  if (path === "/channels/666666/thread-members/1001") return new Response(null, { status: 204 });
   const m = /^\/channels\/(\d+)\/messages(?:\/(\d+))?$/.exec(path);
   if (m && init.method === "POST") { const id = String(nextId++); messages.set(id, body); return Response.json({ id }); }
   if (m && init.method === "PATCH") { messages.set(m[2], body); return Response.json({ id: m[2] }); }
@@ -53,7 +57,7 @@ async function send(body) {
 }
 const member = (id, roles = [], permissions = "0") => ({ user: { id, username: "player" + id }, roles, permissions, joined_at: "2026-12-01T00:00:00Z" });
 const press = (m, custom_id, message) => send({ type: 3, guild_id: "555555", channel_id: "777777", member: m, data: { custom_id }, message });
-const fill = (m, kind, answers) => send({ type: 5, guild_id: "555555", member: m, data: { custom_id: `form:${kind}`,
+const fill = (m, kind, answers) => send({ type: 5, guild_id: "555555", channel_id: "777700", member: m, data: { custom_id: `form:${kind}`,
   components: Object.entries(answers).map(([custom_id, value]) => ({ type: 1, components: [{ type: 4, custom_id, value }] })) } });
 
 // ---- the panel: two buttons
@@ -113,6 +117,7 @@ assert.match(edited.body.embeds[0].fields.at(-1).value, /^by <@2001>/);
 assert.equal(edited.body.embeds[0].fields.at(-1).name, "Approved");
 const dm = calls.find((c) => c.path === "/channels/999999/messages");
 assert.match(dm.body.content, /approved/);
+assert.match(edited.body.embeds[0].fields.at(-1).value, /told them by DM/);
 assert.equal((await press(staffer, approveId, appMsg)).data.content, "That one was already approved.");
 
 // ---- Staff applications: only an administrator decides
@@ -124,10 +129,19 @@ const sMsg = { id: [...messages.keys()].pop(), embeds: staffPost.body.embeds };
 assert.equal((await press(staffer, sApprove, sMsg)).data.content, "Only an administrator can decide staff applications.");
 const admin = member("3001", [], String(0x8));
 calls.length = 0;
+dmsClosed = true;   // their DMs from server members are off: a private thread in the apply channel instead
 assert.equal((await press(admin, sDeny, sMsg)).type, 6);
 await settle();
-assert.equal(calls.some((c) => c.method === "PUT"), false, "denied: no role");
-assert.match(calls.find((c) => c.path === "/channels/999999/messages").body.content, /wasn't accepted/);
+assert.equal(calls.some((c) => c.method === "PUT" && c.path.includes("/roles/")), false, "denied: no role");
+const thread = calls.find((c) => c.path === "/channels/777700/threads");
+assert.equal(thread.body.type, 12, "a private thread");
+assert.ok(calls.some((c) => c.method === "PUT" && c.path === "/channels/666666/thread-members/1001"), "with them in it");
+const note = calls.find((c) => c.path === "/channels/666666/messages");
+assert.match(note.body.content, /^<@1001> .*wasn't accepted/);
+assert.deepEqual(note.body.allowed_mentions, { users: ["1001"] }, "pings only them");
+const deniedMsg = calls.find((c) => c.method === "PATCH" && c.path === `/channels/777777/messages/${sMsg.id}`);
+assert.match(deniedMsg.body.embeds[0].fields.at(-1).value, /private thread \(DMs closed\)/);
+dmsClosed = false;
 // After a no: wait 7 days.
 assert.match((await press(anyone, "apply:staff")).data.content, /You can apply again <t:\d+:R>/);
 sqlite.prepare("UPDATE bot_applications SET decided_at = decided_at - 8 * 86400 WHERE user_id = '1001'").run();

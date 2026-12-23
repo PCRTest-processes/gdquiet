@@ -159,6 +159,7 @@ CREATE TABLE IF NOT EXISTS bot_applications (
   status      TEXT NOT NULL,      -- pending | approved | denied
   answers     TEXT NOT NULL,      -- JSON: the form's answers
   message_id  TEXT NOT NULL,      -- its message in the applications channel
+  apply_channel TEXT,            -- where the form was opened (a private thread there if DMs are closed)
   created_at  INTEGER NOT NULL,
   decided_by  TEXT,
   decided_at  INTEGER

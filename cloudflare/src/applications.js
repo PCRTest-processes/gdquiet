@@ -10,6 +10,7 @@
 //   - Beta Tester: only members with the Beta Interested role (from onboarding) can apply;
 //     Staff or an Administrator decide.
 //   - One open application per person per kind; after a denial, again after 7 days.
+//   - The applicant is told by DM, or in a private thread in the apply channel when their DMs are closed.
 // Kept in D1: bot_applications (schema.sql); the applications channel is bot_guilds.applications_channel.
 
 import { discord, NO_PINGS } from "./bot.js";
@@ -159,6 +160,32 @@ export async function onButton(it, env, ctx) {
   return say("That button doesn't do anything any more.");
 }
 
+/** Tell the applicant: a DM, or when that's refused (DMs from server members switched off,
+ *  which many players have), a private thread in the apply channel with just them and the
+ *  staff. Returns how they were told. */
+async function tell(env, app, text) {
+  try {
+    const dm = await discord(env, "POST", "/users/@me/channels", { recipient_id: app.user_id });
+    await discord(env, "POST", `/channels/${dm.id}/messages`, { content: text, allowed_mentions: NO_PINGS });
+    return "told them by DM";
+  } catch (_) { /* DMs closed: the thread below */ }
+  if (!app.apply_channel) return "couldn't tell them (DMs closed)";
+  try {
+    const what = app.kind === "staff" ? "staff" : "beta tester";
+    const thread = await discord(env, "POST", `/channels/${app.apply_channel}/threads`, {
+      name: `Your ${what} application`, type: 12, invitable: false, auto_archive_duration: 1440,
+    });
+    await discord(env, "PUT", `/channels/${thread.id}/thread-members/${app.user_id}`);
+    await discord(env, "POST", `/channels/${thread.id}/messages`, {
+      content: `<@${app.user_id}> ${text}\n-# You're seeing this here because your DMs from this server are off. Only you and the staff can see this thread.`,
+      allowed_mentions: { users: [app.user_id] },
+    });
+    return "told them in a private thread (DMs closed)";
+  } catch (_) {
+    return "couldn't tell them (DMs closed)";
+  }
+}
+
 async function finish(env, it, app, approve, decider, ids) {
   const form = FORMS[app.kind];
   const roleId = ids[form.role];
@@ -170,23 +197,16 @@ async function finish(env, it, app, approve, decider, ids) {
       roleNote = " (couldn't give the role: they may have left, or the bot's role is below it)";
     }
   }
+  const what = app.kind === "staff" ? "staff" : "beta tester";
+  const told = await tell(env, app, approve
+    ? `Your ${what} application in the GD Quiet server was **approved**. Welcome aboard!${app.kind === "beta" ? " You can now see the beta channels." : ""}`
+    : `Your ${what} application in the GD Quiet server wasn't accepted this time. You can apply again in 7 days.`);
   // The application message: decided, and its buttons gone.
   const msg = it.message || {};
   const embed = { ...((msg.embeds && msg.embeds[0]) || {}) };
   embed.color = approve ? 0x3ba55c : 0xed4245;
-  embed.fields = [...(embed.fields || []), { name: approve ? "Approved" : "Denied", value: `by <@${decider}> <t:${now()}:R>${roleNote}` }];
+  embed.fields = [...(embed.fields || []), { name: approve ? "Approved" : "Denied", value: `by <@${decider}> <t:${now()}:R>${roleNote}\n-# ${told}` }];
   await discord(env, "PATCH", `/channels/${it.channel_id}/messages/${msg.id}`, { embeds: [embed], components: [], allowed_mentions: NO_PINGS });
-  // Tell the applicant (they may have DMs closed: then they just aren't told).
-  try {
-    const dm = await discord(env, "POST", "/users/@me/channels", { recipient_id: app.user_id });
-    const what = app.kind === "staff" ? "staff" : "beta tester";
-    await discord(env, "POST", `/channels/${dm.id}/messages`, {
-      content: approve
-        ? `Your ${what} application in the GD Quiet server was **approved**. Welcome aboard!${app.kind === "beta" ? " You can now see the beta channels." : ""}`
-        : `Your ${what} application in the GD Quiet server wasn't accepted this time. You can apply again in 7 days.`,
-      allowed_mentions: NO_PINGS,
-    });
-  } catch (_) { /* DMs closed */ }
 }
 
 function randomId() {
@@ -235,7 +255,8 @@ export async function onForm(it, env) {
     ] }],
     allowed_mentions: NO_PINGS,
   });
-  await env.DB.prepare("INSERT INTO bot_applications (id, guild_id, user_id, kind, status, answers, message_id, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)")
-    .bind(appId, guild, u.id, kind, JSON.stringify(answers), msg && msg.id || "", now()).run();
+  // (apply_channel: where the form was opened, for the private thread if their DMs are closed.)
+  await env.DB.prepare("INSERT INTO bot_applications (id, guild_id, user_id, kind, status, answers, message_id, apply_channel, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)")
+    .bind(appId, guild, u.id, kind, JSON.stringify(answers), msg && msg.id || "", String(it.channel_id || ""), now()).run();
   return say("Sent! Only the staff can see it, and you'll get a DM when it's decided.");
 }
