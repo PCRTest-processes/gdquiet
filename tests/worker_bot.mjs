@@ -1,0 +1,219 @@
+// The Discord bot in the Cloudflare helper (cloudflare/src/bot.js), run under Node: D1 is
+// SQLite (node:sqlite, with cloudflare/schema.sql), and Discord and the status page are fakes.
+// Run by tests/test_known_problems.py; prints "ok" or exits non-zero.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+
+const ROOT = new URL("../cloudflare/", import.meta.url);
+const worker = (await import(new URL("src/index.js", ROOT))).default;
+const bot = await import(new URL("src/bot.js", ROOT));
+const { STATUS_PAGE } = await import(new URL("src/index.js", ROOT));
+
+const sqlite = new DatabaseSync(":memory:");
+sqlite.exec(readFileSync(new URL("schema.sql", ROOT), "utf8"));
+function stmt(sql, args = []) {
+  return {
+    sql,
+    bind: (...a) => stmt(sql, a),
+    first: async () => sqlite.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: sqlite.prepare(sql).all(...args) }),
+    run: async () => ({ meta: { changes: sqlite.prepare(sql).run(...args).changes } }),
+  };
+}
+
+// The app's key pair: Discord signs with the private one, the Worker checks with the public one.
+const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+const pub = Buffer.from(await crypto.subtle.exportKey("raw", keys.publicKey)).toString("hex");
+const env = { DB: { prepare: (sql) => stmt(sql) }, DISCORD_PUBLIC_KEY: pub, ADMIN_KEY: "admin" };
+const waits = [];
+const ctx = { waitUntil: (p) => waits.push(p) };
+const settle = async () => { while (waits.length) await waits.shift(); };
+
+// ---- fakes: the status page's summary and Discord's API
+let summary = { activeIncidents: [] };
+const calls = [];
+let nextId = 100;
+const messages = new Map();
+globalThis.fetch = async (url, init = {}) => {
+  url = String(url);
+  if (url === `${STATUS_PAGE}/summary.json`) return Response.json(summary);
+  if (url.startsWith("https://discord.com/api/v10/")) {
+    const path = url.slice("https://discord.com/api/v10".length);
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    assert.equal(init.headers.Authorization, "Bot token-1");
+    calls.push({ method: init.method, path, body });
+    const m = /^\/channels\/(\d+)\/messages(?:\/(\d+))?$/.exec(path);
+    if (m && init.method === "POST") { const id = String(nextId++); messages.set(id, body); return Response.json({ id }); }
+    if (m && init.method === "PATCH") { if (!messages.has(m[2])) return new Response("{}", { status: 404 }); messages.set(m[2], body); return Response.json({ id: m[2] }); }
+    if (m && init.method === "GET") return messages.has(m[2]) ? Response.json(messages.get(m[2])) : new Response("{}", { status: 404 });
+  }
+  throw new Error("unexpected fetch " + url);
+};
+
+async function signed(body, { bad = false, ts = Math.floor(Date.now() / 1000) } = {}) {
+  const text = JSON.stringify(body);
+  const sig = Buffer.from(await crypto.subtle.sign({ name: "Ed25519" }, keys.privateKey, new TextEncoder().encode(ts + text))).toString("hex");
+  return worker.fetch(new Request("https://x/v1/discord/interactions", {
+    method: "POST", body: text,
+    headers: { "x-signature-ed25519": bad ? sig.replace(/^./, sig[0] === "a" ? "b" : "a") : sig, "x-signature-timestamp": String(ts) },
+  }), env, ctx);
+}
+
+// ---- requests from Discord are checked
+assert.deepEqual(await (await signed({ type: 1 })).json(), { type: 1 });
+assert.equal((await signed({ type: 1 }, { bad: true })).status, 401);
+assert.equal((await signed({ type: 1 }, { ts: Math.floor(Date.now() / 1000) - 3600 })).status, 401, "an old request is refused");
+assert.equal((await worker.fetch(new Request("https://x/v1/discord/interactions", { method: "POST", body: "{}" }), env, ctx)).status, 401);
+
+// ---- /status: the flags and the incidents
+sqlite.prepare("INSERT INTO status_flags (component, status, message, updated_at) VALUES (?, ?, ?, ?)")
+  .run("screen-reading", "problems", "Mutes a little early.", 1);
+summary = { activeIncidents: [{ id: "inc1", name: "Screen reading mutes early", status: "IDENTIFIED", impact: "DEGRADEDPERFORMANCE", url: `${STATUS_PAGE}/inc1` },
+                              { id: "old", name: "Old", status: "RESOLVED", url: "https://evil.example/" }] };
+let out = await (await signed({ type: 2, data: { name: "status" } })).json();
+let embed = out.data.embeds[0];
+assert.equal(out.type, 4);
+assert.match(embed.title, /some things have problems/);
+assert.match(embed.description, /🟡 Screen reading — Mutes a little early\./);
+assert.match(embed.description, /🟢 Download link/);
+assert.match(embed.fields[0].value, /\[Screen reading mutes early\]\(https:\/\/gd-quiet-status\.instatus\.com\/inc1\) · Cause found/);
+assert.equal(embed.fields[0].value.includes("Old"), false, "resolved ones aren't listed");
+
+// ---- /latest and /addons, from the release list
+const day = 86400_000;
+const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
+const rel = (tag, body, msAgo = 0, extra = {}) => ({ tag_name: tag, name: tag, body, html_url: `https://github.com/x/releases/tag/${tag}`,
+  published_at: iso(msAgo), created_at: iso(msAgo), assets: [], ...extra });
+const marker = (d) => `Notes\n<!-- gdquiet-addon ${JSON.stringify(d)} -->`;
+let list = [
+  rel("v8.5.2", "### What's New\n- Old thing\n\n---\n### Install GD Quiet\nsteps", 5 * day),
+  rel("v1.0.1-lights", marker({ id: "lights", name: "Lights", description: "Lights follow your runs.", beta: true }), 5 * day),
+  rel("v1.0.0-lights", marker({ id: "lights", name: "Lights", beta: true }), 9 * day),
+  rel("v1.0.0-mic", marker({ id: "mic", name: "Mic check", description: "Checks your mic." }), 9 * day),
+  rel("v9.0.0-beta.1", "beta", 1 * day, { prerelease: true }),
+];
+const push = async (l) => {
+  const r = await worker.fetch(new Request("https://x/v1/admin/releases", { method: "POST", body: JSON.stringify(l), headers: { Authorization: "Bearer pub" } }),
+                               { ...env, PUBLISH_KEY: "pub", FILES: { list: async () => ({ objects: [], truncated: false }), delete: async () => {} } }, ctx);
+  assert.equal(r.status, 200, await r.clone().text());
+  await settle();
+};
+await push(list);
+embed = (await (await signed({ type: 2, data: { name: "latest" } })).json()).data.embeds[0];
+assert.equal(embed.title, "GD Quiet 8.5.2 is out");
+assert.match(embed.description, /- Old thing/);
+assert.equal(embed.description.includes("Install GD Quiet"), false);
+embed = (await (await signed({ type: 2, data: { name: "addons" } })).json()).data.embeds[0];
+assert.equal(embed.title, "GD Quiet add-ons (2)");
+assert.match(embed.description, /\*\*Lights\*\* 1\.0\.1 · Beta\nLights follow your runs\./);
+assert.match(embed.description, /\*\*Mic check\*\* 1\.0\.0\nChecks your mic\./);
+
+// ---- /setup: only for people who can manage the server; saved; nothing posted without a token
+const setup = (perms, options) => signed({ type: 2, guild_id: "555555", member: { permissions: perms }, data: { name: "setup", options } });
+out = await (await setup("0", [{ name: "status_channel", value: "111111" }])).json();
+assert.match(out.data.content, /Only people who can manage/);
+assert.equal(out.data.flags, 64);
+out = await (await setup(String(0x20), [{ name: "status_channel", value: "111111" }, { name: "releases_channel", value: "222222" },
+                                         { name: "ping_role", value: "333333" }])).json();
+assert.match(out.data.content, /Status: <#111111>/);
+assert.match(out.data.content, /Releases: <#222222>/);
+assert.match(out.data.content, /Posting starts once the bot's token/);
+await settle();
+assert.equal(calls.length, 0);
+const g = sqlite.prepare("SELECT * FROM bot_guilds").get();
+assert.deepEqual([g.guild_id, g.status_channel, g.releases_channel, g.ping_role], ["555555", "111111", "222222", "333333"]);
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM bot_announced").get().n, list.length, "releases from before /setup count as announced");
+
+// ---- with the token: the status message, then the incidents
+env.DISCORD_BOT_TOKEN = "token-1";
+await bot.syncStatus(env);
+assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["POST /channels/111111/messages", "POST /channels/111111/messages"]);
+const live = sqlite.prepare("SELECT live_message FROM bot_guilds").get().live_message;
+assert.match(messages.get(live).embeds[0].title, /some things have problems/);
+assert.equal(messages.get(live).allowed_mentions.parse.length, 0, "never pings");
+const incMsg = sqlite.prepare("SELECT * FROM bot_incidents WHERE incident_id = 'inc1'").get();
+assert.equal(messages.get(incMsg.message_id).embeds[0].title, "Screen reading mutes early");
+
+calls.length = 0;
+await bot.syncStatus(env);
+assert.equal(calls.length, 0, "nothing changed: nothing posted or edited");
+
+// A flag cleared: the status message is edited (the same message).
+sqlite.prepare("DELETE FROM status_flags").run();
+await bot.syncStatus(env);
+assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), [`PATCH /channels/111111/messages/${live}`]);
+
+// The incident moved on (on the status page itself): its message edited, and a reply.
+summary.activeIncidents[0].status = "MONITORING";
+sqlite.prepare("UPDATE bot_incidents SET updated_at = updated_at - 1000").run();
+calls.length = 0;
+await bot.syncStatus(env);
+const paths = calls.map((c) => `${c.method} ${c.path}`);
+assert.ok(paths.includes(`PATCH /channels/111111/messages/${incMsg.message_id}`), paths.join());
+const replyCall = calls.find((c) => c.method === "POST" && c.body.message_reference);
+assert.equal(replyCall.body.message_reference.message_id, incMsg.message_id);
+assert.match(replyCall.body.embeds[0].description, /Fix released, watching/);
+
+// ---- /admin posts an incident: in Discord right away, with its message
+const admin = (path, body) => worker.fetch(new Request("https://x" + path, { method: "POST", body: JSON.stringify(body), headers: { Authorization: "Bearer admin" } }), env, ctx);
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  if (String(url).startsWith("https://api.instatus.com/")) {
+    if (String(url).endsWith("/v2/pages")) return Response.json([{ id: "page1" }]);
+    return Response.json({ id: String(url).includes("incident-updates") ? "upd" : "inc2x" });
+  }
+  return realFetch(url, init);
+};
+env.INSTATUS_KEY = "k";
+calls.length = 0;
+let r = await admin("/v1/admin/instatus/incident", { name: "Updates fail", message: "Updating fails for some players.", status: "INVESTIGATING",
+  statuses: [{ id: "c1", status: "PARTIALOUTAGE" }] });
+assert.equal(r.status, 200, await r.clone().text());
+await settle();
+let posted = calls.find((c) => c.method === "POST" && c.body.embeds && c.body.embeds[0].title === "Updates fail");
+assert.ok(posted, JSON.stringify(calls));
+assert.equal(posted.body.embeds[0].description, "Updating fails for some players.");
+assert.deepEqual(posted.body.embeds[0].fields.map((f) => f.value), ["Investigating", "Partly down"]);
+// ...and its update: the message edited and a reply with the update's text.
+calls.length = 0;
+r = await admin("/v1/admin/instatus/incident/inc2x/update", { message: "Fixed in 8.5.3.", status: "RESOLVED", statuses: [{ id: "c1", status: "OPERATIONAL" }] });
+assert.equal(r.status, 200, await r.clone().text());
+await settle();
+const resolvedReply = calls.find((c) => c.body && c.body.message_reference);
+assert.match(resolvedReply.body.embeds[0].description, /Resolved\*\*\nFixed in 8\.5\.3\./);
+assert.equal(sqlite.prepare("SELECT status FROM bot_incidents WHERE incident_id = 'inc2x'").get().status, "RESOLVED");
+globalThis.fetch = realFetch;
+
+// An incident gone from the status page (resolved there): its message says Resolved.
+summary = { activeIncidents: [] };
+sqlite.prepare("UPDATE bot_incidents SET updated_at = updated_at - 1000").run();
+calls.length = 0;
+await bot.syncStatus(env);
+const goneReply = calls.find((c) => c.body && c.body.message_reference);
+assert.equal(goneReply.body.message_reference.message_id, incMsg.message_id);
+assert.match(goneReply.body.embeds[0].description, /Resolved/);
+assert.equal(messages.get(incMsg.message_id).embeds[0].title, "Screen reading mutes early", "keeps its name");
+
+// ---- new releases: each once, a stable pings the role, an add-on doesn't, old ones never
+calls.length = 0;
+list = [rel("v8.5.3", "### What's New\n- New thing", 60_000), rel("v1.0.2-lights", marker({ id: "lights", name: "Lights", description: "Lights.", beta: true }), 30_000),
+        rel("v1.0.5-old", marker({ name: "Old" }), 10 * day), ...list];
+await push(list);
+const posts = calls.filter((c) => c.path === "/channels/222222/messages");
+assert.equal(posts.length, 2, JSON.stringify(calls.map((c) => c.path)));
+assert.equal(posts[0].body.embeds[0].title, "GD Quiet 8.5.3 is out", "the stable first");
+assert.equal(posts[0].body.content, "<@&333333>");
+assert.deepEqual(posts[0].body.allowed_mentions, { roles: ["333333"] });
+assert.equal(posts[1].body.embeds[0].title, "Add-on: Lights 1.0.2 (Beta)");
+assert.equal(posts[1].body.content, undefined);
+calls.length = 0;
+await push(list);
+assert.equal(calls.filter((c) => c.path === "/channels/222222/messages").length, 0, "announced once");
+
+// ---- pieces
+assert.equal(bot.addonMarker("x <!-- gdquiet-addon {bad json} -->"), null);
+assert.deepEqual(bot.summaryIncidents({ activeIncidents: [{ id: "a", name: "n", status: "investigating", url: "https://evil.example" }] })[0].url, STATUS_PAGE);
+assert.deepEqual(bot.summaryIncidents(null), []);
+
+console.log("ok");

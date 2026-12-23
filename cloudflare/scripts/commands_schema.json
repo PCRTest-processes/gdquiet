@@ -1,0 +1,36 @@
+[
+  {
+    "name": "status",
+    "description": "What's working in GD Quiet right now, and any open incidents",
+    "type": 1,
+    "integration_types": [0],
+    "contexts": [0, 1]
+  },
+  {
+    "name": "latest",
+    "description": "The newest GD Quiet: its version and what's new",
+    "type": 1,
+    "integration_types": [0],
+    "contexts": [0, 1]
+  },
+  {
+    "name": "addons",
+    "description": "GD Quiet's add-ons and their newest versions",
+    "type": 1,
+    "integration_types": [0],
+    "contexts": [0, 1]
+  },
+  {
+    "name": "setup",
+    "description": "Pick where GD Quiet posts its status and new versions",
+    "type": 1,
+    "integration_types": [0],
+    "contexts": [0],
+    "default_member_permissions": "32",
+    "options": [
+      { "name": "status_channel", "description": "Status: a message kept up to date, and each incident", "type": 7, "channel_types": [0, 5], "required": false },
+      { "name": "releases_channel", "description": "Each new GD Quiet and add-on version", "type": 7, "channel_types": [0, 5], "required": false },
+      { "name": "ping_role", "description": "A role to ping for each new GD Quiet version", "type": 8, "required": false }
+    ]
+  }
+]

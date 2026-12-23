@@ -1,5 +1,6 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
+import { interactions, syncStatus, incidentPosted, announceReleases } from "./bot.js";
 
 // GD Quiet's online helper (Cloudflare Worker).
 //
@@ -33,6 +34,10 @@ import { HEART_PAGE_HTML } from "./heart_page.js";
 //   GET  /v1/admin/instatus    the Instatus page's components and open incidents      } Bearer ADMIN_KEY; passed on to
 //   POST /v1/admin/instatus/incident             post an incident                    } Instatus's API with the
 //   POST /v1/admin/instatus/incident/<id>/update post an update (or resolve it)      } INSTATUS_KEY secret
+//
+//   POST /v1/discord/interactions  the Discord bot's slash commands (src/bot.js; signed by Discord).
+//                              It also posts status and new releases in the servers that ran /setup;
+//                              the cron (every 2 minutes) keeps its status message up to date
 //
 //   POST /v1/admin/releases    the release workflow pushes GitHub's release list  } Bearer
 //   PUT  /v1/admin/file/<sha>  the release workflow uploads a release file         } PUBLISH_KEY
@@ -71,6 +76,11 @@ export default {
       return json({ error: "internal" }, 500);
     }
   },
+
+  // The Discord bot's status message and incidents (src/bot.js), every 2 minutes (wrangler.toml).
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(syncStatus(env).catch((err) => console.error("bot status sync:", err && err.stack || String(err))));
+  },
 };
 
 async function route(request, env, ctx) {
@@ -86,11 +96,12 @@ async function route(request, env, ctx) {
   if (path === "/v1/addons/confidence" && method === "GET") return addonConfidence(env);
   if (path === "/v1/admin/addons/confidence" && method === "POST") return setAddonConfidence(request, env);
   if (path === "/v1/admin/status" && method === "GET") return adminStatus(request, env);
-  if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env);
+  if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env, ctx);
+  if (path === "/v1/discord/interactions" && method === "POST") return interactions(request, env, ctx);
   if (path === "/v1/admin/instatus" && method === "GET") return instatusOverview(request, env);
-  if (path === "/v1/admin/instatus/incident" && method === "POST") return instatusIncident(request, env, "");
+  if (path === "/v1/admin/instatus/incident" && method === "POST") return instatusIncident(request, env, "", ctx);
   c = path.match(/^\/v1\/admin\/instatus\/incident\/([A-Za-z0-9_-]{5,60})\/update$/);
-  if (c && method === "POST") return instatusIncident(request, env, c[1]);
+  if (c && method === "POST") return instatusIncident(request, env, c[1], ctx);
   if (path === "/v1/releases" && method === "GET") return releasesResponse(url, env, ctx, false);
   if (path === "/v1/releases/latest" && method === "GET") return releasesResponse(url, env, ctx, true);
   if (path === "/v1/notes" && method === "GET") return notesResponse(url, env, ctx);
@@ -129,7 +140,7 @@ async function route(request, env, ctx) {
   if (m && method === "GET") return adminReport(m[1], request, env);
   m = path.match(/^\/v1\/admin\/report\/([0-9a-f-]{8,36})\/file\/([0-9])$/);
   if (m && method === "GET") return adminReportFile(m[1], Number(m[2]), request, env);
-  if (path === "/v1/admin/releases" && method === "POST") return pushReleases(request, env);
+  if (path === "/v1/admin/releases" && method === "POST") return pushReleases(request, env, ctx);
   m = path.match(/^\/v1\/admin\/file\/([0-9a-f]{64})$/);
   if (m && method === "PUT") return uploadFile(m[1], request, env);
 
@@ -1018,13 +1029,15 @@ async function authorized(request, env) {
   return (await sha256Hex(given)) === (await sha256Hex(env.PUBLISH_KEY));
 }
 
-async function pushReleases(request, env) {
+async function pushReleases(request, env, ctx) {
   if (!(await authorized(request, env))) return json({ error: "unauthorized" }, 401);
   let releases;
   try { releases = await request.json(); } catch (_) { return json({ error: "bad json" }, 400); }
   if (!Array.isArray(releases)) return json({ error: "expected a list" }, 400);
   const kept = await saveReleaseCache(env, releases.filter((r) => r && !r.draft), true);
   const pruned = await pruneFiles(env, kept);
+  // New versions in the Discord servers the bot was set up in (each once: src/bot.js).
+  if (ctx) ctx.waitUntil(announceReleases(env, kept).catch((err) => console.error("bot releases:", String(err && err.message || err))));
   return json({ ok: true, releases: releases.length, pruned });
 }
 
@@ -1203,7 +1216,7 @@ async function adminStatus(request, env) {
   }, 200, { "Cache-Control": "no-store" });
 }
 
-async function setStatus(request, env) {
+async function setStatus(request, env, ctx) {
   if (!(await isAdmin(request, env))) return json({ error: "unauthorized" }, 401);
   let body;
   try {
@@ -1223,6 +1236,8 @@ async function setStatus(request, env) {
       "ON CONFLICT(component) DO UPDATE SET status = excluded.status, message = excluded.message, updated_at = excluded.updated_at")
       .bind(id, status, message, now).run();
   }
+  // The bot's status message follows right away (not at the next cron).
+  if (ctx) ctx.waitUntil(syncStatus(env).catch((err) => console.error("bot status sync:", String(err && err.message || err))));
   return adminStatus(request, env);
 }
 
@@ -1285,7 +1300,7 @@ async function instatusOverview(request, env) {
   }
 }
 
-async function instatusIncident(request, env, incidentId) {
+async function instatusIncident(request, env, incidentId, ctx) {
   if (!(await isAdmin(request, env))) return json({ error: "unauthorized" }, 401);
   if (!env.INSTATUS_KEY) return json({ error: "Instatus isn't set up (no INSTATUS_KEY)." }, 400);
   let body;
@@ -1312,7 +1327,14 @@ async function instatusIncident(request, env, incidentId) {
     const result = incidentId
       ? await instatusCall(env, "POST", `/v1/${page}/incidents/${incidentId}/incident-updates`, payload)
       : await instatusCall(env, "POST", `/v1/${page}/incidents`, { name, ...payload });
-    return json({ ok: true, id: result && (result.id || (result.incident && result.incident.id)) || incidentId });
+    const id = result && (result.id || (result.incident && result.incident.id)) || incidentId;
+    // In Discord right away, with its message (src/bot.js). (An update's answer is the update's
+    // own id: the incident is the one in the address.)
+    const worst = IMPACTS.filter((x) => statuses.some((y) => y.status === x)).pop() || "";
+    const incident = incidentId || id;
+    if (ctx && incident) ctx.waitUntil(incidentPosted(env, { id: String(incident), name, status, message, impact: worst })
+      .catch((err) => console.error("bot incident:", String(err && err.message || err))));
+    return json({ ok: true, id });
   } catch (exc) {
     return json({ error: String(exc.message || exc) }, 502);
   }
@@ -1397,4 +1419,4 @@ function json(body, status = 200, headers = {}) {
   });
 }
 
-export { compareTags, latestStable };
+export { compareTags, latestStable, readFlags, loadReleaseCache, whatsNew, newestFirst };

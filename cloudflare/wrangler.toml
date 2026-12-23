@@ -3,9 +3,20 @@ name = "gdquiet-api"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = false
+# Settings made in the Cloudflare dashboard stay when deploying ([vars] below only adds).
+keep_vars = true
 
 # Served on the site's own domain (the workers.dev address carries the account name).
 routes = [{ pattern = "gdquiet-api.plugtopower.com", custom_domain = true }]
+
+# The Discord bot (src/bot.js): its status message and incidents are checked every 2 minutes.
+[triggers]
+crons = ["*/2 * * * *"]
+
+# The Discord app (not secret): its id, and the public key Discord's requests are checked with.
+[vars]
+DISCORD_APPLICATION_ID = "1585117864673681500"
+DISCORD_PUBLIC_KEY = "314d819cdf76ecf17d843db6071cc3ce131f6f2dd1e19a8e6863d0e58b9ed6a6"
 
 [[d1_databases]]
 binding = "DB"
@@ -23,3 +34,6 @@ bucket_name = "gdquiet-files"
 #   ADMIN_KEY     opens /admin (the developer dashboard)
 #   INSTATUS_KEY  optional: an Instatus API key (dashboard.instatus.com/developer), lets /admin post incidents
 #   BUG_WEBHOOK_URL optional: a Discord webhook URL; each "Report a bug" is posted there (with screenshots)
+#   DISCORD_BOT_TOKEN   the Discord bot's token (Developer Portal > Bot): lets it post and edit its messages
+#   DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET  the Discord app's OAuth2 client (also GitHub secrets:
+#                       the command registration workflow can use them when there's no bot token)

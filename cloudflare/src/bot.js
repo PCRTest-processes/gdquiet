@@ -1,0 +1,472 @@
+// GD Quiet's Discord bot, in the same Worker as the online helper (index.js).
+//
+// Discord sends slash commands here over HTTP (POST /v1/discord/interactions, checked
+// against the app's public key), the way the school status bot does it: nothing to keep
+// running. Posting in channels uses the bot token (the DISCORD_BOT_TOKEN secret).
+//
+//   /status   what's working and what isn't (the /admin flags and the status page's incidents)
+//   /latest   the newest GD Quiet, its patch notes and where to get it
+//   /addons   the add-ons, newest version of each (Beta marked)
+//   /setup    (Manage Server) the channels it posts in: status, releases, and a role to ping
+//
+// What it posts, in each server that ran /setup:
+//   - status channel: one "GD Quiet status" message, edited in place whenever a part's flag or
+//     an incident changes; and a message per incident (edited as it changes, with a reply for
+//     each new status, so people get notified)
+//   - releases channel: each new GD Quiet version and each new add-on version, once
+//
+// Incidents come from the status page (its public summary.json, every 2 minutes by the
+// cron) and, right away, from /v1/admin/instatus/incident (index.js calls incidentPosted).
+// New releases come from the release workflow's push (index.js calls announceReleases).
+
+import { COMPONENTS, STATUS_PAGE, readFlags, loadReleaseCache, whatsNew, newestFirst } from "./index.js";
+
+const API = "https://discord.com/api/v10";
+const MANAGE_GUILD = 0x20n;
+const EPHEMERAL = 64;
+const MAX_SKEW_S = 300;
+const RECENT_S = 300;             // an incident changed here this recently isn't changed back from a stale summary
+const ANNOUNCE_MAX_AGE_S = 3 * 86400;   // older releases are never announced (a first push, a re-push)
+
+const COLORS = { working: 0x3ba55c, problems: 0xf0b232, down: 0xed4245, accent: 0x5bc0d8, maintenance: 0x5865f2 };
+const DOT = { working: "🟢", problems: "🟡", down: "🔴" };
+const INCIDENT_LOOK = {
+  INVESTIGATING: ["Investigating", 0xed4245, "🔴"],
+  IDENTIFIED: ["Cause found", 0xf0b232, "🟠"],
+  MONITORING: ["Fix released, watching", 0x5865f2, "🔵"],
+  RESOLVED: ["Resolved", 0x3ba55c, "🟢"],
+  MAINTENANCE: ["Maintenance", 0x5865f2, "🔧"],
+};
+const IMPACT_NAMES = {
+  DEGRADEDPERFORMANCE: "Slower or partly broken", PARTIALOUTAGE: "Partly down", MAJOROUTAGE: "Down",
+  UNDERMAINTENANCE: "Maintenance", OPERATIONAL: "Working",
+};
+
+const clean = (s, n) => String(s ?? "").replace(/[\u0000-\u0008\u000b-\u001f]+/g, " ").trim().slice(0, n);
+const now = () => Math.floor(Date.now() / 1000);
+const reply = (body) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+
+// ---------------------------------------------------------------- requests from Discord
+
+function hexBytes(hex) {
+  const s = String(hex || "");
+  if (!/^[0-9a-fA-F]*$/.test(s) || s.length % 2) return new Uint8Array(0);
+  return new Uint8Array(s.match(/../g)?.map((b) => parseInt(b, 16)) || []);
+}
+
+/** Discord signs each request (Ed25519 over timestamp + body) with the app's key. */
+export async function verifyDiscord(body, signature, timestamp, publicKey, nowMs = Date.now()) {
+  try {
+    const ts = Number(timestamp);
+    if (!Number.isFinite(ts) || Math.abs(nowMs / 1000 - ts) > MAX_SKEW_S) return false;
+    const key = await crypto.subtle.importKey("raw", hexBytes(publicKey), { name: "Ed25519" }, false, ["verify"]);
+    const data = new TextEncoder().encode(String(timestamp) + body);
+    return await crypto.subtle.verify({ name: "Ed25519" }, key, hexBytes(signature), data);
+  } catch (_) {
+    return false;
+  }
+}
+
+export async function interactions(request, env, ctx) {
+  if (!env.DISCORD_PUBLIC_KEY) return new Response("not set up", { status: 503 });
+  const body = await request.text();
+  const ok = await verifyDiscord(body, request.headers.get("x-signature-ed25519"),
+                                 request.headers.get("x-signature-timestamp"), env.DISCORD_PUBLIC_KEY);
+  if (!ok) return new Response("Invalid request signature", { status: 401 });
+  let it;
+  try { it = JSON.parse(body); } catch (_) { return new Response("bad json", { status: 400 }); }
+  if (it.type === 1) return reply({ type: 1 });   // Discord checking the address
+  if (it.type !== 2) return reply({ type: 4, data: { content: "That isn't something I know.", flags: EPHEMERAL } });
+  const name = it.data && it.data.name;
+  try {
+    if (name === "status") return reply({ type: 4, data: { embeds: [await statusEmbed(env)] } });
+    if (name === "latest") return reply({ type: 4, data: { embeds: [await latestEmbed(env)] } });
+    if (name === "addons") return reply({ type: 4, data: { embeds: [await addonsEmbed(env)] } });
+    if (name === "setup") return reply({ type: 4, data: { content: await setup(it, env, ctx), flags: EPHEMERAL } });
+  } catch (err) {
+    console.error("bot command failed:", name, err && err.stack || String(err));
+    return reply({ type: 4, data: { content: "Something went wrong there. Try again in a minute.", flags: EPHEMERAL } });
+  }
+  return reply({ type: 4, data: { content: "That isn't something I know.", flags: EPHEMERAL } });
+}
+
+function option(it, name) {
+  const o = ((it.data && it.data.options) || []).find((x) => x && x.name === name);
+  return o ? String(o.value) : "";
+}
+
+async function setup(it, env, ctx) {
+  const guild = String(it.guild_id || "");
+  if (!guild) return "Run /setup in a server.";
+  let perms = 0n;
+  try { perms = BigInt((it.member && it.member.permissions) || "0"); } catch (_) { perms = 0n; }
+  if (!(perms & MANAGE_GUILD) && !(perms & 0x8n)) return "Only people who can manage this server can run /setup.";
+  const id = (v) => (/^\d{5,25}$/.test(v) ? v : "");
+  const status = id(option(it, "status_channel"));
+  const releases = id(option(it, "releases_channel"));
+  const role = id(option(it, "ping_role"));
+  if (!status && !releases) return "Pick a status channel, a releases channel, or both.";
+  const old = await env.DB.prepare("SELECT * FROM bot_guilds WHERE guild_id = ?").bind(guild).first();
+  const statusChannel = status || (old && old.status_channel) || null;
+  const moved = old && old.status_channel !== statusChannel;
+  await env.DB.prepare(
+    `INSERT INTO bot_guilds (guild_id, status_channel, releases_channel, ping_role, live_message, live_hash, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(guild_id) DO UPDATE SET status_channel = excluded.status_channel, releases_channel = excluded.releases_channel,
+       ping_role = excluded.ping_role, live_message = excluded.live_message, live_hash = excluded.live_hash, updated_at = excluded.updated_at`
+  ).bind(guild, statusChannel, releases || (old && old.releases_channel) || null, role || (old && old.ping_role) || null,
+         moved || !old ? null : old.live_message, moved || !old ? null : old.live_hash, now()).run();
+  await seedAnnounced(env);   // releases from before /setup aren't announced; the next one is
+  if (env.DISCORD_BOT_TOKEN) ctx.waitUntil(syncStatus(env).catch((e) => console.error("status sync:", String(e))));
+  const lines = ["Set up."];
+  if (statusChannel) lines.push(`Status: <#${statusChannel}> (a status message that stays up to date, and each incident)`);
+  const rel = releases || (old && old.releases_channel);
+  if (rel) lines.push(`Releases: <#${rel}> (each new GD Quiet and add-on version)`);
+  const r = role || (old && old.ping_role);
+  if (r) lines.push(`Pinged for new versions: <@&${r}>`);
+  if (!env.DISCORD_BOT_TOKEN) lines.push("Posting starts once the bot's token is added to the server (DISCORD_BOT_TOKEN).");
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------- what it shows
+
+let summaryCache = { at: 0, ok: false, incidents: [] };
+
+/** The status page's open incidents, with their ids (index.js's openIncidents drops them). */
+export function summaryIncidents(summary) {
+  const link = (u) => (typeof u === "string" && u.startsWith(STATUS_PAGE + "/") ? u : STATUS_PAGE);
+  const list = (summary && Array.isArray(summary.activeIncidents) ? summary.activeIncidents : [])
+    .map((i) => ({ id: clean(i && i.id, 60), name: clean(i && i.name, 200), status: clean(i && i.status, 20).toUpperCase(),
+                   impact: clean(i && i.impact, 30).toUpperCase(), url: link(i && i.url) }));
+  const maint = (summary && Array.isArray(summary.activeMaintenances) ? summary.activeMaintenances : [])
+    .map((i) => ({ id: clean(i && i.id, 60), name: clean(i && i.name, 200), status: "MAINTENANCE",
+                   impact: "UNDERMAINTENANCE", url: link(i && i.url) }));
+  return [...list, ...maint].filter((i) => i.id && i.name && i.status !== "RESOLVED" && i.status !== "COMPLETED").slice(0, 10);
+}
+
+async function incidentsNow(fresh = false) {
+  if (!fresh && Date.now() - summaryCache.at < 60_000) return summaryCache;
+  try {
+    const resp = await fetch(`${STATUS_PAGE}/summary.json`, { headers: { "Accept": "application/json", "User-Agent": "GDQuiet-Bot" } });
+    if (!resp.ok) throw new Error(String(resp.status));
+    summaryCache = { at: Date.now(), ok: true, incidents: summaryIncidents(await resp.json()) };
+  } catch (_) {
+    summaryCache = { ...summaryCache, at: Date.now() - 30_000, ok: false };
+  }
+  return summaryCache;
+}
+
+export function buildStatusEmbed(flags, incidents) {
+  const parts = COMPONENTS.map(([id, name]) => {
+    const f = flags[id];
+    const st = f && f.status !== "working" ? f.status : "working";
+    return { name, st, message: st === "working" ? "" : clean(f.message, 300) };
+  });
+  const worst = parts.some((p) => p.st === "down") ? "down" : parts.some((p) => p.st === "problems") || incidents.length ? "problems" : "working";
+  const lines = parts.map((p) => `${DOT[p.st]} ${p.name}${p.message ? ` — ${p.message}` : ""}`);
+  const embed = {
+    title: worst === "working" ? "GD Quiet: everything is working" : worst === "down" ? "GD Quiet: something is down" : "GD Quiet: some things have problems",
+    url: STATUS_PAGE,
+    color: COLORS[worst],
+    description: lines.join("\n").slice(0, 3500),
+    fields: [],
+    footer: { text: "Status page: gd-quiet-status.instatus.com" },
+  };
+  if (incidents.length) {
+    embed.fields.push({
+      name: "Open incidents",
+      value: incidents.map((i) => `${(INCIDENT_LOOK[i.status] || INCIDENT_LOOK.INVESTIGATING)[2]} [${i.name}](${i.url}) · ${(INCIDENT_LOOK[i.status] || INCIDENT_LOOK.INVESTIGATING)[0]}`)
+        .join("\n").slice(0, 1024),
+    });
+  }
+  return embed;
+}
+
+async function statusEmbed(env) {
+  const [flags, sum] = await Promise.all([readFlags(env), incidentsNow()]);
+  return { ...buildStatusEmbed(flags, sum.incidents), timestamp: new Date().toISOString() };
+}
+
+const STABLE_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
+const ADDON_TAG = /^v(\d+)\.(\d+)\.(\d+)-([a-z][a-z0-9]*)$/;
+
+/** The add-on's details from its release's marker (<!-- gdquiet-addon {...} -->). */
+export function addonMarker(body) {
+  const m = /<!--\s*gdquiet-addon\s+(\{[\s\S]*?\})\s*-->/.exec(String(body || ""));
+  if (!m) return null;
+  try { const d = JSON.parse(m[1]); return d && typeof d === "object" ? d : null; } catch (_) { return null; }
+}
+
+const versionOf = (m) => [Number(m[1]), Number(m[2]), Number(m[3])];
+const newer = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+async function releases(env) {
+  const cached = await loadReleaseCache(env);
+  return cached && Array.isArray(cached.releases) ? newestFirst(cached.releases) : [];
+}
+
+function notesText(r, max) {
+  const text = whatsNew(r.body).replace(/<!--[\s\S]*?-->/g, "").trim();
+  return text.length > max ? text.slice(0, max - 1).replace(/\s+\S*$/, "") + "…" : text;
+}
+
+export function releaseEmbed(r) {
+  const tag = String(r.tag_name || "");
+  const notes = notesText(r, 3500);
+  return {
+    title: `GD Quiet ${tag.slice(1)} is out`,
+    url: r.html_url || undefined,
+    color: COLORS.accent,
+    description: (notes || "No notes for this version.") + "\n\nGD Quiet updates itself: open it, or use Check for updates.",
+    timestamp: r.published_at || r.created_at || undefined,
+  };
+}
+
+export function addonEmbed(r) {
+  const m = ADDON_TAG.exec(String(r.tag_name || ""));
+  const d = addonMarker(r.body) || {};
+  const name = clean(d.name || (m && m[4]) || "Add-on", 80);
+  const beta = Boolean(d.beta);
+  const notes = notesText(r, 1500);
+  return {
+    title: `Add-on: ${name} ${m ? versionOf(m).join(".") : ""}${beta ? " (Beta)" : ""}`.trim(),
+    url: r.html_url || undefined,
+    color: beta ? COLORS.problems : COLORS.accent,
+    description: [clean(d.description, 400), notes].filter(Boolean).join("\n\n") || "A new version of this add-on.",
+    footer: { text: beta ? "Beta add-ons show for players who turned on Beta add-ons on the Add-ons tab." : "Install or update it on GD Quiet's Add-ons tab." },
+    timestamp: r.published_at || r.created_at || undefined,
+  };
+}
+
+async function latestEmbed(env) {
+  const list = (await releases(env)).filter((r) => !r.prerelease && STABLE_TAG.test(String(r.tag_name || "")));
+  list.sort((a, b) => newer(versionOf(STABLE_TAG.exec(b.tag_name)), versionOf(STABLE_TAG.exec(a.tag_name))));
+  if (!list.length) return { title: "GD Quiet", description: "Couldn't find the newest version just now.", color: COLORS.problems };
+  return releaseEmbed(list[0]);
+}
+
+export function addonsList(list) {
+  const best = new Map();
+  for (const r of list) {
+    const m = ADDON_TAG.exec(String(r && r.tag_name || ""));
+    if (!m || m[4] === "beta" || r.prerelease) continue;
+    const have = best.get(m[4]);
+    if (!have || newer(versionOf(m), have.v) > 0) best.set(m[4], { v: versionOf(m), r });
+  }
+  return [...best.entries()].map(([id, { v, r }]) => {
+    const d = addonMarker(r.body) || {};
+    return { id, name: clean(d.name || id, 60), version: v.join("."), beta: Boolean(d.beta), description: clean(d.description, 140) };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function addonsEmbed(env) {
+  const all = addonsList(await releases(env));
+  const lines = all.map((a) => `**${a.name}** ${a.version}${a.beta ? " · Beta" : ""}${a.description ? `\n${a.description}` : ""}`);
+  return {
+    title: `GD Quiet add-ons (${all.length})`,
+    color: COLORS.accent,
+    description: (lines.join("\n").slice(0, 4000)) || "No add-ons found just now.",
+    footer: { text: "Install them on GD Quiet's Add-ons tab. Beta ones show after turning on Beta add-ons." },
+  };
+}
+
+// ---------------------------------------------------------------- posting (bot token)
+
+async function discord(env, method, path, body) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const resp = await fetch(API + path, {
+      method,
+      headers: { "Authorization": `Bot ${env.DISCORD_BOT_TOKEN}`, "Content-Type": "application/json", "User-Agent": "GDQuiet-Bot (gdquiet-api.plugtopower.com, 1)" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (resp.status === 429 && attempt === 0) {
+      const wait = Math.min(5, Number((await resp.json().catch(() => ({}))).retry_after) || 1);
+      await new Promise((r) => setTimeout(r, wait * 1000));
+      continue;
+    }
+    const text = await resp.text();
+    if (!resp.ok) {
+      const err = new Error(`Discord said ${resp.status}: ${text.slice(0, 200)}`);
+      err.status = resp.status;
+      throw err;
+    }
+    return text ? JSON.parse(text) : null;
+  }
+  throw new Error("Discord kept saying slow down");
+}
+
+const NO_PINGS = { parse: [] };
+
+async function guilds(env) {
+  const { results } = await env.DB.prepare("SELECT * FROM bot_guilds").all();
+  return results || [];
+}
+
+async function hashOf(value) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(value)));
+  return [...new Uint8Array(bytes)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function incidentEmbed(i, message = "") {
+  const [label, color] = INCIDENT_LOOK[i.status] || INCIDENT_LOOK.INVESTIGATING;
+  const embed = {
+    title: clean(i.name, 250),
+    url: i.url || STATUS_PAGE,
+    color,
+    fields: [{ name: "Status", value: label, inline: true }],
+    footer: { text: "GD Quiet status" },
+    timestamp: new Date().toISOString(),
+  };
+  if (i.impact && IMPACT_NAMES[i.impact] && i.status !== "RESOLVED") embed.fields.push({ name: "Impact", value: IMPACT_NAMES[i.impact], inline: true });
+  if (message) embed.description = clean(message, 2000);
+  return embed;
+}
+
+function updateEmbed(i, message) {
+  const [label, color, dot] = INCIDENT_LOOK[i.status] || INCIDENT_LOOK.INVESTIGATING;
+  return { color, description: `${dot} **${label}**${message ? `\n${clean(message, 1800)}` : ""}`, url: i.url || STATUS_PAGE };
+}
+
+/** One incident in one server: posted the first time, then edited, with a reply for a new status. */
+async function postIncident(env, g, i, message, row) {
+  if (!row) {
+    if (i.status === "RESOLVED") return;   // (resolved before it was ever posted: nothing to say)
+    const msg = await discord(env, "POST", `/channels/${g.status_channel}/messages`,
+                              { embeds: [incidentEmbed(i, message)], allowed_mentions: NO_PINGS });
+    await env.DB.prepare("INSERT OR REPLACE INTO bot_incidents (guild_id, incident_id, message_id, status, updated_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(g.guild_id, i.id, msg.id, i.status, now()).run();
+    return;
+  }
+  if (row.status === i.status && !message) return;
+  try {
+    await discord(env, "PATCH", `/channels/${g.status_channel}/messages/${row.message_id}`, { embeds: [incidentEmbed(i, message || "")] });
+  } catch (err) {
+    if (err.status !== 404) throw err;   // (deleted in Discord: the reply still says it)
+  }
+  await discord(env, "POST", `/channels/${g.status_channel}/messages`, {
+    embeds: [updateEmbed(i, message)],
+    message_reference: { message_id: row.message_id, fail_if_not_exists: false },
+    allowed_mentions: NO_PINGS,
+  });
+  await env.DB.prepare("UPDATE bot_incidents SET status = ?, updated_at = ? WHERE guild_id = ? AND incident_id = ?")
+    .bind(i.status, now(), g.guild_id, i.id).run();
+}
+
+/** The status message (edited in place) and the incidents, in every server set up. Run by the
+ *  cron every 2 minutes, after /setup and after a flag changes. */
+export async function syncStatus(env) {
+  if (!env.DISCORD_BOT_TOKEN) return { posted: false };
+  const list = (await guilds(env)).filter((g) => g.status_channel);
+  if (!list.length) return { posted: false };
+  const [flags, sum] = await Promise.all([readFlags(env), incidentsNow(true)]);
+  const embed = buildStatusEmbed(flags, sum.incidents);
+  const hash = await hashOf(embed);
+  const open = new Map(sum.incidents.map((i) => [i.id, i]));
+  for (const g of list) {
+    try {
+      if (g.live_hash !== hash || !g.live_message) {
+        const stamped = { ...embed, timestamp: new Date().toISOString() };
+        let id = g.live_message;
+        if (id) {
+          try {
+            await discord(env, "PATCH", `/channels/${g.status_channel}/messages/${id}`, { embeds: [stamped] });
+          } catch (err) {
+            if (err.status !== 404) throw err;
+            id = null;   // deleted: a new one
+          }
+        }
+        if (!id) id = (await discord(env, "POST", `/channels/${g.status_channel}/messages`, { embeds: [stamped], allowed_mentions: NO_PINGS })).id;
+        await env.DB.prepare("UPDATE bot_guilds SET live_message = ?, live_hash = ? WHERE guild_id = ?").bind(id, hash, g.guild_id).run();
+      }
+      if (!sum.ok) continue;   // (the status page didn't answer: incidents are left as they are)
+      const { results } = await env.DB.prepare("SELECT * FROM bot_incidents WHERE guild_id = ? AND status != 'RESOLVED'").bind(g.guild_id).all();
+      const rows = new Map((results || []).map((r) => [r.incident_id, r]));
+      for (const i of open.values()) {
+        const row = rows.get(i.id);
+        if (row && now() - row.updated_at < RECENT_S) continue;   // (just posted from /admin: the summary may lag)
+        await postIncident(env, g, i, "", row);
+      }
+      for (const row of rows.values()) {
+        if (open.has(row.incident_id) || now() - row.updated_at < RECENT_S) continue;
+        const gone = { id: row.incident_id, name: "", status: "RESOLVED", url: STATUS_PAGE };
+        // (Its name comes from the message already posted: only the status and a reply change.)
+        const msg = await discord(env, "GET", `/channels/${g.status_channel}/messages/${row.message_id}`).catch(() => null);
+        const old = msg && msg.embeds && msg.embeds[0];
+        gone.name = (old && old.title) || "Incident";
+        gone.url = (old && old.url) || STATUS_PAGE;
+        await postIncident(env, g, gone, "", row);
+      }
+    } catch (err) {
+      console.error("bot status sync failed for a server:", String(err && err.message || err));
+    }
+  }
+  return { posted: true };
+}
+
+/** /v1/admin/instatus/incident went through: post it now, with its message (the summary
+ *  the cron reads has no messages, and can lag a minute behind). */
+export async function incidentPosted(env, incident) {
+  if (!env.DISCORD_BOT_TOKEN || !incident || !incident.id) return;
+  const list = (await guilds(env)).filter((g) => g.status_channel);
+  for (const g of list) {
+    try {
+      const row = await env.DB.prepare("SELECT * FROM bot_incidents WHERE guild_id = ? AND incident_id = ?").bind(g.guild_id, incident.id).first();
+      let i = { url: STATUS_PAGE, impact: "", ...incident };
+      if (!i.name && row) {
+        const msg = await discord(env, "GET", `/channels/${g.status_channel}/messages/${row.message_id}`).catch(() => null);
+        const old = msg && msg.embeds && msg.embeds[0];
+        i = { ...i, name: (old && old.title) || "Incident", url: (old && old.url) || STATUS_PAGE };
+      }
+      if (!i.name) continue;
+      await postIncident(env, g, i, incident.message || "", row);
+    } catch (err) {
+      console.error("bot incident post failed for a server:", String(err && err.message || err));
+    }
+  }
+}
+
+// ---------------------------------------------------------------- releases
+
+/** Mark every release there is as announced, the first time (so /setup doesn't post old ones). */
+async function seedAnnounced(env) {
+  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM bot_announced").first();
+  if (row && row.n > 0) return;
+  const tags = (await releases(env)).map((r) => String(r.tag_name || "")).filter(Boolean);
+  if (!tags.length) return;
+  await env.DB.prepare("INSERT OR IGNORE INTO bot_announced (tag, announced_at) SELECT value, ? FROM json_each(?)")
+    .bind(now(), JSON.stringify(tags)).run();
+}
+
+/** The release workflow pushed the list: post each new GD Quiet and add-on version, once. */
+export async function announceReleases(env, list) {
+  if (!env.DISCORD_BOT_TOKEN) return { announced: 0 };
+  const targets = (await guilds(env)).filter((g) => g.releases_channel);
+  if (!targets.length) return { announced: 0 };
+  let announced = 0;
+  const fresh = newestFirst(list || []).filter((r) => {
+    const tag = String(r && r.tag_name || "");
+    const at = Date.parse(r.published_at || r.created_at || "") / 1000;
+    return !r.draft && !r.prerelease && (STABLE_TAG.test(tag) || (ADDON_TAG.test(tag) && !tag.endsWith("-beta")))
+      && Number.isFinite(at) && now() - at < ANNOUNCE_MAX_AGE_S;
+  }).reverse();   // oldest first, so a stable comes before the add-ons released after it
+  for (const r of fresh) {
+    // Claimed before posting: two pushes close together don't both announce it.
+    const claim = await env.DB.prepare("INSERT OR IGNORE INTO bot_announced (tag, announced_at) VALUES (?, ?)").bind(r.tag_name, now()).run();
+    if (!claim || !claim.meta || claim.meta.changes !== 1) continue;
+    const stable = STABLE_TAG.test(r.tag_name);
+    for (const g of targets) {
+      try {
+        const ping = stable && g.ping_role ? `<@&${g.ping_role}>` : "";
+        await discord(env, "POST", `/channels/${g.releases_channel}/messages`, {
+          content: ping || undefined,
+          embeds: [stable ? releaseEmbed(r) : addonEmbed(r)],
+          allowed_mentions: ping ? { roles: [g.ping_role] } : NO_PINGS,
+        });
+        announced += 1;
+      } catch (err) {
+        console.error("bot release post failed for a server:", String(err && err.message || err));
+      }
+    }
+  }
+  return { announced };
+}

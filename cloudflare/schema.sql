@@ -118,3 +118,29 @@ CREATE TABLE IF NOT EXISTS addon_confidence (
   updated_at  INTEGER NOT NULL,   -- unix seconds
   PRIMARY KEY (addon, staff)
 );
+
+-- The Discord bot (src/bot.js). Where it posts in each server, set with /setup: the status
+-- channel (with the status message it keeps editing), the releases channel, a role to ping.
+CREATE TABLE IF NOT EXISTS bot_guilds (
+  guild_id         TEXT PRIMARY KEY,
+  status_channel   TEXT,
+  releases_channel TEXT,
+  ping_role        TEXT,
+  live_message     TEXT,   -- the status message's id (edited in place)
+  live_hash        TEXT,   -- what it shows, so it's only edited when that changes
+  updated_at       INTEGER NOT NULL
+);
+-- Each incident it posted in a server: one message, edited as it changes (a reply per new status).
+CREATE TABLE IF NOT EXISTS bot_incidents (
+  guild_id    TEXT NOT NULL,
+  incident_id TEXT NOT NULL,
+  message_id  TEXT NOT NULL,
+  status      TEXT NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  PRIMARY KEY (guild_id, incident_id)
+);
+-- Releases already announced (each GD Quiet and add-on version is posted once).
+CREATE TABLE IF NOT EXISTS bot_announced (
+  tag          TEXT PRIMARY KEY,
+  announced_at INTEGER NOT NULL
+);

@@ -44,3 +44,25 @@ npx wrangler d1 execute gdquiet --remote --command "SELECT substr(id,1,8) AS id,
 npx wrangler d1 execute gdquiet --remote --command "SELECT report FROM reports WHERE id LIKE '<id>%'"
 ```
 Or in the Cloudflare dashboard: Storage & Databases → D1 → gdquiet → Console.
+
+## Discord bot
+
+The GD Quiet bot lives in this Worker too (`src/bot.js`), the way the school status bot
+does it: Discord sends slash commands to `POST /v1/discord/interactions` (checked
+against the app's public key in `wrangler.toml`), so there's nothing else to keep running.
+
+- Commands: `/status`, `/latest`, `/addons`, and `/setup` (Manage Server) to pick the
+  status channel, the releases channel and a role to ping for new versions.
+- Status channel: one status message, edited whenever a part's flag or an incident changes
+  (the cron checks every 2 minutes; `/admin` changes go out right away), and a message per
+  incident, edited as it changes, with a reply for each new status.
+- Releases channel: each new GD Quiet and add-on version, once, when the release workflow
+  pushes the release list. Releases from before `/setup` aren't posted.
+- Secrets: `DISCORD_BOT_TOKEN` (posting; nothing is posted without it), and
+  `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`. Tables: `bot_guilds`, `bot_incidents`,
+  `bot_announced` (in `schema.sql`).
+- Commands are registered from `scripts/commands_schema.json` by
+  `.github/workflows/register_commands.yml` when they change (or
+  `node cloudflare/scripts/register_commands.mjs`), with the bot token or the client secret.
+- In the Developer Portal, General Information > Interactions Endpoint URL is
+  `https://gdquiet-api.plugtopower.com/v1/discord/interactions`.

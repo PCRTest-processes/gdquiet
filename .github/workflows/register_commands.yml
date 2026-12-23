@@ -1,0 +1,31 @@
+name: Register Discord slash commands
+
+# The GD Quiet bot's commands (cloudflare/scripts/commands_schema.json), registered with
+# Discord whenever they change, or by hand (Actions > Run workflow).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'cloudflare/scripts/commands_schema.json'
+      - 'cloudflare/scripts/register_commands.mjs'
+      - '.github/workflows/register_commands.yml'
+
+concurrency:
+  group: register-commands
+  cancel-in-progress: false
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Register the commands with Discord
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+          DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
+        run: node cloudflare/scripts/register_commands.mjs
