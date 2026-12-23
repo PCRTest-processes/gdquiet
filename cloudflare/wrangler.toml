@@ -18,6 +18,16 @@ crons = []
 [vars]
 DISCORD_APPLICATION_ID = "1585117864673681500"
 DISCORD_PUBLIC_KEY = "314d819cdf76ecf17d843db6071cc3ce131f6f2dd1e19a8e6863d0e58b9ed6a6"
+# The GD Quiet server: its Staff and Developer roles make someone staff in the app (src/staff.js).
+DISCORD_GUILD_ID = "1585122650479665274"
+# GD Quiet's Supabase project, to check the app's sign-in tokens (the publishable key ships in the app).
+SUPABASE_URL = "https://wvdwamlwkobjqmvkcfmp.supabase.co"
+SUPABASE_KEY = "sb_publishable_ekKNFImadVFFddwMJCEfBw_z62cm_MQ"
+# Channels in the GD Quiet server the app's community features use (src/community.js).
+BETA_FEEDBACK_CHANNEL_ID = "1585126013250044015"
+ANNOUNCEMENTS_CHANNEL_ID = "1585125578560770082"
+COMPLETIONS_CHANNEL_ID = "1585125744756134029"
+BUG_INBOX_CHANNEL_ID = "1585429241162498129"
 
 [[d1_databases]]
 binding = "DB"
@@ -35,6 +45,7 @@ bucket_name = "gdquiet-files"
 #   ADMIN_KEY     opens /admin (the developer dashboard)
 #   INSTATUS_KEY  optional: an Instatus API key (dashboard.instatus.com/developer), lets /admin post incidents
 #   BUG_WEBHOOK_URL optional: a Discord webhook URL; each "Report a bug" is posted there (with screenshots)
+#   BOT_DATA_SECRET     lets the bot read synced levels from Supabase (/mystats; supabase_bot.sql)
 #   STATUS_HOOK_SECRET  lets gas/status-watcher.js call /v1/bot/status-hook (also its Script Properties)
 #   DISCORD_BOT_TOKEN   the Discord bot's token (Developer Portal > Bot): lets it post and edit its messages
 #   DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET  the Discord app's OAuth2 client (also GitHub secrets:

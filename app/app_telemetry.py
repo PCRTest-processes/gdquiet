@@ -139,12 +139,20 @@ class TelemetryMixin(AppPart):
         with_diagnostics = form.get("diagnostics") is not False   # on unless the player turned it off
         report = self._shareable_diagnostics() if with_diagnostics else ""
         ua = f"GDQuiet/{APP_VERSION}"
+        # Signed in with Discord: who sent it, so the staff's answer can also come by DM.
+        account = {}
+        try:
+            token = self.auth.access_token() if self.auth.user_id() else None
+            if token:
+                account = {"X-GDQuiet-Account": token}
+        except Exception:
+            account = {}
         try:
             result = online_api.post_json(online_api.BUG_URL, {
                 "kind": kind, "app_version": APP_VERSION, "summary": summary,
                 "details": field("details", 3000), "steps": field("steps", 2000), "often": often,
                 "contact": field("contact", 120), "report": report, "files": len(images),
-            }, ua, timeout_s=20.0)
+            }, ua, timeout_s=20.0, **({"headers": account} if account else {}))
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
                 return {"ok": False, "message": "You've sent a few reports already. Try again in an hour."}
@@ -158,6 +166,7 @@ class TelemetryMixin(AppPart):
         report_id = str(result.get("id") or "")
         uploaded = 0
         if re.fullmatch(r"[0-9a-f-]{36}", ref) and re.fullmatch(r"[0-9a-f]{48}", token):
+            self._remember_bug_report(ref, token, report_id, summary)   # (for the staff's answer: app_community.py)
             for n, (data, content_type) in enumerate(images):
                 try:
                     online_api.put_bytes(f"{online_api.BUG_URL}/{ref}/file/{n}", data, content_type, token, ua)

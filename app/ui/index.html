@@ -218,6 +218,17 @@
         </div>
       </div>
 
+      <div class="banner staff" id="staff-banner">
+        <div class="pb-body">
+          <span class="pb-title">You're staff</span>
+          <span>You have the Staff role in the GD Quiet Discord, so you're staff in GD Quiet too. You can give your confidence on beta add-ons: open one's Beta tag on the Add-ons tab.</span>
+        </div>
+        <div class="banner-actions">
+          <button type="button" class="btn primary sm" id="staff-banner-open">Open Add-ons</button>
+          <button type="button" class="btn ghost sm" id="staff-banner-hide">Got it</button>
+        </div>
+      </div>
+
       <div class="banner level" id="downgrade-banner">
         <span id="downgrade-banner-txt"></span>
         <div class="banner-actions">
@@ -1874,6 +1885,10 @@
                 <span id="acct-signin-txt">Sign in with Discord</span>
               </button>
               <div class="acct-msg" id="acct-msg" hidden></div>
+              <div class="acct-discord" id="acct-discord">
+                <span class="acct-dc-in" id="acct-dc-in" hidden>You're in the GD Quiet Discord</span>
+                <button type="button" class="btn ghost sm block" id="acct-dc-join">Join the GD Quiet Discord</button>
+              </div>
             </div>
               </div>
             </div>
@@ -1975,6 +1990,14 @@
                 <div class="togrow" id="set-presence-row" hidden>
                   <div><span>Show what I'm playing on Discord</span><span class="sub-desc">Your Discord profile shows the level you're in, your best and attempts (or that you're in the menus) while Geometry Dash is open. Needs the Discord app open on this PC. Off until you turn it on.</span><span class="sub-desc presence-status" id="presence-status" role="status"></span></div>
                   <button type="button" class="toggle" data-bool-key="discord_presence" aria-label="Show what I'm playing on Discord"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>Share completions in the GD Quiet Discord</span><span class="sub-desc">When you beat a level from the start, it's posted in the server's completions channel with its difficulty and your attempts (once a level a day). Needs the Discord sign-in, and being in the server.</span></div>
+                  <button type="button" class="toggle" data-bool-key="share_completions" aria-label="Share completions in the GD Quiet Discord"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>Show me on the leaderboard</span><span class="sub-desc">The bot's /leaderboard in the GD Quiet Discord lists you with your demons and levels beaten (from your synced levels). Needs the Discord sign-in.</span></div>
+                  <button type="button" class="toggle" data-bool-key="leaderboard_public" aria-label="Show me on the leaderboard"></button>
                 </div>
                 <div class="setrow"><span class="l">Discord hotkey toggle cooldown</span><div class="val"><input class="inp" data-num-key="discord_cooldown_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="discord_cooldown_ms" role="status"></span></div>
                 <div class="togrow">
@@ -2105,6 +2128,8 @@
                   <div class="togrow"><span>New bests and levels beaten</span><button type="button" class="toggle" data-bool-key="notify_best" aria-label="Notify on new bests and levels beaten"></button></div>
                   <div class="togrow"><span>Goals reached</span><button type="button" class="toggle" data-bool-key="notify_goal" aria-label="Notify when a goal is reached"></button></div>
                   <div class="togrow"><span>Problems on the status page</span><button type="button" class="toggle" data-bool-key="notify_problem" aria-label="Notify about problems on the status page"></button></div>
+                  <div class="togrow"><span>News from the GD Quiet Discord</span><button type="button" class="toggle" data-bool-key="notify_news" aria-label="Notify about news from the GD Quiet Discord"></button></div>
+                  <div class="togrow"><span>An answer to a bug report you sent</span><button type="button" class="toggle" data-bool-key="notify_bug" aria-label="Notify when a bug report you sent is answered"></button></div>
                 </div>
                 <div class="togrow">
                   <div><span>Do not disturb while muted</span><span class="sub-desc">Turns on Windows' Do not disturb while GD Quiet has you muted in a level, so no app's notifications pop up during a run (Discord, Windows, anything). They wait in the notification center, and it turns off again when you're unmuted. If you already had it on, it's left alone.</span><span class="sub-desc dnd-status" id="dnd-status" hidden>This version of Windows doesn't let GD Quiet switch Do not disturb.</span></div>

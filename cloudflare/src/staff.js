@@ -1,0 +1,113 @@
+// Staff in the app: someone with the Staff role (or Developer) in the GD Quiet Discord server is
+// staff in GD Quiet too. The app sends its Supabase sign-in token; Supabase says which Discord
+// account it belongs to, and the bot asks Discord whether that member has the role.
+//
+//   GET  /v1/staff/me                  { staff, developer, beta_tester, member, discord_id, name }   } Bearer the app's
+//   POST /v1/addons/confidence/staff   a staff member's confidence in a beta    } Supabase access
+//                                      add-on (counts as 1), or taking it back  } token
+//
+// Settings (wrangler.toml [vars]): SUPABASE_URL and SUPABASE_KEY (the project's publishable
+// key, the one the app ships with), DISCORD_GUILD_ID (the GD Quiet server). The bot token is
+// the DISCORD_BOT_TOKEN secret.
+
+import { discord } from "./bot.js";
+
+export const STAFF_ROLES = ["Staff", "Developer"];
+const CACHE_MS = 5 * 60_000;
+const ADDON_ID = /^[a-z][a-z0-9_]{0,39}$/;
+const tokenCache = new Map();   // sha256(token) -> { at, user }
+const memberCache = new Map();  // discord id -> { at, result }
+
+const out = (body, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+
+async function sha256(text) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(text)));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The Discord account behind an app sign-in token (asked from Supabase), or null. */
+export async function discordUser(env, token) {
+  if (!token || !env.SUPABASE_URL || !env.SUPABASE_KEY) return null;
+  const k = await sha256(token);
+  const hit = tokenCache.get(k);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.user;
+  const resp = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+    headers: { "apikey": env.SUPABASE_KEY, "Authorization": `Bearer ${token}`, "User-Agent": "GDQuiet-API" },
+    signal: AbortSignal.timeout(5000),   // (a slow Supabase mustn't hold up the request it's part of)
+  });
+  if (!resp.ok) return null;
+  const u = await resp.json().catch(() => null);
+  if (!u) return null;
+  // Only the Discord identity Supabase made at the Discord sign-in: user_metadata is the user's
+  // own to write (PUT /auth/v1/user), so a provider_id there could claim anyone's Discord account.
+  const identity = (u.identities || []).find((i) => i && i.provider === "discord");
+  const data = (identity && identity.identity_data) || {};
+  const id = String(data.provider_id || data.sub || identity?.id || "");
+  if (!/^\d{5,25}$/.test(id)) return null;
+  const meta = u.user_metadata || {};
+  const user = { discord_id: id, name: String(meta.full_name || meta.name || meta.custom_claims?.global_name || "").slice(0, 80) };
+  tokenCache.set(k, { at: Date.now(), user });
+  if (tokenCache.size > 500) tokenCache.delete(tokenCache.keys().next().value);
+  return user;
+}
+
+/** Whether this Discord account has Staff (or Developer) in the GD Quiet server. */
+export async function staffStatus(env, discordId) {
+  const hit = memberCache.get(discordId);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.result;
+  let result = { staff: false, developer: false, beta_tester: false, member: false };
+  if (env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID) {
+    try {
+      const [member, roles] = await Promise.all([
+        discord(env, "GET", `/guilds/${env.DISCORD_GUILD_ID}/members/${discordId}`),
+        discord(env, "GET", `/guilds/${env.DISCORD_GUILD_ID}/roles`),
+      ]);
+      const names = new Map((roles || []).map((r) => [r.id, r.name]));
+      const have = new Set(((member && member.roles) || []).map((id) => names.get(id)));
+      result = { staff: STAFF_ROLES.some((n) => have.has(n)), developer: have.has("Developer"), beta_tester: have.has("Beta Tester"), member: true };
+    } catch (err) {
+      if (err.status !== 404) throw err;   // (404: not in the server)
+    }
+  }
+  memberCache.set(discordId, { at: Date.now(), result });
+  if (memberCache.size > 500) memberCache.delete(memberCache.keys().next().value);
+  return result;
+}
+
+function bearer(request) {
+  return (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+}
+
+export async function staffMe(request, env) {
+  const user = await discordUser(env, bearer(request));
+  if (!user) return out({ error: "not signed in" }, 401);
+  return out({ ...(await staffStatus(env, user.discord_id)), ...user });
+}
+
+/** A staff member's confidence (1 each), kept as staff "discord:<id>" in addon_confidence. */
+export async function staffConfidence(request, env, after) {
+  const user = await discordUser(env, bearer(request));
+  if (!user) return out({ error: "not signed in" }, 401);
+  const who = await staffStatus(env, user.discord_id);
+  if (!who.staff) return out({ error: "Only staff in the GD Quiet Discord can give confidence." }, 403);
+  let body;
+  try { body = await request.json(); } catch (_) { return out({ error: "bad json" }, 400); }
+  const addon = String(body && body.addon || "");
+  if (!ADDON_ID.test(addon)) return out({ error: "bad add-on" }, 400);
+  const staff = `discord:${user.discord_id}`;
+  if (body.confident === false) {
+    await env.DB.prepare("DELETE FROM addon_confidence WHERE addon = ? AND staff = ?").bind(addon, staff).run();
+  } else {
+    await env.DB.prepare("INSERT INTO addon_confidence (addon, staff, weight, version, updated_at) VALUES (?, ?, 1, ?, ?) " +
+      "ON CONFLICT(addon, staff) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at")
+      .bind(addon, staff, String(body.version || "").slice(0, 20), Math.floor(Date.now() / 1000)).run();
+  }
+  return after(env);
+}
+
+/** (For the tests.) */
+export function forgetStaffCache() {
+  tokenCache.clear();
+  memberCache.clear();
+}

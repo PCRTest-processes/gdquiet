@@ -70,11 +70,12 @@ def get_json(url: str, user_agent: str, timeout_s: float = TIMEOUT_S) -> Any:
     return data
 
 
-def post_json(url: str, body: dict[str, Any], user_agent: str, timeout_s: float = 15.0) -> Any:
+def post_json(url: str, body: dict[str, Any], user_agent: str, timeout_s: float = 15.0,
+              headers: dict[str, str] | None = None) -> Any:
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(
         url, data=data, method="POST",
-        headers={"Content-Type": "application/json", "User-Agent": user_agent},
+        headers={"Content-Type": "application/json", "User-Agent": user_agent, **(headers or {})},
     )
     with urllib.request.urlopen(req, timeout=timeout_s) as resp:
         return json.loads(resp.read().decode("utf-8"))

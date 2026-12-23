@@ -24,7 +24,14 @@ CREATE TABLE IF NOT EXISTS bug_reports (
   token_hash  TEXT NOT NULL,      -- SHA-256 of the upload token the app was given
   files       INTEGER NOT NULL,   -- how many screenshots the app said it would upload (0-4)
   notified    INTEGER NOT NULL DEFAULT 0,   -- 1 once the developer was told (Discord)
-  meta        TEXT NOT NULL       -- JSON: summary, details, steps, often, contact, diagnostics
+  meta        TEXT NOT NULL,      -- JSON: summary, details, steps, often, contact, diagnostics
+  -- The staff's answer (src/community.js; these came later: added with ALTER TABLE on the live database)
+  status        TEXT,             -- fixed | info | norepro
+  reply         TEXT,
+  replied_by    TEXT,
+  replied_at    INTEGER,
+  discord_id    TEXT,             -- the player's Discord account, when they were signed in (for a DM)
+  inbox_message TEXT              -- its message in the staff inbox channel
 );
 CREATE INDEX IF NOT EXISTS bug_reports_created ON bug_reports (created_at);
 
@@ -112,7 +119,7 @@ CREATE TABLE IF NOT EXISTS crash_alerts (signature TEXT NOT NULL, app_version TE
 -- add-on and staff member. The owner's counts as 3 (weight), a staff member's as 1.
 CREATE TABLE IF NOT EXISTS addon_confidence (
   addon       TEXT NOT NULL,      -- the add-on's id
-  staff       TEXT NOT NULL,      -- "owner", or a staff member's id (later)
+  staff       TEXT NOT NULL,      -- "owner", or "discord:<id>" for a staff member (src/staff.js)
   weight      INTEGER NOT NULL,   -- how many staff it counts as
   version     TEXT NOT NULL,      -- the add-on's version it was given for
   updated_at  INTEGER NOT NULL,   -- unix seconds
@@ -165,3 +172,22 @@ CREATE TABLE IF NOT EXISTS bot_applications (
   decided_at  INTEGER
 );
 CREATE INDEX IF NOT EXISTS bot_applications_user ON bot_applications (guild_id, user_id, kind, created_at);
+
+-- Beta Testers' results (src/community.js): one row per add-on and tester, the latest answer.
+CREATE TABLE IF NOT EXISTS addon_tests (
+  addon      TEXT NOT NULL,
+  tester     TEXT NOT NULL,      -- Discord id
+  version    TEXT NOT NULL,
+  works      INTEGER NOT NULL,   -- 1 works on their PC, 0 doesn't
+  note       TEXT NOT NULL,
+  pc         TEXT NOT NULL,      -- JSON: windows, app (GD Quiet's version)
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (addon, tester)
+);
+-- Completions shared in #completions (src/community.js): once a level a day, SHARES_PER_DAY at most.
+CREATE TABLE IF NOT EXISTS bot_shares (
+  discord_id TEXT NOT NULL,
+  level      TEXT NOT NULL,      -- the level's id, or its name
+  at         INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bot_shares_who ON bot_shares (discord_id, at);

@@ -73,6 +73,15 @@ function bindEvents() {
   });
   $("problem-banner-hide").addEventListener("click", () => mutate((a) => a.dismiss_known_problems()));
   $("problem-banner-page").addEventListener("click", () => api() && api().open_status_page());
+  $("staff-banner-open").addEventListener("click", () => {
+    if (typeof navOpen !== "undefined") navOpen.add("addons");
+    showPage("addons");
+    if (typeof navRender === "function") navRender();
+  });
+  $("staff-banner-hide").addEventListener("click", () => mutate((a) => a.dismiss_staff_banner()));
+  $("acct-dc-join").addEventListener("click", () => {
+    if (api() && latestState && latestState.discord_invite) api().open_url(latestState.discord_invite);
+  });
   $("downgrade-banner-btn").addEventListener("click", async () => {
     await mutate((a) => a.downgrade_to_stable());
   });

@@ -11,6 +11,7 @@ import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -64,6 +65,11 @@ STEPS = (("made", "Code made"), ("published", "Code published"), ("reviewed", "C
 CONFIDENCE_FRESH_S = 300
 CONFIDENCE_URL = f"{online_api.API_BASE}/v1/addons/confidence"
 CONFIDENCE_SET_URL = f"{online_api.API_BASE}/v1/admin/addons/confidence"
+# Staff: the Staff (or Developer) role in the GD Quiet Discord, checked by GD Quiet's helper from
+# the Discord sign-in (cloudflare/src/staff.js). Staff give confidence too, counting 1 each.
+STAFF_URL = f"{online_api.API_BASE}/v1/staff/me"
+STAFF_SET_URL = f"{online_api.API_BASE}/v1/addons/confidence/staff"
+STAFF_FRESH_S = 300
 
 
 def beta_steps(beta: bool, published: bool, progress: dict[str, Any], confidence: int, needed: int) -> tuple[list[dict[str, Any]], int]:
@@ -117,6 +123,9 @@ class AddonsMixin(AppPart):
     _addon_confidence: dict[str, Any] | None = None
     _addon_confidence_at = 0.0
     _addon_confidence_busy = False
+    _addon_staff: tuple[str, dict[str, Any]] | None = None   # (the signed-in account, its roles in the GD Quiet Discord)
+    _addon_staff_at = 0.0
+    _addon_staff_busy = False
     _addon_busy = ""
     _addon_message = ""
 
@@ -316,6 +325,11 @@ class AddonsMixin(AppPart):
                     "requires": latest.get("requires") or [str(r) for r in man.get("requires") or [] if isinstance(r, str)][:8],
                     "progress": latest.get("progress") or (man.get("progress") if isinstance(man.get("progress"), dict) else {})}
             votes = (confidence.get("addons") or {}).get(addon_id) or {}
+            mine = f"discord:{self._addons_discord_id()}"
+            tested = (confidence.get("tests") or {}).get(addon_id) or {}
+            my_test = next((t for t in tested.get("votes") or [] if t.get("tester") == self._addons_discord_id()), None)
+            if int(tested.get("works") or 0) >= int(tested.get("needed") or 3):
+                info["progress"] = {**(info.get("progress") or {}), "tested": True}   # (enough Beta Testers said it works)
             total = int(votes.get("total") or 0)
             steps, step = beta_steps(beta, bool(latest), info.get("progress") or {}, total, needed)
             rows.append({"id": addon_id, "name": latest.get("name") or man.get("name") or addon_id,
@@ -325,12 +339,18 @@ class AddonsMixin(AppPart):
                          "size": int(latest.get("size") or 0), "notes": latest.get("notes") or [], "beta": beta,
                          "beta_reason": info.get("beta_reason") or "", "requires": info.get("requires") or [],
                          "steps": steps, "step": step, "confidence": {"total": total, "needed": needed,
-                                                                      "owner": any(v.get("staff") == "owner" for v in votes.get("votes") or [])},
+                                                                      "owner": any(v.get("staff") == "owner" for v in votes.get("votes") or []),
+                                                                      "mine": any(v.get("staff") == mine for v in votes.get("votes") or [])},
+                         "tests": {"works": int(tested.get("works") or 0), "broken": int(tested.get("broken") or 0),
+                                   "needed": int(tested.get("needed") or 3),
+                                   "mine": None if my_test is None else bool(my_test.get("works"))},
                          "reason": addons.problems.get(addon_id, "") if entry.get("active", True) else str(entry.get("reason") or "")})
         rows.sort(key=lambda r: (r["status"] == "available", r["name"].lower()))
         hidden = sum(1 for k, v in found.items() if v.get("beta") and k not in installed) if not beta_on else 0
         return {"addons": rows, "busy": self._addon_busy, "message": self._addon_message, "beta_on": beta_on, "beta_hidden": hidden,
                 "owner": self._addons_owner_can_vote(),
+                "staff": self._addons_staff(),
+                "beta_tester": bool(self._discord_status().get("beta_tester")),
                 "restart": any(r["status"] in ("restart", "removing") for r in rows),
                 "loading": cached is None}
 
@@ -384,6 +404,88 @@ class AddonsMixin(AppPart):
             threading.Thread(target=fetch, daemon=True, name="GDQuiet-AddonConfidence").start()
         return cached or {"needed": 3, "addons": {}}
 
+    def _addons_discord_id(self) -> str:
+        try:
+            return str(((self.auth.to_state() or {}).get("user") or {}).get("discord_id") or "")
+        except Exception:
+            return ""
+
+    def _discord_status(self) -> dict[str, Any]:
+        """The signed-in account in the GD Quiet Discord: {staff, developer, beta_tester, member},
+        asked from GD Quiet's helper in the background, kept a few minutes. {} until known."""
+        account = self.auth.user_id() or ""
+        if not account:
+            return {}
+        cached = self._addon_staff
+        stale = time.monotonic() - self._addon_staff_at >= STAFF_FRESH_S or cached is None or cached[0] != account
+        if stale and not self._addon_staff_busy and online_api.enabled() and not os.environ.get("GDQUIET_NO_DOWNLOADS"):
+            self._addon_staff_busy = True
+
+            def ask() -> None:
+                try:
+                    token = self.auth.access_token()
+                    status: dict[str, Any] = {}
+                    if token:
+                        req = urllib.request.Request(STAFF_URL, headers={"Authorization": f"Bearer {token}", "User-Agent": "GDQuiet-Addons"})
+                        with urllib.request.urlopen(req, timeout=8) as resp:
+                            data = json.loads(resp.read().decode("utf-8"))
+                        status = {k: bool(data.get(k)) for k in ("staff", "developer", "beta_tester", "member")}
+                    self._addon_staff = (account, status)
+                    if status.get("beta_tester"):
+                        self._beta_tester_on(account)
+                except urllib.error.HTTPError as exc:
+                    # (401: an account with no Discord sign-in behind it, or signed out meanwhile.)
+                    # Kept as "not known" too, so it's asked again in STAFF_FRESH_S, not every refresh.
+                    self._addon_staff = (account, {})
+                    log().info("Add-ons: couldn't check the Discord roles: HTTP %s", exc.code)
+                except Exception as exc:   # (offline, or the helper didn't answer)
+                    self._addon_staff = (account, {})
+                    online_api.note_failure()
+                    log().info("Add-ons: couldn't check the Discord roles: %s", exc)
+                finally:
+                    self._addon_staff_at = time.monotonic()
+                    self._addon_staff_busy = False
+
+            threading.Thread(target=ask, daemon=True, name="GDQuiet-AddonStaff").start()
+        return dict(cached[1]) if cached and cached[0] == account else {}
+
+    def _addons_staff(self) -> bool:
+        """Staff in the GD Quiet Discord (the Staff or Developer role), for the signed-in account."""
+        return bool(self._discord_status().get("staff"))
+
+    def _discord_member(self) -> bool | None:
+        """In the GD Quiet Discord (signed in), or None while that isn't known."""
+        status = self._discord_status()
+        return bool(status.get("member")) if status else None
+
+    def _beta_tester_on(self, account: str) -> None:
+        """A Beta Tester in the GD Quiet Discord: beta add-ons switched on, once per account
+        (turned off again by hand, they stay off)."""
+        with self.cfg_lock:
+            done = str(self.cfg.get("addons_beta_auto_for") or "") == account
+            if not done:
+                self.cfg["addons_beta_auto_for"] = account
+                self.cfg["addons_beta"] = True
+        if not done:
+            self._save_cfg()
+            log().info("Add-ons: beta add-ons on (a Beta Tester in the GD Quiet Discord)")
+
+    def _staff_banner(self) -> bool:
+        """The "You're staff" banner: staff, and not hidden ("Got it") for this account."""
+        if not self._addons_staff():
+            return False
+        with self.cfg_lock:
+            hidden = str(self.cfg.get("staff_banner_hidden") or "")
+        return hidden != (self.auth.user_id() or "")
+
+    def dismiss_staff_banner(self) -> dict[str, Any]:
+        account = self.auth.user_id() or ""
+        if account:
+            with self.cfg_lock:
+                self.cfg["staff_banner_hidden"] = account
+            self._save_cfg()
+        return self.get_state()
+
     def _addons_owner_can_vote(self) -> bool:
         """The owner (their Discord account signed in) with the helper's admin key on this PC."""
         from app_owner import read_admin_key
@@ -391,21 +493,28 @@ class AddonsMixin(AppPart):
         return bool(self._is_owner() and read_admin_key())
 
     def addon_confidence(self, addon_id: Any, confident: Any = True) -> dict[str, Any]:
-        """The owner's confidence in a beta add-on (counts as 3 staff on GD Quiet's helper), or
-        taking it back. Staff members' (1 each) are for later."""
+        """Confidence in a beta add-on, or taking it back: the owner's (counts as 3 staff, with the
+        admin key on this PC), or a staff member's (the Staff role in the GD Quiet Discord, 1 each)."""
         from app_owner import read_admin_key
 
         if not isinstance(addon_id, str) or not addon_id.isidentifier():
             return self.get_addon_store()
         key = read_admin_key()
-        if not (self._is_owner() and key):
-            self._addon_message = "Only the owner can give confidence (signed in, with the admin key on this PC)."
+        owner = bool(self._is_owner() and key)
+        token = None if owner else (self.auth.access_token() if self._addons_staff() else None)
+        if not owner and not token:
+            self._addon_message = "Only staff can give confidence: the Staff role in the GD Quiet Discord, signed in here with Discord."
             return self.get_addon_store()
         latest = catalog(self._addon_releases()).get(addon_id) or {}
-        body = json.dumps({"addon": addon_id, "staff": "owner", "confident": confident is not False,
-                           "version": str(latest.get("version") or self._installed_addons().get(addon_id, ""))}).encode()
-        req = urllib.request.Request(CONFIDENCE_SET_URL, data=body, method="POST", headers={
-            "Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "GDQuiet-Addons"})
+        version = str(latest.get("version") or self._installed_addons().get(addon_id, ""))
+        if owner:
+            body = json.dumps({"addon": addon_id, "staff": "owner", "confident": confident is not False, "version": version}).encode()
+            url, bearer = CONFIDENCE_SET_URL, key
+        else:
+            body = json.dumps({"addon": addon_id, "confident": confident is not False, "version": version}).encode()
+            url, bearer = STAFF_SET_URL, token
+        req = urllib.request.Request(url, data=body, method="POST", headers={
+            "Authorization": f"Bearer {bearer}", "Content-Type": "application/json", "User-Agent": "GDQuiet-Addons"})
         try:
             with urllib.request.urlopen(req, timeout=10) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
@@ -415,7 +524,7 @@ class AddonsMixin(AppPart):
         if isinstance(data, dict) and isinstance(data.get("addons"), dict):
             self._addon_confidence, self._addon_confidence_at = data, time.monotonic()
         self._addon_message = ""
-        log().info("Add-ons: owner confidence in %s %s", addon_id, "given" if confident is not False else "taken back")
+        log().info("Add-ons: %s confidence in %s %s", "owner" if owner else "staff", addon_id, "given" if confident is not False else "taken back")
         return self.get_addon_store()
 
     def _addons_beta_on(self) -> bool:

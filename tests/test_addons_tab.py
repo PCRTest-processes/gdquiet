@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -478,7 +479,7 @@ class BetaProgressTests(StoreBase):
         self.assertEqual(step, 5)                                                             # (on "Beta removed")
         self.votes = {"needed": 3, "addons": {"twitch": {"total": 3, "votes": [{"staff": "owner", "weight": 3}]}}}
         row = self.rows()["twitch"]
-        self.assertEqual(row["confidence"], {"total": 3, "needed": 3, "owner": True})
+        self.assertEqual(row["confidence"], {"total": 3, "needed": 3, "owner": True, "mine": False})
         self.assertTrue(row["steps"][4]["done"])
 
     def test_only_the_owner_gives_confidence(self) -> None:
@@ -501,7 +502,7 @@ class BetaProgressTests(StoreBase):
             with patch.object(self.app, "_is_owner", return_value=False):
                 self.app.addon_confidence("twitch", True)                                     # (not the owner)
             self.assertEqual(sent, [])
-            self.assertIn("Only the owner", self.app._addon_message)
+            self.assertIn("Only staff", self.app._addon_message)
             with patch.object(self.app, "_is_owner", return_value=True):
                 d = self.app.addon_confidence("twitch", True)
                 self.assertTrue(d["owner"])
@@ -510,6 +511,93 @@ class BetaProgressTests(StoreBase):
         self.assertEqual(sent[0].get_header("Authorization"), "Bearer " + "k" * 40)
         self.assertTrue(sent[0].full_url.endswith("/v1/admin/addons/confidence"))
         self.assertEqual(self.app._addon_confidence["addons"]["twitch"]["total"], 3)
+
+    def test_staff_in_the_discord_are_staff_here(self) -> None:
+        # The helper says whether the signed-in account has Staff in the GD Quiet Discord (asked in
+        # the background, kept a few minutes, per account).
+        import online_api
+
+        asked = []
+
+        class Resp:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return json.dumps({"staff": True, "discord_id": "910000000000000001"}).encode()
+
+        def urlopen(req, timeout=8):
+            asked.append(req)
+            return Resp()
+
+        env = dict(os.environ)
+        env.pop("GDQUIET_NO_DOWNLOADS", None)
+        with patch.dict(os.environ, env, clear=True), patch.object(online_api, "enabled", return_value=True), \
+                patch.object(self.app.auth, "user_id", return_value="uuid-1"), \
+                patch.object(self.app.auth, "access_token", return_value="tok"), \
+                patch.object(app_addons.urllib.request, "urlopen", side_effect=urlopen):
+            self.assertFalse(self.app._addons_staff())                                          # (asking...)
+            for _ in range(100):
+                if not self.app._addon_staff_busy:
+                    break
+                time.sleep(0.02)
+            self.assertTrue(self.app._addons_staff())
+            self.assertEqual(len(asked), 1, "kept, not asked again")
+            self.assertTrue(asked[0].full_url.endswith("/v1/staff/me"))
+            self.assertEqual(asked[0].get_header("Authorization"), "Bearer tok")
+        with patch.object(self.app.auth, "user_id", return_value="uuid-2"):
+            self.assertFalse(self.app._addons_staff(), "another account: not that answer")
+        with patch.object(self.app.auth, "user_id", return_value=None):
+            self.assertFalse(self.app._addons_staff(), "signed out: not staff")
+
+    def test_the_staff_banner(self) -> None:
+        # "You're staff" at the top of the app while the account is staff, until "Got it" (for
+        # that account: another staff account sees it again).
+        with patch.object(self.app, "_addons_staff", return_value=False), \
+                patch.object(self.app.auth, "user_id", return_value="uuid-1"):
+            self.assertFalse(self.app.get_state(False, True)["staff_banner"])
+        with patch.object(self.app, "_addons_staff", return_value=True), \
+                patch.object(self.app.auth, "user_id", return_value="uuid-1"):
+            self.assertTrue(self.app.get_state(False, True)["staff_banner"])
+            self.assertFalse(self.app.dismiss_staff_banner()["staff_banner"])
+            self.assertEqual(self.app.cfg["staff_banner_hidden"], "uuid-1")
+        with patch.object(self.app, "_addons_staff", return_value=True), \
+                patch.object(self.app.auth, "user_id", return_value="uuid-2"):
+            self.assertTrue(self.app.get_state(False, True)["staff_banner"])
+        with patch.object(self.app.auth, "user_id", return_value=None):
+            self.assertFalse(self.app.get_state(False, True)["staff_banner"], "signed out")
+
+    def test_staff_give_confidence_counting_one(self) -> None:
+        sent = []
+
+        class Resp:
+            def __init__(self, data): self.data = data
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return json.dumps(self.data).encode()
+
+        mine = {"staff": "discord:910000000000000001", "weight": 1}
+
+        def urlopen(req, timeout=10):
+            sent.append(req)
+            return Resp({"needed": 3, "addons": {"twitch": {"total": 1, "votes": [mine]}}})
+
+        import app_owner
+
+        with patch.object(app_addons.urllib.request, "urlopen", side_effect=urlopen), \
+                patch.object(app_owner, "read_admin_key", return_value=""), \
+                patch.object(self.app, "_is_owner", return_value=False), \
+                patch.object(self.app, "_addons_staff", return_value=True), \
+                patch.object(self.app, "_addons_discord_id", return_value="910000000000000001"), \
+                patch.object(self.app.auth, "access_token", return_value="tok"):
+            d = self.app.addon_confidence("twitch", True)
+            self.assertTrue(d["staff"])
+            body = json.loads(sent[0].data)
+            self.assertEqual((body["addon"], body["confident"], body["version"]), ("twitch", True, "1.0.2"))
+            self.assertNotIn("staff", body, "the helper decides who it is, from the sign-in")
+            self.assertTrue(sent[0].full_url.endswith("/v1/addons/confidence/staff"))
+            self.assertEqual(sent[0].get_header("Authorization"), "Bearer tok")
+            self.votes = self.app._addon_confidence
+            row = self.rows()["twitch"]
+            self.assertEqual(row["confidence"], {"total": 1, "needed": 3, "owner": False, "mine": True})
 
     def test_the_release_build_writes_it_all(self) -> None:
         import release_tools

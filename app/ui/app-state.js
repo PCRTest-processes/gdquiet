@@ -120,6 +120,14 @@ function applyState(state) {
   }
   $("footer-msg").textContent = state.footer_message || "";
 
+  // The account card: in the GD Quiet Discord, or a button to join it.
+  const inDiscord = state.discord_member === true;
+  $("acct-dc-in").hidden = !inDiscord;
+  $("acct-dc-join").hidden = inDiscord;
+
+  // Staff banner: the Staff role in the GD Quiet Discord (until "Got it", for that account).
+  $("staff-banner").classList.toggle("show", Boolean(state.staff_banner));
+
   // Update banner
   const uBanner = $("update-banner");
   if (state.show_update_banner && state.pending_update) {

@@ -1,6 +1,8 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
 import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList } from "./bot.js";
+import { staffMe, staffConfidence } from "./staff.js";
+import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply, bugAccount } from "./community.js";
 
 // GD Quiet's online helper (Cloudflare Worker).
 //
@@ -30,9 +32,13 @@ import { interactions, syncStatus, incidentPosted, announceReleases, statusHook,
 //   GET/POST /v1/admin/status  read / set those flags (Bearer ADMIN_KEY)
 //   GET  /v1/addons/confidence the staff's confidence in each beta add-on (the Add-ons tab's
 //                              "Staff confidence" step: CONFIDENCE_NEEDED to pass it)
-//   POST /v1/admin/addons/confidence  give or take back one's confidence (Bearer ADMIN_KEY: for now
-//                              only the owner, whose counts as OWNER_WEIGHT staff; staff members, each
-//                              counting 1, are for later)
+//   POST /v1/admin/addons/confidence  the owner's confidence (Bearer ADMIN_KEY; counts as OWNER_WEIGHT staff)
+//   POST /v1/addons/confidence/staff  a staff member's (1 each): Bearer the app's Supabase sign-in token,
+//                              staff = the Staff or Developer role in the GD Quiet Discord (src/staff.js)
+//   GET  /v1/staff/me          whether the signed-in app user is staff (same token)
+//   POST /v1/addons/test       a Beta Tester's "works on my PC" (or not); GET /v1/news (#announcements);
+//   POST /v1/share/completion  (#completions, opt-in); GET /v1/bug/<ref>/reply (the staff's answer):
+//                              all in src/community.js
 //   GET  /v1/admin/instatus    the Instatus page's components and open incidents      } Bearer ADMIN_KEY; passed on to
 //   POST /v1/admin/instatus/incident             post an incident                    } Instatus's API with the
 //   POST /v1/admin/instatus/incident/<id>/update post an update (or resolve it)      } INSTATUS_KEY secret
@@ -96,6 +102,11 @@ async function route(request, env, ctx) {
   if (path === "/v1/status" && method === "GET") return publicStatus(env);
   if (path === "/v1/addons/confidence" && method === "GET") return addonConfidence(env);
   if (path === "/v1/admin/addons/confidence" && method === "POST") return setAddonConfidence(request, env);
+  if (path === "/v1/addons/confidence/staff" && method === "POST") return staffConfidence(request, env, addonConfidence);
+  if (path === "/v1/staff/me" && method === "GET") return staffMe(request, env);
+  if (path === "/v1/addons/test" && method === "POST") return addonTest(request, env, ctx);
+  if (path === "/v1/news" && method === "GET") return news(env);
+  if (path === "/v1/share/completion" && method === "POST") return shareCompletion(request, env);
   if (path === "/v1/admin/status" && method === "GET") return adminStatus(request, env);
   if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env, ctx);
   if (path === "/v1/discord/interactions" && method === "POST") return interactions(request, env, ctx);
@@ -123,7 +134,9 @@ async function route(request, env, ctx) {
   }
 
   if (path === "/v1/report" && method === "POST") return report(request, env, ctx);
-  if (path === "/v1/bug" && method === "POST") return bugReport(request, env);
+  if (path === "/v1/bug" && method === "POST") return bugReport(request, env, ctx);
+  m = path.match(/^\/v1\/bug\/([0-9a-f-]{36})\/reply$/);
+  if (m && method === "GET") return bugReply(m[1], request, env);
   m = path.match(/^\/v1\/bug\/([0-9a-f-]{36})\/file\/([0-9])$/);
   if (m && method === "PUT") return bugFile(m[1], Number(m[2]), request, env);
   m = path.match(/^\/v1\/bug\/([0-9a-f-]{36})\/done$/);
@@ -677,7 +690,7 @@ async function readJson(request, max) {
   return [data, null];
 }
 
-async function bugReport(request, env) {
+async function bugReport(request, env, ctx) {
   const [data, bad] = await readJson(request, BUG_MAX_BYTES);
   if (bad) return bad;
   const summary = clip(data.summary, 150).trim();
@@ -720,6 +733,10 @@ async function bugReport(request, env) {
     env.DB.prepare("INSERT INTO bug_reports (report_id, created_at, token_hash, files, notified, meta) VALUES (?, ?, ?, ?, 0, ?)")
       .bind(id, now, await sha256Hex(token), files, meta),
   ]);
+  // Signed in (the app sends its sign-in token): who it is, so the staff's answer can come by DM too.
+  // (In the background: the app's answer, with the token for the screenshots, mustn't wait on Supabase.)
+  const account = (request.headers.get("X-GDQuiet-Account") || "").trim();
+  if (account && ctx) ctx.waitUntil(bugAccount(env, id, account).catch(() => null));
   return json({ ok: true, id: id.slice(0, 8), ref: id, token, files });
 }
 
@@ -771,6 +788,14 @@ async function bugDone(id, request, env, ctx) {
   if (!marked.meta || marked.meta.changes !== 1) return json({ ok: true, files: files.length, notified: "already" });
   const hour = Math.floor(Date.now() / 1000) - 3600;
   const told = await env.DB.prepare("SELECT COUNT(*) AS n FROM bug_reports WHERE notified = 1 AND created_at > ?").bind(hour).first();
+  // The staff inbox (the bot, with answer buttons: src/community.js), besides the developer's webhook,
+  // and with the same hourly limit, so a flood of reports doesn't flood the channel.
+  if (env.BUG_INBOX_CHANNEL_ID && (!told || told.n <= BUG_NOTIFY_PER_HOUR)) {
+    let meta = {};
+    try { meta = JSON.parse(row.meta) || {}; } catch (_) {}
+    const rep = (await env.DB.prepare("SELECT app_version FROM reports WHERE id = ?").bind(id).first()) || {};
+    ctx.waitUntil(postBugToInbox(env, id, meta, rep).catch((err) => console.error("bug inbox:", String(err && err.message || err))));
+  }
   const webhook = String(env.BUG_WEBHOOK_URL || "").trim();
   if (DISCORD_WEBHOOK.test(webhook) && (!told || told.n <= BUG_NOTIFY_PER_HOUR)) {
     const origin = new URL(request.url).origin;
@@ -1399,7 +1424,8 @@ async function addonConfidence(env) {
     a.total += Number(r.weight) || 0;
     a.votes.push({ staff: r.staff, weight: Number(r.weight) || 0, version: r.version, updated_at: r.updated_at });
   }
-  return json({ needed: CONFIDENCE_NEEDED, addons }, 200, { "Cache-Control": "public, max-age=60" });
+  // (tests: how many Beta Testers said it works on their PC, for the Tested step: src/community.js)
+  return json({ needed: CONFIDENCE_NEEDED, addons, tests: await testCounts(env) }, 200, { "Cache-Control": "public, max-age=60" });
 }
 
 async function setAddonConfidence(request, env) {

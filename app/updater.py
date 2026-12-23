@@ -18,12 +18,13 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.5.3"
+APP_VERSION = "8.5.4"
 PATCH_NOTES = """
-- Add my levels from the save file: levels now come with their difficulty (and stars) from Geometry Dash's save, and levels already on the Levels tab get theirs too
-- Much faster with hundreds of levels: the Levels list shows them a batch at a time (more as you scroll), and isn't redrawn while you're on another tab
-- A new look for Settings > Best % and attempts > Geometry Dash's save file: what's in it at a glance, and an Add button that says how many
-- Start with Windows: GD Quiet checks its startup entry while it runs and puts it back if anything removed it, and says so if Windows has it switched off in Task Manager
+- The GD Quiet Discord, in the app: the Discord account card says if you're in the server (or has a button to join it), and news from the server's announcements shows up in your notifications
+- Staff in the GD Quiet Discord are staff in GD Quiet too: a "You're staff" banner, and they can give their confidence on beta add-ons
+- Beta Testers in the Discord get beta add-ons on, and can say "Works on my PC" or not on each one (enough of them tick its Tested step)
+- Settings > Discord & levels: share levels you beat in the Discord's completions channel, and show up on the bot's /leaderboard (both off until you turn them on)
+- Report a bug: when the staff answer your report (Fixed, Need more info, Can't reproduce), GD Quiet tells you
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

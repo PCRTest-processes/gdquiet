@@ -140,6 +140,8 @@ h1{font-size:16.5px;font-weight:600;margin:0;letter-spacing:-.01em}
 .banner.level{background:#2a2419;border:1px solid #574828;color:var(--ink);flex-wrap:wrap}
 .banner-actions{display:flex;align-items:center;gap:6px;flex:none}
 .banner.problem{background:#2c1d1c;border:1px solid #5c3230;color:var(--ink)}
+.banner.staff{background:#1f2236;border:1px solid #3d4580;color:var(--ink)}
+.banner.staff .pb-title::before{background:#7b86ff;box-shadow:0 0 0 3px rgba(123,134,255,.2)}
 .pb-body{flex:1;min-width:220px;display:flex;flex-direction:column;gap:4px}
 .pb-title{display:flex;align-items:center;gap:7px;font-weight:600}
 .pb-title::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--red);flex:none}
@@ -1554,6 +1556,7 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 :root[data-theme="light"] .banner.update{background:#e6f3f6;border-color:#a9d3dc}
 :root[data-theme="light"] .banner.level{background:#fbf3e2;border-color:#e6cf9c}
 :root[data-theme="light"] .banner.problem{background:#fbeceb;border-color:#e8b9b6}
+:root[data-theme="light"] .banner.staff{background:#eceefc;border-color:#b9bff0}
 :root[data-theme="light"] .plot{background:repeating-linear-gradient(to bottom,#e2e5ea 0 1px,transparent 1px 43px),repeating-linear-gradient(to right,#e8ebef 0 1px,transparent 1px 72px),var(--sunken)}
 :root[data-theme="light"] .tile.t-chrome{background:#e3ebf8;color:#2f5fb3}
 :root[data-theme="light"] .tile.t-obs{background:#e4e5e8;color:#2a2b30}
@@ -1754,6 +1757,13 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .sf-foot>.sub-desc{flex:1 1 260px;min-width:0}
 .sf-foot .row-btns{flex:none;margin-top:0}
 .autostart-note{color:var(--amber)}
+.acct-discord{margin-top:10px}
+.acct-dc-in{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+.acct-dc-in::before{content:"✓";display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:rgba(88,101,242,.18);color:#8b95ff;font-size:10px;font-weight:700}
+.acct-dc-in[hidden],#acct-dc-join[hidden]{display:none}
+.ad-test{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.ad-test-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ad-test-row .inp{flex:1;min-width:160px;height:26px}
 .autostart-note[hidden]{display:none}
 
 /* Settings > Setup profiles, and the Overview's quick switch. */

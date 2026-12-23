@@ -152,7 +152,18 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
 - The website (plugtopower.com/gdquiet, its own repo) lists the add-ons live from
   `GET /v1/addons`. GitHub marks add-on releases as pre-releases: the bot and `/v1/addons`
   count them anyway (GD Quiet's own pre-releases aren't announced).
-- Changing the bot: test with `tests/worker_bot.mjs` and `tests/worker_applications.mjs` (a fake Discord), deploy with
+- The app and the server together: someone with Staff (or Developer) in the server is staff
+  in the app (`cloudflare/src/staff.js`: the app's Supabase sign-in token -> Discord account ->
+  its roles; confidence votes 1 each, a "You're staff" banner). `cloudflare/src/community.js`
+  and `app/app_community.py`: Beta Testers' "works on my PC" (#beta-feedback; enough of them
+  tick an add-on's Tested step), #announcements as news in Recent notifications, levels beaten
+  shared in #completions (opt-in), bug reports in the staff #bug-inbox with Fixed / Need more
+  info / Can't reproduce (the player sees the answer in the app, and by DM if signed in), and
+  `/mystats`, `/level`, `/leaderboard` from synced levels. The bot reads Supabase only through
+  two functions that need `BOT_DATA_SECRET` (`cloudflare/supabase_bot.sql`; Cloudflare secret,
+  its hash in Supabase). The leaderboard is opt-in (account metadata `gdquiet_leaderboard`).
+- Changing the bot: test with `tests/worker_bot.mjs`, `worker_applications.mjs`, `worker_staff.mjs` and
+  `worker_community.mjs` (a fake Discord), deploy with
   `npx wrangler deploy` from `cloudflare/`. New tables go in `schema.sql`; a new column
   on an existing table also needs an `ALTER TABLE` on the live database.
 - Never post test messages in the real server.

@@ -108,7 +108,19 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const { window } = dom;
 await new Promise((resolve) => window.addEventListener("load", resolve));
 window.dispatchEvent(new window.Event("pywebviewready"));
-await wait(addonFake ? 2500 : 800);   // (an add-on's scripts load one after the other)
+await wait(800);
+if (addonFake) {
+  // An add-on's scripts load one after the other: wait until the tabs stop coming (20 s at most),
+  // not a fixed time, which ran out once there were 20 add-ons.
+  const tabs = () => window.document.querySelectorAll("nav button[data-page]").length;
+  let last = -1, still = 0;
+  for (let i = 0; i < 100 && still < 5; i++) {
+    const now = tabs();
+    still = now === last ? still + 1 : 0;
+    last = now;
+    await wait(200);
+  }
+}
 
 // Every tab (and sub-tab), with every state.
 const pages = [...window.document.querySelectorAll("nav button[data-page]")].map((b) => b.dataset.page);

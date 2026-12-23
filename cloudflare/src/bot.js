@@ -25,6 +25,7 @@
 
 import { COMPONENTS, STATUS_PAGE, readFlags, loadReleaseCache, whatsNew, newestFirst } from "./index.js";
 import { onButton, onForm } from "./applications.js";
+import { onBugButton, onBugForm, onStatsCommand } from "./community.js";
 
 const API = "https://discord.com/api/v10";
 const MANAGE_GUILD = 0x20n;
@@ -86,6 +87,9 @@ export async function interactions(request, env, ctx) {
     return reply({ type: 4, data: { content: "That isn't set up yet.", flags: EPHEMERAL } });
   }
   try {
+    const cid = String((it.data && it.data.custom_id) || "");
+    if (it.type === 3 && cid.startsWith("bug:")) return await onBugButton(it, env);
+    if (it.type === 5 && cid.startsWith("bugform:")) return await onBugForm(it, env, ctx);
     if (it.type === 3) return await onButton(it, env, ctx);
     if (it.type === 5) return await onForm(it, env);
   } catch (err) {
@@ -99,6 +103,7 @@ export async function interactions(request, env, ctx) {
     if (name === "latest") return reply({ type: 4, data: { embeds: [await latestEmbed(env)] } });
     if (name === "addons") return reply({ type: 4, data: { embeds: [await addonsEmbed(env)] } });
     if (name === "setup") return reply({ type: 4, data: { content: await setup(it, env, ctx), flags: EPHEMERAL } });
+    if (name === "mystats" || name === "level" || name === "leaderboard") return await onStatsCommand(it, env);
   } catch (err) {
     console.error("bot command failed:", name, err && err.stack || String(err));
     return reply({ type: 4, data: { content: "Something went wrong there. Try again in a minute.", flags: EPHEMERAL } });

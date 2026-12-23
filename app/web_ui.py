@@ -163,6 +163,7 @@ from app_lists import ListsMixin
 from app_platformer import PLATFORMER_MODES, PlatformerMixin, clock_text
 from app_features import FeaturesMixin
 from app_addons import AddonsMixin
+from app_community import CommunityMixin, DISCORD_INVITE
 from app_console import ConsoleMixin
 import addons
 import languages
@@ -225,7 +226,7 @@ class GDQuietWebApp(
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
     DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
     LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
-    MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin, ConsoleMixin,
+    MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin, ConsoleMixin, CommunityMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -507,6 +508,8 @@ class GDQuietWebApp(
         threading.Thread(target=self._snapshot_loop, daemon=True, name="GDQuiet-Snapshots").start()
         # Discord Rich Presence (only does anything while it's on).
         threading.Thread(target=self._presence_loop, daemon=True, name="GDQuiet-Presence").start()
+        # News from the GD Quiet Discord and answers to bug reports (app_community.py).
+        threading.Thread(target=self._community_loop, daemon=True, name="GDQuiet-Community").start()
         if self.cfg.get("remote_enabled", False):
             threading.Thread(target=self._start_remote, daemon=True).start()   # (Settings > Phone remote)
         if self._stats_source() == "save_file":
@@ -1007,6 +1010,9 @@ class GDQuietWebApp(
             "level_sync": self.level_sync.to_state(),
             "levels": levels,
             "levels_sig": lsig,
+            "staff_banner": self._staff_banner(),
+            "discord_member": self._discord_member(),   # (in the GD Quiet Discord; None: not known)
+            "discord_invite": DISCORD_INVITE,
             "autostart_note": self._autostart_note,
             "demon_lists": self._lists_state(cfg_copy),
             "platformer": self._platformer_state(cfg_copy),
@@ -1317,6 +1323,8 @@ class GDQuietWebApp(
             self._apply_window_preferences()
         elif key == "start_with_windows":
             self._apply_start_with_windows(bool(value))
+        elif key == "leaderboard_public":
+            self._apply_leaderboard_setting(bool(value))
         elif key == "mute_until_percent" and value:
             with self.cfg_lock:
                 threshold = float(self.cfg.get("mute_at_percent", 50.0))
@@ -1589,7 +1597,7 @@ class GDQuietWebApp(
 
     # Links the page may open in the browser (Pulsoid's pages, the online copy).
     OPEN_URL_PREFIXES = ("https://pulsoid.net/", f"{online_api.API_BASE}/heart/", "https://discord.com/developers/applications",
-                         "https://plugtopower.com/gdquiet/help")
+                         "https://plugtopower.com/gdquiet/help", "https://discord.gg/")
 
     def copy_obs_url(self) -> dict[str, Any]:
         if set_clipboard_text(self.obs_overlay_server.url):

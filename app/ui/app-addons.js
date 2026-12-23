@@ -308,6 +308,13 @@ function adBind() {
     b.disabled = true;
     try { adRender(await api().addon_confidence(adInfoOpen.id, b.dataset.adVote === "yes")); } catch (_) {}
   });
+  $("ad-info-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-ad-test]");
+    if (!b || !adInfoOpen) return;
+    const note = $("ad-info-body").querySelector("[data-ad-test-note]");
+    b.disabled = true;
+    try { adRender(await api().addon_test(adInfoOpen.id, b.dataset.adTest === "yes", note ? note.value : "")); } catch (_) {}
+  });
   // Beta add-ons: turned on only after agreeing to the warning; off straight away.
   const betaModal = (open) => {
     $("ad-beta-modal").hidden = !open;
@@ -363,7 +370,8 @@ function adWhy(a, anchor) {
 }
 
 // The steps a beta add-on goes through before its Beta tag comes off, and the one it's on.
-function adSteps(a, owner) {
+// `who`: { owner, staff } from the store (the owner counts as 3; staff in the GD Quiet Discord, 1 each).
+function adSteps(a, who) {
   const box = adEl("div", "ad-steps");
   const list = adEl("ol", "ad-step-list");
   (a.steps || []).forEach((st, i) => {
@@ -374,22 +382,51 @@ function adSteps(a, owner) {
       const c = a.confidence || { total: 0, needed: 3 };
       t.append(adEl("small", "", ` · ${Math.min(c.total, c.needed)} of ${c.needed} staff`));
     }
+    if (st.id === "tested" && a.tests && !st.done) {
+      t.append(adEl("small", "", ` · ${Math.min(a.tests.works, a.tests.needed)} of ${a.tests.needed} Beta Testers say it works`));
+    }
     if (i === a.step) t.append(adEl("small", "ad-step-now", " · it's on this step"));
     li.append(t);
     list.append(li);
   });
   box.append(list);
   if (a.beta) {
-    const c = a.confidence || { total: 0, needed: 3, owner: false };
+    const c = a.confidence || { total: 0, needed: 3, owner: false, mine: false };
     const staff = adEl("div", "ad-staff");
     staff.append(adEl("b", "", "Staff confidence"),
       adEl("span", "sub-desc", `${c.needed} staff have to say they're confident in it before its Beta tag can come off. ` +
-        `So far: ${Math.min(c.total, c.needed)} of ${c.needed}. The owner counts as 3.`));
-    if (owner) {
-      const b = adEl("button", "btn sm " + (c.owner ? "ghost" : "primary"), c.owner ? "Take back my confidence" : "I'm confident in it (counts as 3 staff)");
+        `So far: ${Math.min(c.total, c.needed)} of ${c.needed}. The owner counts as 3, and each staff member in the GD Quiet Discord as 1.`));
+    const owner = Boolean(who && who.owner);
+    if (owner || (who && who.staff)) {
+      const given = owner ? c.owner : c.mine;
+      const label = given ? "Take back my confidence" : owner ? "I'm confident in it (counts as 3 staff)" : "I'm confident in it (counts as 1 staff)";
+      const b = adEl("button", "btn sm " + (given ? "ghost" : "primary"), label);
       b.type = "button";
-      b.dataset.adVote = c.owner ? "no" : "yes";
+      b.dataset.adVote = given ? "no" : "yes";
       staff.append(b);
+      if (!owner) staff.append(adEl("span", "sub-desc", "You're staff in the GD Quiet Discord."));
+    }
+    // Beta Testers (and staff) in the GD Quiet Discord: does it work on this PC? (Installed ones.)
+    if ((who && (who.beta_tester || who.staff)) && a.installed) {
+      const tst = adEl("div", "ad-test");
+      const mine = a.tests ? a.tests.mine : null;
+      tst.append(adEl("b", "", "Test it on your PC"),
+        adEl("span", "sub-desc", mine === null || mine === undefined
+          ? "Does it work for you? Your answer goes to #beta-feedback in the GD Quiet Discord, with your Windows and GD Quiet versions."
+          : mine ? "You said it works on your PC. You can change your answer." : "You said it doesn't work on your PC. You can change your answer."));
+      const row = adEl("div", "ad-test-row");
+      const note = adEl("input", "inp");
+      note.placeholder = "What happened? (optional)";
+      note.maxLength = 500;
+      note.dataset.adTestNote = "1";
+      const yes = adEl("button", "btn sm " + (mine === true ? "primary" : "ghost"), "Works on my PC");
+      const no = adEl("button", "btn sm " + (mine === false ? "primary" : "ghost"), "Doesn't work");
+      yes.type = no.type = "button";
+      yes.dataset.adTest = "yes";
+      no.dataset.adTest = "no";
+      row.append(note, yes, no);
+      tst.append(row);
+      box.append(tst);
     }
     box.append(staff);
   }
@@ -416,7 +453,7 @@ function adInfo(id, mode, refresh) {
   notes.replaceChildren(...(a.notes || []).map((n) => adEl("li", "", n)));
   const notesSec = a.notes && a.notes.length ? section("What's new", notes) : null;
   const betaSec = a.beta ? section("Why it's beta", adEl("p", "", a.beta_reason || "It's still being tried.")) : null;
-  const stepsSec = a.beta ? section("How far it is", adSteps(a, adData.owner)) : null;
+  const stepsSec = a.beta ? section("How far it is", adSteps(a, { owner: adData.owner, staff: adData.staff, beta_tester: adData.beta_tester })) : null;
   if (mode === "steps") parts.push(stepsSec, betaSec, about, needsSec, notesSec);
   else parts.push(about, betaSec, needsSec, stepsSec, notesSec);
   body.replaceChildren(...parts.filter(Boolean));

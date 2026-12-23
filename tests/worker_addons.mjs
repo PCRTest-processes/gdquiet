@@ -26,7 +26,7 @@ const post = (body, key = env.ADMIN_KEY) => call("/v1/admin/addons/confidence", 
   method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 let r = await call("/v1/addons/confidence");
-assert.deepEqual(await r.json(), { needed: 3, addons: {} });
+assert.deepEqual(await r.json(), { needed: 3, addons: {}, tests: {} });
 
 // Only with the admin key.
 r = await post({ addon: "lights", confident: true }, "wrong");

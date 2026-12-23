@@ -116,6 +116,20 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-4000:])
         self.assertEqual(out.stdout.strip(), "ok")
 
+    def test_app_and_discord_together(self) -> None:
+        # Beta testing, news, shared completions, the bug inbox and /mystats (community.js).
+        out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_community.mjs")],
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-4000:])
+        self.assertEqual(out.stdout.strip(), "ok")
+
+    def test_staff_from_the_discord(self) -> None:
+        # Staff in the app = the Staff (or Developer) role in the GD Quiet Discord (staff.js).
+        out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_staff.mjs")],
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-4000:])
+        self.assertEqual(out.stdout.strip(), "ok")
+
     def test_discord_applications(self) -> None:
         # Staff and Beta Tester applications: who can apply, the form, who decides (applications.js).
         out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_applications.mjs")],

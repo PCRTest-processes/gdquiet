@@ -136,6 +136,14 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "notify_best": True,
     "notify_goal": True,
     "notify_problem": True,
+    "notify_news": True,      # posts in the GD Quiet Discord's #announcements (app_community.py)
+    "notify_bug": True,       # the staff answered a bug report you sent
+    "news_seen": "",          # the newest #announcements post already seen (its id)
+    # Settings > Discord & levels: post levels beaten in the GD Quiet Discord's #completions, and
+    # show up on its /leaderboard (both off until turned on; app_community.py).
+    "share_completions": False,
+    "leaderboard_public": False,
+    "addons_beta_auto_for": "",   # the account Beta Tester (GD Quiet Discord) turned beta add-ons on for, once
     # Settings > Look: "dark", "light" or "system" (follow Windows), and the text size in %.
     "theme": "dark",
     "text_size": "100",
@@ -245,6 +253,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "close_to_tray": False,
     # Start GD Quiet (minimized) when you sign in to Windows.
     "start_with_windows": False,
+    # The "You're staff" banner (Staff role in the GD Quiet Discord): the account it was hidden for ("Got it").
+    "staff_banner_hidden": "",
     # Don't mute on runs that start part-way into a level (practice checkpoints,
     # start positions); only runs from the beginning mute.
     "mute_only_full_runs": True,

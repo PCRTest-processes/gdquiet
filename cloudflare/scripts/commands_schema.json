@@ -3,38 +3,152 @@
     "name": "status",
     "description": "What's working in GD Quiet right now, and any open incidents",
     "type": 1,
-    "integration_types": [0],
-    "contexts": [0, 1]
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0,
+      1
+    ]
   },
   {
     "name": "latest",
     "description": "The newest GD Quiet: its version and what's new",
     "type": 1,
-    "integration_types": [0],
-    "contexts": [0, 1]
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0,
+      1
+    ]
   },
   {
     "name": "addons",
     "description": "GD Quiet's add-ons and their newest versions",
     "type": 1,
-    "integration_types": [0],
-    "contexts": [0, 1]
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0,
+      1
+    ]
   },
   {
     "name": "setup",
     "description": "Pick where GD Quiet posts its status and new versions, and who it pings",
     "type": 1,
-    "integration_types": [0],
-    "contexts": [0],
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0
+    ],
     "default_member_permissions": "32",
     "options": [
-      { "name": "status_channel", "description": "Status: a message kept up to date, and each incident", "type": 7, "channel_types": [0, 5], "required": false },
-      { "name": "releases_channel", "description": "Each new GD Quiet version (and add-ons, without an add-ons channel)", "type": 7, "channel_types": [0, 5], "required": false },
-      { "name": "addons_channel", "description": "Each new add-on version, in a channel of its own", "type": 7, "channel_types": [0, 5], "required": false },
-      { "name": "applications_channel", "description": "Where Staff and Beta Tester applications go (only staff should see it)", "type": 7, "channel_types": [0], "required": false },
-      { "name": "releases_role", "description": "A role to ping for each new GD Quiet version", "type": 8, "required": false },
-      { "name": "status_role", "description": "A role to ping when there's a new problem or outage", "type": 8, "required": false },
-      { "name": "addons_role", "description": "A role to ping for each new add-on version", "type": 8, "required": false }
+      {
+        "name": "status_channel",
+        "description": "Status: a message kept up to date, and each incident",
+        "type": 7,
+        "channel_types": [
+          0,
+          5
+        ],
+        "required": false
+      },
+      {
+        "name": "releases_channel",
+        "description": "Each new GD Quiet version (and add-ons, without an add-ons channel)",
+        "type": 7,
+        "channel_types": [
+          0,
+          5
+        ],
+        "required": false
+      },
+      {
+        "name": "addons_channel",
+        "description": "Each new add-on version, in a channel of its own",
+        "type": 7,
+        "channel_types": [
+          0,
+          5
+        ],
+        "required": false
+      },
+      {
+        "name": "applications_channel",
+        "description": "Where Staff and Beta Tester applications go (only staff should see it)",
+        "type": 7,
+        "channel_types": [
+          0
+        ],
+        "required": false
+      },
+      {
+        "name": "releases_role",
+        "description": "A role to ping for each new GD Quiet version",
+        "type": 8,
+        "required": false
+      },
+      {
+        "name": "status_role",
+        "description": "A role to ping when there's a new problem or outage",
+        "type": 8,
+        "required": false
+      },
+      {
+        "name": "addons_role",
+        "description": "A role to ping for each new add-on version",
+        "type": 8,
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "mystats",
+    "description": "Your GD Quiet stats: levels and demons beaten, attempts, your hardest",
+    "type": 1,
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0,
+      1
+    ]
+  },
+  {
+    "name": "level",
+    "description": "Your best % and attempts on one of your levels",
+    "type": 1,
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0,
+      1
+    ],
+    "options": [
+      {
+        "name": "name",
+        "description": "The level's name (one you have in GD Quiet)",
+        "type": 3,
+        "required": true,
+        "max_length": 80
+      }
+    ]
+  },
+  {
+    "name": "leaderboard",
+    "description": "Most demons beaten, among players who chose to show up on it",
+    "type": 1,
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0,
+      1
     ]
   }
 ]

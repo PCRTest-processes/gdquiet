@@ -55,7 +55,7 @@ export const FORMS = {
 
 // Role ids by name, per server (looked up with the bot token; kept 10 minutes).
 const roleCache = new Map();
-async function roleIds(env, guild) {
+export async function roleIds(env, guild) {
   const hit = roleCache.get(guild);
   if (hit && Date.now() - hit.at < 600_000) return hit.ids;
   const roles = (await discord(env, "GET", `/guilds/${guild}/roles`)) || [];

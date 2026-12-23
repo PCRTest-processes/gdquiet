@@ -196,6 +196,12 @@ class WebApi:
     def dismiss_update_banner(self) -> dict[str, Any]:
         return self._app.dismiss_update_banner()
 
+    def addon_test(self, addon_id: str, works: bool, note: str = "") -> dict[str, Any]:
+        return self._app.addon_test(addon_id, works, note)
+
+    def dismiss_staff_banner(self) -> dict[str, Any]:
+        return self._app.dismiss_staff_banner()
+
     def dismiss_downgrade_banner(self) -> dict[str, Any]:
         return self._app.dismiss_downgrade_banner()
 
