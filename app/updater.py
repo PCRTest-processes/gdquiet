@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.5.4"
+APP_VERSION = "8.5.5"
 PATCH_NOTES = """
 - The GD Quiet Discord, in the app: the Discord account card says if you're in the server (or has a button to join it), and news from the server's announcements shows up in your notifications
 - Staff in the GD Quiet Discord are staff in GD Quiet too: a "You're staff" banner, and they can give their confidence on beta add-ons
