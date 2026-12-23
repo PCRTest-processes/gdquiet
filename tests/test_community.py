@@ -174,6 +174,19 @@ class CommunityTests(unittest.TestCase):
             self.app._sync_leaderboard()
         self.assertEqual(save.call_count, 1)
 
+    def test_right_after_windows_starts_too(self) -> None:
+        # time.monotonic() counts from the PC's boot: with Start with Windows, GD Quiet opens a
+        # minute in. "Never tried" must not look like "tried a moment ago".
+        with patch.object(app_community.time, "monotonic", return_value=60.0), \
+                patch.object(online_api, "allowed", return_value=True), \
+                patch.object(self.app.auth, "user_id", return_value="uuid-1"), \
+                patch.object(self.app.auth, "account_data", return_value=None), \
+                patch.object(self.app.auth, "save_account_data", return_value=True) as save:
+            self.app.cfg["leaderboard_public"] = True
+            self.app._sync_leaderboard()
+            save.assert_called_once()
+            self.assertGreaterEqual(60.0 - self.app._community_last, app_community.COMMUNITY_CHECK_S, "the first news check isn't held back")
+
     def test_a_failed_role_check_waits_before_asking_again(self) -> None:
         import urllib.error
 

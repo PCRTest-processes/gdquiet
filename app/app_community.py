@@ -54,7 +54,9 @@ def windows_version() -> str:
 
 
 class CommunityMixin(AppPart):
-    _community_last = 0.0
+    # (Never yet: not 0.0, which is the PC's boot to time.monotonic(): right after Windows starts,
+    # "since then" was too short and the first checks were skipped.)
+    _community_last = float("-inf")
     _bug_reports_lock = threading.Lock()
 
     # ---- the loop: news and bug answers ----
@@ -203,7 +205,7 @@ class CommunityMixin(AppPart):
             return
         threading.Thread(target=self._sync_leaderboard, kwargs={"tell": True}, daemon=True, name="GDQuiet-Leaderboard").start()
 
-    _leaderboard_failed_at = 0.0
+    _leaderboard_failed_at = float("-inf")   # (never: see _community_last)
 
     def _sync_leaderboard(self, tell: bool = False) -> None:
         """The account says what the setting says (after signing in, switching accounts, or a

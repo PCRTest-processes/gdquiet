@@ -124,7 +124,7 @@ class AddonsMixin(AppPart):
     _addon_confidence_at = 0.0
     _addon_confidence_busy = False
     _addon_staff: tuple[str, dict[str, Any]] | None = None   # (the signed-in account, its roles in the GD Quiet Discord)
-    _addon_staff_at = 0.0
+    _addon_staff_at = float("-inf")   # (never: 0.0 is the PC's boot to time.monotonic())
     _addon_staff_busy = False
     _addon_busy = ""
     _addon_message = ""
