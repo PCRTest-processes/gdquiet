@@ -64,6 +64,9 @@ against the app's public key in `wrangler.toml`), so there's nothing else to kee
 - Secrets: `DISCORD_BOT_TOKEN` (posting; nothing is posted without it), `STATUS_HOOK_SECRET`, and
   `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`. Tables: `bot_guilds`, `bot_incidents`,
   `bot_announced` (in `schema.sql`).
+- Applications (`src/applications.js`): buttons on a permanent message open a form (Staff,
+  or Beta Tester for members with Beta Interested); answers go to the applications channel
+  with Approve and Deny (staff ones only an Administrator decides). Table `bot_applications`.
 - Commands are registered from `scripts/commands_schema.json` by
   `.github/workflows/register_commands.yml` when they change (or
   `node cloudflare/scripts/register_commands.mjs`), with the bot token or the client secret.

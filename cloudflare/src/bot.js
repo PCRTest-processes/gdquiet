@@ -24,6 +24,7 @@
 // New releases come from the release workflow's push (index.js calls announceReleases).
 
 import { COMPONENTS, STATUS_PAGE, readFlags, loadReleaseCache, whatsNew, newestFirst } from "./index.js";
+import { onButton, onForm } from "./applications.js";
 
 const API = "https://discord.com/api/v10";
 const MANAGE_GUILD = 0x20n;
@@ -80,6 +81,17 @@ export async function interactions(request, env, ctx) {
   let it;
   try { it = JSON.parse(body); } catch (_) { return new Response("bad json", { status: 400 }); }
   if (it.type === 1) return reply({ type: 1 });   // Discord checking the address
+  // Buttons and forms: the applications (src/applications.js).
+  if ((it.type === 3 || it.type === 5) && !env.DISCORD_BOT_TOKEN) {
+    return reply({ type: 4, data: { content: "That isn't set up yet.", flags: EPHEMERAL } });
+  }
+  try {
+    if (it.type === 3) return await onButton(it, env, ctx);
+    if (it.type === 5) return await onForm(it, env);
+  } catch (err) {
+    console.error("bot button or form failed:", err && err.stack || String(err));
+    return reply({ type: 4, data: { content: "Something went wrong there. Try again in a minute.", flags: EPHEMERAL } });
+  }
   if (it.type !== 2) return reply({ type: 4, data: { content: "That isn't something I know.", flags: EPHEMERAL } });
   const name = it.data && it.data.name;
   try {
@@ -116,23 +128,25 @@ async function setup(it, env, ctx) {
   const status = id(option(it, "status_channel"));
   const releases = id(option(it, "releases_channel"));
   const addons = id(option(it, "addons_channel"));
+  const apps = id(option(it, "applications_channel"));
   // (ping_role: the one role the first /setup had, for new versions.)
   const picked = Object.fromEntries(PING_ROLES.map(([col, opt]) => [col, id(option(it, opt)) || (col === "ping_role" ? id(option(it, "ping_role")) : "")]));
   const old = await env.DB.prepare("SELECT * FROM bot_guilds WHERE guild_id = ?").bind(guild).first();
-  if (!status && !releases && !addons && !Object.values(picked).some(Boolean) && !old) return "Pick a status channel, a releases channel, or both.";
+  if (!status && !releases && !addons && !apps && !Object.values(picked).some(Boolean) && !old) return "Pick a status channel, a releases channel, or both.";
   const statusChannel = status || (old && old.status_channel) || null;
   const releasesChannel = releases || (old && old.releases_channel) || null;
   const addonsChannel = addons || (old && old.addons_channel) || null;   // (none: add-ons go in the releases channel)
+  const appsChannel = apps || (old && old.applications_channel) || null;   // where Staff and Beta Tester applications go
   const roles = Object.fromEntries(PING_ROLES.map(([col]) => [col, picked[col] || (old && old[col]) || null]));
   const moved = old && old.status_channel !== statusChannel;
   await env.DB.prepare(
-    `INSERT INTO bot_guilds (guild_id, status_channel, releases_channel, addons_channel, ping_role, status_role, addon_role, live_message, live_hash, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO bot_guilds (guild_id, status_channel, releases_channel, addons_channel, applications_channel, ping_role, status_role, addon_role, live_message, live_hash, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(guild_id) DO UPDATE SET status_channel = excluded.status_channel, releases_channel = excluded.releases_channel,
-       addons_channel = excluded.addons_channel,
+       addons_channel = excluded.addons_channel, applications_channel = excluded.applications_channel,
        ping_role = excluded.ping_role, status_role = excluded.status_role, addon_role = excluded.addon_role,
        live_message = excluded.live_message, live_hash = excluded.live_hash, updated_at = excluded.updated_at`
-  ).bind(guild, statusChannel, releasesChannel, addonsChannel, roles.ping_role, roles.status_role, roles.addon_role,
+  ).bind(guild, statusChannel, releasesChannel, addonsChannel, appsChannel, roles.ping_role, roles.status_role, roles.addon_role,
          moved || !old ? null : old.live_message, moved || !old ? null : old.live_hash, now()).run();
   await seedAnnounced(env);   // releases from before /setup aren't announced; the next one is
   if (env.DISCORD_BOT_TOKEN) ctx.waitUntil(syncStatus(env).catch((e) => console.error("status sync:", String(e))));
@@ -140,6 +154,7 @@ async function setup(it, env, ctx) {
   if (statusChannel) lines.push(`Status: <#${statusChannel}> (a status message that stays up to date, and each incident)`);
   if (releasesChannel) lines.push(`Releases: <#${releasesChannel}> (each new GD Quiet${addonsChannel ? "" : " and add-on"} version)`);
   if (addonsChannel) lines.push(`Add-ons: <#${addonsChannel}> (each new add-on version)`);
+  if (appsChannel) lines.push(`Applications: <#${appsChannel}> (Staff and Beta Tester applications, for the staff)`);
   for (const [col, , what] of PING_ROLES) {
     if (roles[col]) lines.push(`Pinged for ${what}: <@&${roles[col]}>`);
   }
@@ -358,7 +373,7 @@ async function addonsEmbed(env) {
 
 // ---------------------------------------------------------------- posting (bot token)
 
-async function discord(env, method, path, body) {
+export async function discord(env, method, path, body) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const resp = await fetch(API + path, {
       method,
@@ -381,7 +396,7 @@ async function discord(env, method, path, body) {
   throw new Error("Discord kept saying slow down");
 }
 
-const NO_PINGS = { parse: [] };
+export const NO_PINGS = { parse: [] };
 
 async function guilds(env) {
   const { results } = await env.DB.prepare("SELECT * FROM bot_guilds").all();

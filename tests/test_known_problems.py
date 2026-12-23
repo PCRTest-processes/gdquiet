@@ -116,6 +116,13 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-4000:])
         self.assertEqual(out.stdout.strip(), "ok")
 
+    def test_discord_applications(self) -> None:
+        # Staff and Beta Tester applications: who can apply, the form, who decides (applications.js).
+        out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_applications.mjs")],
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-4000:])
+        self.assertEqual(out.stdout.strip(), "ok")
+
     def test_discord_bot(self) -> None:
         # Slash commands (signed requests only), /setup, the status message and incidents,
         # and each new release posted once (cloudflare/src/bot.js).
