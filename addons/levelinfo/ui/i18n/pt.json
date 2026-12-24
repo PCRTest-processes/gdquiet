@@ -3,5 +3,6 @@
  "Each level's creator, song, length and objects, looked up by its ID on Geometry Dash's server (only the ID is sent), once per level.": "O criador, a música, a duração e os objetos de cada fase, buscados pelo ID no servidor do Geometry Dash (só o ID é enviado), uma vez por fase.",
  "Level details": "Detalhes da fase",
  "Level details on the Levels tab": "Detalhes da fase na aba Fases",
- "More about each level on the Levels tab": "Mais sobre cada nível na aba Níveis"
+ "More about each level on the Levels tab": "Mais sobre cada nível na aba Níveis",
+ "Song {0}": "Música {0}"
 }

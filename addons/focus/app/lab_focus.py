@@ -81,12 +81,14 @@ class Focus:
         self.app = app
         self.worker = worker
         self.playing = False
+        self.testing = False       # "Listen" is playing it for a moment
         self.want = False          # should it be playing (decided here, done by the worker)
 
     def _settings(self) -> tuple[bool, str, int]:
         c = cfg(self.app, "lab_focus_on", "lab_focus_sound", "lab_focus_volume")
+        volume = c["lab_focus_volume"]
         kind = c["lab_focus_sound"] if c["lab_focus_sound"] in SOUNDS else "brown"
-        return bool(c["lab_focus_on"]), kind, max(0, min(100, int(c["lab_focus_volume"] or 35)))
+        return bool(c["lab_focus_on"]), kind, max(0, min(100, int(35 if volume is None else volume)))
 
     def state(self) -> dict[str, Any]:
         return {"playing": self.playing}
@@ -103,21 +105,25 @@ class Focus:
 
     def _apply(self) -> None:
         _on, kind, volume = self._settings()
-        if self.want and not self.playing:
+        wanted = self.want or self.testing
+        if wanted and not self.playing:
             self._start(kind, volume)
-        elif not self.want and self.playing:
+        elif not wanted and self.playing:
             self._stop()
 
-    def focus_test(self) -> dict[str, Any]:
-        _on, kind, volume = self._settings()
+    def tick(self) -> None:
+        if self.want and not self._settings()[0]:   # (switched off while it plays)
+            self.on_mute(False)
 
+    def focus_test(self) -> dict[str, Any]:
         def listen() -> None:
-            was, self.want = self.want, True
-            self._start(kind, volume)
-            time.sleep(3.0)
-            self.want = was
-            if not was:
-                self._stop()
+            self.testing = True
+            try:
+                self._apply()
+                time.sleep(3.0)
+            finally:
+                self.testing = False
+            self._apply()   # (playing on only if it's wanted now: an unmute can have come meanwhile)
 
         self.worker.put(listen)
         return {"ok": True}
@@ -133,7 +139,7 @@ class Focus:
         _mci(f"play {ALIAS} repeat")
         steps = 12
         for i in range(1, steps + 1):   # fade in (cut short when it's no longer wanted)
-            if not self.want and i > 1:
+            if not (self.want or self.testing) and i > 1:
                 break
             _mci(f"setaudio {ALIAS} volume to {int(volume * 10 * i / steps)}")
             time.sleep(FADE_S / steps)
@@ -151,7 +157,7 @@ class Focus:
         self.playing = False
 
     def close(self) -> None:
-        self.want = False
+        self.want = self.testing = False
         if self.playing:
             _mci(f"close {ALIAS}")
             self.playing = False

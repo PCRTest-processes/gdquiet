@@ -93,6 +93,14 @@ class NextLevel:
         self.message = ""
         return self.state()
 
+    def on_event(self, event: str, params: dict[str, Any]) -> None:
+        if event == "level_moved":   # (the level got its ID: still hidden if it was)
+            with self._lock:
+                at = self.hidden.pop(str(params.get("from")), None)
+                if at is not None:
+                    self.hidden[str(params.get("to"))] = at
+                    save_json(self.path, self.hidden)
+
     def next_show_all(self) -> dict[str, Any]:
         with self._lock:
             self.hidden.clear()

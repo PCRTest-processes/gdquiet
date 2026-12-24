@@ -180,6 +180,17 @@ class Headphones:
         except Exception:
             log().exception("Headphones: couldn't switch the noise mode")
 
+    def tick(self) -> None:
+        """Every few seconds, whatever tab is open: a pair that dropped is connected again, and
+        a message they never answered doesn't hold up the next one."""
+        self.headphones.tick()
+
+    def close(self) -> None:
+        """GD Quiet is closing: back to the mode from before it muted."""
+        if self._switched:
+            self.on_mute(False)
+            time.sleep(0.4)   # (the message has to get out before the connection goes)
+
     # ---- for rules ----
 
     def rule_action(self, kind: str, action: dict[str, Any], _values: dict[str, Any]) -> str | None:

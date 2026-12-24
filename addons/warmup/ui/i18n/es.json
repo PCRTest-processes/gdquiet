@@ -11,5 +11,11 @@
  "Times": "Veces",
  "To %": "Hasta %",
  "Warm-up": "Calentamiento",
- "Warm-up <0>Beta</0>": "Calentamiento <0>Beta</0>"
+ "Warm-up <0>Beta</0>": "Calentamiento <0>Beta</0>",
+ "A warm-up can have up to {0} parts.": "Un calentamiento puede tener hasta {0} partes.",
+ "No warm-up for this level yet. Add a part below.": "Este nivel todavía no tiene calentamiento. Añade una parte abajo.",
+ "Nothing to suggest: GD Quiet needs more runs on this level, or its hard parts are already here.": "Nada que sugerir: GD Quiet necesita más partidas en este nivel, o sus partes difíciles ya están aquí.",
+ "Use a part from 0 to 100% (at least 1% long), 1 to {0} times.": "Usa una parte de 0 a 100% (de al menos 1%), de 1 a {0} veces.",
+ "Warm-up done: you're ready for real attempts!": "Calentamiento listo: ¡ya puedes empezar los intentos de verdad!",
+ "Warm-up: {0} of {1} done. Next: {2}, {3} more": "Calentamiento: {0} de {1} listas. Siguiente: {2}, {3} más"
 }

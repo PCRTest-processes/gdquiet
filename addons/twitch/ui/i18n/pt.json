@@ -9,5 +9,19 @@
  "Sign in with Twitch": "Entrar com a Twitch",
  "Twitch chat": "Chat da Twitch",
  "Viewers type <0>!level</0>, <1>!best</1> or <2>!attempts</2> and GD Quiet answers, as you. Only your own channel.": "Os espectadores digitam <0>!level</0>, <1>!best</1> ou <2>!attempts</2> e o GD Quiet responde, como você. Só o seu próprio canal.",
- "Answers in your own Twitch chat": "Responde no seu próprio chat da Twitch"
+ "Answers in your own Twitch chat": "Responde no seu próprio chat da Twitch",
+ "Couldn't reach Twitch: {0}": "Não foi possível acessar a Twitch: {0}",
+ "In #{0}'s chat.": "No chat de #{0}.",
+ "In {0}'s chat.": "No chat de {0}.",
+ "Signed in as {0}.{1}": "Conectado como {0}.{1}",
+ "Signed out of Twitch.": "Você saiu da Twitch.",
+ "Signing in to Twitch didn't finish. Try again.": "O login na Twitch não terminou. Tente de novo.",
+ "Signing in to Twitch didn't finish: {0}": "O login na Twitch não terminou: {0}",
+ "Twitch chat isn't set up in this beta yet (GD Quiet's Twitch app ID is missing).": "O chat da Twitch ainda não está configurado nesta beta (falta o ID de app da Twitch do GD Quiet).",
+ "Twitch chat isn't set up in this version yet.": "O chat da Twitch ainda não está configurado nesta versão.",
+ "Twitch chat: {0}": "Chat da Twitch: {0}",
+ "Twitch closed the connection": "A Twitch fechou a conexão",
+ "Twitch isn't answering right now ({0})": "A Twitch não está respondendo agora ({0})",
+ "Twitch said no: {0}": "A Twitch recusou: {0}",
+ "Twitch signed you out: sign in again.": "A Twitch desconectou você: entre de novo."
 }

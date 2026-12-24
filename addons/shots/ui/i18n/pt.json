@@ -6,5 +6,10 @@
  "Only Geometry Dash's window is captured. Nothing is sent anywhere.": "Só a janela do Geometry Dash é capturada. Nada é enviado para lugar nenhum.",
  "Open the folder": "Abrir a pasta",
  "Save a picture of each new best": "Salvar uma foto de cada novo recorde",
- "Saved in <0></0>": "Salvas em <0></0>"
+ "Saved in <0></0>": "Salvas em <0></0>",
+ "Couldn't open the folder: {0}": "Não foi possível abrir a pasta: {0}",
+ "Couldn't save the picture: {0}": "Não foi possível salvar a foto: {0}",
+ "Geometry Dash's window wasn't found.": "A janela do Geometry Dash não foi encontrada.",
+ "Missed the last best: the run was over too quickly to take its picture.": "O último recorde foi perdido: a partida acabou rápido demais para tirar a foto.",
+ "No pictures yet this time GD Quiet is open.": "Ainda não há fotos desde que você abriu o GD Quiet."
 }

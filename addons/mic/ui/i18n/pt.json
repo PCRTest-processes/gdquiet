@@ -5,5 +5,8 @@
  "Microphone": "Microfone",
  "Mute my microphone too": "Silenciar meu microfone também",
  "While GD Quiet mutes, your microphone is muted in Windows (so a call or your stream doesn't hear the hard part), and put back after the run.": "Enquanto o GD Quiet silencia, seu microfone é silenciado no Windows (assim uma chamada ou sua live não ouve a parte difícil), e volta depois da tentativa.",
- "Mute your microphone with your apps": "Silencie seu microfone junto com seus apps"
+ "Mute your microphone with your apps": "Silencie seu microfone junto com seus apps",
+ "Couldn't change the microphone: {0}": "Não foi possível mudar o microfone: {0}",
+ "Found {0} ({1} now).": "{0} encontrado (agora: {1}).",
+ "No microphone GD Quiet can mute: {0}": "Nenhum microfone que o GD Quiet possa silenciar: {0}"
 }

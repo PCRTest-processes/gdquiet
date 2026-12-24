@@ -42,6 +42,14 @@ class Notes:
         return self.state()
 
     def on_event(self, event: str, params: dict[str, Any]) -> None:
+        if event == "level_moved":   # (the level got its ID: its note goes with it)
+            with self._lock:
+                note = self.notes.pop(str(params.get("from")), "")
+                if note:
+                    there = self.notes.get(str(params.get("to")), "")
+                    self.notes[str(params.get("to"))] = f"{note}\n{there}".strip()[:MAX_NOTE]
+                    save_json(self.path, self.notes)
+            return
         if event != "level_starts" or not cfg(self.app, "nts_remind")["nts_remind"]:
             return
         key = str(getattr(self.app, "_active_level_key", "") or "")

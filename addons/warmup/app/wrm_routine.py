@@ -101,6 +101,14 @@ class Warmup:
         return steps
 
     def on_event(self, event: str, params: dict[str, Any]) -> None:
+        if event == "level_moved":   # (the level got its ID: its warm-up goes with it)
+            with self._lock:
+                for kept in (self.steps, self.resets, self._done):
+                    if params.get("from") in kept:
+                        kept.setdefault(str(params.get("to")), kept[params["from"]])
+                        del kept[params["from"]]
+                self._save()
+            return
         if event not in ("level_starts", "died", "level_complete"):
             return
         key = self._current()

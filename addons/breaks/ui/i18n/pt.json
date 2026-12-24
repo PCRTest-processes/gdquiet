@@ -8,5 +8,10 @@
  "Remind me to take breaks": "Me lembrar de fazer pausas",
  "Show one now": "Mostrar um agora",
  "Shown at the end of an attempt, never in the middle of a run.": "Aparece no fim de uma tentativa, nunca no meio de uma partida.",
- "min": "min"
+ "min": "min",
+ "A reminder comes after this attempt.": "O lembrete vem depois desta tentativa.",
+ "Since your last break: {0} min played, {1} attempts.": "Desde sua última pausa: {0} min jogados, {1} tentativas.",
+ "Time for a short break. Maybe {0}.": "Hora de uma pausa curta. Talvez {0}.",
+ "Time for a short break: you've played for {0}. Maybe {1}.": "Hora de uma pausa curta: você já jogou por {0}. Talvez {1}.",
+ "{0} minutes": "{0} minutos"
 }

@@ -9,5 +9,8 @@
  "Say reaching a goal": "Falar ao alcançar uma meta",
  "Spoken callouts": "Avisos falados",
  "Windows' own voice says it once the run is over (never during it).": "A voz do próprio Windows fala quando a tentativa termina (nunca durante).",
- "Windows' voice says how it went": "A voz do Windows diz como foi"
+ "Windows' voice says how it went": "A voz do Windows diz como foi",
+ "New best, {0} percent": "Novo recorde, {0} por cento",
+ "You beat it!": "Você venceu!",
+ "You beat {0}!": "Você venceu {0}!"
 }

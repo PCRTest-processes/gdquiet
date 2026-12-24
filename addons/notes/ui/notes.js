@@ -1,6 +1,20 @@
 // GD Quiet's Level notes add-on (nts_levels.py): your notes for each level.
 
 let ntsData = null;
+let ntsGone = "";   // a level that isn't in your levels any more, picked to edit its note
+
+function ntsPick(key) {   // pick a level, also one that's gone (its note is still here)
+  const sel = $("nts-level");
+  sel.value = key;
+  if (sel.value === key) return;
+  ntsGone = key;
+  const o = document.createElement("option");
+  o.value = key;
+  o.textContent = key;
+  o.dataset.noI18n = "";
+  sel.append(o);
+  sel.value = key;
+}
 
 function ntsRender(d, keepText) {
   if (!d) return;
@@ -12,6 +26,7 @@ function ntsRender(d, keepText) {
     sel.dataset.sig = sig;
     sel.replaceChildren(...(d.levels || []).map((lv) => { const o = document.createElement("option"); o.value = lv.key; o.textContent = lv.name; o.dataset.noI18n = ""; return o; }));
     if ((d.levels || []).some((lv) => lv.key === was)) sel.value = was;
+    else if (ntsGone === was && (d.notes || {})[was]) ntsPick(was);
     keepText = false;
   }
   if (!keepText && document.activeElement !== $("nts-text")) $("nts-text").value = (d.notes || {})[sel.value] || "";
@@ -34,7 +49,7 @@ GDQ_ADDONS.notes = {
     view.addEventListener("click", (e) => {
       const b = e.target.closest("[data-nts-edit]");
       if (!b) return;
-      $("nts-level").value = b.dataset.ntsEdit;
+      ntsPick(b.dataset.ntsEdit);
       $("nts-text").value = ((ntsData && ntsData.notes) || {})[b.dataset.ntsEdit] || "";
       $("nts-text").focus();
     });

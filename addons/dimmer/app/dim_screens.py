@@ -109,6 +109,7 @@ class Dimmer:
         self._lock = threading.Lock()
         self.message = ""
         self._timer: threading.Timer | None = None
+        self._why = ""        # what they're dimmed for: "muted", "level" or "test"
 
     def _settings(self) -> tuple[bool, str, int]:
         c = cfg(self.app, "dim_on", "dim_when", "dim_amount")
@@ -142,9 +143,11 @@ class Dimmer:
         for hwnd in windows:
             u32.DestroyWindow(hwnd)
 
-    def show(self) -> None:
+    def show(self, why: str = "muted") -> None:
         with self._lock:
             if self._session is not None:
+                if why != "test":
+                    self._why = why   # ("Try it" running: it's for real now, so its timer leaves it)
                 return
             _on, _when, amount = self._settings()
             try:
@@ -158,6 +161,7 @@ class Dimmer:
                 self.message = "There's only one monitor: nothing to dim."
                 return
             self._session = session = _Session()
+            self._why = why
             self.dimmed = True
             self.message = ""
             log().info("Dim other screens: %d monitor(s) dimmed", len(rects))
@@ -167,6 +171,7 @@ class Dimmer:
         with self._lock:
             session, self._session = self._session, None
             self.dimmed = False
+            self._why = ""
         if session is not None:
             session.end()
 
@@ -175,33 +180,43 @@ class Dimmer:
     def on_mute(self, muted: bool) -> None:
         on, when, _a = self._settings()
         if on and when == "muted" and muted:
-            self.show()
-        elif not muted and when == "muted":
+            self.show("muted")
+        elif not muted and self._why == "muted":
             self.hide()
 
     def on_event(self, event: str, params: dict[str, Any]) -> None:
         on, when, _a = self._settings()
-        if when != "level":
-            return
-        if event == "level_starts" and on:
-            self.show()
-        elif event in ("level_ends", "game_closes"):
+        if event == "level_starts" and on and when == "level":
+            self.show("level")
+        elif event in ("level_ends", "game_closes") and self._why != "test":
             self.hide()
 
     def tick(self) -> None:
-        on, _w, _a = self._settings()
-        if not on and self.dimmed:
+        on, when, _a = self._settings()
+        if self._why in ("", "test"):
+            return
+        if not on:
             self.hide()
+        elif self._why != when:   # ("When" was changed while they were dimmed)
+            now = self.app.current_want_mute if when == "muted" else self.app._in_level_now()
+            if now:
+                self._why = when
+            else:
+                self.hide()
 
     def dim_test(self) -> dict[str, Any]:
         """The tab's "Try it": the other screens dark for 3 seconds."""
-        self.show()
+        self.show("test")
         if self._timer is not None:
             self._timer.cancel()
-        self._timer = threading.Timer(3.0, self.hide)
+        self._timer = threading.Timer(3.0, self._end_test)
         self._timer.daemon = True
         self._timer.start()
         return self.state()
+
+    def _end_test(self) -> None:
+        if self._why == "test":
+            self.hide()
 
     def state(self) -> dict[str, Any]:
         try:

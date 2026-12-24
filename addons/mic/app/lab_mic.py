@@ -11,9 +11,12 @@ from diagnostics import log
 from addon_kit import Worker, cfg
 
 
-def _microphone() -> Any:
+def _microphone(device_id: str = "") -> Any:
+    """Windows' default microphone, or the one with this ID."""
     from pycaw.pycaw import AudioUtilities
 
+    if device_id:
+        return AudioUtilities.CreateDevice(AudioUtilities.GetDeviceEnumerator().GetDevice(device_id))
     return AudioUtilities.CreateDevice(AudioUtilities.GetMicrophone())
 
 
@@ -24,6 +27,7 @@ class Mic:
         self.app = app
         self.worker = worker
         self.muted_by_us = False
+        self._device = ""         # which microphone GD Quiet muted (that one is unmuted after)
         self.want = False          # what it should be now (decided here, done by the worker)
         self.message = ""
 
@@ -35,6 +39,31 @@ class Mic:
             return
         self.want = want
         self.worker.put(self._apply)
+
+    def tick(self) -> None:
+        """While muted, the default microphone can change (a headset plugged in): the new one is
+        muted and the old one put back. And an unmute that Windows refused is tried again."""
+        if self.want and not cfg(self.app, "lab_mic_on")["lab_mic_on"]:
+            self.on_mute(False)
+        elif self.muted_by_us or self.want:
+            self.worker.put(self._follow)
+
+    def _follow(self) -> None:
+        if self.want and self.muted_by_us and self._device and self._default_id() not in ("", self._device):
+            self._set(False)
+        self._apply()
+
+    @staticmethod
+    def _default_id() -> str:
+        if os.environ.get("GDQUIET_NO_SOUNDS"):
+            return ""
+        from audio_common import com_scope
+
+        try:
+            with com_scope():
+                return str(_microphone().id)
+        except Exception:
+            return ""   # (none right now)
 
     def _apply(self) -> None:
         if self.want and not self.muted_by_us:
@@ -67,15 +96,19 @@ class Mic:
 
         try:
             with com_scope():
-                vol = _microphone().EndpointVolume
+                mic = _microphone("" if mute else self._device)
+                vol = mic.EndpointVolume
                 if mute:
                     if int(vol.GetMute()):
                         return   # (you muted it yourself: left alone, and left muted after)
                     vol.SetMute(1, None)
+                    self._device = str(getattr(mic, "id", "") or "")
                     self.muted_by_us = True
                 else:
                     vol.SetMute(0, None)
                     self.muted_by_us = False
+                    self._device = ""
+                self.message = ""
         except Exception as exc:
             self.message = f"Couldn't change the microphone: {exc}"
             log().info("Microphone: %s", exc)

@@ -263,8 +263,16 @@ class DimTests(NewApp):
         dim = self.parts["dimmer"]
         self.assertEqual(dim_screens.others([(1, (0, 0, 10, 10)), (2, (10, 0, 20, 10))], keep=1), [(10, 0, 20, 10)])
         calls = []
-        with patch.object(dim, "show", side_effect=lambda: calls.append("show")), \
-                patch.object(dim, "hide", side_effect=lambda: calls.append("hide")):
+
+        def show(why="muted"):
+            calls.append("show")
+            dim._why = why
+
+        def hide():
+            calls.append("hide")
+            dim._why = ""
+
+        with patch.object(dim, "show", side_effect=show), patch.object(dim, "hide", side_effect=hide):
             dim.on_mute(True)                                                                # (off)
             self.on(dim_on=True)
             dim.on_mute(True)
@@ -382,6 +390,7 @@ class ShotTests(NewApp):
                 patch.object(self.app, "_rule_values", return_value={"level.name": "Bloodbath"}):
             self.app._addons_event("new_best", {"percent": 54.5})                           # (off)
             self.on(sht_on=True)
+            shots._held = ("run", 54.5, shots._grab())                                       # (held while you played: see watch_step)
             self.app._addons_event("new_best", {"percent": 54.5})
         grab.assert_called_once()
         self.assertEqual(grab.call_args.kwargs["bbox"], (0, 0, 800, 600))

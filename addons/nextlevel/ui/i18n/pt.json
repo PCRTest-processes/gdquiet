@@ -7,5 +7,18 @@
  "Show hidden levels again": "Mostrar de novo os níveis ocultos",
  "Surprise me": "Me surpreenda",
  "What to play next": "O que jogar agora",
- "What to play next <0>Beta</0>": "O que jogar agora <0>Beta</0>"
+ "What to play next <0>Beta</0>": "O que jogar agora <0>Beta</0>",
+ "Copied {0}: paste it in Geometry Dash's search.": "{0} copiado: cole na busca do Geometry Dash.",
+ "Copy ID": "Copiar ID",
+ "Couldn't copy the level's ID.": "Não foi possível copiar o ID do nível.",
+ "Harder than anything you've beaten": "Mais difícil do que tudo que você já venceu",
+ "How about {0}?": "Que tal {0}?",
+ "Last played {0} days ago": "Jogado há {0} dias",
+ "No unbeaten level at 50% or more yet.": "Ainda não há níveis não vencidos com 50% ou mais.",
+ "No unbeaten levels to pick from.": "Não há níveis não vencidos para escolher.",
+ "Not this one": "Este não",
+ "Nothing harder than what you've beaten on your Levels tab.": "Não há nada mais difícil do que você já venceu na sua aba Níveis.",
+ "You've played all your unbeaten levels lately.": "Você jogou todos os seus níveis não vencidos recentemente.",
+ "Your best is {0}%": "Seu recorde é {0}%",
+ "{0} hidden for 30 days.": "{0} fica oculto por 30 dias."
 }

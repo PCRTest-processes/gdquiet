@@ -12,7 +12,7 @@
   "reviewed": true,
   "tested": true
  },
- "version": "1.0.1",
+ "version": "1.0.2",
  "entry": "lab_mic",
  "tab": {
   "page": "mic",
@@ -25,6 +25,8 @@
   "mic.js"
  ],
  "notes": [
-  "Its details on the Add-ons tab (click its name): what it needs"
+  "Changing your default microphone during a mute no longer mixes them up",
+  "If Windows refuses to unmute it, GD Quiet tries again",
+  "More of it is in Spanish and Portuguese"
  ]
 }

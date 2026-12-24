@@ -22,6 +22,7 @@ OFFICIAL_SONGS = ("Stereo Madness", "Back On Track", "Polargeist", "Dry Out", "B
                   "Geometrical Dominator", "Deadlocked", "Fingerdash", "Dash")
 GAP_S = 2.5            # between two lookups (the server is shared by everyone)
 MAX_PER_RUN = 60
+RETRY_S = 900.0       # a lookup that failed (no internet) is tried again after this long
 
 
 def _fields(part: str, sep: str = ":") -> dict[str, str]:
@@ -79,6 +80,7 @@ class LevelInfo:
         self._lock = threading.Lock()
         self._busy = False
         self._asked = 0
+        self._not_before: dict[str, float] = {}   # IDs the server doesn't have (not again), or that failed
 
     def level_details(self, ids: Any) -> dict[str, Any]:
         """What's known for these level IDs ({id: details}); the rest are looked up in the
@@ -87,7 +89,8 @@ class LevelInfo:
             return {"on": False, "details": {}}
         ids = [str(i) for i in (ids if isinstance(ids, list) else []) if str(i).isdigit()][:400]
         with self._lock:
-            missing = [i for i in ids if i not in self.cache and i not in self._wanted]
+            now = time.monotonic()
+            missing = [i for i in ids if i not in self.cache and i not in self._wanted and now >= self._not_before.get(i, 0.0)]
             self._wanted.extend(missing)
             start = bool(self._wanted) and not self._busy and self._asked < MAX_PER_RUN
             if start:
@@ -104,7 +107,15 @@ class LevelInfo:
                         return
                     level_id = self._wanted.pop(0)
                 self._asked += 1
-                details = self._fetch(level_id)
+                try:
+                    details = self._fetch(level_id)
+                    again = float("inf")   # (deleted, or not a real ID: asking again used up every lookup)
+                except Exception as exc:
+                    log().info("Level details: %s couldn't be looked up: %s", level_id, exc)
+                    details, again = None, time.monotonic() + RETRY_S
+                with self._lock:
+                    if details is None:
+                        self._not_before[level_id] = again
                 if details is not None:
                     with self._lock:
                         self.cache[level_id] = details
@@ -115,6 +126,7 @@ class LevelInfo:
 
     @staticmethod
     def _fetch(level_id: str) -> dict[str, Any] | None:
+        """The level's details, or None if the server doesn't have it. Raises if it can't be asked."""
         import os
 
         if os.environ.get("GDQUIET_NO_DOWNLOADS"):
@@ -122,12 +134,8 @@ class LevelInfo:
         data = urllib.parse.urlencode({"str": level_id, "type": "0", "secret": GD_SECRET, "gameVersion": "22",
                                        "binaryVersion": "42"}).encode()
         req = urllib.request.Request(GD_SERVER, data=data, headers={"User-Agent": "", "Content-Type": "application/x-www-form-urlencoded"})
-        try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                return parse_details(resp.read().decode("utf-8", "replace"))
-        except Exception as exc:
-            log().info("Level details: %s couldn't be looked up: %s", level_id, exc)
-            return None
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return parse_details(resp.read().decode("utf-8", "replace"))
 
 
 DEFAULTS: dict[str, Any] = {"lab_levelinfo_on": False}

@@ -12,7 +12,7 @@
   "reviewed": true,
   "tested": true
  },
- "version": "1.0.1",
+ "version": "1.0.2",
  "entry": "lab_focus",
  "tab": {
   "page": "focus",
@@ -25,6 +25,7 @@
   "focus.js"
  ],
  "notes": [
-  "Its details on the Add-ons tab (click its name): what it needs"
+  "The sound stops when the run ends or you turn it off, also after Listen",
+  "Volume 0 is silent"
  ]
 }

@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.2",
+ "version": "1.0.3",
  "entry": "lab_twitch",
  "tab": {
   "page": "twitch",
@@ -27,6 +27,8 @@
   "twitch.js"
  ],
  "notes": [
-  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
+  "A short problem at Twitch no longer signs you out",
+  "Reconnecting is quick again after a good connection",
+  "More of it is in Spanish and Portuguese"
  ]
 }

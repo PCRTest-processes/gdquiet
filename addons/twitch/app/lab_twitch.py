@@ -174,7 +174,9 @@ class Twitch:
         got = _post("https://id.twitch.tv/oauth2/token", {"client_id": TWITCH_CLIENT_ID, "grant_type": "refresh_token",
                                                            "refresh_token": str(tokens["refresh"])})
         if not got.get("access_token"):
-            return ""
+            if got.get("_status") not in (400, 401, 403):
+                raise OSError(f"Twitch isn't answering right now ({got.get('_status') or got.get('message') or 'no answer'})")
+            return ""   # (Twitch says this sign-in is over)
         self._save_tokens({"access": got["access_token"], "refresh": got.get("refresh_token") or tokens["refresh"]})
         return str(got["access_token"])
 
@@ -230,6 +232,7 @@ class Twitch:
 
     def _run(self) -> None:
         backoff = 5.0
+        refreshed = False
         while not self._stop.is_set() and self.wanted():
             login = str(cfg(self.app, "lab_twitch_login")["lab_twitch_login"])
             access = str(self._tokens().get("access") or "")
@@ -249,15 +252,22 @@ class Twitch:
                     while b"\r\n" in buf:
                         line, buf = buf.split(b"\r\n", 1)
                         self._line(line.decode("utf-8", "replace"), login)
+                    if self.status == "connected":
+                        backoff, refreshed = 5.0, False   # (a good connection: the next wait is short again)
             except Exception as exc:
                 if self._stop.is_set():
                     break
                 if "Login authentication failed" in str(exc) or self.status == "auth_failed":
-                    if not self._refresh():
-                        self.status, self.message = "error", "Twitch signed you out: sign in again."
-                        self._gave_up = self._key()
-                        return
-                    continue
+                    try:
+                        if not self._refresh():
+                            self.status, self.message = "error", "Twitch signed you out: sign in again."
+                            self._gave_up = self._key()
+                            return
+                        if not refreshed:   # (at once; a new sign-in that's refused too waits like any error)
+                            refreshed = True
+                            continue
+                    except Exception as err:   # (a problem at Twitch or with the network: tried again later)
+                        exc = err
                 self.status, self.message = "error", f"Twitch chat: {exc}"
                 log().info("Twitch: %s", exc)
                 self._stop.wait(backoff)

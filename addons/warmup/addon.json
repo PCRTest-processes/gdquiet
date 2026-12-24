@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.0",
+ "version": "1.0.1",
  "entry": "wrm_routine",
  "tab": {
   "page": "warmup",
@@ -27,6 +27,7 @@
   "warmup.js"
  ],
  "notes": [
-  "First version"
+  "Warm-ups stay with a level when you add its ID",
+  "More of it is in Spanish and Portuguese"
  ]
 }

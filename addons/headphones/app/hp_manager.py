@@ -21,7 +21,7 @@ DEMO_LABELS = {
     "buds-round": "Demo: Galaxy Buds2 Pro", "buds-disc": "Demo: Sony WF-1000XM5",
 }
 RECONNECT_S = 20.0
-ANSWER_WAIT_S = 6.0
+ANSWER_WAIT_S = 2.5
 
 
 class HeadphonesManager:
@@ -195,13 +195,24 @@ class HeadphonesManager:
         self._changed()
 
     def tick(self) -> None:
-        """Called every few seconds: reconnect a pair that dropped (they came back on)."""
+        """Called every few seconds: reconnect a pair that dropped (they came back on), and
+        carry on after a message they never answered."""
+        self._write(self._overdue())
         with self._lock:
             if self.status == "error" and self._want_device and self._kind and self._clock() >= self._retry_at:
                 self._retry_at = self._clock() + RECONNECT_S
                 self._protocol = P.protocol_for(self._kind)
                 self.status, self.message = "connecting", f"Connecting to {self._device.get('name') or 'your headphones'} again..."
                 self._open(self._want_device, self._kind)
+
+    def _overdue(self) -> list[bytes]:
+        """A message without an answer for ANSWER_WAIT_S: it's sent once more, then given up
+        (one lost answer held up every change after it, while the page showed them as done)."""
+        with self._lock:
+            check = getattr(self._protocol, "overdue", None)
+            if self.status != "connected" or not callable(check):
+                return []
+            return list(check(self._clock(), ANSWER_WAIT_S))
 
     # ---- noise mode ----
 
@@ -230,7 +241,7 @@ class HeadphonesManager:
             else:
                 return False
         if not demo:
-            self._write(frames)
+            self._write(self._overdue() + frames)
         self._changed()
         return True
 

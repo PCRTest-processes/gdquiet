@@ -13,6 +13,8 @@ from addon_kit import cfg
 TICK_S = 2.0
 TIPS = ("stretch your hands and wrists", "drink some water", "look away from the screen for a bit", "stand up and move around")
 
+AWAY_S = 300.0     # this long away from the game was a break
+
 
 class Breaks:
     PAGE_METHODS = ("state", "breaks_test", "breaks_reset")
@@ -24,6 +26,7 @@ class Breaks:
         self.due = False           # time for one: said at the end of the next attempt
         self.reminded = 0
         self._last = time.monotonic()
+        self._away_s = 0.0         # time since Geometry Dash was last in front
         self._lock = threading.Lock()
 
     def _settings(self) -> tuple[bool, int, int]:
@@ -34,7 +37,8 @@ class Breaks:
 
     def tick(self) -> None:
         now = time.monotonic()
-        gap, self._last = min(10.0, now - self._last), now
+        passed, self._last = now - self._last, now   # (long after the PC slept: that's time away)
+        gap = min(10.0, passed)
         on, minutes, attempts = self._settings()
         if not on:
             return
@@ -44,6 +48,9 @@ class Breaks:
         except Exception:
             pass
         with self._lock:
+            self._away_s = self._away_s + passed if not playing else passed - gap
+            if self._away_s >= AWAY_S:
+                self.played_s, self.attempts, self.due = 0.0, 0, False
             if playing:
                 self.played_s += gap
             if (minutes and self.played_s >= minutes * 60) or (attempts and self.attempts >= attempts):

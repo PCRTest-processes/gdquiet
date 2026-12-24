@@ -40,11 +40,13 @@ class Callouts:
         elif event == "goal_reached" and self._on("goal"):
             with self._lock:
                 self.waiting.append("Goal reached")
-        elif event == "level_complete" and self._on("complete"):
-            with self._lock:
-                self.waiting = []
+        elif event == "level_complete" and params.get("full") is not False and self._on("complete"):
+            with self._lock:   # (a goal reached by beating it is still said; "New best, 100 percent" isn't)
+                said, self.waiting = [w for w in self.waiting if not w.startswith("New best")], []
             name = str(self.app._active_level_name or "").split(" (")[0]
             self.say(f"You beat {name}!" if name else "You beat it!")
+            for text in said:
+                self.say(text)
         elif event in ("died", "level_ends", "attempt_starts"):
             with self._lock:
                 said, self.waiting = self.waiting, []

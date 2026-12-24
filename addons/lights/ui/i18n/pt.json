@@ -24,5 +24,17 @@
  "While muted": "Enquanto silencia",
  "Your lights change color while GD Quiet mutes, and flash on a new best (and on deaths, if you like). Philips Hue, Govee (turn on LAN control in the Govee app), Nanoleaf, and OpenRGB on this PC. Only over your home network.": "Suas luzes mudam de cor enquanto o GD Quiet silencia, e piscam com um novo recorde (e ao morrer, se quiser). Philips Hue, Govee (ligue o controle LAN no app da Govee), Nanoleaf e OpenRGB neste PC. Só pela sua rede de casa.",
  "OpenRGB: make profiles called <0>GD Quiet muted</0>, <1>GD Quiet best</1>, <2>GD Quiet died</2> and <3>GD Quiet normal</3>, and turn on its SDK server.": "OpenRGB: crie perfis chamados <0>GD Quiet muted</0>, <1>GD Quiet best</1>, <2>GD Quiet died</2> e <3>GD Quiet normal</3>, e ligue o servidor SDK dele.",
- "Your lights react to your run": "Suas luzes reagem à sua tentativa"
+ "Your lights react to your run": "Suas luzes reagem à sua tentativa",
+ "Added {0}.": "{0} foi adicionada.",
+ "All lights": "Todas as luzes",
+ "Hue lights to use": "Luzes Hue a usar",
+ "Couldn't reach the bridge: {0}": "Não foi possível acessar a ponte: {0}",
+ "Found: {0}": "Encontradas: {0}",
+ "Hold the Nanoleaf's power button for 5-7 seconds (the lights flash), then try again within 30 seconds.": "Segure o botão de energia do Nanoleaf por 5 a 7 segundos (as luzes piscam) e tente de novo em até 30 segundos.",
+ "Nanoleaf didn't give a key.": "O Nanoleaf não deu uma chave.",
+ "No lights found. Nanoleaf: type its address below.": "Nenhuma luz encontrada. Nanoleaf: digite o endereço abaixo.",
+ "OpenRGB on this PC": "OpenRGB neste PC",
+ "Press the button on the Hue bridge, then try again within 30 seconds.": "Aperte o botão da ponte Hue e tente de novo em até 30 segundos.",
+ "That isn't a light GD Quiet can add.": "Essa não é uma luz que o GD Quiet possa adicionar.",
+ "The bridge said no.": "A ponte recusou."
 }

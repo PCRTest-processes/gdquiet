@@ -88,6 +88,7 @@ class SonyProtocol:
         self.seq = 0                    # the next message's number (the headphones' ACK says which)
         self.queue: list[bytes] = []    # payloads waiting for the previous one's ACK
         self.waiting = False
+        self.sent: tuple[bytes, float | None, int] = (b"", None, 0)   # the message waiting for its ACK: when, tries
         self.buffer = bytearray()
         self.wind: bool | None = None   # protocol 1: does it have wind noise reduction
         self.format2: int | None = None   # protocol 2: 0x15 or 0x17 (from its answer)
@@ -105,7 +106,28 @@ class SonyProtocol:
             return []
         item = self.queue.pop(0)
         self.waiting = True
+        self.sent = (item, None, 0)
         return [sony_frame(item[0], self.seq, item[1:])]
+
+    def overdue(self, now: float, wait_s: float) -> list[bytes]:
+        """Called now and then: frames to send because the last message's ACK never came. It's
+        sent once more; after that the next message goes, and the state is asked for again."""
+        item, at, tries = self.sent
+        if not self.waiting or not item:
+            return []
+        if at is None:   # (the first look since it was sent)
+            self.sent = (item, now, tries)
+            return []
+        if now - at < wait_s:
+            return []
+        if tries < 1:
+            self.sent = (item, now, tries + 1)
+            return [sony_frame(item[0], self.seq, item[1:])]
+        self.waiting = False
+        self.seq = 1 - (self.seq & 1)
+        if not self.queue and self.version is not None:
+            return self.ask_state()
+        return self._next()
 
     def hello(self) -> list[bytes]:
         return self._send(b"\x00\x00")   # "init": its answer says which protocol version
@@ -125,6 +147,8 @@ class SonyProtocol:
             self.level = max(0, min(20, int(level)))
         if voice is not None:
             self.voice = bool(voice)
+        # (Modes still waiting for their turn are out of date: only the newest goes.)
+        self.queue = [q for q in self.queue if q[1:2] != b"\x68"]
         return self._send(self.encode_mode(mode))
 
     def encode_mode(self, mode: str) -> bytes:
@@ -424,6 +448,11 @@ BUDS_LIVE = Kind("buds", "buds-round", "Galaxy Buds Live", ("anc", "ambient", "o
 SOUNDCORE = Kind("soundcore", "soundcore", "Soundcore", ("anc", "ambient", "off"), False, "OpenSCQ30")
 
 
+# Soundcore's headphones and earbuds: Life, Liberty, Space, AeroFit, Sport, Sleep, and the short
+# names (Q20i, P40i, A25i, K20i, C30i, R50i, V20i). Not its speakers (Motion, Boom, Flare, "Soundcore 2").
+_SOUNDCORE_HEADPHONES = re.compile(r"\bsoundcore\b.*\b(life|liberty|space|aerofit|aeroclip|sport|sleep|[qpakcrv]\d{2}i?)\b")
+
+
 def identify(name: str, uuids: list[str] | tuple[str, ...] = ()) -> Kind | None:
     """Which kind a paired device is, from its Bluetooth name and the services it offers."""
     n = " ".join(str(name or "").split())
@@ -441,7 +470,10 @@ def identify(name: str, uuids: list[str] | tuple[str, ...] = ()) -> Kind | None:
         return BUDS_LIVE
     if re.search(r"galaxy buds ?(2 ?pro|2|pro|fe)\b", low) or re.search(r"\bbuds ?(2 ?pro|2|pro|fe)\b", low):
         return BUDS
-    if re.search(r"\b(life )?q3[05]\b|soundcore", low) or any(soundcore_uuid_matches(x) for x in u):
+    if re.search(r"\b(life )?q3[05]\b", low) or _SOUNDCORE_HEADPHONES.search(low):
+        return SOUNDCORE
+    # (Soundcore speakers have the brand in their name too, and can offer the same service.)
+    if "soundcore" not in low and any(soundcore_uuid_matches(x) for x in u):
         return SOUNDCORE
     return None
 

@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.0",
+ "version": "1.0.1",
  "entry": "nxt_pick",
  "tab": {
   "page": "nextlevel",
@@ -27,6 +27,7 @@
   "nextlevel.js"
  ],
  "notes": [
-  "First version"
+  "Hidden levels stay hidden when you add their ID",
+  "More of it is in Spanish and Portuguese"
  ]
 }

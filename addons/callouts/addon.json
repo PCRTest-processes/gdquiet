@@ -12,7 +12,7 @@
   "reviewed": true,
   "tested": true
  },
- "version": "1.0.1",
+ "version": "1.0.2",
  "entry": "lab_callouts",
  "tab": {
   "page": "callouts",
@@ -25,6 +25,8 @@
   "callouts.js"
  ],
  "notes": [
-  "Its details on the Add-ons tab (click its name): what it needs"
+  "\"You beat it!\" is only said for full runs",
+  "\"Goal reached\" is said when you beat the level too",
+  "More of it is in Spanish and Portuguese"
  ]
 }

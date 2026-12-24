@@ -58,5 +58,20 @@
  "<0>Anker Soundcore</0> Life Q30 and Life Q35": "<0>Anker Soundcore</0> Life Q30 y Life Q35",
  "After the run<0>When GD Quiet unmutes again.</0>": "Después de la partida<0>Cuando GD Quiet vuelve a activar el sonido.</0>",
  "Rules can switch them too: <0>Set my headphones' noise mode</0>.": "Las reglas también pueden cambiarlos: <0>Cambiar el modo de ruido de mis auriculares</0>.",
- "Headphones": "Auriculares"
+ "Headphones": "Auriculares",
+ "Connected to {0}.": "Conectado a {0}.",
+ "Connecting to {0} again...": "Conectando otra vez con {0}...",
+ "Connecting to {0}...": "Conectando con {0}...",
+ "GD Quiet doesn't know how to control these headphones.": "GD Quiet no sabe controlar estos auriculares.",
+ "Lost the connection to {0}: {1}": "Se perdió la conexión con {0}: {1}",
+ "Set my headphones' noise mode (Headphones tab)": "Cambiar el modo de ruido de mis auriculares (pestaña Auriculares)",
+ "Sound by": "Sonido de",
+ "The headphones closed the connection": "Los auriculares cerraron la conexión",
+ "The headphones didn't take that mode.": "Los auriculares no aceptaron ese modo.",
+ "These headphones don't offer the control service GD Quiet needs (is it switched on and connected?)": "Estos auriculares no ofrecen el servicio de control que GD Quiet necesita (¿están encendidos y conectados?)",
+ "Those headphones aren't paired with this PC any more.": "Esos auriculares ya no están emparejados con este PC.",
+ "Virtual headphones: everything works except that nothing is sent anywhere.": "Auriculares virtuales: todo funciona, pero no se envía nada a ningún sitio.",
+ "Wind noise reduction": "Reducción del ruido del viento",
+ "Windows couldn't find these headphones (are they still paired?)": "Windows no encontró estos auriculares (¿siguen emparejados?)",
+ "{0} · on": "{0} · activado"
 }

@@ -8,5 +8,8 @@
  "When to dim": "Quando escurecer",
  "While GD Quiet mutes": "Enquanto o GD Quiet silencia",
  "While I am in a level": "Enquanto estou em um nível",
- "Your other monitors dark during the hard part": "Seus outros monitores escuros na parte difícil"
+ "Your other monitors dark during the hard part": "Seus outros monitores escuros na parte difícil",
+ "Couldn't find your monitors: {0}": "Não foi possível encontrar seus monitores: {0}",
+ "There's only one monitor: nothing to dim.": "Só há um monitor: nada para escurecer.",
+ "{0} monitor{1} found.": "Monitor(es) encontrado{1}: {0}."
 }
