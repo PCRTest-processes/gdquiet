@@ -315,6 +315,7 @@ function applyState(state) {
     : cfg.auto_deafen ? "GD Quiet deafens you past your mute %." : "Auto-deafen is off.";
 
   renderDiscordApp(state.discord_app || {});
+  renderCommunity(state);   // (roles, the weekly challenge, Ask for help: app-community.js)
 
   const dPill = $("deafen-status-pill");
   let dCls = "ready";

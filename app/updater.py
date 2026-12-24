@@ -18,19 +18,12 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.5.8"
+APP_VERSION = "8.5.9"
 PATCH_NOTES = """
-- 63 problems from a full bug check are fixed
-- Adding an ID to a level keeps its runs, goals and notes, and deleting the level you're playing can be undone
-- The Rules tab opens again after you remove an add-on that a rule uses
-- Turned-down apps go back to their volume when a new sound starts during the run
-- Discord and Google sign-in no longer get stuck, and signing out only signs out this PC
-- App updates always show, however many add-ons were released
-- Backups work even when one of your history files is damaged
-- OBS clips are cut from the right recording
-- The Overview keeps decimals like 62.5%, and "Saved" only shows when something was saved
-- Much more of GD Quiet is in Spanish and Portuguese
-- The terms now list every online feature, and who can read bug reports
+- Ask for help and Suggest something, on the Report a bug page: your question goes to the GD Quiet Discord's help forum and the answers show up in GD Quiet (you can answer back from here); ideas go to its suggestions forum
+- The weekly challenge on the Overview: a level picked in the GD Quiet Discord, with its standings. Turn on Weekly challenge (Settings > Discord & levels) to go on them with your best since it started
+- Settings > Discord & levels: My demon role from my levels (the server role of the hardest demon you've beaten), and DMs from the bot when your add-ons update or a Friend race you're in ends (all off until you turn them on)
+- Signed in with Discord and in the server, you get the GD Quiet User role, and your roles there show on the account card
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

@@ -4,6 +4,8 @@ import { interactions, syncStatus, incidentPosted, announceReleases, statusHook,
 import { staffMe, staffConfidence, discordUser } from "./staff.js";
 import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply, bugAccount } from "./community.js";
 import { races } from "./races.js";
+import { link, unlink, askHelp, helpList, helpReply, suggestTags, suggest } from "./link.js";
+import { challengeNow, challengeBest } from "./challenge.js";
 
 // GD Quiet's online helper (Cloudflare Worker).
 //
@@ -41,6 +43,10 @@ import { races } from "./races.js";
 //   POST /v1/share/completion  (#completions, opt-in); GET /v1/bug/<ref>/reply (the staff's answer):
 //                              all in src/community.js
 //   POST /v1/races, /v1/races/join, /leave, /sync   friend races (the Friend race add-on): src/races.js
+//   POST /v1/discord/link, /unlink   roles from GD Quiet (GD Quiet User, demon flair) and what to DM;
+//   GET/POST /v1/help, POST /v1/help/<thread>/reply, GET/POST /v1/suggest   #help and #suggestions
+//                              from the app: src/link.js
+//   GET  /v1/challenge, POST /v1/challenge/best   the weekly challenge: src/challenge.js
 //   GET  /v1/admin/instatus    the Instatus page's components and open incidents      } Bearer ADMIN_KEY; passed on to
 //   POST /v1/admin/instatus/incident             post an incident                    } Instatus's API with the
 //   POST /v1/admin/instatus/incident/<id>/update post an update (or resolve it)      } INSTATUS_KEY secret
@@ -110,7 +116,17 @@ async function route(request, env, ctx) {
   if (path === "/v1/news" && method === "GET") return news(env);
   if (path === "/v1/share/completion" && method === "POST") return shareCompletion(request, env);
   c = path.match(/^\/v1\/races(?:\/(join|leave|sync))?$/);
-  if (c && method === "POST") return races(c[1] || "", request, env);
+  if (c && method === "POST") return races(c[1] || "", request, env, ctx);
+  if (path === "/v1/discord/link" && method === "POST") return link(request, env);
+  if (path === "/v1/discord/unlink" && method === "POST") return unlink(request, env);
+  if (path === "/v1/help" && method === "GET") return helpList(request, env);
+  if (path === "/v1/help" && method === "POST") return askHelp(request, env);
+  c = path.match(/^\/v1\/help\/(\d{5,25})\/reply$/);
+  if (c && method === "POST") return helpReply(c[1], request, env);
+  if (path === "/v1/suggest" && method === "GET") return suggestTags(env);
+  if (path === "/v1/suggest" && method === "POST") return suggest(request, env);
+  if (path === "/v1/challenge" && method === "GET") return challengeNow(request, env);
+  if (path === "/v1/challenge/best" && method === "POST") return challengeBest(request, env, ctx);
   if (path === "/v1/admin/status" && method === "GET") return adminStatus(request, env);
   if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env, ctx);
   if (path === "/v1/discord/interactions" && method === "POST") return interactions(request, env, ctx);

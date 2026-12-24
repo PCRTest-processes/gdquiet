@@ -25,6 +25,7 @@ window.addEventListener("pywebviewready", async () => {
   navBind();
   balanceBind();
   dappBind();
+  communityBind();
   sideBind();
   guideBind();
   featuresBind();

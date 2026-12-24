@@ -1,0 +1,258 @@
+// GD Quiet page script: the GD Quiet Discord linked further (app_discord_link.py): your roles on the
+// account card, the weekly challenge on the Overview, and Ask for help / Suggest something on the
+// Report a bug page (your questions with their answers, and answering back).
+
+let helpSig = "";
+let chalSig = "";
+let helpBusy = false;
+let suggestBusy = false;
+let suggestTagsLoaded = false;
+
+function renderCommunity(state) {
+  // Your roles in the GD Quiet Discord (Settings > Discord account).
+  const roles = state.discord_member === true ? (state.discord_roles || []) : [];
+  $("acct-dc-roles").hidden = !roles.length;
+  const rolesText = roles.join(" · ");
+  if ($("acct-dc-role-list").textContent !== rolesText) $("acct-dc-role-list").textContent = rolesText;
+  renderChallenge(state.challenge || null);
+  const help = state.help || {};
+  const signedIn = Boolean(help.signed_in);
+  $("help-signin").hidden = signedIn;
+  $("help-form").hidden = !signedIn;
+  $("suggest-signin").hidden = signedIn;
+  $("suggest-form").hidden = !signedIn;
+  renderHelpList(signedIn ? help.threads || [] : []);
+}
+
+// ---- the weekly challenge (Overview) ----
+
+function chalUntil(at) {
+  const s = Math.max(0, Math.round(at - Date.now() / 1000));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  return `${Math.max(1, m)}m`;
+}
+
+function chalPct(n) {
+  return n >= 100 ? "beaten" : `${Math.floor(Number(n) * 100) / 100}%`;
+}
+
+function renderChallenge(c) {
+  $("chal-group").hidden = !c;
+  if (!c) return;
+  const ends = c.over ? "Over" : `Ends in ${chalUntil(c.ends_at)}`;
+  if ($("chal-ends").textContent !== ends) $("chal-ends").textContent = ends;
+  const sig = JSON.stringify([c.level, c.level_id, c.over, c.standings, c.mine, c.have_level, c.joined, c.signed_in]);
+  if (sig === chalSig) return;
+  chalSig = sig;
+  $("chal-level").textContent = c.level;
+  $("chal-id").textContent = c.level_id ? `ID ${c.level_id}` : "";
+  let you;
+  if (c.mine && (c.mine.best > 0 || c.mine.attempts > 0)) {
+    you = `You, since it started: ${chalPct(c.mine.best)} · ${c.mine.attempts.toLocaleString()} attempts`;
+  } else if (!c.have_level) {
+    you = "Play it once so it's on your Levels tab: your runs on it count from when the challenge started.";
+  } else {
+    you = "No runs on it since it started yet.";
+  }
+  $("chal-you").textContent = you;
+  $("chal-list").replaceChildren(...(c.standings || []).slice(0, 5).map((s) => {
+    const li = document.createElement("li");
+    li.className = s.you ? "you" : "";
+    const name = document.createElement("b");
+    name.textContent = s.name;
+    const nums = document.createElement("span");
+    nums.textContent = `${chalPct(s.best)} · ${Number(s.attempts || 0).toLocaleString()} attempts`;
+    li.append(name, nums);
+    return li;
+  }));
+  let note;
+  if (c.over) note = "The final standings. A new challenge comes soon.";
+  else if (!c.signed_in) note = "To go on the standings: sign in with Discord, then turn on Weekly challenge (Settings › Discord & levels).";
+  else if (!c.joined) note = "To go on the standings, turn on Weekly challenge (Settings › Discord & levels).";
+  else note = "You're on the standings: your runs on it count until it ends. /challenge in the GD Quiet Discord shows them too.";
+  $("chal-note").textContent = note;
+}
+
+// ---- Ask for help ----
+
+function helpStatus(text) {
+  $("help-status").textContent = text || "";
+}
+
+function renderHelpList(threads) {
+  const box = $("help-list");
+  // (Not rebuilt while you're typing an answer in it.)
+  if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  const sig = JSON.stringify(threads);
+  if (sig === helpSig) return;
+  helpSig = sig;
+  box.replaceChildren(...threads.map((t) => {
+    const item = document.createElement("div");
+    item.className = "help-item";
+    const head = document.createElement("div");
+    head.className = "help-item-head";
+    const title = document.createElement("b");
+    title.textContent = t.title;
+    head.append(title);
+    if (t.url && !t.gone) {
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "link-btn";
+      open.textContent = "Open in Discord";
+      open.addEventListener("click", () => api() && api().open_url(t.url));
+      head.append(open);
+    }
+    item.append(head);
+    const answers = t.answers || [];
+    if (t.gone) {
+      const gone = document.createElement("div");
+      gone.className = "sub-desc";
+      gone.textContent = "This question was closed in the GD Quiet Discord.";
+      item.append(gone);
+      return item;
+    }
+    if (!answers.length) {
+      const none = document.createElement("div");
+      none.className = "sub-desc";
+      none.textContent = "No answers yet. They show up here (and as a notification).";
+      item.append(none);
+    }
+    for (const a of answers) {
+      const row = document.createElement("div");
+      row.className = "help-ans" + (a.you ? " you" : "");
+      const who = document.createElement("span");
+      who.className = "help-who";
+      who.textContent = a.you ? "You" : a.name || "Someone";
+      const text = document.createElement("span");
+      text.className = "help-text";
+      text.textContent = a.text;
+      row.append(who, text);
+      item.append(row);
+    }
+    const form = document.createElement("div");
+    form.className = "dc-row";
+    const input = document.createElement("input");
+    input.className = "inp";
+    input.maxLength = 1500;
+    input.placeholder = "Answer back";
+    input.setAttribute("aria-label", "Answer back");
+    const send = document.createElement("button");
+    send.type = "button";
+    send.className = "btn ghost sm";
+    send.textContent = "Send";
+    const go = async () => {
+      const text = input.value.trim();
+      if (!text || !api() || send.disabled) return;
+      send.disabled = true;
+      try {
+        const res = await api().help_answer(t.id, text);
+        helpStatus(res.message);
+        if (res.ok) {
+          input.value = "";
+          input.blur();
+          helpSig = "";
+          renderHelpList((res.help && res.help.threads) || []);
+        }
+      } catch (_) {
+        helpStatus("Couldn't send it. Try again in a minute.");
+      } finally {
+        send.disabled = false;
+      }
+    };
+    send.addEventListener("click", go);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    form.append(input, send);
+    item.append(form);
+    return item;
+  }));
+}
+
+async function helpSend() {
+  if (helpBusy || !api() || !api().help_ask) return;
+  const title = $("help-title").value.trim(), text = $("help-text").value.trim();
+  if (title.length < 4 || text.length < 10) {
+    helpStatus("Say what's wrong in a few words, and a bit more below.");
+    return;
+  }
+  helpBusy = true;
+  $("help-send").disabled = true;
+  helpStatus("Sending...");
+  try {
+    const res = await api().help_ask(title, text, $("help-info").checked);
+    helpStatus(res.message);
+    if (res.ok) {
+      $("help-title").value = "";
+      $("help-text").value = "";
+    }
+    if (res.help) renderHelpList(res.help.threads || []);
+  } catch (_) {
+    helpStatus("Couldn't send it. Try again in a minute.");
+  } finally {
+    helpBusy = false;
+    $("help-send").disabled = false;
+  }
+}
+
+// ---- Suggest something ----
+
+async function suggestLoadTags() {
+  if (suggestTagsLoaded || !api() || !api().suggest_tags) return;
+  try {
+    const tags = (await api().suggest_tags()) || [];
+    if (!tags.length) return;
+    suggestTagsLoaded = true;
+    const pick = document.createElement("option");
+    pick.value = "";
+    pick.textContent = "Any kind";
+    $("suggest-tag").replaceChildren(pick, ...tags.map((t) => {
+      const o = document.createElement("option");
+      o.value = t.id;
+      o.textContent = t.name;
+      return o;
+    }));
+    $("suggest-tag-wrap").hidden = false;
+  } catch (_) { /* (no tags: posted without one) */ }
+}
+
+async function suggestSend() {
+  if (suggestBusy || !api() || !api().suggest_send) return;
+  const title = $("suggest-title").value.trim(), text = $("suggest-text").value.trim();
+  const status = $("suggest-status");
+  if (title.length < 4 || text.length < 10) {
+    status.textContent = "Give it a short name, and say a bit more about it below.";
+    return;
+  }
+  suggestBusy = true;
+  $("suggest-send").disabled = true;
+  status.textContent = "Sending...";
+  try {
+    const res = await api().suggest_send(title, text, $("suggest-tag").value || "");
+    status.textContent = res.message;
+    if (res.ok) {
+      $("suggest-title").value = "";
+      $("suggest-text").value = "";
+    }
+  } catch (_) {
+    status.textContent = "Couldn't send it. Try again in a minute.";
+  } finally {
+    suggestBusy = false;
+    $("suggest-send").disabled = false;
+  }
+}
+
+// The Report a bug page opened: fresh answers, and the suggestion tags.
+async function communityPage() {
+  suggestLoadTags();
+  if (!api() || !api().help_refresh) return;
+  try {
+    const help = await api().help_refresh();
+    if (help && help.signed_in) renderHelpList(help.threads || []);
+  } catch (_) { /* (shown at the next refresh) */ }
+}
+
+function communityBind() {
+  $("help-send").addEventListener("click", helpSend);
+  $("suggest-send").addEventListener("click", suggestSend);
+}

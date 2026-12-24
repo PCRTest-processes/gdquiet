@@ -9,6 +9,8 @@
 //   /addons   the add-ons, newest version of each (Beta marked)
 //   /setup    (Manage Server) the channels it posts in (status, releases) and a role to ping for each
 //             kind of post: new versions, problems and outages, new add-on versions
+//   /mystats, /level, /leaderboard (community.js), /profile (link.js), /race (races.js),
+//   /challenge (challenge.js)
 //
 // What it posts, in each server that ran /setup:
 //   - status channel: one "GD Quiet status" message, edited in place whenever a part's flag or
@@ -26,6 +28,9 @@
 import { COMPONENTS, STATUS_PAGE, readFlags, loadReleaseCache, whatsNew, newestFirst } from "./index.js";
 import { onButton, onForm } from "./applications.js";
 import { onBugButton, onBugForm, onStatsCommand } from "./community.js";
+import { onProfileCommand, dmAddonUpdate } from "./link.js";
+import { onRaceCommand, onRaceButton, finishRaces } from "./races.js";
+import { onChallengeCommand, finishChallenges } from "./challenge.js";
 
 const API = "https://discord.com/api/v10";
 const MANAGE_GUILD = 0x20n;
@@ -90,6 +95,7 @@ export async function interactions(request, env, ctx) {
     const cid = String((it.data && it.data.custom_id) || "");
     if (it.type === 3 && cid.startsWith("bug:")) return await onBugButton(it, env);
     if (it.type === 5 && cid.startsWith("bugform:")) return await onBugForm(it, env, ctx);
+    if (it.type === 3 && cid.startsWith("race:")) return await onRaceButton(it, env, ctx);
     if (it.type === 3) return await onButton(it, env, ctx);
     if (it.type === 5) return await onForm(it, env);
   } catch (err) {
@@ -104,6 +110,9 @@ export async function interactions(request, env, ctx) {
     if (name === "addons") return reply({ type: 4, data: { embeds: [await addonsEmbed(env)] } });
     if (name === "setup") return reply({ type: 4, data: { content: await setup(it, env, ctx), flags: EPHEMERAL } });
     if (name === "mystats" || name === "level" || name === "leaderboard") return await onStatsCommand(it, env);
+    if (name === "profile") return await onProfileCommand(it, env);
+    if (name === "race") return await onRaceCommand(it, env);
+    if (name === "challenge") return await onChallengeCommand(it, env);
   } catch (err) {
     console.error("bot command failed:", name, err && err.stack || String(err));
     return reply({ type: 4, data: { content: "Something went wrong there. Try again in a minute.", flags: EPHEMERAL } });
@@ -605,10 +614,13 @@ export async function expireNewRole(env, nowMs = Date.now()) {
   return { removed };
 }
 
-/** POST /v1/bot/daily-hook (Bearer STATUS_HOOK_SECRET): once a day from gas/status-watcher.js. */
+/** POST /v1/bot/daily-hook (Bearer STATUS_HOOK_SECRET): once a day from gas/status-watcher.js. Also
+ *  the races and the weekly challenge that ended with nobody asking since (their results). */
 export async function dailyHook(request, env) {
   if (!(await hookAllowed(request, env))) return hookJson({ error: "unauthorized" }, 401);
-  return hookJson({ ok: true, ...(await expireNewRole(env)) });
+  const races = await finishRaces(env).catch((err) => { console.error("daily races:", String(err)); return 0; });
+  const challenges = await finishChallenges(env).catch((err) => { console.error("daily challenge:", String(err)); return 0; });
+  return hookJson({ ok: true, ...(await expireNewRole(env)), races_finished: races, challenges_finished: challenges });
 }
 
 /** /v1/admin/instatus/incident went through: post it now, with its message (the summary
@@ -670,6 +682,12 @@ export async function announceReleases(env, list) {
       .bind(now(), JSON.stringify(tags)).run();
     if (!claim || !claim.meta || !(claim.meta.changes > 0)) continue;
     const embed = stable ? releaseEmbed(r) : tags.length > 1 ? addonsTogetherEmbed(tags.map((t) => byTag.get(t))) : addonEmbed(r);
+    // Players who asked GD Quiet for a DM when an add-on they have gets a new version (link.js).
+    if (!stable) {
+      for (const t of tags) {
+        await dmAddonUpdate(env, ADDON_TAG.exec(t)[4], addonEmbed(byTag.get(t))).catch((err) => console.error("add-on DMs:", String(err)));
+      }
+    }
     for (const g of targets) {
       // Add-ons in their own channel when one was picked, else with the new versions.
       const channel = stable ? g.releases_channel : g.addons_channel || g.releases_channel;

@@ -213,3 +213,61 @@ CREATE TABLE IF NOT EXISTS race_members (
   PRIMARY KEY (code, discord_id)
 );
 CREATE INDEX IF NOT EXISTS race_members_who ON race_members (discord_id);
+
+-- The app and the GD Quiet Discord, linked (src/link.js): what each signed-in player chose.
+CREATE TABLE IF NOT EXISTS discord_links (
+  discord_id  TEXT PRIMARY KEY,
+  demon_role  TEXT NOT NULL DEFAULT '',   -- the demon flair role GD Quiet gave ("" none, or turned off)
+  dm_addons   INTEGER NOT NULL DEFAULT 0, -- DM me when an add-on I have gets a new version
+  dm_races    INTEGER NOT NULL DEFAULT 0, -- DM me the results when a race I'm in ends
+  addons      TEXT NOT NULL DEFAULT '[]', -- the add-ons installed (JSON ids), for those DMs
+  updated_at  INTEGER NOT NULL
+);
+-- Help questions asked from the app (a thread in the #help forum each).
+CREATE TABLE IF NOT EXISTS help_threads (
+  thread_id   TEXT PRIMARY KEY,
+  discord_id  TEXT NOT NULL,
+  title       TEXT NOT NULL,
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS help_threads_who ON help_threads (discord_id, created_at);
+-- How often each player posted something from the app (help, suggestions), for the limits.
+CREATE TABLE IF NOT EXISTS bot_posts (
+  discord_id  TEXT NOT NULL,
+  kind        TEXT NOT NULL,
+  at          INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bot_posts_who ON bot_posts (discord_id, kind, at);
+-- A Friend race started with /race: its message, edited as the race goes (src/races.js). Every
+-- race gets a row when it ends (finished = 1), so its results go out once.
+CREATE TABLE IF NOT EXISTS race_posts (
+  code        TEXT PRIMARY KEY,
+  channel_id  TEXT NOT NULL DEFAULT '',
+  message_id  TEXT NOT NULL DEFAULT '',
+  edited_at   INTEGER NOT NULL DEFAULT 0,
+  finished    INTEGER NOT NULL DEFAULT 0
+);
+-- The weekly challenge (src/challenge.js): a level the staff picked, and each player's best on
+-- it since it started (players who turned it on in GD Quiet).
+CREATE TABLE IF NOT EXISTS challenges (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  level       TEXT NOT NULL,
+  level_id    TEXT NOT NULL,
+  starts_at   INTEGER NOT NULL,
+  ends_at     INTEGER NOT NULL,
+  channel_id  TEXT NOT NULL DEFAULT '',
+  message_id  TEXT NOT NULL DEFAULT '',
+  edited_at   INTEGER NOT NULL DEFAULT 0,
+  finished    INTEGER NOT NULL DEFAULT 0,
+  created_by  TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS challenges_ends ON challenges (ends_at);
+CREATE TABLE IF NOT EXISTS challenge_entries (
+  challenge_id INTEGER NOT NULL,
+  discord_id   TEXT NOT NULL,
+  name         TEXT NOT NULL,
+  best         REAL NOT NULL DEFAULT 0,
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  updated_at   INTEGER NOT NULL,
+  PRIMARY KEY (challenge_id, discord_id)
+);

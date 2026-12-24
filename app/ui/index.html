@@ -384,6 +384,20 @@
             </div>
           </div>
         </div>
+
+        <!-- The weekly challenge from the GD Quiet Discord (app-community.js). -->
+        <div class="panel-group" id="chal-group" style="margin-top:14px" hidden>
+          <div class="panel-head-row">
+            <div class="panel-title">Weekly challenge</div>
+            <span class="chal-ends" id="chal-ends"></span>
+          </div>
+          <div class="panel pad chal">
+            <div class="chal-head"><b id="chal-level" data-no-i18n></b><span class="chal-id" id="chal-id"></span></div>
+            <div class="chal-you" id="chal-you"></div>
+            <ol class="chal-list" id="chal-list" data-no-i18n></ol>
+            <p class="sub-desc chal-note" id="chal-note"></p>
+          </div>
+        </div>
       </section>
 
       <!-- ==================== APPS TO MUTE ==================== -->
@@ -1887,6 +1901,7 @@
               <div class="acct-msg" id="acct-msg" hidden></div>
               <div class="acct-discord" id="acct-discord">
                 <span class="acct-dc-in" id="acct-dc-in" hidden>You're in the GD Quiet Discord</span>
+                <div class="acct-dc-roles" id="acct-dc-roles" hidden><span class="acct-dc-roles-k">Your roles</span><span class="acct-dc-role-list" id="acct-dc-role-list" data-no-i18n></span></div>
                 <button type="button" class="btn ghost sm block" id="acct-dc-join">Join the GD Quiet Discord</button>
               </div>
             </div>
@@ -1998,6 +2013,22 @@
                 <div class="togrow">
                   <div><span>Show me on the leaderboard</span><span class="sub-desc">The bot's /leaderboard in the GD Quiet Discord lists you with your demons and levels beaten (from your synced levels). Needs the Discord sign-in.</span></div>
                   <button type="button" class="toggle" data-bool-key="leaderboard_public" aria-label="Show me on the leaderboard"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>My demon role from my levels</span><span class="sub-desc">In the GD Quiet Discord, you get the role of the hardest demon you've beaten here (Easy Demon to Extreme Demon), and it moves up as you beat harder ones. It's flair from your own levels, not a verified record. Needs the Discord sign-in, and being in the server.</span></div>
+                  <button type="button" class="toggle" data-bool-key="discord_demon_role" aria-label="My demon role from my levels"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>Weekly challenge</span><span class="sub-desc">Your best % and attempts on the weekly challenge level (on the Overview), from your runs since it started, go on its standings in the GD Quiet Discord with your Discord name. Needs the Discord sign-in.</span></div>
+                  <button type="button" class="toggle" data-bool-key="challenge_join" aria-label="Weekly challenge"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>DM me when my add-ons update</span><span class="sub-desc">The GD Quiet bot sends you a Discord message when an add-on you have gets a new version. Needs the Discord sign-in, being in the server, and messages from server members allowed.</span></div>
+                  <button type="button" class="toggle" data-bool-key="discord_dm_addons" aria-label="DM me when my add-ons update"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>DM me race results</span><span class="sub-desc">When a Friend race you're in ends, the GD Quiet bot sends you the final standings.</span></div>
+                  <button type="button" class="toggle" data-bool-key="discord_dm_races" aria-label="DM me race results"></button>
                 </div>
                 <div class="setrow"><span class="l">Discord hotkey toggle cooldown</span><div class="val"><input class="inp" data-num-key="discord_cooldown_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="discord_cooldown_ms" role="status"></span></div>
                 <div class="togrow">
@@ -2130,6 +2161,7 @@
                   <div class="togrow"><span>Problems on the status page</span><button type="button" class="toggle" data-bool-key="notify_problem" aria-label="Notify about problems on the status page"></button></div>
                   <div class="togrow"><span>News from the GD Quiet Discord</span><button type="button" class="toggle" data-bool-key="notify_news" aria-label="Notify about news from the GD Quiet Discord"></button></div>
                   <div class="togrow"><span>An answer to a bug report you sent</span><button type="button" class="toggle" data-bool-key="notify_bug" aria-label="Notify when a bug report you sent is answered"></button></div>
+                  <div class="togrow"><span>An answer to a question you asked</span><button type="button" class="toggle" data-bool-key="notify_help" aria-label="Notify when a question you asked is answered"></button></div>
                 </div>
                 <div class="togrow">
                   <div><span>Do not disturb while muted</span><span class="sub-desc">Turns on Windows' Do not disturb while GD Quiet has you muted in a level, so no app's notifications pop up during a run (Discord, Windows, anything). They wait in the notification center, and it turns off again when you're unmuted. If you already had it on, it's left alone.</span><span class="sub-desc dnd-status" id="dnd-status" hidden>This version of Windows doesn't let GD Quiet switch Do not disturb.</span></div>
@@ -2355,6 +2387,37 @@
                 <div><span>Send crash reports</span><span class="sub-desc">If GD Quiet crashes or hits an error, sends what crashed and where in GD Quiet's code to its developer, with your GD Quiet and Windows versions. Folder paths and names are taken out. No settings, levels or screen. Off unless you turn it on.</span></div>
                 <button type="button" class="toggle" data-bool-key="send_crash_reports" aria-label="Send crash reports"></button>
               </div>
+              </div>
+            </div>
+            <div class="panel-group" id="help-group">
+              <div class="panel-title">Ask for help</div>
+              <div class="panel pad">
+                <p class="report-desc">Stuck on something? Your question goes to the GD Quiet Discord's help forum, and the answers show up right here.</p>
+                <p class="sub-desc dc-need" id="help-signin" hidden>Sign in with Discord (<button type="button" class="link-btn" data-nav="settings">Settings</button>) to ask.</p>
+                <div class="dc-form" id="help-form">
+                  <input class="inp" id="help-title" maxlength="90" placeholder="What's wrong, in a few words" aria-label="Your question, in a few words" />
+                  <textarea class="inp" id="help-text" rows="4" maxlength="1800" placeholder="What happened, and what you've tried" aria-label="More about it"></textarea>
+                  <label class="dc-check"><input type="checkbox" id="help-info" checked /><span>Add my GD Quiet and Windows versions and my add-ons</span></label>
+                  <div class="report-btns"><button type="button" class="btn primary sm" id="help-send">Ask</button></div>
+                </div>
+                <div class="report-status" id="help-status" role="status"></div>
+                <div class="help-list" id="help-list"></div>
+              </div>
+            </div>
+            <div class="panel-group" id="suggest-group">
+              <div class="panel-title">Suggest something</div>
+              <div class="panel pad">
+                <p class="report-desc">An idea for GD Quiet or an add-on? It's posted in the GD Quiet Discord's suggestions forum, where others can back it.</p>
+                <p class="sub-desc dc-need" id="suggest-signin" hidden>Sign in with Discord (<button type="button" class="link-btn" data-nav="settings">Settings</button>) to suggest something.</p>
+                <div class="dc-form" id="suggest-form">
+                  <input class="inp" id="suggest-title" maxlength="90" placeholder="Your idea, in a few words" aria-label="Your idea, in a few words" />
+                  <textarea class="inp" id="suggest-text" rows="3" maxlength="1800" placeholder="What it would do, and why it would help" aria-label="More about it"></textarea>
+                  <div class="dc-row">
+                    <div class="select-sm" id="suggest-tag-wrap" hidden><select class="inp" id="suggest-tag" aria-label="Kind of idea" data-no-i18n></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
+                    <button type="button" class="btn primary sm" id="suggest-send">Suggest</button>
+                  </div>
+                </div>
+                <div class="report-status" id="suggest-status" role="status"></div>
               </div>
             </div>
           </div>
@@ -2761,6 +2824,7 @@
 <script src="app-overview.js"></script>
 <script src="app-balance.js"></script>
 <script src="app-discord.js"></script>
+<script src="app-community.js"></script>
 <script src="app-i18n.js"></script>
 <script src="app-guide.js"></script>
 <script src="app-features.js"></script>

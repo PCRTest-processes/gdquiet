@@ -11,7 +11,10 @@ GD Quiet's online helper, live at https://gdquiet-api.plugtopower.com
 | `POST /v1/report` | crash reports, and "Send report" in older versions; 5 an hour per address |
 | `POST /v1/bug`, `PUT /v1/bug/<id>/file/<n>`, `POST /v1/bug/<id>/done` | "Report a bug" in the app's Settings: the report (same 5-an-hour limit), up to 4 screenshots streamed into R2 with the token the first call gave, then "done", which posts it to Discord |
 | `GET /v1/addons/confidence` | the staff's confidence in each beta add-on (the Add-ons tab shows it; 3 needed) |
-| `POST /v1/races`, `/v1/races/join`, `/leave`, `/sync` | friend races (the Friend race add-on, `src/races.js`): needs the app's Discord sign-in; tables `races`, `race_members` |
+| `POST /v1/races`, `/v1/races/join`, `/leave`, `/sync` | friend races (the Friend race add-on, `src/races.js`): needs the app's Discord sign-in; tables `races`, `race_members`, `race_posts` (a race started with `/race`) |
+| `POST /v1/discord/link`, `/v1/discord/unlink` | roles from GD Quiet (GD Quiet User, the opt-in demon flair role) and the opt-in DMs (`src/link.js`): the app's Discord sign-in; table `discord_links` |
+| `GET`/`POST /v1/help`, `POST /v1/help/<thread>/reply`, `GET`/`POST /v1/suggest` | Ask for help (#help forum threads) and Suggest something (#suggestions) from the app (`src/link.js`); tables `help_threads`, `bot_posts` |
+| `GET /v1/challenge`, `POST /v1/challenge/best` | the weekly challenge (`src/challenge.js`, started with `/challenge start`); tables `challenges`, `challenge_entries` |
 | `POST /v1/admin/addons/confidence` | give or take back confidence in an add-on (needs `ADMIN_KEY`; the owner counts as 3 staff) |
 | `POST /v1/admin/releases`, `PUT /v1/admin/file/<sha256>` | used by the release workflow (needs `PUBLISH_KEY`) |
 

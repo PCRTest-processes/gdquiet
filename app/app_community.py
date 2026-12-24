@@ -75,6 +75,8 @@ class CommunityMixin(AppPart):
                 self._sync_leaderboard()
             except Exception as exc:
                 log().info("Leaderboard sync failed: %s", exc)
+            # Roles, DMs, answers to your questions, the weekly challenge (app_discord_link.py).
+            self._discord_link_tick()
             for _ in range(60):
                 if self._closing:
                     return

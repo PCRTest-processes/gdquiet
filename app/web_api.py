@@ -544,6 +544,22 @@ class WebApi:
     def send_bug_report(self, form: Any) -> dict[str, Any]:
         return self._app.send_bug_report(form)
 
+    # The GD Quiet Discord's #help and #suggestions (app_discord_link.py).
+    def help_ask(self, title: str, text: str, with_info: bool = True) -> dict[str, Any]:
+        return self._app.help_ask(title, text, with_info)
+
+    def help_answer(self, thread_id: str, text: str) -> dict[str, Any]:
+        return self._app.help_answer(thread_id, text)
+
+    def help_refresh(self) -> dict[str, Any]:
+        return self._app.help_refresh()
+
+    def suggest_tags(self) -> list[dict[str, str]]:
+        return self._app.suggest_tags()
+
+    def suggest_send(self, title: str, text: str, tag: str = "") -> dict[str, Any]:
+        return self._app.suggest_send(title, text, tag)
+
     def bug_report_diagnostics(self) -> str:
         return self._app.bug_report_diagnostics()
 

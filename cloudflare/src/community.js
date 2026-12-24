@@ -27,7 +27,7 @@ const out = (body, status = 200, headers = {}) => new Response(JSON.stringify(bo
 const reply = (body) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
 const say = (content) => reply({ type: 4, data: { content, flags: EPHEMERAL, allowed_mentions: NO_PINGS } });
 const bearer = (request) => (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
-const DIFF_NAMES = {
+export const DIFF_NAMES = {
   auto: "Auto", easy: "Easy", normal: "Normal", hard: "Hard", harder: "Harder", insane: "Insane",
   easy_demon: "Easy Demon", medium_demon: "Medium Demon", hard_demon: "Hard Demon", insane_demon: "Insane Demon",
   extreme_demon: "Extreme Demon", unrated: "Unrated",
@@ -303,7 +303,7 @@ export async function bugAccount(env, ref, token) {
 
 // ---------------------------------------------------------------- /mystats, /level, /leaderboard
 
-async function rpc(env, fn, args) {
+export async function rpc(env, fn, args) {
   if (!env.SUPABASE_URL || !env.SUPABASE_KEY || !env.BOT_DATA_SECRET) throw new Error("not set up");
   const resp = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",

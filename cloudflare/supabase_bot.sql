@@ -3,7 +3,8 @@
 -- Two functions, each answering only when given the bot's secret (the Worker's BOT_DATA_SECRET;
 -- only its SHA-256 is kept here, in a schema nobody else can read). Without the secret they
 -- refuse, so the publishable key the app ships with can't read anyone's levels through them.
---   gdquiet_bot_levels(secret, discord_id)  one player's synced levels (or null: not signed in)
+--   gdquiet_bot_levels(secret, discord_id)  one player's synced levels (or null: not signed in), and
+--                                           whether they're on the leaderboard (for /profile)
 --   gdquiet_bot_leaderboard(secret)         levels and demons beaten, only for players who turned
 --                                           on "Show me on the leaderboard" in GD Quiet (their
 --                                           user_metadata gdquiet_leaderboard = true)
@@ -39,7 +40,9 @@ begin
   if uid is null then
     return null;
   end if;
-  return jsonb_build_object('levels', coalesce((select s.levels from public.gdquiet_level_sync s where s.user_id = uid), '{}'::jsonb));
+  return jsonb_build_object(
+    'levels', coalesce((select s.levels from public.gdquiet_level_sync s where s.user_id = uid), '{}'::jsonb),
+    'leaderboard', coalesce((select u.raw_user_meta_data->>'gdquiet_leaderboard' from auth.users u where u.id = uid), '') = 'true');
 end
 $$;
 

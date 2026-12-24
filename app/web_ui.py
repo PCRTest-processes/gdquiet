@@ -164,6 +164,7 @@ from app_platformer import PLATFORMER_MODES, PlatformerMixin, clock_text
 from app_features import FeaturesMixin
 from app_addons import AddonsMixin
 from app_community import CommunityMixin, DISCORD_INVITE
+from app_discord_link import DiscordLinkMixin
 from app_console import ConsoleMixin
 import addons
 import languages
@@ -227,6 +228,7 @@ class GDQuietWebApp(
     DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
     LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
     MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin, ConsoleMixin, CommunityMixin,
+    DiscordLinkMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -1014,6 +1016,9 @@ class GDQuietWebApp(
             "discord_member": self._discord_member(),   # (in the GD Quiet Discord; None: not known)
             "discord_rank": self._discord_rank(),       # (the sidebar's badge by your name)
             "discord_invite": DISCORD_INVITE,
+            "discord_roles": self._discord_roles(),     # (your roles there, for the account card)
+            "help": self._help_state(),                 # (your questions in its #help forum)
+            "challenge": self._challenge_state(),       # (the weekly challenge, for the Overview)
             "autostart_note": self._autostart_note,
             "demon_lists": self._lists_state(cfg_copy),
             "platformer": self._platformer_state(cfg_copy),
@@ -1331,6 +1336,10 @@ class GDQuietWebApp(
             self._apply_start_with_windows(bool(value))
         elif key == "leaderboard_public":
             self._apply_leaderboard_setting(bool(value))
+        elif key in ("discord_demon_role", "discord_dm_addons", "discord_dm_races"):
+            self._apply_link_setting()
+        elif key == "challenge_join":
+            self._apply_challenge_setting(bool(value))
         elif key == "mute_until_percent" and value:
             with self.cfg_lock:
                 threshold = float(self.cfg.get("mute_at_percent", 50.0))
@@ -1603,7 +1612,9 @@ class GDQuietWebApp(
 
     # Links the page may open in the browser (Pulsoid's pages, the online copy).
     OPEN_URL_PREFIXES = ("https://pulsoid.net/", f"{online_api.API_BASE}/heart/", "https://discord.com/developers/applications",
-                         "https://plugtopower.com/gdquiet/help", "https://discord.gg/")
+                         "https://plugtopower.com/gdquiet/help", "https://discord.gg/",
+                         # (a question's thread in the GD Quiet Discord's #help forum: app_discord_link.py)
+                         "https://discord.com/channels/1585122650479665274/")
 
     def copy_obs_url(self) -> dict[str, Any]:
         if set_clipboard_text(self.obs_overlay_server.url):

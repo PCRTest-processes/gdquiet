@@ -436,6 +436,7 @@ class AddonsMixin(AppPart):
                         with urllib.request.urlopen(req, timeout=8) as resp:
                             data = json.loads(resp.read().decode("utf-8"))
                         status = {k: bool(data.get(k)) for k in ("staff", "developer", "beta_tester", "member")}
+                        status["roles"] = [str(r)[:60] for r in (data.get("roles") or []) if isinstance(r, str)][:25]
                     self._addon_staff = (account, status)
                     if status.get("beta_tester"):
                         self._beta_tester_on(account)

@@ -150,5 +150,127 @@
       0,
       1
     ]
+  },
+  {
+    "name": "profile",
+    "description": "A player's GD Quiet card: hardest demon, levels beaten, attempts",
+    "type": 1,
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0,
+      1
+    ],
+    "options": [
+      {
+        "name": "user",
+        "description": "Whose card (you, if left out). Others' show if they're on the leaderboard",
+        "type": 6,
+        "required": false
+      }
+    ]
+  },
+  {
+    "name": "race",
+    "description": "Start a Friend race on a level, with a Join button (play it in GD Quiet)",
+    "type": 1,
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0
+    ],
+    "options": [
+      {
+        "name": "level",
+        "description": "The level's name",
+        "type": 3,
+        "required": true,
+        "max_length": 80
+      },
+      {
+        "name": "level_id",
+        "description": "Its ID in Geometry Dash (so GD Quiet finds it for sure)",
+        "type": 3,
+        "required": false,
+        "max_length": 12
+      },
+      {
+        "name": "hours",
+        "description": "How long it lasts (1 day if left out)",
+        "type": 4,
+        "required": false,
+        "choices": [
+          {
+            "name": "1 hour",
+            "value": 1
+          },
+          {
+            "name": "3 hours",
+            "value": 3
+          },
+          {
+            "name": "1 day",
+            "value": 24
+          },
+          {
+            "name": "3 days",
+            "value": 72
+          },
+          {
+            "name": "1 week",
+            "value": 168
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "challenge",
+    "description": "The weekly challenge level",
+    "type": 1,
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0
+    ],
+    "options": [
+      {
+        "name": "show",
+        "description": "The weekly challenge and its standings",
+        "type": 1
+      },
+      {
+        "name": "start",
+        "description": "(Staff) Start a challenge on a level; it ends the one running",
+        "type": 1,
+        "options": [
+          {
+            "name": "level",
+            "description": "The level's name",
+            "type": 3,
+            "required": true,
+            "max_length": 80
+          },
+          {
+            "name": "level_id",
+            "description": "Its ID in Geometry Dash",
+            "type": 3,
+            "required": true,
+            "max_length": 12
+          },
+          {
+            "name": "days",
+            "description": "How long it runs (7 days if left out)",
+            "type": 4,
+            "required": false,
+            "min_value": 1,
+            "max_value": 14
+          }
+        ]
+      }
+    ]
   }
 ]

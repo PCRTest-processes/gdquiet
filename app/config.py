@@ -144,6 +144,14 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "share_completions": False,
     "leaderboard_public": False,
     "leaderboard_to_save": False,   # changed on this PC and not saved with the account yet
+    # ... and the GD Quiet Discord linked further (app_discord_link.py), each off until turned on:
+    # the demon flair role from your levels, DMs from the bot, the weekly challenge's standings.
+    "discord_demon_role": False,
+    "discord_dm_addons": False,
+    "discord_dm_races": False,
+    "challenge_join": False,
+    "help_seen": {},          # your questions in the #help forum (thread id: answers already told)
+    "notify_help": True,      # someone answered a question you asked from GD Quiet
     "addons_beta_auto_for": "",   # the account Beta Tester (GD Quiet Discord) turned beta add-ons on for, once
     # Settings > Look: "dark", "light" or "system" (follow Windows), and the text size in %.
     "theme": "dark",

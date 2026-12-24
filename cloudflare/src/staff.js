@@ -2,7 +2,7 @@
 // staff in GD Quiet too. The app sends its Supabase sign-in token; Supabase says which Discord
 // account it belongs to, and the bot asks Discord whether that member has the role.
 //
-//   GET  /v1/staff/me                  { staff, developer, beta_tester, member, discord_id, name }   } Bearer the app's
+//   GET  /v1/staff/me                  { staff, developer, beta_tester, member, roles, discord_id, name } } Bearer the app's
 //   POST /v1/addons/confidence/staff   a staff member's confidence in a beta    } Supabase access
 //                                      add-on (counts as 1), or taking it back  } token
 //
@@ -17,6 +17,7 @@ const CACHE_MS = 5 * 60_000;
 const ADDON_ID = /^[a-z][a-z0-9_]{0,39}$/;
 const tokenCache = new Map();   // sha256(token) -> { at, user }
 const memberCache = new Map();  // discord id -> { at, result }
+let rolesCache = { at: 0, list: [] };
 
 const out = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -56,20 +57,33 @@ export async function discordUser(env, token) {
   return user;
 }
 
-/** Whether this Discord account has Staff (or Developer) in the GD Quiet server. */
+/** The GD Quiet server's roles ({ id, name, position, managed }), kept a few minutes. */
+export async function guildRoles(env) {
+  if (Date.now() - rolesCache.at < CACHE_MS && rolesCache.list.length) return rolesCache.list;
+  const list = ((await discord(env, "GET", `/guilds/${env.DISCORD_GUILD_ID}/roles`)) || []).filter((r) => r && r.id);
+  rolesCache = { at: Date.now(), list };
+  return list;
+}
+
+/** Whether this Discord account has Staff (or Developer) in the GD Quiet server, and its roles
+ *  there (their names, top one first, for the app's account card). */
 export async function staffStatus(env, discordId) {
   const hit = memberCache.get(discordId);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.result;
-  let result = { staff: false, developer: false, beta_tester: false, member: false };
+  let result = { staff: false, developer: false, beta_tester: false, member: false, roles: [] };
   if (env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID) {
     try {
       const [member, roles] = await Promise.all([
         discord(env, "GET", `/guilds/${env.DISCORD_GUILD_ID}/members/${discordId}`),
-        discord(env, "GET", `/guilds/${env.DISCORD_GUILD_ID}/roles`),
+        guildRoles(env),
       ]);
-      const names = new Map((roles || []).map((r) => [r.id, r.name]));
-      const have = new Set(((member && member.roles) || []).map((id) => names.get(id)));
-      result = { staff: STAFF_ROLES.some((n) => have.has(n)), developer: have.has("Developer"), beta_tester: have.has("Beta Tester"), member: true };
+      const mine = new Set((member && member.roles) || []);
+      // (Not @everyone, whose id is the server's, nor the bots' own roles.)
+      const held = roles.filter((r) => mine.has(r.id) && r.id !== env.DISCORD_GUILD_ID && !r.managed)
+        .sort((a, b) => (b.position || 0) - (a.position || 0));
+      const have = new Set(held.map((r) => r.name));
+      result = { staff: STAFF_ROLES.some((n) => have.has(n)), developer: have.has("Developer"), beta_tester: have.has("Beta Tester"), member: true,
+                 roles: held.map((r) => String(r.name).slice(0, 60)).slice(0, 25) };
     } catch (err) {
       if (err.status !== 404) throw err;   // (404: not in the server)
     }
@@ -110,8 +124,14 @@ export async function staffConfidence(request, env, after) {
   return after(env, user.discord_id);
 }
 
+/** After the bot changed someone's roles: asked again next time. */
+export function forgetMember(discordId) {
+  memberCache.delete(discordId);
+}
+
 /** (For the tests.) */
 export function forgetStaffCache() {
   tokenCache.clear();
   memberCache.clear();
+  rolesCache = { at: 0, list: [] };
 }

@@ -334,7 +334,7 @@ members = [
 ];
 const daily = (auth) => worker.fetch(new Request("https://x/v1/bot/daily-hook", { method: "POST", body: "{}", headers: auth ? { Authorization: auth } : {} }), env, ctx);
 assert.equal((await daily("Bearer wrong")).status, 401);
-assert.deepEqual(await (await daily("Bearer hook-secret")).json(), { ok: true, removed: 1 });
+assert.deepEqual(await (await daily("Bearer hook-secret")).json(), { ok: true, removed: 1, races_finished: 0, challenges_finished: 0 });
 assert.deepEqual(removedRoles, [["1001", "900"]]);
 
 // ---- pieces

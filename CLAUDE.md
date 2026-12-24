@@ -112,7 +112,7 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
 - Commands (`cloudflare/scripts/commands_schema.json`, registered by
   `.github/workflows/register_commands.yml` when they change, or
   `node cloudflare/scripts/register_commands.mjs`): `/status`, `/latest`, `/addons`,
-  `/mystats`, `/level`, `/leaderboard`, and `/setup` (Manage Server) with `status_channel`,
+  `/mystats`, `/level`, `/leaderboard`, `/profile`, `/race`, `/challenge`, and `/setup` (Manage Server) with `status_channel`,
   `releases_channel`, `addons_channel`, `applications_channel`, `releases_role`,
   `status_role`, `addons_role`.
 - It posts on its own, so there's nothing extra to do:
@@ -166,6 +166,20 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   `/mystats`, `/level`, `/leaderboard` from synced levels. The bot reads Supabase only through
   two functions that need `BOT_DATA_SECRET` (`cloudflare/supabase_bot.sql`; Cloudflare secret,
   its hash in Supabase). The leaderboard is opt-in (account metadata `gdquiet_leaderboard`).
+- Linked further (`cloudflare/src/link.js`, `challenge.js`, `/race` in `races.js`; the app's
+  `app/app_discord_link.py` and `app/ui/app-community.js`): signed in and in the server, the bot gives
+  "GD Quiet User" (taken back at sign-out, `/v1/discord/unlink`); opt-in, the demon flair role of the
+  hardest demon beaten in GD Quiet (flair from the player's own levels, never a verified record); opt-in
+  DMs (an installed add-on's new version, a race's results). The Report a bug page has Ask for help (a
+  thread in the #help forum, answers shown in the app with a notification, answering back from the app)
+  and Suggest something (#suggestions, with its tags); 3 questions and 5 suggestions a day each. `/profile`
+  (others' only if they're on the leaderboard: `gdquiet_bot_levels` returns `leaderboard`), `/race` (a race
+  with a Join button, its message showing the standings, the final standings when it ends), `/challenge
+  start|show` (Staff start a weekly challenge in a channel; the Overview shows it; with "Weekly challenge"
+  on, the app sends the best % and attempts since it started). Ended races and challenges are wrapped up
+  on the next request or by the daily hook (no cron). Tables `discord_links`, `help_threads`, `bot_posts`,
+  `race_posts`, `challenges`, `challenge_entries`. Tested by `tests/worker_link.mjs` and
+  `tests/test_discord_link.py`.
 - Changing the bot: test with `tests/worker_bot.mjs`, `worker_applications.mjs`, `worker_staff.mjs` and
   `worker_community.mjs` (a fake Discord). Pushing a change to `cloudflare/` on main deploys
   it: `.github/workflows/deploy_server.yml` runs every `worker_*.mjs`, applies `schema.sql` and

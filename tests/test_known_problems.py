@@ -123,6 +123,14 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-4000:])
         self.assertEqual(out.stdout.strip(), "ok")
 
+    def test_linked_further(self) -> None:
+        # Roles from GD Quiet, DMs, #help and #suggestions, /profile, /race and the weekly challenge
+        # (link.js, races.js, challenge.js).
+        out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_link.mjs")],
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-4000:])
+        self.assertEqual(out.stdout.strip(), "ok")
+
     def test_staff_from_the_discord(self) -> None:
         # Staff in the app = the Staff (or Developer) role in the GD Quiet Discord (staff.js).
         out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_staff.mjs")],

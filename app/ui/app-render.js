@@ -43,6 +43,7 @@ function showPage(page) {
   if (page === "goals") goalsLoop();
   if (page === "overview") ovlLoop();
   if (page === "deafen") dappFillLoop();
+  if (page === "report") communityPage();   // (your questions' answers, fresh: app-community.js)
   if (page === "rules" || page === "settings") balanceShown();
   if (page === "settings") ntLoad();   // (Recent notifications: its count)
   navRender();

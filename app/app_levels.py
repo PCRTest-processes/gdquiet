@@ -997,5 +997,6 @@ class LevelsMixin(AppPart):
         return self.get_state()
 
     def discord_sign_out(self) -> dict[str, Any]:
+        self._discord_unlink()   # (the roles GD Quiet gave in the GD Quiet Discord go: app_discord_link.py)
         self.auth.sign_out()
         return self.get_state()

@@ -1768,6 +1768,11 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .acct-dc-in{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
 .acct-dc-in::before{content:"✓";display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:rgba(88,101,242,.18);color:#8b95ff;font-size:10px;font-weight:700}
 .acct-dc-in[hidden],#acct-dc-join[hidden]{display:none}
+/* Your roles in the GD Quiet Discord (app-community.js). */
+.acct-dc-roles{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:12px}
+.acct-dc-roles[hidden]{display:none}
+.acct-dc-roles-k{font-size:11px;color:var(--faint)}
+.acct-dc-role-list{color:var(--ink);line-height:1.45}
 .ad-test{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .ad-test-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .ad-test-row .inp{flex:1;min-width:160px;height:26px}
@@ -1901,3 +1906,40 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .ad-step-label small{font-weight:400}
 .ad-staff{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding:9px 10px;border:1px solid var(--line);border-radius:2px;background:var(--sunken)}
 .ad-staff .btn{align-self:flex-start}
+
+/* ---- The GD Quiet Discord linked further (app-community.js) ---- */
+/* Ask for help / Suggest something (Report a bug page) */
+.dc-form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.dc-form[hidden],.dc-need[hidden]{display:none}
+.dc-form textarea.inp{resize:vertical;min-height:64px;font-family:inherit;line-height:1.45;padding-top:7px;padding-bottom:7px}
+.dc-check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);cursor:pointer}
+.dc-row{display:flex;gap:8px;align-items:center}
+.dc-row .inp{flex:1;min-width:0}
+.dc-form .inp,.help-item .inp{text-align:left}
+.dc-form .report-btns{justify-content:flex-end}
+.dc-row .select-sm{flex:none;width:200px}
+.dc-row .select-sm .inp{flex:none;width:100%}
+.dc-row .btn{margin-left:auto}
+.help-list{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.help-list:empty{display:none}
+.help-item{border:1px solid var(--line);border-radius:4px;padding:10px 12px;background:var(--sunken);display:flex;flex-direction:column;gap:7px}
+.help-item-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.help-item-head b{font-size:13px;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.help-ans{display:flex;flex-direction:column;gap:1px;font-size:12.5px;line-height:1.45;padding-left:9px;border-left:2px solid var(--line)}
+.help-ans.you{border-left-color:rgba(88,101,242,.55)}
+.help-who{font-size:11px;font-weight:600;color:var(--faint)}
+.help-text{color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+/* The weekly challenge (Overview) */
+.chal-ends{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.chal-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.chal-head b{font-size:15px;color:var(--ink)}
+.chal-id{font-size:11.5px;color:var(--faint)}
+.chal-you{margin-top:4px;font-size:12.5px;color:var(--muted)}
+.chal-list{margin:10px 0 0;padding:0;list-style:none;counter-reset:chal;display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-radius:2px;overflow:hidden;background:var(--line)}
+.chal-list:empty{display:none}
+.chal-list li{counter-increment:chal;display:flex;align-items:baseline;gap:10px;padding:6px 10px;background:var(--sunken);font-size:12.5px}
+.chal-list li::before{content:counter(chal);width:14px;color:var(--faint);font-variant-numeric:tabular-nums}
+.chal-list li b{flex:1;min-width:0;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chal-list li span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.chal-list li.you{background:rgba(88,101,242,.12)}
+.chal-note{margin-top:8px}
