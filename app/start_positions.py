@@ -338,6 +338,15 @@ class StartPosStore:
             self._save()
         return True
 
+    def move(self, old: str, new: str) -> None:
+        """A level's key changed (it got its ID). What's already read under the new key is newer."""
+        with self._lock:
+            entry = self._levels.pop(old, None) if old != new else None
+            if entry is None:
+                return
+            self._levels.setdefault(new, entry)
+            self._save()
+
     def get(self, key: str) -> dict[str, Any] | None:
         with self._lock:
             entry = self._levels.get(key)

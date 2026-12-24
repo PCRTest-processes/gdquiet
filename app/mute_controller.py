@@ -35,6 +35,12 @@ class AudioMuteController:
         # this Chrome stayed muted after the run, in the menus.
         self._our_apps: set[str] = set()
         self._pending_unmute: set[str] = set()
+        # The same for apps turned down: Windows gives an app's next session the turned-down
+        # volume. Each app's own volume from before, and the volumes GD Quiet set since
+        # (a new session at one of them got it from us, not from you).
+        self._our_volumes: dict[str, float] = {}
+        self._set_volumes: dict[str, set[float]] = {}
+        self._pending_volumes: dict[str, float] = {}
         # This mute's sessions: None until it starts; sessions already muted when it
         # started (or not adopted) are yours and are never unmuted by GD Quiet.
         self._cycle_keys: set[tuple[str, int, str]] | None = None
@@ -47,7 +53,7 @@ class AudioMuteController:
         if self._marker_path is None:
             return
         muted = sorted({key[0] for key in self._muted_sessions} | self._pending_unmute)
-        ducked: dict[str, float] = {}
+        ducked: dict[str, float] = dict(self._pending_volumes)
         for key, volume in self._ducked_sessions.items():
             ducked[key[0]] = max(ducked.get(key[0], 0.0), float(volume))
         state = (tuple(muted), tuple(sorted(ducked.items())))
@@ -112,6 +118,7 @@ class AudioMuteController:
                     self._ducked_sessions.pop(key, None)
                     if name in wanted:
                         seen.add(name)
+                    self._pending_volumes.pop(name, None)
                 except Exception:
                     continue
             # Not running (or silent) now: their next session gets the remembered mute.
@@ -251,11 +258,20 @@ class AudioMuteController:
                                 continue  # muted by you: leave it
                             original = self._ducked_sessions.get(key)
                             current = float(vol.GetMasterVolume())
+                            if original is None and (appeared or proc_name in self._pending_volumes):
+                                # Started at a volume we set: Windows carried it over from the
+                                # session that ended (Chrome's next video). Ours to put back after.
+                                before = self._pending_volumes.get(proc_name, self._our_volumes.get(proc_name))
+                                if before is not None and current < before and self._we_set(proc_name, current):
+                                    original = self._ducked_sessions[key] = before
                             if original is None and current > target_volume:
-                                self._ducked_sessions[key] = current
-                                vol.SetMasterVolume(target_volume, None)
-                            elif original is not None:
-                                vol.SetMasterVolume(min(original, target_volume), None)
+                                original = self._ducked_sessions[key] = current
+                            if original is not None:
+                                level = min(original, target_volume)
+                                self._our_volumes[proc_name] = max(original, self._our_volumes.get(proc_name, 0.0))
+                                self._set_volumes.setdefault(proc_name, set()).add(round(level, 3))
+                                vol.SetMasterVolume(level, None)
+                                self._pending_volumes.pop(proc_name, None)
                         else:
                             if key in self._ducked_sessions:
                                 original = self._ducked_sessions[key]
@@ -278,6 +294,10 @@ class AudioMuteController:
                         continue
                 self._is_muted = bool(self._muted_sessions)
                 self._write_marker()
+
+    def _we_set(self, name: str, volume: float) -> bool:
+        """GD Quiet turned this app down to (about) this volume since it was last at its own."""
+        return any(abs(volume - v) < 0.006 for v in self._set_volumes.get(name, ()))
 
     def _restore_session(self, key: tuple[str, int, str], volume: Any) -> None:
         if key in self._muted_sessions:
@@ -328,6 +348,9 @@ class AudioMuteController:
                 return False
 
         gone_apps = {k[0] for k in remaining_muted if is_gone(k)}
+        for k, v in remaining_ducked.items():
+            if is_gone(k):   # its next session starts turned down
+                self._pending_volumes[k[0]] = max(v, self._pending_volumes.get(k[0], 0.0))
         remaining_muted = {k for k in remaining_muted if not is_gone(k)}
         remaining_ducked = {k: v for k, v in remaining_ducked.items() if not is_gone(k)}
         self._muted_sessions = remaining_muted
@@ -344,6 +367,8 @@ class AudioMuteController:
                     if not session.Process:
                         continue
                     name = session.Process.name().lower()
+                    if name in self._pending_volumes or name in self._our_volumes:
+                        self._put_back_volume(name, session.SimpleAudioVolume)
                     if name not in ours:
                         continue
                     live.add(name)
@@ -356,11 +381,26 @@ class AudioMuteController:
             self._our_apps = set()
             self._cycle_keys = None
             self._user_muted_keys = set()
+            self._our_volumes = {}
+            # (Kept only for apps still waiting for their next session.)
+            self._set_volumes = {n: v for n, v in self._set_volumes.items() if n in self._pending_volumes}
+
+    def _put_back_volume(self, name: str, volume: Any) -> bool:
+        """A session that started at a volume GD Quiet set: back to the app's own."""
+        before = self._pending_volumes.get(name, self._our_volumes.get(name))
+        current = float(volume.GetMasterVolume())
+        back = before is not None and current < before and self._we_set(name, current)
+        if back:
+            volume.SetMasterVolume(before, None)
+        # Seen once: from now on its volume is yours to set.
+        self._pending_volumes.pop(name, None)
+        return back
 
     def retry_pending_unmute(self) -> list[str]:
-        """Apps whose muted session ended before GD Quiet could unmute it: Windows gives
-        their next session that mute. Unmute it once it appears. Call while not muting."""
-        if not self._pending_unmute or self._muted_sessions:
+        """Apps whose muted (or turned-down) session ended before GD Quiet could put it back:
+        Windows gives their next session that mute or volume. Put it back once it appears.
+        Call while not muting."""
+        if not (self._pending_unmute or self._pending_volumes) or self._muted_sessions or self._ducked_sessions:
             return []
         fixed: list[str] = []
         with self._lock, com_scope():
@@ -373,6 +413,8 @@ class AudioMuteController:
                     if not session.Process:
                         continue
                     name = session.Process.name().lower()
+                    if name in self._pending_volumes and self._put_back_volume(name, session.SimpleAudioVolume):
+                        fixed.append(name)
                     if name not in self._pending_unmute:
                         continue
                     if int(session.SimpleAudioVolume.GetMute()):

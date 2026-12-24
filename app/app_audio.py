@@ -11,6 +11,8 @@ from typing import Any
 from app_helpers import AppPart, _finite_pct, app_mute_level, default_mute_level, mute_levels
 from config import clean_stages
 from diagnostics import log
+from app_categories import effective_profile
+from profiles import profile_enabled, profile_threshold
 from window_audio import (
     GAME_EXES,
     _friendly_name,
@@ -61,7 +63,19 @@ class AudioMixin(AppPart):
             "playing_level": self._active_level_key
             if self._mixer_profile(cfg) is not None and self._in_level_now() else "",
             "stages": list(cfg.get("mute_stages") or []),
+            "stage_limit": self._stage_limit(cfg),
         }
+
+    def _stage_limit(self, cfg: dict[str, Any]) -> float:
+        """The highest mute % in use: a turn-down step at or past it can't do anything. Steps
+        go for every level, so a switched-on level's own % counts, not only the overall one."""
+        overall = self._overall_settings or cfg
+        limit = 0.0 if self._own_level_pct_only(cfg) else float(overall.get("mute_at_percent") or 0.0)
+        for raw in (cfg.get("level_profiles") or {}).values():
+            profile = effective_profile(cfg, raw)
+            if isinstance(profile, dict) and profile_enabled(profile):
+                limit = max(limit, profile_threshold(profile) or 0.0)
+        return limit or 100.0   # (each level has its own %, and none has one yet)
 
     def set_app_mute_volume(self, app: str, value: Any, level_key: str = "") -> dict[str, Any]:
         """One app's level while muting (0 mutes it, 100 leaves it alone). An empty
@@ -78,8 +92,7 @@ class AudioMixin(AppPart):
         clear = value is None or str(value).strip() == ""
         pct = None if clear else _finite_pct(value)
         if not clear and pct is None:
-            self._footer_message = "That needs to be a number."
-            return self.get_state()
+            return self._refused("That needs to be a number.")
         with self.cfg_lock:
             profiles = dict(self.cfg.get("level_profiles") or {})
             profile = profiles.get(level_key) if level_key else None
@@ -130,8 +143,7 @@ class AudioMixin(AppPart):
         self._clear_input_error()
         pct = _finite_pct(value)
         if pct is None:
-            self._footer_message = "That needs to be a number."
-            return self.get_state()
+            return self._refused("That needs to be a number.")
         level = int(round(pct))
         with self.cfg_lock:
             if level <= 0:
@@ -267,21 +279,18 @@ class AudioMixin(AppPart):
         device_id = str(device_id or "")
         names = {i: n for i, n, _d in list_output_devices()}
         if device_id not in names:
-            self._footer_message = "That output isn't connected."
-            return self.get_state()
+            return self._refused("That output isn't connected.")
         with self.cfg_lock:
             recording = str(self.cfg.get("recording_output_id") or "")
         if device_id == recording:
-            self._footer_message = "That's your recording output. Pick a different one to listen on."
-            return self.get_state()
+            return self._refused("That's your recording output. Pick a different one to listen on.")
         # Put muted apps back first so nothing is left on the old device.
         was_muted = bool(self.current_want_mute)
         with self.apply_lock:
             if self.audio_ctrl.has_active_effect:
                 self.audio_ctrl.restore()
         if not set_default_output(device_id):
-            self._footer_message = "Windows didn't switch the output."
-            return self.get_state()
+            return self._refused("Windows didn't switch the output.")
         self._outputs_at = 0.0
         log().info("Listening output set to %s", names[device_id])
         self._footer_message = f"Now listening on {names[device_id]}."
@@ -366,8 +375,7 @@ class AudioMixin(AppPart):
         """Rename the chosen output to "GD Quiet" and use it as the recording output."""
         device_id = str(device_id or "")
         if not device_id:
-            self._footer_message = "Choose an output first."
-            return self.get_state()
+            return self._refused("Choose an output first.")
         with self.cfg_lock:
             previous = self.cfg.get("recording_output_renamed")
         if isinstance(previous, dict) and previous.get("id") and previous.get("id") != device_id:
@@ -383,8 +391,7 @@ class AudioMixin(AppPart):
                 return self.get_state()
         original = get_output_label(device_id)
         if original is None or not rename_output_device(device_id, "GD Quiet"):
-            self._footer_message = "Couldn't rename that output."
-            return self.get_state()
+            return self._refused("Couldn't rename that output.")
         with self.cfg_lock:
             # Keep the very first original name if it's renamed again.
             if not (isinstance(previous, dict) and previous.get("id") == device_id):
@@ -417,8 +424,7 @@ class AudioMixin(AppPart):
             log().info("Restored output name to %r", renamed.get("name"))
             self._footer_message = f"Renamed it back to {renamed.get('name')}."
         else:
-            self._footer_message = "Couldn't rename it back (is it unplugged?)."
-        return self.get_state()
+            return self._refused("Couldn't rename it back (is it unplugged?).")
 
     def _recording_state(self) -> dict[str, Any]:
         with self.cfg_lock:
@@ -524,9 +530,11 @@ class AudioMixin(AppPart):
     def set_mute_stages(self, stages: Any) -> dict[str, Any]:
         """Steps before the mute %: [{"at": %, "volume": 0-100}] (up to 4)."""
         cleaned = clean_stages(stages)
+        if self._footer_message.startswith("A step at "):
+            self._footer_message = ""   # (about the steps before this change)
         with self.cfg_lock:
             self.cfg["mute_stages"] = cleaned
-            threshold = float(self.cfg.get("mute_at_percent", 50.0))
+            threshold = self._stage_limit(self.cfg)
         self._save_cfg()
         log().info("Mute stages: %s", ", ".join(f"{st['at']:g}% -> {st['volume']}%" for st in cleaned) or "none")
         late = [st for st in cleaned if st["at"] >= threshold]

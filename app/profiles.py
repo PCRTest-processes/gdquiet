@@ -115,7 +115,7 @@ def find_lookalike_level(profiles: dict[str, Any], label: str) -> str | None:
     return best_key
 
 
-def _is_untouched_auto_level(profile: dict[str, Any]) -> bool:
+def is_untouched_auto_level(profile: dict[str, Any]) -> bool:
     """Auto-added, still switched off, no % and no apps chosen: nothing the user set."""
     return (
         bool(profile.get("auto_added"))
@@ -139,7 +139,7 @@ def merge_duplicate_levels(profiles: dict[str, Any]) -> tuple[dict[str, Any], li
     order = sorted(result, key=lambda k: int(result[k].get("attempts") or 0), reverse=True)
     for dup_key in reversed(order):
         dup = result.get(dup_key)
-        if dup is None or not _is_untouched_auto_level(dup):
+        if dup is None or not is_untouched_auto_level(dup):
             continue
         dup_id = clean_level_id(dup.get("level_id"))
         if not dup_id:

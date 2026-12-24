@@ -175,6 +175,18 @@ class DeathStats:
             if self._levels.pop(key, None) is not None:
                 self._dirty = True
 
+    def move(self, old: str, new: str) -> None:
+        """A level's key changed (it got its ID): its deaths go with it, added to any there."""
+        with self._lock:
+            moved = self._levels.pop(old, None) if old != new else None
+            if moved is None:
+                return
+            there = self._levels.get(new)
+            if there is not None:
+                moved["bins"] = [a + b for a, b in zip(moved["bins"], there["bins"])]
+            self._levels[new] = moved
+            self._dirty = True
+
     def levels(self) -> list[dict[str, Any]]:
         with self._lock:
             return sorted(

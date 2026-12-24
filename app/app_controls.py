@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from app_helpers import AppPart, hotkey_problem
-from app_mute_here import mute_here_clash
+from app_mute_here import hotkey_clash
 from diagnostics import log
 from discord_hotkey import send_hotkey
 
@@ -38,10 +38,9 @@ class ControlsMixin(AppPart):
 
     def set_watch_hotkey(self, spec: dict[str, Any]) -> dict[str, Any]:
         with self.cfg_lock:
-            problem = hotkey_problem(spec, "watch") or mute_here_clash(self.cfg, spec, "watch")
+            problem = hotkey_problem(spec, "watch") or hotkey_clash(self.cfg, spec, "watch")
         if problem:
-            self._footer_message = problem
-            return self.get_state()
+            return self._refused(problem)
         with self.cfg_lock:
             self.cfg["watch_toggle_hotkey"] = spec
         self._save_cfg()
@@ -57,12 +56,12 @@ class ControlsMixin(AppPart):
 
     def set_deafen_hotkey(self, spec: dict[str, Any]) -> dict[str, Any]:
         with self.cfg_lock:
-            clash = mute_here_clash(self.cfg, spec, "deafen")
+            clash = hotkey_clash(self.cfg, spec, "deafen")
         problem = hotkey_problem(spec, "deafen") or clash
         if problem:
             self._footer_message = problem
             log().info("Refused Discord hotkey %s: %s", spec.get("label") if isinstance(spec, dict) else spec,
-                       "it's the Mute from here hotkey" if clash else "it's a Geometry Dash key")
+                       "it's another of GD Quiet's hotkeys" if clash else "it's a Geometry Dash key")
             return self.get_state()
         with self.cfg_lock:
             self.cfg["deafen_hotkey"] = spec
@@ -80,8 +79,7 @@ class ControlsMixin(AppPart):
         with self.cfg_lock:
             hk = self.cfg.get("deafen_hotkey")
         if not isinstance(hk, dict):
-            self._footer_message = "No Discord hotkey set. Click Record hotkey first."
-            return self.get_state()
+            return self._refused("No Discord hotkey set. Click Record hotkey first.")
         if self.discord_ctrl.deafened_by_us:
             # Toggling now would undeafen you behind GD Quiet's back, and its own
             # "undeafen" after the run would then deafen you instead.

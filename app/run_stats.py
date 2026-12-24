@@ -198,6 +198,30 @@ class RunStats:
             if self._levels.pop(key, None) is not None:
                 self._dirty = True
 
+    def move(self, old: str, new: str) -> None:
+        """A level's key changed (it got its ID): its runs go with it, together with any
+        already recorded under the new key."""
+        with self._lock:
+            moved = self._levels.pop(old, None) if old != new else None
+            if moved is None:
+                return
+            there = self._levels.get(new)
+            if there is not None:
+                # Oldest first (runs from before 7.5.0 have no time: they're the oldest).
+                runs = sorted(moved["runs"] + there["runs"], key=lambda r: r[2] if len(r) >= 3 else 0)
+                moved["runs"] = runs[-MAX_RUNS:]
+                for start, count in there["ends"].items():
+                    moved["ends"][start] = int(moved["ends"].get(start, 0)) + int(count)
+                for start, end in there["top"].items():
+                    moved["top"][start] = max(float(moved["top"].get(start, -1.0)), float(end))
+                for day, (best, n, done) in there["days"].items():
+                    row = moved["days"].setdefault(day, [-1.0, 0, 0])
+                    moved["days"][day] = [max(row[0], best), row[1] + n, row[2] + done]
+                moved["days"] = dict(sorted(moved["days"].items())[-MAX_DAYS:])
+                moved["name"] = there["name"] or moved["name"]
+            self._levels[new] = moved
+            self._dirty = True
+
     # ---- reading ----
 
     def levels(self) -> list[dict[str, Any]]:

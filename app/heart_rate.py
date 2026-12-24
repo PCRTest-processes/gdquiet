@@ -569,6 +569,16 @@ class HeartRateStore:
             db.commit()
         return {"avg_bpm": values[8], "max_bpm": values[9], "end_bpm": values[10], "readings": values[11]}
 
+    def move(self, old: str, new: str) -> None:
+        """A level's key changed (it got its ID): its readings and attempts go with it."""
+        if not old or old == new or (self._db is None and not self._path.is_file()):
+            return
+        with self._lock:
+            db = self._conn()
+            db.execute("UPDATE samples SET level = ? WHERE level = ?", (new, old))
+            db.execute("UPDATE attempts SET level = ? WHERE level = ?", (new, old))
+            db.commit()
+
     def prune(self, now: float | None = None) -> None:
         cutoff = (time.time() if now is None else now) - KEEP_DAYS * 86400
         with self._lock:

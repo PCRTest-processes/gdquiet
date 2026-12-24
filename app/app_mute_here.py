@@ -48,13 +48,9 @@ class MuteHereMixin(AppPart):
         problem = hotkey_problem(spec, "watch")
         if not problem:
             with self.cfg_lock:
-                others = (("watching", self.cfg.get("watch_toggle_hotkey")), ("Discord", self.cfg.get("deafen_hotkey")))
-            used = next((name for name, hk in others if _same_keys(spec, hk)), "")
-            if used:
-                problem = f"That's already your {used} hotkey. Pick another key."
+                problem = hotkey_clash(self.cfg, spec, "mute_here")
         if problem or not isinstance(spec, dict):
-            self._footer_message = problem or "That key can't be used."
-            return self.get_state()
+            return self._refused(problem or "That key can't be used.")
         with self.cfg_lock:
             self.cfg["mute_here_hotkey"] = spec
         self._save_cfg()
@@ -106,9 +102,12 @@ class MuteHereMixin(AppPart):
         return message
 
 
-def mute_here_clash(cfg: dict[str, Any], spec: Any, own: str) -> str:
-    """A message if `spec` is already the Mute from here hotkey (for the watching or
-    Discord hotkey, `own`), else ""."""
-    if own != "mute_here" and _same_keys(spec, cfg.get("mute_here_hotkey")):
-        return "That's already your Mute from here hotkey. Pick another key."
+def hotkey_clash(cfg: dict[str, Any], spec: Any, own: str) -> str:
+    """A message if `spec` is already another of GD Quiet's hotkeys (`own` is the one being
+    set: "watch", "deafen" or "mute_here"), else ""."""
+    for name, key, label in (("mute_here", "mute_here_hotkey", "Mute from here"),
+                             ("watch", "watch_toggle_hotkey", "watching"),
+                             ("deafen", "deafen_hotkey", "Discord")):
+        if name != own and _same_keys(spec, cfg.get(key)):
+            return f"That's already your {label} hotkey. Pick another key."
     return ""

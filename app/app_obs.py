@@ -122,6 +122,7 @@ class ObsMixin(AppPart):
         if now - self._clip_out_since >= leave_after:
             self._clip_in_level = False
             self._clip_out_since = None
+            self._removed_while_playing = ""   # (playing it again adds it again)
             self.obs_clipper.level_left()
             self._rules_clear_attempt()
             self._rules_event("level_ends")
@@ -171,9 +172,9 @@ class ObsMixin(AppPart):
     # ---- OBS Overlay ----
 
     def _get_obs_overlay_status(self) -> dict[str, Any]:
+        threshold = self._current_mute_pct()   # (a rule's mute % this attempt, the level's own, or the overall one)
         with self.cfg_lock:
             watching = bool(self.cfg.get("watch_enabled", True))
-            threshold = float(self.cfg.get("mute_at_percent", 50.0))
             overlay_info = bool(self.cfg.get("overlay_level_info", True))
         with self.reading_lock:
             reading = self._latest_reading
@@ -203,9 +204,10 @@ class ObsMixin(AppPart):
     def _overlay_attempts(self) -> int | None:
         with self.cfg_lock:
             profile = (self.cfg.get("level_profiles") or {}).get(self._active_level_key)
+            use_game = bool(self.cfg.get("memory_read_stats", True))   # (Settings > Best % and attempts)
         if not isinstance(profile, dict):
             return None
-        for key in ("gd_attempts", "attempts"):
+        for key in ("gd_attempts", "attempts") if use_game else ("attempts",):
             if isinstance(profile.get(key), int) and profile[key] > 0:
                 return int(profile[key])
         return None
@@ -217,7 +219,8 @@ class ObsMixin(AppPart):
     def _overlay_best(self) -> float | None:
         with self.cfg_lock:
             profile = (self.cfg.get("level_profiles") or {}).get(self._active_level_key)
-        if isinstance(profile, dict) and isinstance(profile.get("gd_best"), (int, float)):
+            use_game = bool(self.cfg.get("memory_read_stats", True))
+        if use_game and isinstance(profile, dict) and isinstance(profile.get("gd_best"), (int, float)):
             return float(profile["gd_best"])
         bests = []
         if isinstance(profile, dict) and isinstance(profile.get("best_percent"), (int, float)):

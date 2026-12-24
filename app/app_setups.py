@@ -28,7 +28,13 @@ class SetupsMixin(AppPart):
         with self.cfg_lock:
             return SP.clean_profiles(self.cfg.get("setup_profiles"))
 
+    def _setup_cfg(self, cfg: dict[str, Any]) -> dict[str, Any]:
+        """The settings a setup profile is about: on a switched-on level, your own % and apps
+        are the ones kept aside while the level's are in use. Call with cfg_lock held."""
+        return {**cfg, **(self._overall_settings or {})}
+
     def _setups_state(self, cfg: dict[str, Any]) -> dict[str, Any]:
+        cfg = self._setup_cfg(cfg)
         profiles = SP.clean_profiles(cfg.get("setup_profiles"))
         active = cfg.get("setup_profile_active") if isinstance(cfg.get("setup_profile_active"), str) else ""
         return {
@@ -55,17 +61,14 @@ class SetupsMixin(AppPart):
             return self.get_state()
         name = SP.clean_name(name)
         if not name:
-            self._footer_message = "Give the setup profile a name first."
-            return self.get_state()
+            return self._refused("Give the setup profile a name first.")
         profiles = self._setups()
         if any(p["name"].casefold() == name.casefold() for p in profiles):
-            self._footer_message = f"There's already a setup profile called {name}: use its Save button to update it."
-            return self.get_state()
+            return self._refused(f"There's already a setup profile called {name}: use its Save button to update it.")
         if len(profiles) >= SP.MAX_PROFILES:
-            self._footer_message = f"That's the most setup profiles ({SP.MAX_PROFILES}): remove one first."
-            return self.get_state()
+            return self._refused(f"That's the most setup profiles ({SP.MAX_PROFILES}): remove one first.")
         with self.cfg_lock:
-            profile = SP.new_profile(name, self.cfg)
+            profile = SP.new_profile(name, self._setup_cfg(self.cfg))
         self._store_setups(profiles + [profile], active=profile["id"])
         log().info("Setup profiles: saved %s", name)
         return self.get_state()
@@ -76,7 +79,7 @@ class SetupsMixin(AppPart):
             return self.get_state()
         profiles = self._setups()
         with self.cfg_lock:
-            now = SP.snapshot(self.cfg)
+            now = SP.snapshot(self._setup_cfg(self.cfg))
         found = False
         for p in profiles:
             if p["id"] == profile_id:
@@ -94,8 +97,7 @@ class SetupsMixin(AppPart):
         name = SP.clean_name(name)
         profiles = self._setups()
         if not name or any(p["name"].casefold() == name.casefold() and p["id"] != profile_id for p in profiles):
-            self._footer_message = "That name is empty or already used by another setup profile."
-            return self.get_state()
+            return self._refused("That name is empty or already used by another setup profile.")
         for p in profiles:
             if p["id"] == profile_id:
                 p["name"] = name
@@ -133,7 +135,7 @@ class SetupsMixin(AppPart):
         if profile is None:
             return self.get_state()
         with self.cfg_lock:
-            changed = SP.differences(self.cfg, profile["settings"])
+            changed = SP.differences(self._setup_cfg(self.cfg), profile["settings"])
         for key in changed:
             self._apply_setup_value(key, profile["settings"][key])
         with self.cfg_lock:
@@ -151,7 +153,12 @@ class SetupsMixin(AppPart):
             pct = _finite_pct(value)
             if pct is not None:
                 with self.cfg_lock:
-                    self.cfg["mute_at_percent"] = pct
+                    if self._overall_settings is not None:
+                        # The level being played keeps its own; this is what comes back after it.
+                        self._overall_settings["mute_at_percent"] = pct
+                        self._reapply_active_level([self._active_level_key])
+                    else:
+                        self.cfg["mute_at_percent"] = pct
                 self._save_cfg()
         elif key == "selected_apps":
             self._set_selected_apps(clean_app_list(value))
@@ -168,7 +175,12 @@ class SetupsMixin(AppPart):
         wanted = sorted({a.lower() for a in apps})
         with self.cfg_lock:
             before = {str(a).lower() for a in self.cfg.get("selected_apps") or []}
-            self.cfg["selected_apps"] = wanted
+            if self._overall_settings is not None:
+                self._overall_settings["selected_apps"] = wanted   # (as with the %)
+                self._reapply_active_level([self._active_level_key])
+                wanted = list(self.cfg.get("selected_apps") or [])
+            else:
+                self.cfg["selected_apps"] = wanted
         self._save_cfg()
         with self.apply_lock:   # not in the middle of the audio worker's mute
             for proc in before - set(wanted):

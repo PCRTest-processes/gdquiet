@@ -20,15 +20,30 @@ class RunsMixin(AppPart):
 
     def _best_to_beat(self, key: str) -> float:
         """The best a run on this level has to beat: saved, or reached this session."""
-        return max(self._saved_best(key), self._session_bests.get(key, 0.0))
+        return max(self._saved_best(key), self._own_best(key), self._session_bests.get(key, 0.0))
 
-    def _saved_best(self, key: str) -> float:
+    def _own_best(self, key: str) -> float:
+        """GD Quiet's own count, while the game's best isn't being read (it's then from some
+        time ago, and beating only that one isn't a new best again)."""
+        status = getattr(getattr(self, "watcher", None), "memory_status", None)
+        reading = isinstance(status, tuple) and status[0] in ("ok", "menu")
         with self.cfg_lock:
             profile = (self.cfg.get("level_profiles") or {}).get(key)
+            if self._stats_source() == "save_file" or (self._stats_source() == "memory" and reading):
+                return 0.0
+        own = profile.get("best_percent") if isinstance(profile, dict) else None
+        return float(own) if isinstance(own, (int, float)) else 0.0
+
+    def _saved_best(self, key: str) -> float:
+        """The level's best % as the Levels tab shows it (Settings > Best % and attempts): it
+        took the higher of the game's and GD Quiet's own count, so a goal could be done
+        at a best that isn't shown anywhere."""
+        with self.cfg_lock:
+            profile = (self.cfg.get("level_profiles") or {}).get(key)
+            use_game = bool(self.cfg.get("memory_read_stats", True))
         if not isinstance(profile, dict):
             return 0.0
-        values = [profile.get(k) for k in ("gd_best", "best_percent")]
-        return max([float(v) for v in values if isinstance(v, (int, float))] or [0.0])
+        return float(self._level_stats_for_display(profile, use_game)["best"])
 
     def _record_run(self, event: dict[str, Any]) -> None:
         """Runs by % range: a death (or a completion) on a run whose start is known."""

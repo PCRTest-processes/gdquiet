@@ -278,6 +278,7 @@ def clean_condition(raw: Any) -> dict[str, Any]:
     return {"var": var, "op": op, "value": value}
 
 
+ADDON_WORD = "addon"      # in a rule's code: an add-on's action while the add-on isn't here
 _KEPT_ID = re.compile(r"[a-z][a-z0-9_]{0,39}")
 MAX_KEPT_PARAMS = 10
 
@@ -526,6 +527,36 @@ def fill_in(text: str, values: dict[str, Any]) -> str:
 _TOKEN_RE = re.compile(r'"(?:\\.|[^"\\])*"|>=|<=|==|!=|>|<|[^\s<>=!"]+|!')
 
 
+_CURLY = "\u201c\u201d\u201e\u201f\u2033"
+
+
+def _straight_quotes(line: str) -> str:
+    """Curly quotes around a text (pasted from a chat or a document) as straight ones.
+    Curly quotes inside a text in straight quotes are part of that text and stay."""
+    out: list[str] = []
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if ch == "#":
+            return "".join(out) + line[i:]   # a comment
+        if ch == '"':
+            m = re.compile(r'"(?:\\.|[^"\\])*"').match(line, i)
+            if not m:   # opened straight, closed curly
+                return "".join(out) + re.sub(f"[{_CURLY}]", '"', line[i:])
+            out.append(m.group(0))
+            i = m.end()
+        elif ch in _CURLY:
+            m = re.compile(rf'(?:\\.|[^"{_CURLY}\\])*["{_CURLY}]').match(line, i + 1)
+            if not m:
+                return "".join(out) + '"' + line[i + 1:]
+            out.append('"' + m.group(0)[:-1] + '"')
+            i = m.end()
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
 def _tokens(line: str, number: int) -> list[str]:
     out: list[str] = []
     pos = 0
@@ -611,6 +642,17 @@ def _parse_conditions(tokens: list[str], number: int) -> tuple[list[dict[str, An
 
 def _parse_action(tokens: list[str], number: int) -> dict[str, Any]:
     kind = tokens[0].lower()
+    if kind == ADDON_WORD and len(tokens) >= 2:
+        # addon headphones mode "anc": an add-on's action, written with its parts' names.
+        named: dict[str, Any] = {"do": tokens[1].lower()}
+        for name, token in zip(tokens[2::2], tokens[3::2]):
+            named[name.lower()] = _unquote(token) if token.startswith('"') else _value_token(token)
+        if len(tokens) % 2:
+            raise RuleError(f"{tokens[-1]} needs a value after it.", number)
+        try:
+            return clean_action(named)
+        except RuleError as exc:
+            raise RuleError(str(exc), number) from None
     if kind not in ACTIONS:
         raise RuleError(f"Unknown action: {tokens[0]}.", number)
     params = ACTIONS[kind][1]
@@ -638,12 +680,12 @@ def parse_rule(text: str) -> dict[str, Any]:
     part = ""          # "", "do" or "else"
     seen_when = ended = False
     # Curly quotes (pasted from a notes app or a phone) work like straight ones.
-    text = re.sub("[“”„‟″]", '"', str(text or ""))
+    text = str(text or "")
     lines = text.replace("\r\n", "\n").replace("\r", "\n").replace(" ", " ").split("\n")
     if len(lines) > 200:
         raise RuleError("That's too long for one rule.")
     for number, line in enumerate(lines, start=1):
-        tokens = _tokens(line, number)
+        tokens = _tokens(_straight_quotes(line), number)
         if not tokens:
             continue
         if ended:
@@ -724,6 +766,12 @@ def rule_code(rule: dict[str, Any]) -> str:
         lines.append("if " + (" or " if rule.get("match") == "any" else " and ").join(conds))
 
     def action_line(a: dict[str, Any]) -> str:
+        if a["do"] not in ACTIONS:
+            # An add-on's action while the add-on isn't here (see kept_action): its parts by name.
+            named = [f"{k} " + ("yes" if v is True else "no" if v is False else
+                                show_value(float(v)) if isinstance(v, (int, float)) else _quote(v))
+                     for k, v in a.items() if k != "do"]
+            return "  " + " ".join([ADDON_WORD, a["do"], *named])
         bits = [a["do"]]
         for param, ptype, _label in ACTIONS[a["do"]][1]:
             value = a.get(param)

@@ -542,6 +542,8 @@ class RulesMixin(AppPart):
 
     def _describe_action(self, action: dict[str, Any], values: dict[str, Any]) -> str:
         kind = action["do"]
+        if kind not in R.ACTIONS:
+            return f"{kind} (needs an add-on)"
         label = R.ACTIONS[kind][0]
         bits = []
         for param, ptype, _label in R.ACTIONS[kind][1]:
@@ -671,11 +673,12 @@ class RulesMixin(AppPart):
         with self.cfg_lock:
             profile = (self.cfg.get("level_profiles") or {}).get(key)
             profile = dict(profile) if isinstance(profile, dict) else None
+            use_game = bool(self.cfg.get("memory_read_stats", True))
         if profile is None:
             edges["attempts"] = None
             return
-        gd_att = profile.get("gd_attempts")
-        count = int(gd_att) if isinstance(gd_att, (int, float)) and gd_att > 0 else int(profile.get("attempts") or 0)
+        # The count that's shown (Settings > Best % and attempts: the game's or GD Quiet's own).
+        count = int(self._level_stats_for_display(profile, use_game)["attempts"])
         last = edges["attempts"]
         edges["attempts"] = (key, count)
         if last is None or last[0] != key or count <= last[1]:
@@ -754,7 +757,9 @@ class RulesMixin(AppPart):
             target = float((rule.get("when") or {}).get("value") or 0.0)
             key = (rule["id"], attempt)
             # Reached in this attempt, from below (a start position past it doesn't count).
-            if runs.peak >= target and origin < target and key not in self._rule_reached:
+            # (0% is reached by every attempt from the start of the level.)
+            from_below = origin < target or (target <= 0 and bool(runs.full_run))
+            if runs.peak >= target and from_below and key not in self._rule_reached:
                 self._rule_reached.add(key)
                 if len(self._rule_reached) > 2000:
                     self._rule_reached = {k for k in self._rule_reached if k[1] == attempt}

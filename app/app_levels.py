@@ -19,6 +19,7 @@ from profiles import (
     build_level_profile,
     clean_level_id,
     level_key,
+    is_untouched_auto_level,
     merge_duplicate_levels,
     new_auto_added_profile,
     profile_enabled,
@@ -194,8 +195,7 @@ class LevelsMixin(AppPart):
         else:
             pct = _finite_pct(value)
             if pct is None:
-                self._footer_message = "That needs to be a number."
-                return self.get_state()
+                return self._refused("That needs to be a number.")
         with self.cfg_lock:
             table = dict(self.cfg.get("level_difficulty_start_pct") or {})
             table[difficulty] = pct
@@ -331,7 +331,7 @@ class LevelsMixin(AppPart):
                 if profile_enabled(profile):
                     level_is_on = True
                     watch_turned_on = self._apply_enabled_level(profile)
-            elif self.cfg.get("level_auto_add", False) and (exact or name_and_id[1]):
+            elif self.cfg.get("level_auto_add", False) and (exact or name_and_id[1]) and key != self._removed_while_playing:
                 # OCR labels are only added with a level ID: plain text (menu words,
                 # usernames) is too easy to misread as a level. Memory reads are exact.
                 name, level_id = name_and_id
@@ -358,6 +358,8 @@ class LevelsMixin(AppPart):
         else:
             self._active_level_name = format_level_label(*name_and_id)
         self._active_level_key = key
+        if key != self._removed_while_playing:
+            self._removed_while_playing = ""
         # For "Recently played" sorting on the Levels tab.
         with self.cfg_lock:
             saved = dict(self.cfg.get("level_profiles") or {})
@@ -592,15 +594,20 @@ class LevelsMixin(AppPart):
         level_name = re.sub(r"\s+", " ", str(name or "")).strip()[:80]
         raw_id = str(level_id if level_id is not None else "").strip()
         if raw_id and not raw_id.isdigit():
-            self._footer_message = "The level ID can only contain numbers."
-            return self.get_state()
+            return self._refused("The level ID can only contain numbers.")
         lid = clean_level_id(raw_id)
         if lid is None:
             level_name, parsed = split_level_id(level_name)
             lid = clean_level_id(parsed)
         if not profile_key(level_name):
-            self._footer_message = "Type a level name first."
-            return self.get_state()
+            return self._refused("Type a level name first.")
+        moved_from = ""
+        pct = None
+        if threshold not in (None, ""):
+            pct = _finite_pct(threshold)
+            if pct is None:
+                return self._refused("That needs to be a number.")
+        note = ""
         with self.cfg_lock:
             profiles = dict(self.cfg.get("level_profiles") or {})
             key = level_key(level_name, lid)
@@ -617,8 +624,10 @@ class LevelsMixin(AppPart):
                 # %, apps and stats kept), instead of staying behind as a duplicate.
                 by_name = [k for k in same_name if not profiles[k].get("level_id")]
                 if len(by_name) == 1:
-                    profiles[key] = profiles.pop(by_name[0])
-                    if self._active_level_key == by_name[0]:
+                    moved_from = by_name[0]
+                    profiles[key] = profiles.pop(moved_from)
+                    self._move_level_settings(moved_from, key, profiles)
+                    if self._active_level_key == moved_from:
                         self._active_level_key = key
             existing = profiles.get(key)
             profile = build_level_profile(level_name, self.cfg, level_id=lid)
@@ -626,21 +635,69 @@ class LevelsMixin(AppPart):
                 if profile_key(str(existing.get("name") or "")) == profile_key(level_name):
                     level_name = str(existing.get("name") or level_name)   # "bloodbath" keeps "Bloodbath"
                 profile = {**existing, "name": level_name, "level_id": lid}
-            if threshold not in (None, ""):
-                pct = _finite_pct(threshold)
-                if pct is None:
-                    self._footer_message = "That needs to be a number."
-                    return self.get_state()
+            if pct is not None:
                 profile["mute_at_percent"] = pct
                 profile["enabled"] = True   # like the Levels tab: giving it a % means using it
+                note = self._drop_useless_until(profile, pct)
             profiles[key] = profile
             self.cfg["level_profiles"] = profiles
             if key == self._active_level_key and profile_enabled(profile) and profile_threshold(profile) is not None:
                 self._apply_enabled_level(profile)
+        if moved_from:
+            self._move_level_records(moved_from, key)
         self._save_cfg()
-        self._footer_message = f"{'Updated' if existing else 'Added'} {format_level_label(level_name, lid)}."
+        self._footer_message = f"{'Updated' if existing else 'Added'} {format_level_label(level_name, lid)}." + (f" {note}" if note else "")
         log().info("Level %s by hand: %s, %% %s", "updated" if existing else "added", format_level_label(level_name, lid), profile.get("mute_at_percent"))
         return self.get_state()
+
+    @staticmethod
+    def _drop_useless_until(profile: dict[str, Any], pct: float) -> str:
+        """A level's new mute % at or past its "Unmute at": that one can never unmute, so it's
+        removed (it was kept and shown, but silently did nothing). Returns what to say, or ""."""
+        until = profile_mute_until(profile)
+        if until is None or until > pct:
+            return ""
+        profile.pop("mute_until_percent", None)
+        return f"Removed this level's \"unmute at {until:g}%\": it needs to be above the new {pct:g}%."
+
+    # A level's key changes when it gets its ID (saved by name only before). Everything
+    # kept under the old key goes with it: it stayed behind, and the level looked new.
+
+    def _move_level_settings(self, old: str, new: str, profiles: dict[str, Any]) -> None:
+        """What the settings keep by level key. Must be called with cfg_lock held."""
+        for name in ("goals", "practice_sections"):
+            rows = self.cfg.get(name)
+            if isinstance(rows, list):
+                self.cfg[name] = [{**r, "level": new} if isinstance(r, dict) and r.get("level") == old else r for r in rows]
+        for name in ("startpos_done", "tracker_memory"):
+            by_key = self.cfg.get(name)
+            if isinstance(by_key, dict) and old in by_key:
+                kept = {k: v for k, v in by_key.items() if k != old}
+                if name == "startpos_done" and isinstance(kept.get(new), list) and isinstance(by_key[old], list):
+                    kept[new] = sorted({*kept[new], *by_key[old]})
+                else:
+                    kept.setdefault(new, by_key[old])
+                self.cfg[name] = kept
+        for k, p in list(profiles.items()):
+            if isinstance(p, dict) and p.get("startpos_parent") == old:
+                profiles[k] = {**p, "startpos_parent": new}
+
+    def _move_level_records(self, old: str, new: str) -> None:
+        """The files kept by level key (runs, deaths, start positions, heart rate, add-ons)."""
+        for part in (self.run_stats, self.deaths, self.startpos_store, self.heart_store):
+            try:
+                part.move(old, new)
+            except Exception:
+                log().exception("Couldn't move %s's records to %s", old, new)
+        for part in (self.run_stats, self.deaths):
+            part.save()
+        self._sp_cache = {}
+        if old in self._session_bests:
+            self._session_bests[new] = max(self._session_bests.pop(old), self._session_bests.get(new, 0.0))
+        if self.runs.level == old:
+            self.runs.level = new   # (the same run carries on)
+        self._addons_event("level_moved", {"from": old, "to": new})
+        log().info("Level %s is now %s: its runs, deaths, goals and notes went with it", old, new)
 
     def set_level_enabled(self, key: str, enabled: bool) -> dict[str, Any]:
         self._clear_input_error()
@@ -670,8 +727,7 @@ class LevelsMixin(AppPart):
         else:
             pct = _finite_pct(threshold)
             if pct is None:
-                self._footer_message = "That needs to be a number."
-                return self.get_state()
+                return self._refused("That needs to be a number.")
         log().info("Level %s %% set to %s", key, pct)
         with self.cfg_lock:
             profiles = dict(self.cfg.get("level_profiles") or {})
@@ -681,18 +737,17 @@ class LevelsMixin(AppPart):
                 if pct is not None:
                     # Giving a level a % means you want it used, so switch it on.
                     updated["enabled"] = True
-                    until = profile_mute_until(profile)
-                    if until is not None and until <= pct:
-                        # Its "Unmute at" is now below the mute %, which can never
-                        # unmute: it was kept (and shown) but silently did nothing.
-                        updated.pop("mute_until_percent", None)
-                        self._footer_message = (
-                            f"Removed this level's \"unmute at {until:g}%\": it needs to be above the new {pct:g}%."
-                        )
+                    note = self._drop_useless_until(updated, pct)
+                    if note:
+                        self._footer_message = note
                 profiles[key] = updated
                 self.cfg["level_profiles"] = profiles
                 if pct is not None and key == self._active_level_key:
                     self._apply_enabled_level(updated)
+                elif pct is None:
+                    # Cleared on the level being played: its category's or the overall % now
+                    # (the old one stayed in use until another level was opened).
+                    self._reapply_active_level([key])
         self._save_cfg()
         return self.get_state()
 
@@ -705,8 +760,7 @@ class LevelsMixin(AppPart):
         else:
             pct = _finite_pct(value)
             if pct is None:
-                self._footer_message = "That needs to be a number."
-                return self.get_state()
+                return self._refused("That needs to be a number.")
             if pct <= 0:
                 pct = None
             elif pct >= 100:
@@ -720,8 +774,7 @@ class LevelsMixin(AppPart):
                 return self.get_state()
             threshold = profile_threshold(profile)
             if pct is not None and pct < 100 and threshold is not None and pct <= threshold:
-                self._footer_message = f"Unmute at needs to be above the mute % ({threshold:g}%)."
-                return self.get_state()
+                return self._refused(f"Unmute at needs to be above the mute % ({threshold:g}%).")
             profiles[key] = {**profile, "mute_until_percent": pct}
             self.cfg["level_profiles"] = profiles
         log().info("Level %s unmute-at set to %s", key, pct)
@@ -750,8 +803,10 @@ class LevelsMixin(AppPart):
                     self.cfg["selected_apps"] = list(names)
             profiles[key] = updated
             self.cfg["level_profiles"] = profiles
+            if apps is None:
+                self._reapply_active_level([key])   # (its category's or the overall apps now)
         self._save_cfg()
-        if apps is not None and key == self._active_level_key and self.current_want_mute:
+        if key == self._active_level_key and self.current_want_mute:
             self._apply_mute_state(True, force_reapply=True)
         return self.get_state()
 
@@ -770,8 +825,7 @@ class LevelsMixin(AppPart):
             if choice and choice != NOT_GROUPED and startpos_parents(profiles).get(choice):
                 # Under a level that's itself grouped under another: two levels under
                 # each other both vanished from the list and the Tracker's sheet.
-                self._footer_message = "That level is grouped under another one. Pick the main level instead."
-                return self.get_state()
+                return self._refused("That level is grouped under another one. Pick the main level instead.")
             updated = dict(profile)
             if choice:
                 updated["startpos_parent"] = choice
@@ -838,6 +892,8 @@ class LevelsMixin(AppPart):
         log().info("Stats reset for %s", key)
         return self.get_state()
 
+    _removed_while_playing = ""   # the level removed from the list while it was being played
+
     def delete_level(self, key: str) -> dict[str, Any]:
         self._clear_input_error()
         with self.cfg_lock:
@@ -847,6 +903,7 @@ class LevelsMixin(AppPart):
         self._forget_session_best(key)
         was_playing = (self._active_level_name, self._active_level_difficulty) if key == self._active_level_key else None
         if key == self._active_level_key:
+            self._removed_while_playing = key   # (still in it: "Auto-add levels" doesn't add it straight back)
             self._active_level_key = ""
             self._active_level_difficulty = None
             self._active_level_name = ""
@@ -860,12 +917,23 @@ class LevelsMixin(AppPart):
 
             def restore(key: str = key, removed: dict[str, Any] = removed) -> bool:
                 profiles = dict(self.cfg.get("level_profiles") or {})
-                if key in profiles:
-                    return False   # added again meanwhile
+                blank = profiles.get(key)
+                if isinstance(blank, dict):
+                    if not is_untouched_auto_level(blank):
+                        return False   # added again meanwhile
+                    # Auto-added again since (you played on): yours comes back, with what was played since.
+                    removed = {**removed}
+                    for stat in ("best_percent", "gd_best", "gd_attempts", "gd_practice_best", "last_played"):
+                        values = [v for v in (removed.get(stat), blank.get(stat)) if isinstance(v, (int, float))]
+                        if values:
+                            removed[stat] = max(values)
+                    if isinstance(blank.get("attempts"), int):
+                        removed["attempts"] = int(removed.get("attempts") or 0) + blank["attempts"]
                 profiles[key] = removed
                 self.cfg["level_profiles"] = profiles
+                self._removed_while_playing = ""
                 # The level you were playing (and no other found since): use it again.
-                if was_playing is not None and not self._active_level_key:
+                if was_playing is not None and self._active_level_key in ("", key):
                     self._active_level_key = key
                     self._active_level_name, self._active_level_difficulty = was_playing
                     if profile_enabled(removed):
