@@ -52,6 +52,10 @@ def wait_for(check, timeout: float = 5.0) -> bool:
 
 class AppCase(unittest.TestCase):
     def app(self, **cfg):
+        # Its own data folder: runs and deaths other tests left in the shared one would count.
+        env = patch.dict(os.environ, {"APPDATA": tempfile.mkdtemp()})
+        env.start()
+        self.addCleanup(env.stop)
         _web_ui, app, done = make_app(json.loads(json.dumps({**config.DEFAULT_CONFIG, **cfg})))
         self.addCleanup(done)
         return app

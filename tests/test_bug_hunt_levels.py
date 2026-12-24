@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -26,6 +27,10 @@ def level(**extra):
 
 class AppCase(unittest.TestCase):
     def app(self, **cfg):
+        # Its own data folder: runs and deaths other tests left in the shared one would count.
+        env = patch.dict(os.environ, {"APPDATA": tempfile.mkdtemp()})
+        env.start()
+        self.addCleanup(env.stop)
         _web_ui, app, done = make_app(json.loads(json.dumps({**BASE_CONFIG, **cfg})))
         self.addCleanup(done)
         return app
