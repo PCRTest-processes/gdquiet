@@ -1,0 +1,312 @@
+"""The Save backup add-on (addons/savebackup): Geometry Dash's save file read and changed safely,
+backups, restoring, filling in what the game forgot, and online copies. The save folder is a temp
+folder, Geometry Dash is a stand-in, and nothing is sent anywhere."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+FOLDER = ROOT / "addons" / "savebackup"
+sys.path.insert(0, str(ROOT / "app"))
+sys.path.insert(0, str(FOLDER / "app"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _isolation  # noqa: E402,F401
+from _helpers import make_app  # noqa: E402
+
+import addons  # noqa: E402
+import svb_backup  # noqa: E402
+import svb_save  # noqa: E402
+
+
+def level(lid: int, name: str, attempts: int | None, best: int | None, practice: int | None = None, extra: str = "", key: int | None = None) -> str:
+    parts = [f"<k>k1</k><i>{lid}</i>", f"<k>k2</k><s>{name}</s>"]
+    if attempts is not None:
+        parts.append(f"<k>k18</k><i>{attempts}</i>")
+    if best is not None:
+        parts.append(f"<k>k19</k><i>{best}</i>")
+    if practice is not None:
+        parts.append(f"<k>k20</k><i>{practice}</i>")
+    return f"<k>{key if key is not None else lid}</k><d>{''.join(parts)}{extra}<k>kCEK</k><i>4</i></d>"
+
+
+def save_xml() -> bytes:
+    online = level(10565740, "Bloodbath", 4128, 43) + level(14, "Clubstep", 600, None, extra="<k>k34</k><d><k>a</k><t /></d>") \
+        + level(26681070, "Sonic Wave", 2210, 12, 40)
+    # Dailies are kept under their daily number, not their ID: Sonic Wave as daily #501, and daily #1
+    # a different level from Stereo Madness (ID 1, an official level).
+    daily = level(26681070, "Sonic Wave", 100, 55, key=501) + level(99887766, "Some Daily", 9, 20, key=1)
+    official = level(1, "Stereo Madness", 50, 70)
+    return ("<?xml version=\"1.0\"?><plist version=\"1.0\" gjver=\"2.0\"><dict>"
+            "<k>valueKeeper</k><d><k>gv_0001</k><s>1</s></d>"
+            "<k>GJA_001</k><s>Kody</s><k>GJA_002</k><s>hunter2</s><k>GJA_003</k><i>12345</i><k>GJA_005</k><s>token</s>"
+            f"<k>GLM_01</k><d>{official}</d><k>GLM_03</k><d>{online}</d><k>GLM_10</k><d>{daily}</d>"
+            "<k>GS_value</k><d><k>1</k><s>4521</s></d></dict></plist>").encode()
+
+
+class FormatTests(unittest.TestCase):
+    def test_reads_the_levels(self) -> None:
+        got = svb_save.levels(save_xml())
+        self.assertEqual(got["10565740"], {"name": "Bloodbath", "attempts": 4128, "best": 43, "practice": 0})
+        self.assertEqual(got["26681070"]["best"], 55, "the higher of its two lists")
+        self.assertEqual((got["1"]["name"], got["99887766"]["name"]), ("Stereo Madness", "Some Daily"), "by their own IDs (k1)")
+
+    def test_a_level_is_known_by_its_own_id_not_its_key(self) -> None:
+        raw = svb_save.encode(save_xml())
+        data, changes = svb_save.merged(raw, {"1": {"k19": 90}, "26681070": {"k18": 3000}})
+        self.assertEqual({(c["name"], c["key"], c["new"]) for c in changes}, {("Stereo Madness", "best", 90), ("Sonic Wave", "attempts", 3000)})
+        got = svb_save.levels(svb_save.decode(data))
+        self.assertEqual(got["99887766"], {"name": "Some Daily", "attempts": 9, "best": 20, "practice": 0}, "daily #1 isn't Stereo Madness")
+        self.assertEqual(got["1"]["best"], 90)
+        self.assertEqual(got["26681070"]["attempts"], 3000, "found as a daily too, under its daily number")
+        self.assertEqual(svb_save.decode(svb_save.encode(save_xml())), save_xml())
+
+    def test_only_ever_up_never_beaten_only_levels_there(self) -> None:
+        changes, _edits = svb_save.plan(save_xml(), {
+            "10565740": {"k19": 100.0, "k18": 4000},   # 100% becomes 99 (never beaten); fewer attempts: no change
+            "14": {"k19": 61.9},                         # no best saved yet: added, whole %
+            "26681070": {"k19": 50, "k20": 100},         # 12 as an online level, but 55 as a daily: the game shows 55
+            "99999": {"k19": 80},                        # not in the save: never added
+        })
+        self.assertEqual([(c["name"], c["key"], c["old"], c["new"]) for c in changes],
+                         [("Bloodbath", "best", 43, 99), ("Clubstep", "best", 0, 61), ("Sonic Wave", "practice", 40, 100)])
+
+    def test_the_merge_changes_only_those_bytes_and_checks_itself(self) -> None:
+        raw = svb_save.encode(save_xml())
+        data, changes = svb_save.merged(raw, {"10565740": {"k19": 72.5, "k18": 4200}, "14": {"k19": 30}}, only={"10565740:best", "14:best"})
+        self.assertEqual({(c["id"], c["key"], c["new"]) for c in changes}, {("10565740", "best", 72), ("14", "best", 30)})
+        xml = svb_save.decode(data)
+        self.assertIn(b"<k>k19</k><i>72</i>", xml)
+        self.assertIn(b"<k>k18</k><i>4128</i>", xml, "attempts weren't ticked: left alone")
+        # Everything else byte for byte: the old file with exactly these two values changed.
+        old = save_xml()
+        self.assertEqual(xml, old.replace(b"<k>k19</k><i>43</i>", b"<k>k19</k><i>72</i>", 1)
+                         .replace(b"<k>14</k><d>", b"<k>14</k><d><k>k19</k><i>30</i>", 1))
+        self.assertEqual(svb_save.levels(xml)["10565740"]["best"], 72)
+
+    def test_a_wrong_edit_is_caught_before_anything_is_written(self) -> None:
+        real = svb_save.apply_edits
+
+        def sloppy(xml, edits):   # (as if the edit also touched the next value)
+            return real(xml, edits).replace(b"<s>4521</s>", b"<s>9999</s>")
+
+        with patch.object(svb_save, "apply_edits", side_effect=sloppy), self.assertRaises(svb_save.SaveError):
+            svb_save.merged(svb_save.encode(save_xml()), {"14": {"k19": 30}})
+
+    def test_the_online_copy_has_no_login(self) -> None:
+        xml = svb_save.decode(svb_save.without_login(svb_save.encode(save_xml())))
+        self.assertNotIn(b"hunter2", xml)
+        self.assertNotIn(b"GJA_005", xml)
+        self.assertIn(b"<k>GJA_001</k><s>Kody</s>", xml)
+        self.assertIn(b"<k>GJA_003</k><i>12345</i>", xml)
+        self.assertEqual(svb_save.levels(xml), svb_save.levels(save_xml()), "the levels are all still there")
+
+    def test_not_a_save_file(self) -> None:
+        with self.assertRaises(svb_save.SaveError):
+            svb_save.decode(b"hello")
+        with self.assertRaises(svb_save.SaveError):
+            svb_save.levels(b"<html></html>")
+
+
+class AddonTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.gd = Path(tempfile.mkdtemp()) / "GeometryDash"
+        self.gd.mkdir()
+        env = patch.dict(os.environ, {"APPDATA": tempfile.mkdtemp(), "LOCALAPPDATA": str(self.gd.parent)})
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ[addons.DEV_DIR_ENV] = str(FOLDER)
+        addons.reset()
+        self.web_ui, self.app, done = make_app()
+
+        def finish() -> None:
+            done()
+            os.environ.pop(addons.DEV_DIR_ENV, None)
+            addons.reset()
+
+        self.addCleanup(finish)
+        self.part = self.app._addon_parts["savebackup"]
+        self.part.worker.put = lambda job: job()
+        self.running = False
+        p = patch.object(svb_backup, "game_running", side_effect=lambda: self.running)
+        p.start()
+        self.addCleanup(p.stop)
+        (self.gd / "CCGameManager.dat").write_bytes(svb_save.encode(save_xml()))
+        (self.gd / "CCLocalLevels.dat").write_bytes(b"my own levels")
+
+    def test_a_beta_add_on_with_a_translated_page(self) -> None:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import i18n_strings as I
+
+        meta = json.loads((FOLDER / "addon.json").read_text(encoding="utf-8"))
+        self.assertIs(meta["beta"], True)
+        h = I.html_strings(FOLDER / "ui" / "view.html")
+        for code in ("es", "pt"):
+            table = {**I.load_table(code), **json.loads((FOLDER / "ui" / "i18n" / f"{code}.json").read_text(encoding="utf-8"))}
+            self.assertEqual(sorted(w for w in h["text"] | h["attr"] | h["rich"] if w not in table), [], code)
+        self.assertIsInstance(self.web_ui.WebApi(self.app).addon_call("savebackup", "state", []), dict)
+
+    def test_backing_up_and_restoring(self) -> None:
+        st = self.part.backup_now()
+        self.assertEqual(st["message"], "Backed up.")
+        self.assertEqual([b["reason"] for b in st["backups"]], ["manual"])
+        files, _m = svb_backup.read_zip(svb_backup.backup_dir() / st["backups"][0]["name"])
+        self.assertEqual(files["CCLocalLevels.dat"], b"my own levels")
+        (self.gd / "CCLocalLevels.dat").write_bytes(b"oops, broken")
+        name = st["backups"][0]["name"]
+        self.running = True
+        self.assertIn("Close Geometry Dash first", self.part.restore(name)["message"])
+        self.assertEqual((self.gd / "CCLocalLevels.dat").read_bytes(), b"oops, broken", "nothing changed with the game open")
+        self.running = False
+        st = self.part.restore(name)
+        self.assertEqual(st["message"], "Restored.")
+        self.assertEqual((self.gd / "CCLocalLevels.dat").read_bytes(), b"my own levels")
+        self.assertIn("before-restore", [b["reason"] for b in st["backups"]], "what was there is backed up first")
+        self.assertIn("wasn't found", self.part.restore("..\\..\\secrets.zip")["message"])
+
+    def test_a_damaged_save_can_still_be_restored_over(self) -> None:
+        name = self.part.backup_now()["backups"][0]["name"]
+        (self.gd / "CCGameManager.dat").write_bytes(b"half-written garbage")   # (the game crashed while saving)
+        st = self.part.restore(name)
+        self.assertEqual(st["message"], "Restored.")
+        self.assertEqual(svb_save.decode((self.gd / "CCGameManager.dat").read_bytes()), save_xml())
+        kept = [b for b in st["backups"] if b["reason"] == "before-restore"]
+        self.assertEqual(len(kept), 1, "the damaged file is kept too, in case")
+        self.assertEqual(svb_backup.read_zip(svb_backup.backup_dir() / kept[0]["name"])[0]["CCGameManager.dat"], b"half-written garbage")
+
+    def test_a_restore_is_all_or_nothing(self) -> None:
+        name = self.part.backup_now()["backups"][0]["name"]
+        (self.gd / "CCGameManager.dat").write_bytes(svb_save.encode(save_xml().replace(b"4128", b"5000")))
+        (self.gd / "CCLocalLevels.dat").write_bytes(b"newer levels")
+        now = {n: (self.gd / n).read_bytes() for n in svb_backup.FILES}
+        real, calls = os.replace, []
+
+        def flaky(src, dst):   # (the second file can't be swapped in)
+            calls.append(str(dst))
+            if str(dst).endswith("CCLocalLevels.dat") and str(src).endswith(".gdquiet-tmp"):
+                raise PermissionError("in use")
+            return real(src, dst)
+
+        with patch.object(svb_backup.os, "replace", side_effect=flaky):
+            st = self.part.restore(name)
+        self.assertIn("Nothing was restored", st["message"])
+        self.assertEqual({n: (self.gd / n).read_bytes() for n in svb_backup.FILES}, now, "the first file was put back")
+        self.assertEqual(sorted(p.name for p in self.gd.iterdir()), sorted(svb_backup.FILES), "no files left over")
+
+    def test_a_damaged_backup_isnt_restored(self) -> None:
+        name = self.part.backup_now()["backups"][0]["name"]
+        path = svb_backup.backup_dir() / name
+        with zipfile.ZipFile(path) as z:
+            members = {n: z.read(n) for n in z.namelist()}
+        members["CCLocalLevels.dat"] = b"tampered"
+        with zipfile.ZipFile(path, "w") as z:
+            for n, b in members.items():
+                z.writestr(n, b)
+        self.assertIn("damaged", self.part.restore(name)["message"])
+        self.assertEqual((self.gd / "CCLocalLevels.dat").read_bytes(), b"my own levels")
+
+    def test_backs_up_by_itself_after_the_game_closes(self) -> None:
+        clock = [1000.0]
+        with patch.object(svb_backup.time, "monotonic", side_effect=lambda: clock[0]):
+            self.running = True
+            self.part.tick()                     # open: nothing
+            self.assertEqual(self.part.backups(), [])
+            self.running = False
+            clock[0] += 6
+            self.part.tick()                     # just closed: waits for the game to finish saving
+            clock[0] += 9
+            self.part.tick()
+            self.assertEqual([b["reason"] for b in self.part.backups()], ["auto"])
+            self.running, clock[0] = True, clock[0] + 6
+            self.part.tick()
+            self.running, clock[0] = False, clock[0] + 6
+            self.part.tick()
+            clock[0] += 9
+            self.part.tick()
+            self.assertEqual(len(self.part.backups()), 1, "the save didn't change: no new backup")
+
+    def test_a_change_to_only_your_own_levels_is_backed_up(self) -> None:
+        self.part.backup_now()
+        (self.gd / "CCLocalLevels.dat").write_bytes(b"an evening in the editor")
+        self.part._backup("auto", only_if_changed=True)
+        self.assertEqual([b["reason"] for b in self.part.backups()], ["auto", "manual"])
+        self.part._backup("auto", only_if_changed=True)
+        self.assertEqual(len(self.part.backups()), 2, "nothing changed since: no new one")
+
+    def test_filling_in_what_the_game_forgot(self) -> None:
+        with self.app.cfg_lock:
+            self.app.cfg["level_profiles"] = {
+                # The game's own numbers (gd_*) count; GD Quiet's screen counts (best_percent, attempts) never do.
+                "id:10565740": {"name": "Bloodbath", "level_id": "10565740", "best_percent": 88, "attempts": 9999, "gd_best": 61.2, "gd_attempts": 4300},
+                "id:14": {"name": "Clubstep", "level_id": "14", "best_percent": 100, "gd_best": 100},   # beaten: never written as beaten
+                "id:26681070": {"name": "Sonic Wave", "level_id": "26681070", "best_percent": 90},       # only a screen guess: nothing
+            }
+        st = self.part.merge_preview()
+        self.assertEqual([(c["name"], c["key"], c["old"], c["new"]) for c in st["preview"]],
+                         [("Bloodbath", "attempts", 4128, 4300), ("Bloodbath", "best", 43, 61), ("Clubstep", "best", 0, 99)])
+        self.running = True
+        self.assertIn("Close Geometry Dash first", self.part.merge_apply(["10565740:best"])["message"])
+        self.running = False
+        st = self.part.merge_apply(["10565740:best"])
+        self.assertIn("Filled in 1 number", st["message"])
+        now = svb_save.levels(svb_save.decode((self.gd / "CCGameManager.dat").read_bytes()))
+        self.assertEqual((now["10565740"]["best"], now["10565740"]["attempts"]), (61, 4128), "only what was ticked")
+        self.assertEqual([b["reason"] for b in st["backups"]], ["before-merge"])
+        self.assertEqual([c["key"] for c in st["preview"] if c["name"] == "Bloodbath"], ["attempts"], "the rest still offered")
+
+    def test_an_online_copy_without_the_login(self) -> None:
+        sent = []
+
+        def urlopen(req, timeout=60):
+            sent.append((req.get_method(), req.full_url, req.data))
+            body = {"allowed": True, "backups": [{"id": "x", "at": 1, "size": 9}]} if req.get_method() == "GET" else {"ok": True}
+            return type("R", (), {"__enter__": lambda s: s, "__exit__": lambda s, *a: False, "read": lambda s: json.dumps(body).encode()})()
+
+        with self.app.cfg_lock:
+            self.app.cfg["svb_online"] = True
+        with patch.object(svb_backup.urllib.request, "urlopen", side_effect=urlopen), \
+                patch.object(svb_backup.online_api, "allowed", return_value=True), \
+                patch.object(self.app.auth, "user_id", return_value="uuid-1"), patch.object(self.app.auth, "access_token", return_value="tok"):
+            self.part.backup_now()
+        put = [s for s in sent if s[0] == "PUT"]
+        self.assertEqual(len(put), 1)
+        with zipfile.ZipFile(io.BytesIO(put[0][2])) as z:
+            online = svb_save.decode(z.read("CCGameManager.dat"))
+        self.assertNotIn(b"hunter2", online)
+        local = svb_backup.read_zip(svb_backup.backup_dir() / self.part.backups()[0]["name"])[0]
+        self.assertIn(b"hunter2", svb_save.decode(local["CCGameManager.dat"]), "the copy on this PC is the whole save")
+        self.assertTrue(self.part.online["allowed"])
+
+    def test_online_copies_arent_pushed_out(self) -> None:
+        sent = []
+        online = {"allowed": True, "backups": [{"id": "x", "at": 1, "size": 9, "progress": 999999}]}
+
+        def urlopen(req, timeout=60):
+            sent.append((req.get_method(), req.headers.get("X-save-progress")))
+            body = online if req.get_method() == "GET" else {"ok": True}
+            return type("R", (), {"__enter__": lambda s: s, "__exit__": lambda s, *a: False, "read": lambda s: json.dumps(body).encode()})()
+
+        with self.app.cfg_lock:
+            self.app.cfg["svb_online"] = True
+        with patch.object(svb_backup.urllib.request, "urlopen", side_effect=urlopen), \
+                patch.object(svb_backup.online_api, "allowed", return_value=True), \
+                patch.object(self.app.auth, "user_id", return_value="uuid-1"), patch.object(self.app.auth, "access_token", return_value="tok"):
+            self.part._backup("before-merge")
+            self.assertEqual(sent, [], "the copy made before a fill-in stays on this PC")
+            self.part._backup("auto")
+            self.assertNotIn("PUT", [m for m, _p in sent], "less progress than the online copies: not sent by itself")
+            self.assertIn("less progress", self.part.message)
+            self.part._backup("manual")
+            self.assertIn(("PUT", str(4128 + 600 + 2210 + 9 + 50)), sent, "by hand it's sent, with its progress")
+
+
+if __name__ == "__main__":
+    unittest.main()

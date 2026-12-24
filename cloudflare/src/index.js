@@ -6,6 +6,7 @@ import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply,
 import { races } from "./races.js";
 import { link, unlink, askHelp, helpList, helpReply, suggestTags, suggest } from "./link.js";
 import { challengeNow, challengeBest } from "./challenge.js";
+import { saves } from "./saves.js";
 
 // GD Quiet's online helper (Cloudflare Worker).
 //
@@ -47,6 +48,7 @@ import { challengeNow, challengeBest } from "./challenge.js";
 //   GET/POST /v1/help, POST /v1/help/<thread>/reply, GET/POST /v1/suggest   #help and #suggestions
 //                              from the app: src/link.js
 //   GET  /v1/challenge, POST /v1/challenge/best   the weekly challenge: src/challenge.js
+//   GET/PUT /v1/saves, GET/DELETE /v1/saves/<id>   online save backups, a perk for boosters: src/saves.js
 //   GET  /v1/admin/instatus    the Instatus page's components and open incidents      } Bearer ADMIN_KEY; passed on to
 //   POST /v1/admin/instatus/incident             post an incident                    } Instatus's API with the
 //   POST /v1/admin/instatus/incident/<id>/update post an update (or resolve it)      } INSTATUS_KEY secret
@@ -127,6 +129,8 @@ async function route(request, env, ctx) {
   if (path === "/v1/suggest" && method === "POST") return suggest(request, env);
   if (path === "/v1/challenge" && method === "GET") return challengeNow(request, env);
   if (path === "/v1/challenge/best" && method === "POST") return challengeBest(request, env, ctx);
+  c = path.match(/^\/v1\/saves(?:\/([0-9a-f-]{36}))?$/);
+  if (c && ["GET", "PUT", "DELETE"].includes(method)) return saves(c[1] || "", request, env);
   if (path === "/v1/admin/status" && method === "GET") return adminStatus(request, env);
   if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env, ctx);
   if (path === "/v1/discord/interactions" && method === "POST") return interactions(request, env, ctx);

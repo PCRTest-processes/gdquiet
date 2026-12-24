@@ -1,0 +1,34 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "savebackup",
+ "name": "Save backup",
+ "description": "Backs up Geometry Dash's save files by itself when the game closes, puts any backup back, and fills in best % and attempts the game forgot to save (only ever up, never a level marked beaten). Boosting the GD Quiet Discord keeps copies online too.",
+ "beta": true,
+ "beta_reason": "New: it can change Geometry Dash's save file, so it needs trying on real saves first. Every change is checked and backed up before it's made.",
+ "requires": [
+  "Geometry Dash on this PC (Steam)"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.0",
+ "entry": "svb_backup",
+ "tab": {
+  "page": "savebackup",
+  "label": "Save backup",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 2.5h8l2 2v9H3z\"/><path d=\"M5.5 2.5v3h5v-3M5.5 13.5v-4h5v4\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [
+  "savebackup.css"
+ ],
+ "js": [
+  "savebackup.js"
+ ],
+ "notes": [
+  "First version"
+ ]
+}

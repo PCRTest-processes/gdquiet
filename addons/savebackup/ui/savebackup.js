@@ -1,0 +1,90 @@
+// GD Quiet's Save backup add-on (svb_backup.py): backups of Geometry Dash's save, putting one back,
+// filling in what the game forgot, and online copies for boosters.
+
+let svbData = null;
+let svbPreviewSig = "";
+
+function svbWhen(at) {
+  if (!at) return "?";
+  const d = new Date(at * 1000);
+  return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function svbSize(n) {
+  return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+const SVB_REASONS = { auto: "After playing", manual: "Backed up by hand", "before-restore": "Before a restore", "before-merge": "Before filling in", online: "Online copy", damaged: "Damaged" };
+const SVB_KEYS = { best: "Best %", attempts: "Attempts", practice: "Practice best %" };
+
+function svbRender(d) {
+  if (!d) return;
+  svbData = d;
+  addonText("svb-game", !d.save_found ? "No Geometry Dash save file on this PC yet." : d.game_running ? "Geometry Dash is open: backing up happens when it closes." : "");
+  if (!document.querySelector("[data-svb-sure='1']")) $("svb-list").replaceChildren(...(d.backups || []).map((b) => {
+    const row = addonRow(svbWhen(b.at), `${SVB_REASONS[b.reason] || b.reason} · ${svbSize(b.size)}`, b.reason === "damaged" ? "" : "Restore", { svbRestore: b.name });
+    return row;
+  }));
+  if (!(d.backups || []).length) $("svb-list").replaceChildren(addonRow("No backups yet", "One is made when Geometry Dash closes, or with Back up now."));
+  // Fill in: the list (kept as it is while you tick).
+  const sig = JSON.stringify(d.preview || []);
+  if (sig !== svbPreviewSig) {
+    svbPreviewSig = sig;
+    $("svb-merge").hidden = !(d.preview || []).length;
+    $("svb-merge-list").replaceChildren(...(d.preview || []).map((c) => {
+      const label = document.createElement("label");
+      label.className = "svb-merge-row";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.dataset.svbPick = `${c.id}:${c.key}`;
+      const name = document.createElement("b");
+      name.textContent = c.name || `Level ${c.id}`;
+      name.dataset.noI18n = "";
+      const what = document.createElement("span");
+      what.textContent = `${SVB_KEYS[c.key] || c.key}: ${c.old.toLocaleString()} → ${c.new.toLocaleString()}`;
+      label.append(box, name, what);
+      return label;
+    }));
+  }
+  const on = d.online || {};
+  addonText("svb-online-why", !d.signed_in ? "Sign in with Discord (Settings) to use online copies."
+    : on.allowed === false ? on.reason : on.allowed === null && on.reason ? on.reason : "");
+  $("svb-online-list").replaceChildren(...(on.backups || []).map((b) => addonRow(svbWhen(b.at), `Online · ${svbSize(b.size)}`, "Download", { svbGet: b.id })));
+  addonText("svb-msg", d.message);
+}
+
+GDQ_ADDONS.savebackup = {
+  bind() {
+    if (!$("view-savebackup")) return;
+    $("svb-now").addEventListener("click", async () => svbRender(await addonCall("savebackup", "backup_now")));
+    $("svb-open").addEventListener("click", async () => svbRender(await addonCall("savebackup", "open_folder")));
+    $("svb-preview").addEventListener("click", async () => svbRender(await addonCall("savebackup", "merge_preview")));
+    $("svb-all").addEventListener("click", () => document.querySelectorAll("[data-svb-pick]").forEach((b) => { b.checked = true; }));
+    $("svb-apply").addEventListener("click", async () => {
+      const picked = [...document.querySelectorAll("[data-svb-pick]:checked")].map((b) => b.dataset.svbPick);
+      svbPreviewSig = "";
+      svbRender(await addonCall("savebackup", "merge_apply", picked));
+    });
+    $("svb-list").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-svb-restore]");
+      if (!btn) return;
+      // (Asked twice: the first click only asks "Sure?" for a few seconds.)
+      if (btn.dataset.svbSure !== "1") {
+        btn.dataset.svbSure = "1";
+        btn.textContent = "Sure? Click again";
+        setTimeout(() => { btn.dataset.svbSure = ""; btn.textContent = "Restore"; }, 4000);
+        return;
+      }
+      svbRender(await addonCall("savebackup", "restore", btn.dataset.svbRestore));
+    });
+    $("svb-online-list").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-svb-get]");
+      if (btn) svbRender(await addonCall("savebackup", "online_get", btn.dataset.svbGet));
+    });
+  },
+  page(page) {
+    if (page !== "savebackup") return;
+    addonCall("savebackup", "online_refresh").then(svbRender).catch(() => {});
+    addonLoop("savebackup", async () => svbRender(await addonCall("savebackup", "state")), 3000);
+  },
+};

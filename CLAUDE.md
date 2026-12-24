@@ -74,7 +74,7 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   and extra features come as ADD-ONS, each its own download and its own release,
   picked by players on the Add-ons tab (a stable sidebar tab that lists them like
   Apps to mute lists apps: install, update, remove). Each installed add-on gets its
-  own sub-tab under Add-ons. Right now (25): breaks, callouts, daily, dimmer, focus, headphones, inputs, levelinfo, lights, mic, milestones, mini, nextlevel, notes, performance, phone, race, recordcheck, reel, rumble, shots, streamtext, twitch, voice, warmup.
+  own sub-tab under Add-ons. Right now (26): breaks, callouts, daily, dimmer, focus, headphones, inputs, levelinfo, lights, mic, milestones, mini, nextlevel, notes, performance, phone, race, recordcheck, reel, rumble, savebackup, shots, streamtext, twitch, voice, warmup.
   Each add-on is a folder `addons/<id>/` (`addon.json` with its id, name,
   description, version, tab and icon; its own code in `app/`, page parts in `ui/`,
   translations in `ui/i18n/`). `"beta": true` in its `addon.json` makes it a beta
@@ -188,3 +188,8 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   `schema.sql` (always `CREATE ... IF NOT EXISTS`: it's applied on every deploy); a new column
   on an existing table also needs an `ALTER TABLE` on the live database, by hand.
 - Never post test messages in the real server.
+- Supporters: boosting the GD Quiet Discord (Discord's `premium_since`), a "Supporter" role, or the
+  Developer role gives the perks in `cloudflare/src/staff.js` (`PERKS`, in `/v1/staff/me`). A perk only
+  ever adds something: nothing that existed before is taken away from anyone who doesn't support. Right
+  now the one perk is online save copies (`online_saves`: the Save backup add-on, `src/saves.js`, files
+  in R2 under `saves/`, the newest 5 a player, the Geometry Dash login taken out before sending).

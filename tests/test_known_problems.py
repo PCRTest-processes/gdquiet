@@ -131,6 +131,13 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-4000:])
         self.assertEqual(out.stdout.strip(), "ok")
 
+    def test_online_save_backups(self) -> None:
+        # The Save backup add-on's online copies, a perk for boosting the GD Quiet Discord (saves.js).
+        out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_saves.mjs")],
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-4000:])
+        self.assertEqual(out.stdout.strip(), "ok")
+
     def test_staff_from_the_discord(self) -> None:
         # Staff in the app = the Staff (or Developer) role in the GD Quiet Discord (staff.js).
         out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_staff.mjs")],

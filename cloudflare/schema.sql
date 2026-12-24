@@ -271,3 +271,14 @@ CREATE TABLE IF NOT EXISTS challenge_entries (
   updated_at   INTEGER NOT NULL,
   PRIMARY KEY (challenge_id, discord_id)
 );
+-- Online copies of Geometry Dash save files (the Save backup add-on, src/saves.js): a perk for
+-- boosting the GD Quiet Discord. The files are in R2 (saves/<discord id>/<id>.zip).
+CREATE TABLE IF NOT EXISTS save_backups (
+  id          TEXT PRIMARY KEY,
+  discord_id  TEXT NOT NULL,
+  at          INTEGER NOT NULL,
+  size        INTEGER NOT NULL,
+  sha256      TEXT NOT NULL,
+  progress    INTEGER NOT NULL DEFAULT 0   -- the save's attempts in all (an emptier one isn't sent by itself)
+);
+CREATE INDEX IF NOT EXISTS save_backups_who ON save_backups (discord_id, at);

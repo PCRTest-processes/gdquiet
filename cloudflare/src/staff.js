@@ -2,7 +2,7 @@
 // staff in GD Quiet too. The app sends its Supabase sign-in token; Supabase says which Discord
 // account it belongs to, and the bot asks Discord whether that member has the role.
 //
-//   GET  /v1/staff/me                  { staff, developer, beta_tester, member, roles, discord_id, name } } Bearer the app's
+//   GET  /v1/staff/me                  { staff, developer, beta_tester, member, booster, perks, roles, ... } } Bearer the app's
 //   POST /v1/addons/confidence/staff   a staff member's confidence in a beta    } Supabase access
 //                                      add-on (counts as 1), or taking it back  } token
 //
@@ -13,6 +13,11 @@
 import { discord } from "./bot.js";
 
 export const STAFF_ROLES = ["Staff", "Developer"];
+// Supporting GD Quiet: boosting the GD Quiet server (Discord says since when), or a role given for it
+// some other way (a "Supporter" role, say for a server subscription later). Supporters get the perks;
+// nothing anyone had before is ever taken away for not being one.
+export const SUPPORTER_ROLES = ["Supporter", "Server Booster"];
+export const PERKS = ["online_saves"];   // (Save backup add-on: copies of your save online)
 const CACHE_MS = 5 * 60_000;
 const ADDON_ID = /^[a-z][a-z0-9_]{0,39}$/;
 const tokenCache = new Map();   // sha256(token) -> { at, user }
@@ -70,7 +75,7 @@ export async function guildRoles(env) {
 export async function staffStatus(env, discordId) {
   const hit = memberCache.get(discordId);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.result;
-  let result = { staff: false, developer: false, beta_tester: false, member: false, roles: [] };
+  let result = { staff: false, developer: false, beta_tester: false, member: false, booster: false, perks: [], roles: [] };
   if (env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID) {
     try {
       const [member, roles] = await Promise.all([
@@ -82,8 +87,11 @@ export async function staffStatus(env, discordId) {
       const held = roles.filter((r) => mine.has(r.id) && r.id !== env.DISCORD_GUILD_ID && !r.managed)
         .sort((a, b) => (b.position || 0) - (a.position || 0));
       const have = new Set(held.map((r) => r.name));
+      const booster = Boolean(member && member.premium_since);
+      // (The Developer has the perks too, to try them.)
+      const supporter = booster || SUPPORTER_ROLES.some((n) => have.has(n)) || have.has("Developer");
       result = { staff: STAFF_ROLES.some((n) => have.has(n)), developer: have.has("Developer"), beta_tester: have.has("Beta Tester"), member: true,
-                 roles: held.map((r) => String(r.name).slice(0, 60)).slice(0, 25) };
+                 booster, perks: supporter ? PERKS.slice() : [], roles: held.map((r) => String(r.name).slice(0, 60)).slice(0, 25) };
     } catch (err) {
       if (err.status !== 404) throw err;   // (404: not in the server)
     }

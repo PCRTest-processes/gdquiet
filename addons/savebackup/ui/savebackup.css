@@ -1,0 +1,10 @@
+/* Save backup add-on (svb_backup.py) */
+.svb-list .ad-row{grid-template-columns:minmax(0,1fr) auto auto}
+.svb-merge{display:flex;flex-direction:column;gap:8px}
+.svb-merge[hidden]{display:none}
+.svb-merge-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:2px;max-height:320px;overflow:auto}
+.svb-merge-row{display:flex;align-items:center;gap:9px;padding:6px 10px;font-size:12.5px;border-bottom:1px solid var(--line);cursor:pointer}
+.svb-merge-row:last-child{border-bottom:0}
+.svb-merge-row b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.svb-merge-row span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.svb-game{min-height:15px}
