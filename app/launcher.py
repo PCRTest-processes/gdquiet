@@ -58,10 +58,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 # Raise this whenever this file changes: GD Quiet replaces an older launcher with the new one.
-LAUNCHER_VERSION = 9
+LAUNCHER_VERSION = 10
 
 GITHUB_REPO = "PCRTest-processes/gdquiet"
-RELEASES_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=30"
+RELEASES_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=100"
 DOWNLOAD_PREFIX = f"https://github.com/{GITHUB_REPO}/releases/download/"
 # Where people are sent to download GD Quiet again (its website, with the Setup and help).
 DOWNLOAD_PAGE = "https://plugtopower.com/gdquiet"
@@ -69,10 +69,11 @@ DOWNLOAD_PAGE = "https://plugtopower.com/gdquiet"
 # zip without GitHub's 60-checks-an-hour limit. GitHub is always the backup, and the
 # zip must still match GitHub's SHA-256. Same address as app/online_api.py.
 API_BASE = "https://gdquiet-api.plugtopower.com"
-# The newest 30, only the fields read here (24 KB; the full list with notes is ~700 KB).
+# The newest 100 (add-on releases count too: with 30, a round of add-on releases hid the
+# app's), only the fields read here (~80 KB; the full list with notes is ~700 KB).
 # links=2: download links under the GitHub account's current name (older launchers get
 # links under its old name, which is all they install from).
-API_RELEASES_URL = f"{API_BASE}/v1/releases?per_page=30&lite=1&links=2"
+API_RELEASES_URL = f"{API_BASE}/v1/releases?per_page=100&lite=1&links=2"
 API_DOWNLOAD_PREFIX = f"{API_BASE}/dl/"
 API_TIMEOUT_S = 2.5
 # Some networks (schools, workplaces) block the helper: after it fails,

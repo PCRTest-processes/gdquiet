@@ -20,7 +20,7 @@ import ctypes
 from ctypes import wintypes
 import hashlib
 import html
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -244,6 +244,10 @@ h1{{font-size:20px;margin:0 0 8px;color:{color}}}p{{color:#a5abb8;margin:0}}</st
 
 class _CallbackHandler(BaseHTTPRequestHandler):
     result: dict[str, str] | None = None
+    # Browsers open spare connections and may never use them. Each connection has its own
+    # thread (below) and gives up after this long: one idle one blocked the real reply,
+    # and Cancel, for good.
+    timeout = 20
 
     def do_GET(self) -> None:  # noqa: N802 (http.server API)
         parsed = urllib.parse.urlparse(self.path)
@@ -419,7 +423,7 @@ class DiscordAuth:
         verifier, challenge = make_pkce_pair()
         handler = type("_Handler", (_CallbackHandler,), {"result": None})
         try:
-            server = HTTPServer((CALLBACK_HOST, CALLBACK_PORT), handler)
+            server = ThreadingHTTPServer((CALLBACK_HOST, CALLBACK_PORT), handler)
         except OSError:
             self._finish_attempt(
                 attempt, None, f"Port {CALLBACK_PORT} is in use, so sign-in can't receive the reply. Close the program using it and try again."
@@ -463,7 +467,8 @@ class DiscordAuth:
 
             def revoke() -> None:
                 try:
-                    _post_json(f"{url}/auth/v1/logout", key, {}, bearer=str(session.get("access_token") or ""))
+                    # scope=local: this PC only (without it, every PC signed in to the account was).
+                    _post_json(f"{url}/auth/v1/logout?scope=local", key, {}, bearer=str(session.get("access_token") or ""))
                 except Exception:
                     pass
 

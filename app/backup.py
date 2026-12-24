@@ -62,7 +62,7 @@ THIS_PC_KEYS = (
     "stats_install_id", "recording_output_id", "recording_output_renamed", "recording_output_history",
     "routed_apps_history", "start_with_windows", "heart_ble_address", "heart_ble_name",
     "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc", "discord_deafen_mode",
-    "addons_moved", "beta_updates",
+    "addons_moved", "beta_updates", "leaderboard_to_save",
 )
 
 
@@ -159,9 +159,10 @@ def export_backup(dest: Path, cfg: dict[str, Any], data_dir: Path, app_version: 
             heart_copy.unlink(missing_ok=True)   # no heart rate in this backup rather than none at all
             heart_attempts = None
         files = ["config.json"]
+        damaged = []   # can't be read (and couldn't be from the backup either): left out, and said so
         for name in JSON_FILES:
             if (data_dir / name).is_file():
-                files.append(name)
+                (files if _readable(data_dir / name) else damaged).append(name)
         if heart_copy.is_file():
             files.append(HEART_DB)
         try:
@@ -172,6 +173,8 @@ def export_backup(dest: Path, cfg: dict[str, Any], data_dir: Path, app_version: 
             "format": FORMAT, "version": VERSION, "app_version": app_version,
             "created": int(time.time()), "files": files, "counts": _counts(config, runs, heart_attempts),
         }
+        if damaged:
+            manifest["damaged"] = damaged
         part = dest.with_name(dest.name + ".part")
         with zipfile.ZipFile(part, "w", compression=zipfile.ZIP_DEFLATED) as z:
             z.writestr("manifest.json", json.dumps(manifest, indent=1))
@@ -183,6 +186,30 @@ def export_backup(dest: Path, cfg: dict[str, Any], data_dir: Path, app_version: 
                 z.write(heart_copy, HEART_DB)
         part.replace(dest)
     return manifest
+
+
+def _readable(path: Path) -> bool:
+    try:
+        return isinstance(json.loads(path.read_text(encoding="utf-8")), dict)
+    except Exception:
+        return False
+
+
+def damaged_note(info: dict[str, Any]) -> str:
+    """What to say about a backup's parts that couldn't be read, or ""."""
+    names = {"runs.json": "your runs", "deaths.json": "your deaths", "performance.json": "the performance history"}
+    parts = [names.get(n, n) for n in info.get("damaged") or []]
+    if not parts:
+        return ""
+    return f"Not in it, because the file on this PC is damaged: {', '.join(parts)}."
+
+
+def _damaged_parts(z: zipfile.ZipFile, manifest: Any) -> list[str]:
+    """The parts of a backup that can't be read, or were left out because of that."""
+    said = manifest.get("damaged") if isinstance(manifest, dict) else None
+    names = set(z.namelist())
+    return [name for name in JSON_FILES if (isinstance(said, list) and name in said)
+            or (name in names and not isinstance(_json_member(z, name), dict))]
 
 
 def _sqlite_copy(src: Path, dest: Path) -> None:
@@ -235,14 +262,10 @@ def read_backup(path: Path) -> dict[str, Any]:
         config = _json_member(z, "config.json")
         if not isinstance(config, dict):
             raise BackupError("That backup is damaged (its settings can't be read).")
-        runs = None
-        for name in JSON_FILES:
-            if name in names:
-                data = _json_member(z, name)
-                if not isinstance(data, dict):
-                    raise BackupError(f"That backup is damaged ({name} can't be read).")
-                if name == "runs.json":
-                    runs = data
+        # A damaged runs, deaths or performance file: the rest can still be used (this PC
+        # keeps its own copy of that one). The whole backup was refused.
+        damaged = _damaged_parts(z, manifest)
+        runs = _json_member(z, "runs.json") if "runs.json" in names and "runs.json" not in damaged else None
         heart = None
         if HEART_DB in names:
             with z.open(HEART_DB) as f:
@@ -256,7 +279,8 @@ def read_backup(path: Path) -> dict[str, Any]:
         "created": int(created) if isinstance(created, (int, float)) and not isinstance(created, bool) else None,
         "counts": counts,
         "has_heart": HEART_DB in names,
-        "has_runs": "runs.json" in names,
+        "has_runs": "runs.json" in names and "runs.json" not in damaged,
+        "damaged": damaged,
     }
 
 
@@ -339,7 +363,10 @@ def apply_pending_restore(data_dir: Path, log: Callable[[str], None] = lambda _m
             if key in current_cfg:
                 merged[key] = current_cfg[key]
         _write_atomic(data_dir / "config.json", json.dumps(merged, indent=2, allow_nan=False).encode("utf-8"))
+        damaged = _damaged_parts(z, _json_member(z, "manifest.json"))
         for name in JSON_FILES:
+            if name in damaged:
+                continue   # can't be read: this PC's own stays
             if name in names:
                 with z.open(name) as f:
                     _write_atomic(data_dir / name, f.read())

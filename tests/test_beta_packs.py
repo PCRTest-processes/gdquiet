@@ -398,8 +398,8 @@ class BuildTests(unittest.TestCase):
 
     def test_the_workflow_makes_each_add_on_from_its_own_tag(self) -> None:
         wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        self.assertIn("if: ${{ !contains(github.ref_name, '-') || contains(github.ref_name, '-beta.') }}", wf)   # the app
-        self.assertIn("if: contains(github.ref_name, '-') && !contains(github.ref_name, '-beta')", wf)        # an add-on: v1.0.0-lights
+        self.assertIn("if: ${{ !contains(github.ref_name, '-') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-rc') }}", wf)   # the app
+        self.assertIn("if: contains(github.ref_name, '-') && !contains(github.ref_name, '-beta') && !contains(github.ref_name, '-rc')", wf)        # an add-on: v1.0.0-lights
         self.assertIn('ID="${TAG#*-}"', wf)
         self.assertIn("release_tools.py addon-pack", wf)
         self.assertIn("release_tools.py addon-notes", wf)

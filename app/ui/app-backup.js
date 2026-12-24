@@ -90,12 +90,20 @@ function bkShowConfirm(info) {
   head.append(name, " ", said);
   const list = $("bk-confirm-list");
   list.textContent = "";
+  if (info.note) bkMsg(info.note);
   bkCountRows(info.counts, info.has_heart).forEach((t) => {
     const li = document.createElement("li");
     li.textContent = t;
     list.appendChild(li);
   });
   $("bk-confirm").hidden = false;
+}
+
+function cbRestoreDisarm() {
+  cbRestoreArmed = null;
+  $("cb-restore").textContent = "Restore on this PC";
+  $("cb-restore").classList.remove("danger");
+  $("cb-restore-note").hidden = true;
 }
 
 function backupBind() {
@@ -110,16 +118,11 @@ function backupBind() {
       btn.textContent = "Click again to restore and restart";
       btn.classList.add("danger");
       $("cb-restore-note").hidden = false;
-      cbRestoreArmed = setTimeout(() => {
-        cbRestoreArmed = null;
-        btn.textContent = "Restore on this PC";
-        btn.classList.remove("danger");
-        $("cb-restore-note").hidden = true;
-      }, 6000);
+      cbRestoreArmed = setTimeout(cbRestoreDisarm, 6000);
       return;
     }
     clearTimeout(cbRestoreArmed);
-    cbRestoreArmed = null;
+    cbRestoreDisarm();   // (back to its own words: after a failed restore it still said "Click again")
     btn.disabled = true;
     try {
       const res = await api().cloud_restore();
@@ -138,7 +141,8 @@ function backupBind() {
     bkMsg("Saving the backup...");
     try {
       const res = await api().export_backup();
-      if (res && res.ok) bkMsg(`Saved ${res.name}.`, "ok");
+      if (res && res.ok && res.note) bkMsg(res.note, "error");   // (saved, but a part of it couldn't be)
+      else if (res && res.ok) bkMsg(`Saved ${res.name}.`, "ok");
       else if (res && res.cancelled) bkMsg("");
       else bkMsg((res && res.error) || "Couldn't save the backup.", "error");
     } catch (_) {

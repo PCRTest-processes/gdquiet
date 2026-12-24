@@ -80,7 +80,7 @@ class BackupMixin(AppPart):
             self._backup_busy = False
         log().info("Backup saved (%s levels)", manifest["counts"]["levels"])
         self._backup_message = {"kind": "ok", "text": f"Saved {path.name}.", "counts": manifest["counts"]}
-        return {"ok": True, "name": path.name, "counts": manifest["counts"]}
+        return {"ok": True, "name": path.name, "counts": manifest["counts"], "note": backup.damaged_note(manifest)}
 
     def pick_backup_to_import(self) -> dict[str, Any]:
         """Pick a backup file and say what's in it. Nothing changes until it's confirmed."""
@@ -93,7 +93,7 @@ class BackupMixin(AppPart):
             self._backup_pick = ""
             return {"ok": False, "error": str(exc)}
         self._backup_pick = picked
-        return {"ok": True, "name": Path(picked).name, **info}
+        return {"ok": True, "name": Path(picked).name, **info, "note": backup.damaged_note(info)}
 
     def confirm_backup_import(self) -> dict[str, Any]:
         """Put the picked backup aside and restart GD Quiet to apply it."""

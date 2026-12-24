@@ -424,6 +424,36 @@ class ObsSocket:
         self.close()
 
 
+def _made_at(path: Path) -> float | None:
+    """When a file was made (None: not known here)."""
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    made = getattr(info, "st_birthtime", None)
+    return float(made) if made is not None else (float(info.st_ctime) if os.name == "nt" else None)
+
+
+def recording_with(path: str, at: float) -> str:
+    """The recording that was running at `at` (when a clip was asked for): `path`, unless
+    recording was stopped and started again since. Then it's an earlier file in the same
+    folder (the clip was cut out of the new one, at the old one's times). "" if it's not found."""
+    src = Path(path)
+    made = _made_at(src)
+    if made is None or made <= at + 1.0:
+        return path
+    best: tuple[float, str] | None = None
+    try:
+        for other in src.parent.glob(f"*{src.suffix}"):
+            began = _made_at(other)
+            if other != src and began is not None and began <= at and other.stat().st_mtime >= at and (
+                    best is None or began > best[0]):
+                best = (began, str(other))
+    except OSError:
+        pass
+    return best[1] if best else ""
+
+
 class ObsClipper:
     """Saves clips in the background and remembers how the last try went (for Settings).
 
@@ -861,7 +891,12 @@ class ObsClipper:
                     self._set(False, "Couldn't cut the clip(s): OBS didn't say where it saved the recording.")
                 return
             for clip in pending:
-                self._cut_from_recording(path, clip)
+                src = recording_with(path, float(clip["at"]))
+                if src:
+                    self._cut_from_recording(src, clip)
+                else:
+                    self._set(False, f"Couldn't cut the {clip['reason']} clip: the recording it's in was stopped before "
+                                     "you left the level, and GD Quiet couldn't find it.")
             if own:
                 if pending or keep:
                     # A new best or completion is in it: the untouched recording is the

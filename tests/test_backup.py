@@ -117,8 +117,6 @@ class ExportImportTests(Folders):
             "wrong format": {"manifest.json": json.dumps({"format": "other", "version": 1}), "config.json": "{}"},
             "newer": {"manifest.json": json.dumps({"format": backup.FORMAT, "version": 99}), "config.json": "{}"},
             "bad config": {"manifest.json": json.dumps({"format": backup.FORMAT, "version": 1}), "config.json": "[1]"},
-            "bad runs": {"manifest.json": json.dumps({"format": backup.FORMAT, "version": 1}), "config.json": "{}",
-                         "runs.json": "nope"},
             "bad heart": {"manifest.json": json.dumps({"format": backup.FORMAT, "version": 1}), "config.json": "{}",
                           "heart_rate.db": "not sqlite at all"},
         }.items():
@@ -132,6 +130,12 @@ class ExportImportTests(Folders):
             with self.assertRaises(backup.BackupError, msg=name) as ctx:
                 backup.read_backup(self.file)
             self.assertTrue(str(ctx.exception), name)
+        # Only its runs damaged: the rest can be used, and it says so (test_bug_hunt_app.py).
+        with zipfile.ZipFile(self.file, "w") as z:
+            z.writestr("manifest.json", json.dumps({"format": backup.FORMAT, "version": 1}))
+            z.writestr("config.json", "{}")
+            z.writestr("runs.json", "nope")
+        self.assertEqual(backup.read_backup(self.file)["damaged"], ["runs.json"])
         if True:   # and a pending one that turns out bad is set aside, changing nothing
             (self.new_pc / backup.PENDING).write_bytes(b"garbage")
             write_json(self.new_pc / "config.json", {"a": 1})
