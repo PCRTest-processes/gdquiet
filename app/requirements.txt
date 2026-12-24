@@ -6,29 +6,29 @@ mss==10.2.0
 pillow==13.0.0
 pystray==0.19.5
 pywebview==6.2.1
-winrt-Windows.Media.Ocr==4!10.0.28000.2957
-winrt-Windows.Graphics.Imaging==4!10.0.28000.2957
-winrt-Windows.Storage.Streams==4!10.0.28000.2957
-winrt-Windows.Globalization==4!10.0.28000.2957
-winrt-Windows.Media.Control==4!10.0.28000.2957
+winrt-Windows.Media.Ocr==4!10.0.28000.3231
+winrt-Windows.Graphics.Imaging==4!10.0.28000.3231
+winrt-Windows.Storage.Streams==4!10.0.28000.3231
+winrt-Windows.Globalization==4!10.0.28000.3231
+winrt-Windows.Media.Control==4!10.0.28000.3231
 av==19.1.0
 pyinstaller==6.22.3
 # Heart rate over Bluetooth (heart_rate.py): bleak and the Windows Bluetooth APIs it uses.
 bleak==3.1.0
 winrt-runtime==4.2.1
-winrt-Windows.Devices.Bluetooth==4!10.0.28000.2957
-winrt-Windows.Devices.Bluetooth.Advertisement==4!10.0.28000.2957
-winrt-Windows.Devices.Bluetooth.GenericAttributeProfile==4!10.0.28000.2957
-winrt-Windows.Devices.Enumeration==4!10.0.28000.2957
-winrt-Windows.Devices.Radios==4!10.0.28000.2957
-winrt-Windows.Foundation==4!10.0.28000.2957
-winrt-Windows.Foundation.Collections==4!10.0.28000.2957
+winrt-Windows.Devices.Bluetooth==4!10.0.28000.3231
+winrt-Windows.Devices.Bluetooth.Advertisement==4!10.0.28000.3231
+winrt-Windows.Devices.Bluetooth.GenericAttributeProfile==4!10.0.28000.3231
+winrt-Windows.Devices.Enumeration==4!10.0.28000.3231
+winrt-Windows.Devices.Radios==4!10.0.28000.3231
+winrt-Windows.Foundation==4!10.0.28000.3231
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231
 # Bluetooth links (RFCOMM) to headphones: used by the Headphones beta add-on, so they're in
 # every stable version and the add-on needs no libraries of its own (addons.py).
-winrt-Windows.Devices.Bluetooth.Rfcomm==4!10.0.28000.2957
-winrt-Windows.Networking==4!10.0.28000.2957
-winrt-Windows.Networking.Sockets==4!10.0.28000.2957
+winrt-Windows.Devices.Bluetooth.Rfcomm==4!10.0.28000.3231
+winrt-Windows.Networking==4!10.0.28000.3231
+winrt-Windows.Networking.Sockets==4!10.0.28000.3231
 # Windows' speech recognition: used by the beta add-on's voice commands (Beta lab), so every
 # stable version has it and the add-on needs no libraries of its own.
-winrt-Windows.Media.SpeechRecognition==4!10.0.28000.2957
-winrt-Windows.Globalization==4!10.0.28000.2957
+winrt-Windows.Media.SpeechRecognition==4!10.0.28000.3231
+winrt-Windows.Globalization==4!10.0.28000.3231
