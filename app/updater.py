@@ -18,9 +18,19 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.5.7"
+APP_VERSION = "8.5.8"
 PATCH_NOTES = """
-- Updated the parts GD Quiet uses for audio and video, and for Windows features like screen reading and Bluetooth
+- 63 problems from a full bug check are fixed
+- Adding an ID to a level keeps its runs, goals and notes, and deleting the level you're playing can be undone
+- The Rules tab opens again after you remove an add-on that a rule uses
+- Turned-down apps go back to their volume when a new sound starts during the run
+- Discord and Google sign-in no longer get stuck, and signing out only signs out this PC
+- App updates always show, however many add-ons were released
+- Backups work even when one of your history files is damaged
+- OBS clips are cut from the right recording
+- The Overview keeps decimals like 62.5%, and "Saved" only shows when something was saved
+- Much more of GD Quiet is in Spanish and Portuguese
+- The terms now list every online feature, and who can read bug reports
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
