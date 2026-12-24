@@ -20,6 +20,9 @@
   few are kept there. Only your Discord sign-in can see them. A save with less progress than the
   online copies (a new PC's empty save, say) isn't sent by itself, so it can't push them out.
   On a PC with no backups yet (a new one), the page offers to put your newest online copy back.
+- Google Drive (free for everyone): with your Google Drive connected and Copy to my Google Drive on,
+  each backup also goes to your own Drive, in a "GD Quiet save backups" folder (the newest 10),
+  without the Geometry Dash login. GD Quiet can only see the files it puts there (svb_drive.py).
 
 Nothing here runs while Geometry Dash is open, except noticing that it is."""
 
@@ -41,6 +44,7 @@ import online_api
 from addon_kit import Worker, cfg
 from diagnostics import log
 
+import svb_drive
 import svb_save
 
 FILES = ("CCGameManager.dat", "CCLocalLevels.dat")
@@ -130,9 +134,22 @@ def new_name(reason: str) -> str:
     return name
 
 
+def without_login_zip(files: dict[str, bytes], where: str, reason: str) -> bytes:
+    """A backup for somewhere else (online, Google Drive): the save without the Geometry Dash login."""
+    clean = {n: (svb_save.without_login(b) if n == FILES[0] else b) for n, b in files.items()}
+    buf = io.BytesIO()
+    manifest = {"at": time.time(), "reason": where, "from": reason, "files": {n: {"size": len(b), "sha256": sha256(b)} for n, b in clean.items()}}
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for name, data in clean.items():
+            z.writestr(name, data)
+        z.writestr("manifest.json", json.dumps(manifest))
+    return buf.getvalue()
+
+
 class SaveBackup:
     PAGE_METHODS = ("state", "backup_now", "restore", "restore_spare", "merge_preview", "merge_apply", "online_refresh", "online_get",
-                    "online_bring_back", "offer_dismiss", "open_folder")
+                    "online_bring_back", "offer_dismiss", "open_folder",
+                    "drive_connect", "drive_cancel", "drive_disconnect", "drive_refresh", "drive_get")
 
     def __init__(self, app: Any) -> None:
         self.app = app
@@ -147,6 +164,9 @@ class SaveBackup:
         self.online: dict[str, Any] = {"allowed": None, "reason": "", "backups": []}
         self.preview: list[dict[str, Any]] = []
         self._spare: tuple[float, dict[str, Any]] | None = None   # (its time, what it says: read again when it changes)
+        self.drive: dict[str, Any] = {"copies": [], "message": ""}
+        self._drive: svb_drive.Drive | None = None
+        self._drive_signing: threading.Event | None = None
 
     # ---- backups ----
 
@@ -191,9 +211,12 @@ class SaveBackup:
             write_zip(backup_dir() / name, files, reason)
             self._prune()
         log().info("Save backup: %s (%s)", name, reason)
-        # Online: only backups of what you played (not the copies made before a restore or a fill-in).
+        # Online and to Google Drive: only backups of what you played (not the copies made before a
+        # restore or a fill-in).
         if reason in ("auto", "manual") and cfg(self.app, "svb_online")["svb_online"]:
             self.worker.put(lambda: self._upload(files, reason))
+        if reason in ("auto", "manual") and cfg(self.app, "svb_drive")["svb_drive"] and self._drive_client():
+            self.worker.put(lambda: self._drive_upload(files, reason))
         return name
 
     def _prune(self) -> None:
@@ -289,7 +312,7 @@ class SaveBackup:
             # (The files there now are kept even if they're damaged: often the reason for restoring.)
             self._backup("before-restore", must_read=False)
             self._replace(files)
-            online = manifest.get("reason") == "online"
+            online = manifest.get("reason") in ("online", "drive")
             self.message = "Restored." + (" Log in to your Geometry Dash account again in the game (the online copy doesn't keep your login)." if online else "")
             log().info("Save backup: restored %s", path.name)
         except Exception as exc:
@@ -425,20 +448,110 @@ class SaveBackup:
                                     "Download one, or use Back up now to copy this one anyway.")
                     log().info("Save backup: not copied online (less progress than the online copies)")
                     return
-            clean = {n: (svb_save.without_login(b) if n == FILES[0] else b) for n, b in files.items()}
-            buf = io.BytesIO()
-            manifest = {"at": time.time(), "reason": "online", "from": reason,
-                        "files": {n: {"size": len(b), "sha256": sha256(b)} for n, b in clean.items()}}
-            with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
-                for name, data in clean.items():
-                    z.writestr(name, data)
-                z.writestr("manifest.json", json.dumps(manifest))
-            self._call("PUT", ONLINE_URL, buf.getvalue(), progress)
+            self._call("PUT", ONLINE_URL, without_login_zip(files, "online", reason), progress)
             log().info("Save backup: copied online")
             self.online_refresh()
         except Exception as exc:
             self.message = f"Couldn't keep a copy online: {exc}"
             log().info("Save backup: online copy failed: %s", exc)
+
+    # ---- Google Drive (everyone: the player's own Drive) ----
+
+    def _drive_client(self) -> svb_drive.Drive | None:
+        refresh = self.app._secret("svb_drive_refresh_enc")
+        if not refresh:
+            self._drive = None
+            return None
+        if self._drive is None or self._drive.refresh_token != refresh:
+            self._drive = svb_drive.Drive(refresh)
+        return self._drive
+
+    def drive_connect(self) -> dict[str, Any]:
+        """Google's page in the browser, for the "files GD Quiet makes" permission only."""
+        if self._drive_signing is not None:
+            return self.state()
+        cancel = threading.Event()
+        self._drive_signing = cancel
+
+        def go() -> None:
+            import webbrowser
+
+            try:
+                refresh = svb_drive.sign_in(webbrowser.open, cancel)
+                self.app._set_secret("svb_drive_refresh_enc", refresh)
+                with self.app.cfg_lock:
+                    self.app.cfg["svb_drive"] = True
+                self.app._save_cfg()
+                self.drive["message"] = "Google Drive is connected: each backup is copied there now."
+                log().info("Save backup: Google Drive connected")
+                self.drive_refresh()
+            except Exception as exc:
+                self.drive["message"] = str(exc)
+            finally:
+                self._drive_signing = None
+
+        threading.Thread(target=go, daemon=True, name="GDQuiet-DriveConnect").start()
+        return self.state()
+
+    def drive_cancel(self) -> dict[str, Any]:
+        if self._drive_signing is not None:
+            self._drive_signing.set()
+        return self.state()
+
+    def drive_disconnect(self) -> dict[str, Any]:
+        """Google Drive disconnected (GD Quiet's permission taken back); the copies there stay yours."""
+        refresh = self.app._secret("svb_drive_refresh_enc")
+        self.app._set_secret("svb_drive_refresh_enc", "")
+        with self.app.cfg_lock:
+            self.app.cfg["svb_drive"] = False
+        self.app._save_cfg()
+        self._drive, self.drive = None, {"copies": [], "message": "Google Drive disconnected. The copies already there stay in your Drive."}
+        if refresh:
+            threading.Thread(target=svb_drive.revoke, args=(refresh,), daemon=True, name="GDQuiet-DriveRevoke").start()
+        return self.state()
+
+    def _drive_upload(self, files: dict[str, bytes], reason: str) -> None:
+        drive = self._drive_client()
+        if drive is None:
+            return
+        try:
+            drive.upload(time.strftime("GD Quiet save %Y-%m-%d %H-%M-%S.zip"), without_login_zip(files, "drive", reason))
+            log().info("Save backup: copied to Google Drive")
+            self.drive_refresh()
+        except Exception as exc:
+            self.drive["message"] = f"Couldn't copy it to Google Drive: {exc}"
+            log().info("Save backup: Google Drive copy failed: %s", exc)
+
+    def drive_refresh(self) -> dict[str, Any]:
+        drive = self._drive_client()
+        if drive is not None:
+            try:
+                self.drive = {"copies": drive.copies()[:svb_drive.KEEP], "message": self.drive.get("message", "")}
+            except Exception as exc:
+                self.drive = {"copies": [], "message": str(exc)}
+        return self.state()
+
+    def drive_get(self, file_id: Any) -> dict[str, Any]:
+        """A copy from Google Drive brought down into the backups here (then restored like any other)."""
+        fid = str(file_id or "")
+        drive = self._drive_client()
+        if drive is None or not fid.replace("-", "").replace("_", "").isalnum() or len(fid) > 128:
+            self.message = "That copy wasn't found."
+            return self.state()
+        try:
+            data = drive.download(fid)
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                files = {n: z.read(n) for n in FILES if n in z.namelist()}
+            if FILES[0] not in files:
+                raise RuntimeError("it has no save file in it")
+            svb_save.decode(files[FILES[0]])
+            with self._lock:
+                write_zip(backup_dir() / new_name("drive"), files, "drive")
+                self._prune()
+            self.message = "Downloaded from Google Drive: it's in the backups list now. Restore it from there."
+        except Exception as exc:
+            self.message = f"Couldn't download it: {exc}"
+        return self.state()
 
     def online_refresh(self) -> dict[str, Any]:
         try:
@@ -507,19 +620,21 @@ class SaveBackup:
         return self.state()
 
     def state(self) -> dict[str, Any]:
-        c = cfg(self.app, "svb_auto", "svb_online")
+        c = cfg(self.app, "svb_auto", "svb_online", "svb_drive")
         return {"message": self.message, "folder": str(backup_dir()), "game_running": self._game,
                 "save_found": (save_dir() / FILES[0]).is_file(), "backups": self.backups()[:KEEP],
                 "preview": self.preview, "online": self.online, "signed_in": bool(self.app.auth.user_id()), "spare": self.spare(),
-                "auto": bool(c["svb_auto"]), "online_on": bool(c["svb_online"]), "offer": self._offer()}
+                "auto": bool(c["svb_auto"]), "online_on": bool(c["svb_online"]), "offer": self._offer(),
+                "drive": {"connected": bool(self.app._secret("svb_drive_refresh_enc")), "signing_in": self._drive_signing is not None,
+                          "available": bool(svb_drive.client_settings()[0]), **self.drive}}
 
     def close(self) -> None:
         self.worker.stop()
 
 
-DEFAULTS: dict[str, Any] = {"svb_auto": True, "svb_online": False, "svb_offer_done": False}
+DEFAULTS: dict[str, Any] = {"svb_auto": True, "svb_online": False, "svb_offer_done": False, "svb_drive": False, "svb_drive_refresh_enc": ""}
 PROFILE_KEYS: tuple[str, ...] = ()
-THIS_PC_KEYS = ("svb_auto", "svb_online", "svb_offer_done")
+THIS_PC_KEYS = ("svb_auto", "svb_online", "svb_offer_done", "svb_drive", "svb_drive_refresh_enc")
 
 
 def make(app: Any) -> SaveBackup:

@@ -14,7 +14,7 @@ function svbSize(n) {
   return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 
-const SVB_REASONS = { auto: "After playing", manual: "Backed up by hand", "before-restore": "Before a restore", "before-merge": "Before filling in", online: "Online copy", damaged: "Damaged" };
+const SVB_REASONS = { auto: "After playing", manual: "Backed up by hand", "before-restore": "Before a restore", "before-merge": "Before filling in", online: "Online copy", drive: "From Google Drive", damaged: "Damaged" };
 const SVB_KEYS = { best: "Best %", attempts: "Attempts", practice: "Practice best %" };
 
 function svbRender(d) {
@@ -58,6 +58,15 @@ function svbRender(d) {
     : on.allowed === false ? on.reason : on.allowed === null && on.reason ? on.reason : "");
   $("svb-online-list").replaceChildren(...(on.backups || []).map((b) => addonRow(svbWhen(b.at), `Online · ${svbSize(b.size)}`, "Download", { svbGet: b.id })));
   addonText("svb-msg", d.message);
+  // Google Drive (everyone).
+  const dr = d.drive || {};
+  $("svb-drive-row").hidden = !dr.connected;
+  $("svb-drive-off").hidden = !dr.connected;
+  const btn = $("svb-drive-connect");
+  btn.hidden = Boolean(dr.connected) || dr.available === false;
+  btn.textContent = dr.signing_in ? "Waiting for Google... (cancel)" : "Connect Google Drive";
+  addonText("svb-drive-msg", dr.message || (dr.available === false ? "Google isn't set up in this copy of GD Quiet." : dr.signing_in ? "Finish on Google's page in your browser." : ""));
+  $("svb-drive-list").replaceChildren(...(dr.copies || []).map((c) => addonRow(svbWhen(c.at), `Google Drive · ${svbSize(c.size)}`, "Download", { svbDrive: c.id })));
   // A new PC with copies online: offered back.
   $("svb-offer").hidden = !d.offer;
   if (d.offer) addonText("svb-offer-when", `Newest online copy: ${svbWhen(d.offer.at)} · ${svbSize(d.offer.size)}`);
@@ -100,6 +109,15 @@ GDQ_ADDONS.savebackup = {
       }
       svbRender(await addonCall("savebackup", "restore_spare"));
     });
+    $("svb-drive-connect").addEventListener("click", async () => {
+      const signing = svbData && svbData.drive && svbData.drive.signing_in;
+      svbRender(await addonCall("savebackup", signing ? "drive_cancel" : "drive_connect"));
+    });
+    $("svb-drive-off").addEventListener("click", async () => svbRender(await addonCall("savebackup", "drive_disconnect")));
+    $("svb-drive-list").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-svb-drive]");
+      if (b) svbRender(await addonCall("savebackup", "drive_get", b.dataset.svbDrive));
+    });
     $("svb-online-list").addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-svb-get]");
       if (btn) svbRender(await addonCall("savebackup", "online_get", btn.dataset.svbGet));
@@ -108,6 +126,7 @@ GDQ_ADDONS.savebackup = {
   page(page) {
     if (page !== "savebackup") return;
     addonCall("savebackup", "online_refresh").then(svbRender).catch(() => {});
+    addonCall("savebackup", "drive_refresh").then(svbRender).catch(() => {});
     addonLoop("savebackup", async () => svbRender(await addonCall("savebackup", "state")), 3000);
   },
 };

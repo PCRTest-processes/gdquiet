@@ -37,6 +37,16 @@
               </div>
             </div>
             <div class="panel-group">
+              <div class="panel-title">Your Google Drive</div>
+              <div class="panel pad-rows">
+                <p class="sub-desc">Free for everyone: copies go to your own Google Drive, in a "GD Quiet save backups" folder, using your Drive's space (the newest 10 stay). GD Quiet can only see the files it puts there, nothing else in your Drive. Your Geometry Dash login is taken out first.</p>
+                <div class="togrow" id="svb-drive-row" hidden><div><span>Copy each backup to my Google Drive</span><span class="sub-desc">Backups made after playing, and with Back up now.</span></div><button type="button" class="toggle" data-bool-key="svb_drive" aria-label="Copy each backup to my Google Drive"></button></div>
+                <p class="sub-desc" id="svb-drive-msg" role="status"></p>
+                <div class="ad-list svb-list" id="svb-drive-list"></div>
+                <div class="row-btns"><button type="button" class="btn primary sm" id="svb-drive-connect">Connect Google Drive</button><button type="button" class="btn ghost sm" id="svb-drive-off" hidden>Disconnect</button></div>
+              </div>
+            </div>
+            <div class="panel-group">
               <div class="panel-title">Online copies</div>
               <div class="panel pad-rows">
                 <div class="togrow"><div><span>Keep a copy online</span><span class="sub-desc">A thank-you for boosting the GD Quiet Discord: each backup is also kept on GD Quiet's server (the newest 10), so a new PC can get your save back. Your Geometry Dash login is taken out first: after restoring one, log in again in the game. Only you can see them, signed in with Discord.</span></div><button type="button" class="toggle" data-bool-key="svb_online" aria-label="Keep a copy online"></button></div>

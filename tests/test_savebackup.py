@@ -24,6 +24,7 @@ from _helpers import make_app  # noqa: E402
 
 import addons  # noqa: E402
 import svb_backup  # noqa: E402
+import svb_drive  # noqa: E402
 import svb_save  # noqa: E402
 
 
@@ -242,6 +243,34 @@ class AddonTests(unittest.TestCase):
         self.assertIsNone(self.part.offer_dismiss()["offer"])
         self.assertIs(self.app.cfg["svb_offer_done"], True)
 
+    def test_copies_to_your_google_drive(self) -> None:
+        g = FakeGoogle()
+        with patch.object(svb_drive.urllib.request, "urlopen", side_effect=g.urlopen), \
+                patch.object(svb_drive, "client_settings", return_value=("client-1", "secret-1")):
+            self.assertFalse(self.part.state()["drive"]["connected"])
+            self.app._set_secret("svb_drive_refresh_enc", "refresh-1")
+            with self.app.cfg_lock:
+                self.app.cfg["svb_drive"] = True
+            self.part.backup_now()
+            uploaded = [f for f in g.files.values() if not f.get("folder")]
+            self.assertEqual(len(uploaded), 1)
+            with zipfile.ZipFile(io.BytesIO(uploaded[0]["data"])) as z:
+                self.assertNotIn(b"hunter2", svb_save.decode(z.read("CCGameManager.dat")), "without the Geometry Dash login")
+            st = self.part.state()
+            self.assertEqual((st["drive"]["connected"], len(st["drive"]["copies"])), (True, 1))
+            self.part._backup("before-merge")
+            self.assertEqual(len([f for f in g.files.values() if not f.get("folder")]), 1, "a copy before a fill-in stays here")
+            st = self.part.drive_get(st["drive"]["copies"][0]["id"])
+            self.assertIn("Downloaded from Google Drive", st["message"])
+            self.assertIn("drive", [b["reason"] for b in st["backups"]])
+            st = self.part.restore(next(b["name"] for b in st["backups"] if b["reason"] == "drive"))
+            self.assertIn("Log in to your Geometry Dash account again", st["message"])
+            with patch.object(svb_backup.threading, "Thread", side_effect=lambda target, args=(), **k: type("T", (), {"start": lambda s: target(*args)})()):
+                st = self.part.drive_disconnect()
+            self.assertFalse(st["drive"]["connected"])
+            self.assertIn(("POST", svb_drive.REVOKE_URL), g.calls, "GD Quiet's permission taken back")
+            self.assertIs(self.app.cfg["svb_drive"], False)
+
     def test_a_damaged_backup_isnt_restored(self) -> None:
         name = self.part.backup_now()["backups"][0]["name"]
         path = svb_backup.backup_dir() / name
@@ -347,6 +376,114 @@ class AddonTests(unittest.TestCase):
             self.assertIn("less progress", self.part.message)
             self.part._backup("manual")
             self.assertIn(("PUT", str(4128 + 600 + 2210 + 9 + 50)), sent, "by hand it's sent, with its progress")
+
+
+class FakeGoogle:
+    """Google's token and Drive APIs, as far as svb_drive uses them."""
+
+    def __init__(self) -> None:
+        self.files: dict[str, dict] = {}
+        self.calls: list[tuple[str, str]] = []
+        self.next = 1
+        self.uploads: dict[str, dict] = {}
+
+    def urlopen(self, req, timeout=None):
+        import urllib.parse as up
+        url, method = req.full_url, req.get_method()
+        self.calls.append((method, url))
+        body = req.data or b""
+        headers: dict = {}
+        if url == svb_drive.TOKEN_URL:
+            fields = dict(up.parse_qsl(body.decode()))
+            if fields.get("grant_type") == "authorization_code":
+                out = {"refresh_token": "refresh-1", "access_token": "a", "expires_in": 3600, "scope": svb_drive.SCOPE}
+            else:
+                out = {"access_token": "access-" + fields.get("refresh_token", ""), "expires_in": 3600}
+        elif url == svb_drive.REVOKE_URL:
+            out = {}
+        elif url.startswith(svb_drive.UPLOAD + "?uploadType=resumable"):
+            meta = json.loads(body)
+            sid = f"s{self.next}"
+            self.next += 1
+            self.uploads[sid] = meta
+            headers["Location"] = f"https://www.googleapis.com/upload/drive/v3/files?upload_id={sid}"
+            out = {}
+        elif "upload_id=" in url and method == "PUT":
+            sid = url.split("upload_id=")[1]
+            fid = f"f{self.next}"
+            self.next += 1
+            self.files[fid] = {"name": self.uploads[sid]["name"], "parents": self.uploads[sid]["parents"], "data": body,
+                               "created": f"2026-12-24T{10 + self.next // 60:02d}:{self.next % 60:02d}:00.000Z"}
+            out = {"id": fid}
+        elif url.startswith(svb_drive.FILES + "?") and method == "GET":
+            q = dict(up.parse_qsl(url.split("?", 1)[1]))["q"]
+            if "mimeType=" in q:
+                found = [{"id": k} for k, f in self.files.items() if f.get("folder")]
+            else:
+                kids = [(k, f) for k, f in self.files.items() if not f.get("folder")]
+                kids.sort(key=lambda kf: kf[1]["created"], reverse=True)
+                found = [{"id": k, "name": f["name"], "size": str(len(f["data"])), "createdTime": f["created"]} for k, f in kids]
+            out = {"files": found}
+        elif url == svb_drive.FILES and method == "POST":
+            fid = f"folder{self.next}"
+            self.next += 1
+            self.files[fid] = {"folder": True, "name": json.loads(body)["name"]}
+            out = {"id": fid}
+        elif url.startswith(svb_drive.FILES + "/") and method == "DELETE":
+            self.files.pop(url.rsplit("/", 1)[1], None)
+            out = {}
+        elif url.endswith("?alt=media"):
+            data = self.files[url.split("/files/")[1].split("?")[0]]["data"]
+            return type("R", (), {"__enter__": lambda s: s, "__exit__": lambda s, *a: False, "read": lambda s: data, "headers": {}})()
+        else:
+            raise AssertionError(f"unexpected {method} {url}")
+        raw = json.dumps(out).encode()
+        return type("R", (), {"__enter__": lambda s: s, "__exit__": lambda s, *a: False, "read": lambda s: raw, "headers": headers})()
+
+
+class DriveTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.g = FakeGoogle()
+        for p in (patch.object(svb_drive.urllib.request, "urlopen", side_effect=self.g.urlopen),
+                  patch.object(svb_drive, "client_settings", return_value=("client-1", "secret-1"))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_signing_in_asks_for_the_files_gd_quiet_makes_only(self) -> None:
+        import http.client
+        import threading
+        import urllib.parse as up
+
+        seen = {}
+
+        def browser(url: str) -> None:
+            q = dict(up.parse_qsl(up.urlparse(url).query))
+            seen.update(q)
+            port = up.urlparse(q["redirect_uri"]).port
+
+            def answer() -> None:
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                c.request("GET", "/?" + up.urlencode({"state": q["state"], "code": "code-1", "scope": svb_drive.SCOPE}))
+                c.getresponse().read()
+
+            threading.Thread(target=answer, daemon=True).start()
+
+        self.assertEqual(svb_drive.sign_in(browser, threading.Event()), "refresh-1")
+        self.assertEqual(seen["scope"], "https://www.googleapis.com/auth/drive.file", "nothing else in the Drive")
+        self.assertEqual((seen["code_challenge_method"], seen["access_type"]), ("S256", "offline"))
+        self.assertTrue(seen["redirect_uri"].startswith("http://127.0.0.1:"))
+
+    def test_the_folder_uploads_and_only_the_newest_ten(self) -> None:
+        d = svb_drive.Drive("refresh-1")
+        for i in range(svb_drive.KEEP + 2):
+            d.upload(f"copy {i}.zip", b"PK" + bytes([i]))
+        folders = [f for f in self.g.files.values() if f.get("folder")]
+        self.assertEqual([f["name"] for f in folders], ["GD Quiet save backups"], "one folder, made once")
+        copies = d.copies()
+        self.assertEqual(len(copies), svb_drive.KEEP)
+        self.assertEqual(copies[0]["name"], f"copy {svb_drive.KEEP + 1}.zip", "newest first")
+        self.assertEqual(d.download(copies[0]["id"]), b"PK" + bytes([svb_drive.KEEP + 1]))
+        self.assertTrue(all(f["parents"] == [d.folder()] for f in self.g.files.values() if not f.get("folder")))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@
  "hooks": 3,
  "id": "savebackup",
  "name": "Save backup",
- "description": "Backs up Geometry Dash's save files by itself when the game closes, puts any backup back, and fills in best % and attempts the game forgot to save (only ever up, never a level marked beaten). Boosting the GD Quiet Discord keeps copies online too.",
+ "description": "Backs up Geometry Dash's save files by itself when the game closes, puts any backup back, and fills in best % and attempts the game forgot to save (only ever up, never a level marked beaten). Copies can go to your own Google Drive, free; boosting the GD Quiet Discord keeps copies online too.",
  "beta": true,
  "beta_reason": "New: it can change Geometry Dash's save file, so it needs trying on real saves first. Every change is checked and backed up before it's made.",
  "requires": [
@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.2",
+ "version": "1.1.0",
  "entry": "svb_backup",
  "tab": {
   "page": "savebackup",
@@ -29,6 +29,7 @@
   "savebackup.js"
  ],
  "notes": [
-  "On a new PC with copies online, it offers to put your newest one back"
+  "Copies to your own Google Drive, free for everyone (GD Quiet only sees the files it puts there)",
+  "Online copies on GD Quiet's server stay a booster perk, now up to 150 MB in all"
  ]
 }

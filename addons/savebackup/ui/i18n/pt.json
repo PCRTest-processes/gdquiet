@@ -3,8 +3,13 @@
  "Back up by itself": "Fazer cópia sozinho",
  "Back up now": "Fazer cópia agora",
  "Backups": "Cópias de segurança",
+ "Backups made after playing, and with Back up now.": "As cópias feitas depois de jogar e com Fazer cópia agora.",
+ "Connect Google Drive": "Conectar o Google Drive",
+ "Copy each backup to my Google Drive": "Copiar cada cópia para o meu Google Drive",
+ "Disconnect": "Desconectar",
  "Fill in what Geometry Dash forgot": "Completar o que o Geometry Dash esqueceu",
  "Fill in what's ticked": "Completar o que está marcado",
+ "Free for everyone: copies go to your own Google Drive, in a \"GD Quiet save backups\" folder, using your Drive's space (the newest 10 stay). GD Quiet can only see the files it puts there, nothing else in your Drive. Your Geometry Dash login is taken out first.": "Grátis para todos: as cópias vão para o seu próprio Google Drive, numa pasta \"GD Quiet save backups\", usando o espaço do seu Drive (ficam as 10 mais novas). O GD Quiet só vê os arquivos que coloca lá, nada mais do seu Drive. Antes, seu login do Geometry Dash é retirado.",
  "Geometry Dash keeps a spare copy of your progress itself. Right after a crash it can be the newest copy there is.": "O Geometry Dash guarda sozinho uma cópia reserva do seu progresso. Logo depois de um travamento, ela pode ser a cópia mais nova que existe.",
  "Geometry Dash's save, kept safe": "O save do Geometry Dash, em segurança",
  "Get it back": "Recuperar",
@@ -20,5 +25,6 @@
  "Sometimes the game closes without saving. With game memory on, GD Quiet reads the game's own best %, attempts and practice best while you play, so it can fill in what the save is missing (never its own guesses from the screen). It only ever raises a number, never marks a level beaten (that would change your stars), and only changes levels already in the save. Tick what to fill in: GD Quiet backs the save up first and checks every change before writing it.": "Às vezes o jogo fecha sem salvar. Com a memória do jogo ligada, o GD Quiet lê o melhor %, as tentativas e o melhor no treino do próprio jogo enquanto você joga, então pode completar o que falta no save (nunca as próprias estimativas pela tela). Ele só aumenta números, nunca marca um nível como passado (isso mudaria suas estrelas) e só muda níveis que já estão no save. Marque o que completar: o GD Quiet copia o save antes e confere cada mudança antes de gravar.",
  "This PC has no backups yet, and you have copies online. Put your newest one back as this PC's Geometry Dash save? Close Geometry Dash first. The save here now is backed up before it's replaced, and you'll log in to your Geometry Dash account again in the game.": "Este PC ainda não tem cópias, e você tem cópias online. Colocar a mais nova como o save do Geometry Dash deste PC? Feche o Geometry Dash antes. O save daqui é copiado antes de ser substituído, e você vai entrar de novo na sua conta do Geometry Dash no jogo.",
  "Tick all": "Marcar tudo",
- "When Geometry Dash closes and its save changed, a copy of your progress and your own levels is kept here. The newest 25 are kept.": "Quando o Geometry Dash fecha e o save mudou, uma cópia do seu progresso e dos seus próprios níveis fica aqui. As 25 mais novas são mantidas."
+ "When Geometry Dash closes and its save changed, a copy of your progress and your own levels is kept here. The newest 25 are kept.": "Quando o Geometry Dash fecha e o save mudou, uma cópia do seu progresso e dos seus próprios níveis fica aqui. As 25 mais novas são mantidas.",
+ "Your Google Drive": "Seu Google Drive"
 }
