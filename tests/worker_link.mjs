@@ -51,7 +51,7 @@ const LEVELS = {
 };
 const FORUMS = [
   { id: "600001", type: 15, name: "help", flags: 16, available_tags: [{ id: "71", name: "Question" }, { id: "72", name: "Solved", moderated: true }] },
-  { id: "600002", type: 15, name: "suggestions", flags: 0, available_tags: [{ id: "81", name: "Feature" }, { id: "82", name: "Add-on idea" }, { id: "83", name: "Planned", moderated: true }] },
+  { id: "600002", type: 15, name: "suggestions", flags: 0, available_tags: [{ id: "81", name: "Feature" }, { id: "82", name: "Add-on idea" }, { id: "83", name: "Planned", moderated: true }, { id: "84", name: "Done" }] },
   { id: "600003", type: 0, name: "general" },
 ];
 const calls = [];
@@ -188,7 +188,9 @@ assert.equal((await call("POST", "/v1/help", "tok-stranger", { title: "Fourth on
 
 // ---- 5. suggestions: the forum's tags (not the staff-only ones), a post with the tag picked
 r = await (await call("GET", "/v1/suggest")).json();
-assert.deepEqual(r.tags.map((t) => t.name), ["Feature", "Add-on idea"]);
+assert.deepEqual(r.tags.map((t) => t.name), ["Feature", "Add-on idea"]);   // (not Planned, staff-only, nor Done, a decision)
+r = await (await call("POST", "/v1/suggest", "tok-member", { title: "Self-marked idea", text: "Trying to mark it done.", tag: "84" })).json();
+assert.equal(calls.filter((c) => c.path === "/channels/600002/threads").pop().body.applied_tags, undefined, "a decision tag isn't put on");
 calls.length = 0;
 r = await (await call("POST", "/v1/suggest", "tok-member", { title: "A dark mode for the overlay", text: "The OBS overlay could have a dark look.", tag: "82" })).json();
 assert.equal(r.ok, true);

@@ -184,8 +184,12 @@ async function forum(env, word) {
   return forumCache.list.find((c) => String(c.name || "").toLowerCase().includes(word)) || null;
 }
 
+// Tags that say what the staff decided: never put on by a player, even where Discord lets anyone use them.
+const STAFF_TAGS = /^(planned|done|added|fixed|solved|declined|won'?t do|not planned|in progress|duplicate)$/i;
+
 function tagsOf(f) {
-  return ((f && f.available_tags) || []).filter((t) => t && t.id && !t.moderated).map((t) => ({ id: String(t.id), name: clean(t.name, 40) }));
+  return ((f && f.available_tags) || []).filter((t) => t && t.id && !t.moderated && !STAFF_TAGS.test(String(t.name || "").trim()))
+    .map((t) => ({ id: String(t.id), name: clean(t.name, 40) }));
 }
 
 /** The tag to put on a new post: the one asked for, else a fitting one if the forum needs a tag. */
