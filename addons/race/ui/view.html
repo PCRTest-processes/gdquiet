@@ -1,0 +1,35 @@
+      <section class="view" id="view-race" data-addon="race">
+        <div class="page-head">
+          <div class="head-meta"><h1>Friend race <span class="beta-tag">Beta</span></h1><span class="cap-note">You and your friends on the same level</span></div>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Your races</div>
+              <div class="panel pad-rows">
+                <p class="sub-desc" id="rce-signin" hidden>Sign in with Discord first, in Settings.</p>
+                <div id="rce-list"></div>
+                <p class="sub-desc ad-msg" id="rce-none" role="status"></p>
+                <p class="sub-desc ad-msg" id="rce-msg" role="status"></p>
+                <div class="togrow"><div><span>Tell me when a friend passes me</span><span class="sub-desc">Shown after the attempt, never during it.</span></div><button type="button" class="toggle" data-bool-key="rce_alerts" aria-label="Tell me when a friend passes me"></button></div>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">Join a race</div>
+              <div class="panel pad-rows">
+                <div class="ad-add"><input class="inp" id="rce-code" type="text" maxlength="12" autocomplete="off" placeholder="Race code" aria-label="Race code" /><button type="button" class="btn ghost sm" id="rce-join">Join</button></div>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">Start a race</div>
+              <div class="panel pad-rows">
+                <div class="setrow"><span class="l">Level</span><div class="val"><div class="select-sm"><select class="inp" id="rce-level" aria-label="Level"></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="setrow"><span class="l">Lasts</span><div class="val"><div class="select-sm"><select class="inp" id="rce-hours" aria-label="Lasts"><option value="1">1 hour</option><option value="3">3 hours</option><option value="24" selected>1 day</option><option value="72">3 days</option><option value="168">1 week</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="rce-start">Start a race</button></div>
+                <p class="sub-desc">Everyone in a race sees your Discord name, and your best from 0% and attempts on that level since you joined. Nothing else is shared.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>

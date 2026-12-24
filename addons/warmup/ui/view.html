@@ -1,0 +1,22 @@
+      <section class="view" id="view-warmup" data-addon="warmup">
+        <div class="page-head">
+          <div class="head-meta"><h1>Warm-up <span class="beta-tag">Beta</span></h1><span class="cap-note">A routine before your real attempts</span></div>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Warm-up</div>
+              <div class="panel pad-rows">
+                <div class="togrow"><div><span>Say when a part is done</span><span class="sub-desc">Shown after the run, never during it.</span></div><button type="button" class="toggle" data-bool-key="wrm_alerts" aria-label="Say when a part is done"></button></div>
+                <div class="setrow"><span class="l">Level</span><div class="val"><div class="select-sm"><select class="inp" id="wrm-level" aria-label="Level"></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="ad-list" id="wrm-list"></div>
+                <p class="sub-desc ad-msg" id="wrm-msg" role="status"></p>
+                <div class="ad-add"><input class="inp" id="wrm-from" inputmode="decimal" aria-label="From %" placeholder="From %" /><input class="inp" id="wrm-to" inputmode="decimal" aria-label="To %" placeholder="To %" /><input class="inp" id="wrm-times" inputmode="decimal" aria-label="Times" placeholder="Times" /><button type="button" class="btn ghost sm" id="wrm-add">Add</button></div>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="wrm-suggest">Suggest from my runs</button><button type="button" class="btn ghost sm" id="wrm-reset">Start over</button></div>
+                <p class="sub-desc">A run counts when it starts at or before the part and gets to its end. The warm-up starts again after 4 hours without a run on the level.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>

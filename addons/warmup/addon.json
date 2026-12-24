@@ -1,0 +1,32 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "warmup",
+ "name": "Warm-up",
+ "description": "A short routine for each level, like 62-78% three times, ticked off by itself from your runs before you go for real attempts.",
+ "beta": true,
+ "beta_reason": "New: its parts are ticked off from recorded runs, and it hasn't been used in real play yet.",
+ "requires": [
+  "Start positions or practice mode, for parts that are not from 0%"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.0",
+ "entry": "wrm_routine",
+ "tab": {
+  "page": "warmup",
+  "label": "Warm-up",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 1.5c.5 2.5 3.5 3.8 3.500 7.500a3.500 3.500 0 0 1-7 0c0-1.600.8-2.600 1.500-3.500.3 1 .8 1.500 1.300 1.700C7.200 5 7.200 3 8 1.500z\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [],
+ "js": [
+  "warmup.js"
+ ],
+ "notes": [
+  "First version"
+ ]
+}

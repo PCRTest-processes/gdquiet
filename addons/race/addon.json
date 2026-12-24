@@ -1,0 +1,35 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "race",
+ "name": "Friend race",
+ "description": "Race your friends on a level: share a code, and see each other's best % and attempts as you play.",
+ "beta": true,
+ "beta_reason": "New, and not yet tried between two real players. The numbers come from each player's own GD Quiet, so a race is for fun, not proof.",
+ "requires": [
+  "A Discord sign-in (Settings)",
+  "An internet connection"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.0",
+ "entry": "rce_race",
+ "tab": {
+  "page": "race",
+  "label": "Friend race",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3.500 14.500v-13M3.500 2.500h9l-2 3 2 3h-9\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [
+  "race.css"
+ ],
+ "js": [
+  "race.js"
+ ],
+ "notes": [
+  "First version"
+ ]
+}

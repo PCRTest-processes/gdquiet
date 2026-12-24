@@ -1,0 +1,30 @@
+      <section class="view" id="view-streamtext" data-addon="streamtext">
+        <div class="page-head">
+          <div class="head-meta"><h1>Stream text <span class="beta-tag">Beta</span></h1><span class="cap-note">Your numbers in your own fonts, in OBS</span></div>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Stream text</div>
+              <div class="panel pad-rows">
+                <div class="togrow"><div><span>Write the text files</span><span class="sub-desc">They are emptied when this is off or GD Quiet closes.</span></div><button type="button" class="toggle" data-bool-key="stx_on" aria-label="Write the text files"></button></div>
+                <div class="togrow"><div><span>Show decimals</span><span class="sub-desc">54.37% instead of 54%.</span></div><button type="button" class="toggle" data-bool-key="stx_decimals" aria-label="Show decimals"></button></div>
+                <div class="setrow"><span class="l">Your own line (line.txt)</span></div>
+                <input class="inp txt stx-line" id="stx-line" type="text" maxlength="200" autocomplete="off" data-no-i18n aria-label="Your own line (line.txt)" />
+                <p class="sub-desc">You can use <b>{level}</b>, <b>{best}</b>, <b>{attempts}</b> and <b>{percent}</b>.</p>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">The files</div>
+              <div class="panel pad-rows">
+                <div class="ad-list" id="stx-list"></div>
+                <p class="sub-desc">In OBS, add a <b>Text (GDI+)</b> source, tick <b>Read from file</b> and pick one of these.</p>
+                <p class="sub-desc" id="stx-folder" data-no-i18n></p>
+                <p class="sub-desc ad-msg" id="stx-msg" role="status"></p>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="stx-open">Open the folder</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>

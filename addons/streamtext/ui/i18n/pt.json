@@ -1,0 +1,14 @@
+{
+ "54.37% instead of 54%.": "54.37% em vez de 54%.",
+ "In OBS, add a <0>Text (GDI+)</0> source, tick <1>Read from file</1> and pick one of these.": "No OBS, adicione uma fonte <0>Texto (GDI+)</0>, marque <1>Ler do arquivo</1> e escolha um destes.",
+ "Open the folder": "Abrir a pasta",
+ "Show decimals": "Mostrar decimais",
+ "Stream text": "Texto para a live",
+ "Stream text <0>Beta</0>": "Texto para a live <0>Beta</0>",
+ "The files": "Os arquivos",
+ "They are emptied when this is off or GD Quiet closes.": "Eles ficam vazios quando isto é desligado ou o GD Quiet fecha.",
+ "Write the text files": "Gravar os arquivos de texto",
+ "You can use <0>{level}</0>, <1>{best}</1>, <2>{attempts}</2> and <3>{percent}</3>.": "Você pode usar <0>{level}</0>, <1>{best}</1>, <2>{attempts}</2> e <3>{percent}</3>.",
+ "Your numbers in your own fonts, in OBS": "Seus números com suas próprias fontes, no OBS",
+ "Your own line (line.txt)": "Sua própria linha (line.txt)"
+}

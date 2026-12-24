@@ -3,6 +3,7 @@ import { HEART_PAGE_HTML } from "./heart_page.js";
 import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList } from "./bot.js";
 import { staffMe, staffConfidence } from "./staff.js";
 import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply, bugAccount } from "./community.js";
+import { races } from "./races.js";
 
 // GD Quiet's online helper (Cloudflare Worker).
 //
@@ -39,6 +40,7 @@ import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply,
 //   POST /v1/addons/test       a Beta Tester's "works on my PC" (or not); GET /v1/news (#announcements);
 //   POST /v1/share/completion  (#completions, opt-in); GET /v1/bug/<ref>/reply (the staff's answer):
 //                              all in src/community.js
+//   POST /v1/races, /v1/races/join, /leave, /sync   friend races (the Friend race add-on): src/races.js
 //   GET  /v1/admin/instatus    the Instatus page's components and open incidents      } Bearer ADMIN_KEY; passed on to
 //   POST /v1/admin/instatus/incident             post an incident                    } Instatus's API with the
 //   POST /v1/admin/instatus/incident/<id>/update post an update (or resolve it)      } INSTATUS_KEY secret
@@ -107,6 +109,8 @@ async function route(request, env, ctx) {
   if (path === "/v1/addons/test" && method === "POST") return addonTest(request, env, ctx);
   if (path === "/v1/news" && method === "GET") return news(env);
   if (path === "/v1/share/completion" && method === "POST") return shareCompletion(request, env);
+  c = path.match(/^\/v1\/races(?:\/(join|leave|sync))?$/);
+  if (c && method === "POST") return races(c[1] || "", request, env);
   if (path === "/v1/admin/status" && method === "GET") return adminStatus(request, env);
   if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env, ctx);
   if (path === "/v1/discord/interactions" && method === "POST") return interactions(request, env, ctx);

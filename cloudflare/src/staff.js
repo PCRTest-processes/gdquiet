@@ -46,7 +46,11 @@ export async function discordUser(env, token) {
   const id = String(data.provider_id || data.sub || identity?.id || "");
   if (!/^\d{5,25}$/.test(id)) return null;
   const meta = u.user_metadata || {};
-  const user = { discord_id: id, name: String(meta.full_name || meta.name || meta.custom_claims?.global_name || "").slice(0, 80) };
+  // (The name others see, in a race or #completions: what Discord gave at the sign-in first;
+  // user_metadata is the user's own to edit, so only a fallback.)
+  const name = data.custom_claims?.global_name || data.full_name || data.name
+    || meta.custom_claims?.global_name || meta.full_name || meta.name || "";
+  const user = { discord_id: id, name: String(name).slice(0, 80) };
   tokenCache.set(k, { at: Date.now(), user });
   if (tokenCache.size > 500) tokenCache.delete(tokenCache.keys().next().value);
   return user;

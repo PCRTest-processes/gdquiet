@@ -1,0 +1,34 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "streamtext",
+ "name": "Stream text",
+ "description": "Your level, best, attempts and live % as text files, for OBS's own Text source: any font, anywhere on your stream.",
+ "beta": true,
+ "beta_reason": "New, and not yet tried in OBS on a real stream.",
+ "requires": [
+  "OBS Studio (or anything that shows a text file)"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.0",
+ "entry": "stx_files",
+ "tab": {
+  "page": "streamtext",
+  "label": "Stream text",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 3.5h12v9H2z\"/><path d=\"M5 6.5h6M8 6.5v4\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [
+  "streamtext.css"
+ ],
+ "js": [
+  "streamtext.js"
+ ],
+ "notes": [
+  "First version"
+ ]
+}

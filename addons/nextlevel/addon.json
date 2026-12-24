@@ -1,0 +1,32 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "nextlevel",
+ "name": "What to play next",
+ "description": "Picks from your own levels: the ones closest to beaten, the ones you haven't played lately, and your next step up.",
+ "beta": true,
+ "beta_reason": "New, and its picks haven't been tried on a real player's levels yet.",
+ "requires": [
+  "Some levels on the Levels tab"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.0",
+ "entry": "nxt_pick",
+ "tab": {
+  "page": "nextlevel",
+  "label": "What to play next",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 8h9M8 4.500L11.500 8 8 11.500M14 3.500v9\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [],
+ "js": [
+  "nextlevel.js"
+ ],
+ "notes": [
+  "First version"
+ ]
+}

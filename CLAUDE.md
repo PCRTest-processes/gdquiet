@@ -70,8 +70,7 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   and extra features come as ADD-ONS, each its own download and its own release,
   picked by players on the Add-ons tab (a stable sidebar tab that lists them like
   Apps to mute lists apps: install, update, remove). Each installed add-on gets its
-  own sub-tab under Add-ons. Right now: headphones, lights, focus, mic, callouts,
-  twitch, voice, mini, reel, levelinfo.
+  own sub-tab under Add-ons. Right now (25): breaks, callouts, daily, dimmer, focus, headphones, inputs, levelinfo, lights, mic, milestones, mini, nextlevel, notes, performance, phone, race, recordcheck, reel, rumble, shots, streamtext, twitch, voice, warmup.
   Each add-on is a folder `addons/<id>/` (`addon.json` with its id, name,
   description, version, tab and icon; its own code in `app/`, page parts in `ui/`,
   translations in `ui/i18n/`). `"beta": true` in its `addon.json` makes it a beta
@@ -108,9 +107,10 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   a copy is in `%USERPROFILE%\.gdquiet-status-hook-secret`). Never put them in the repo, a commit, a log or a message.
 - Commands (`cloudflare/scripts/commands_schema.json`, registered by
   `.github/workflows/register_commands.yml` when they change, or
-  `node cloudflare/scripts/register_commands.mjs`): `/status`, `/latest`, `/addons`, and
-  `/setup` (Manage Server) with `status_channel`, `releases_channel`, `addons_channel`,
-  `releases_role`, `status_role`, `addons_role`.
+  `node cloudflare/scripts/register_commands.mjs`): `/status`, `/latest`, `/addons`,
+  `/mystats`, `/level`, `/leaderboard`, and `/setup` (Manage Server) with `status_channel`,
+  `releases_channel`, `addons_channel`, `applications_channel`, `releases_role`,
+  `status_role`, `addons_role`.
 - It posts on its own, so there's nothing extra to do:
   - status channel: one status message edited in place, and a message per incident
     with a reply for each update. A new incident pings the status role. Incidents
@@ -133,7 +133,7 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   Beta Interested, GD Quiet User, New to GD Quiet, Classic, Platformer, Español,
   Português, then the ping roles Updates (new versions), Status Alerts (incidents) and
   Add-on Updates (add-on versions). The server's onboarding questions hand most of them
-  out; Beta Tester is only given by hand. "New to GD Quiet" is taken off 14 days after
+  out; Beta Tester is given through an application (#apply, below). "New to GD Quiet" is taken off 14 days after
   joining: the Apps Script calls `POST /v1/bot/daily-hook` (same secret) once a day.
 - Community is on. help, bug-reports and suggestions are forum channels (with tags);
   releases, add-on-releases and announcements are announcement channels. Discord's

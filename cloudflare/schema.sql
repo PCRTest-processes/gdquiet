@@ -191,3 +191,25 @@ CREATE TABLE IF NOT EXISTS bot_shares (
   at         INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS bot_shares_who ON bot_shares (discord_id, at);
+
+-- Friend races (src/races.js, the Friend race add-on): who's in which, and how far each one is.
+-- Removed three days after a race ends (when the next race starts).
+CREATE TABLE IF NOT EXISTS races (
+  code       TEXT PRIMARY KEY,   -- what friends join with
+  level      TEXT NOT NULL,
+  level_id   TEXT NOT NULL,      -- "" when it isn't known
+  created_at INTEGER NOT NULL,
+  ends_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS races_ends ON races (ends_at);
+CREATE TABLE IF NOT EXISTS race_members (
+  code        TEXT NOT NULL,
+  discord_id  TEXT NOT NULL,
+  name        TEXT NOT NULL,     -- shown to the others in the race
+  joined_at   INTEGER NOT NULL,
+  best        REAL NOT NULL DEFAULT 0,      -- from 0%, since joining
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  finished_at INTEGER,
+  PRIMARY KEY (code, discord_id)
+);
+CREATE INDEX IF NOT EXISTS race_members_who ON race_members (discord_id);

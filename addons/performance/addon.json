@@ -1,0 +1,32 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "performance",
+ "name": "Performance mode",
+ "description": "Windows' High performance power plan while Geometry Dash is open, and your own plan back when it closes.",
+ "beta": true,
+ "beta_reason": "New: it changes Windows' power plan and puts it back, and that hasn't been tried in real play yet.",
+ "requires": [
+  "A PC with more than one power plan (some laptops only have Balanced)"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": false
+ },
+ "version": "1.0.0",
+ "entry": "prf_power",
+ "tab": {
+  "page": "performance",
+  "label": "Performance mode",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2.500 11.500a5.500 5.500 0 1 1 11 0\"/><path d=\"M8 11.500l2.500-4\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [],
+ "js": [
+  "performance.js"
+ ],
+ "notes": [
+  "First version"
+ ]
+}
