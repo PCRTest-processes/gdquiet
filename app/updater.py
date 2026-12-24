@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.5.6"
+APP_VERSION = "8.5.7"
 PATCH_NOTES = """
-- Your rank by your name in the sidebar: your top role in the GD Quiet Discord (Developer, Staff, Beta Tester or Member), while you're signed in with Discord
+- Updated the parts GD Quiet uses for audio and video, and for Windows features like screen reading and Bluetooth
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
