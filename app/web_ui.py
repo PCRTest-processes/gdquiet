@@ -1012,6 +1012,7 @@ class GDQuietWebApp(
             "levels_sig": lsig,
             "staff_banner": self._staff_banner(),
             "discord_member": self._discord_member(),   # (in the GD Quiet Discord; None: not known)
+            "discord_rank": self._discord_rank(),       # (the sidebar's badge by your name)
             "discord_invite": DISCORD_INVITE,
             "autostart_note": self._autostart_note,
             "demon_lists": self._lists_state(cfg_copy),

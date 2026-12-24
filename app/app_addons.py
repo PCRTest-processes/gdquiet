@@ -458,6 +458,15 @@ class AddonsMixin(AppPart):
         status = self._discord_status()
         return bool(status.get("member")) if status else None
 
+    def _discord_rank(self) -> str:
+        """The signed-in account's top role in the GD Quiet Discord, for the sidebar:
+        developer, staff, beta_tester or member ("" signed out, not in it, or not known yet)."""
+        status = self._discord_status()
+        for rank in ("developer", "staff", "beta_tester", "member"):
+            if status.get(rank):
+                return rank
+        return ""
+
     def _beta_tester_on(self, account: str) -> None:
         """A Beta Tester in the GD Quiet Discord: beta add-ons switched on, once per account
         (turned off again by hand, they stay off)."""

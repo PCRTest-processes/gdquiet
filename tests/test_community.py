@@ -245,6 +245,20 @@ class CommunityTests(unittest.TestCase):
             self.app.addon_test("lights", True)
             self.assertIn("Beta Testers", self.app._addon_message)
 
+    def test_the_rank_by_your_name(self) -> None:
+        # The sidebar's badge: your top role in the GD Quiet Discord.
+        with patch.object(self.app.auth, "user_id", return_value="uuid-1"):
+            for status, rank in (({"developer": True, "staff": True, "member": True}, "developer"),
+                                 ({"staff": True, "beta_tester": True, "member": True}, "staff"),
+                                 ({"beta_tester": True, "member": True}, "beta_tester"),
+                                 ({"member": True}, "member"),
+                                 ({"member": False}, ""), ({}, "")):
+                self.app._addon_staff = ("uuid-1", status)
+                self.app._addon_staff_at = time.monotonic()
+                self.assertEqual(self.app.get_state(False, True)["discord_rank"], rank, status)
+        with patch.object(self.app.auth, "user_id", return_value=None):
+            self.assertEqual(self.app.get_state(False, True)["discord_rank"], "", "signed out")
+
     def test_signed_out_nothing_is_known(self) -> None:
         with patch.object(self.app.auth, "user_id", return_value=None):
             self.assertIsNone(self.app.get_state(False, True)["discord_member"])

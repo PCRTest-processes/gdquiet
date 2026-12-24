@@ -18,13 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.5.5"
+APP_VERSION = "8.5.6"
 PATCH_NOTES = """
-- The GD Quiet Discord, in the app: the Discord account card says if you're in the server (or has a button to join it), and news from the server's announcements shows up in your notifications
-- Staff in the GD Quiet Discord are staff in GD Quiet too: a "You're staff" banner, and they can give their confidence on beta add-ons
-- Beta Testers in the Discord get beta add-ons on, and can say "Works on my PC" or not on each one (enough of them tick its Tested step)
-- Settings > Discord & levels: share levels you beat in the Discord's completions channel, and show up on the bot's /leaderboard (both off until you turn them on)
-- Report a bug: when the staff answer your report (Fixed, Need more info, Can't reproduce), GD Quiet tells you
+- Your rank by your name in the sidebar: your top role in the GD Quiet Discord (Developer, Staff, Beta Tester or Member), while you're signed in with Discord
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

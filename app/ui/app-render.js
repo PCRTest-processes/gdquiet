@@ -307,6 +307,13 @@ function renderSideAccount(u) {
   if (!u) return;
   const name = u.display_name || "Discord user";
   if ($("side-acct-name").textContent !== name) $("side-acct-name").textContent = name;
+  // Your rank: your top role in the GD Quiet Discord (Developer, Staff, Beta Tester, Member).
+  const rank = (latestState && latestState.discord_rank) || "";
+  const rankEl = $("side-acct-rank");
+  const rankText = { developer: "Developer", staff: "Staff", beta_tester: "Beta Tester", member: "Member" }[rank] || "";
+  rankEl.hidden = !rankText;
+  if (rankEl.textContent !== rankText) rankEl.textContent = rankText;
+  rankEl.className = "side-rank" + (rank ? " " + rank.replace("_", "-") : "");
   const handle = u.username && u.username !== u.display_name ? "@" + u.username : "";
   if ($("side-acct-handle").textContent !== handle) $("side-acct-handle").textContent = handle;
   $("side-acct-initial").textContent = name.trim().charAt(0).toUpperCase();
