@@ -1,0 +1,63 @@
+name: Deploy GD Quiet's online helper
+
+# The Cloudflare Worker (cloudflare/: the API, the Discord bot) deployed from GitHub, so it
+# needs no PC: on every push to main that changes it, or by hand (Actions > Run workflow).
+# Its tests run first; then cloudflare/schema.sql is applied (every table is CREATE ... IF
+# NOT EXISTS, so it only adds new ones) and the Worker is deployed. A new column on an
+# existing table still needs its ALTER TABLE run on the live database by hand.
+#
+# Secrets: CLOUDFLARE_API_TOKEN (a Cloudflare API token from the "Edit Cloudflare Workers"
+# template, plus Account > D1 > Edit, for the plugtopower.com zone) and CLOUDFLARE_ACCOUNT_ID.
+# Without the token nothing is deployed (the run says so). The Worker's own secrets stay on
+# Cloudflare: a deploy keeps them.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cloudflare/src/**'
+      - 'cloudflare/wrangler.toml'
+      - 'cloudflare/schema.sql'
+      - '.github/workflows/deploy_server.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # node:sqlite (the worker tests below) needs Node 22.13 or newer: pinned.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.13.0'
+      - name: The helper's tests (a fake Discord, D1 as SQLite)
+        shell: bash
+        run: |
+          for f in tests/worker_*.mjs; do
+            out=$(node --no-warnings "$f") || { echo "::error::$f failed"; exit 1; }
+            if [ "$out" != "ok" ]; then echo "::error::$f said: $out"; exit 1; fi
+            echo "$f ok"
+          done
+      - name: Apply the tables and deploy
+        shell: bash
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::No CLOUDFLARE_API_TOKEN secret: nothing deployed"
+            exit 0
+          fi
+          npx --yes wrangler@4.109.0 d1 execute gdquiet --remote --file schema.sql
+          npx --yes wrangler@4.109.0 deploy
+          sleep 5
+          curl -sS --fail --retry 3 --max-time 20 https://gdquiet-api.plugtopower.com/health
+          echo

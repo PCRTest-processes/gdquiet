@@ -55,6 +55,10 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   The online helper lives only at `gdquiet-api.plugtopower.com`; never use a
   `*.workers.dev` address.
 - Releases (pushing a `v*` tag) only when the developer asks.
+  `scripts/release.py` can also run on GitHub, with the PC off: Actions > "Release from
+  GitHub" > Run workflow, typing the same arguments (`.github/workflows/release_from_github.yml`;
+  it pushes the tags with the `RELEASE_PUSH_TOKEN` secret, since GitHub's own token starts no
+  build). `gh workflow run release_from_github.yml -f what="stable X.Y.Z addon all"`.
 - Never make a feature that would directly violate Pointercrate's or AREDL's
   record submission rules. If I ask for something that would, tell me directly
   before proceeding.
@@ -163,7 +167,10 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   two functions that need `BOT_DATA_SECRET` (`cloudflare/supabase_bot.sql`; Cloudflare secret,
   its hash in Supabase). The leaderboard is opt-in (account metadata `gdquiet_leaderboard`).
 - Changing the bot: test with `tests/worker_bot.mjs`, `worker_applications.mjs`, `worker_staff.mjs` and
-  `worker_community.mjs` (a fake Discord), deploy with
-  `npx wrangler deploy` from `cloudflare/`. New tables go in `schema.sql`; a new column
-  on an existing table also needs an `ALTER TABLE` on the live database.
+  `worker_community.mjs` (a fake Discord). Pushing a change to `cloudflare/` on main deploys
+  it: `.github/workflows/deploy_server.yml` runs every `worker_*.mjs`, applies `schema.sql` and
+  runs `wrangler deploy` (secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; without the
+  token it skips, and `npx wrangler deploy` from `cloudflare/` still works). New tables go in
+  `schema.sql` (always `CREATE ... IF NOT EXISTS`: it's applied on every deploy); a new column
+  on an existing table also needs an `ALTER TABLE` on the live database, by hand.
 - Never post test messages in the real server.

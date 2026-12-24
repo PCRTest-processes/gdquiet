@@ -1,0 +1,75 @@
+name: Release from GitHub
+
+# scripts/release.py on GitHub's machine, so a release needs no PC switched on: Actions >
+# Release from GitHub > Run workflow, and type what you'd give release.py ("stable 8.5.7",
+# "addon all", "stable 8.5.7 addon all", "addon lights 1.0.1"). It does what it does on a
+# PC: checks the versions, runs the tests, pushes the tags and waits for the builds.
+#
+# The tags are pushed with RELEASE_PUSH_TOKEN, a personal access token (this repository,
+# Contents: read and write): a push made with GitHub's own token starts no workflow, so
+# "Build and Release" would never run.
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: 'What to release, as for release.py: "stable 8.5.7", "addon all", "stable 8.5.7 addon all"'
+        required: true
+        type: string
+      dry_run:
+        description: Only the checks and the tests (nothing is pushed)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-from-github
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest   # the tests are Windows-only, as in the build
+    timeout-minutes: 180      # the stable build (up to an hour), then the add-ons'
+    steps:
+      - name: Check the token is there
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.RELEASE_PUSH_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::No RELEASE_PUSH_TOKEN secret: add a personal access token (this repository, Contents: read and write) under Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # every tag: release.py checks none of the new ones exists yet
+          token: ${{ secrets.RELEASE_PUSH_TOKEN }}   # so the tags it pushes start the builds
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: app/requirements.txt
+      # node:sqlite (the worker_*.mjs tests, run by the Python tests) needs Node 22.13 or newer:
+      # pinned, so a new runner image can't change it under the tests.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.13.0'
+      - run: pip install -r app/requirements.txt
+      - run: npm ci --prefix tests/page   # (the page tests run the page in jsdom)
+      - name: Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}   # reading the builds and releases
+          WHAT: ${{ inputs.what }}        # (through env, never pasted into the script)
+          DRY_RUN: ${{ inputs.dry_run }}
+          PYTHONUTF8: '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          $what = @($env:WHAT.Trim() -split '\s+' | Where-Object { $_ })
+          if ($env:DRY_RUN -eq 'true') { $what += '--dry-run' }
+          python scripts/release.py @what
+          exit $LASTEXITCODE

@@ -20,6 +20,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
+      # node:sqlite (the worker_*.mjs tests, run by the Python tests) needs Node 22.13 or newer:
+      # pinned, so a new runner image can't change it under the tests.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.13.0'
       - run: pip install -r app/requirements.txt
       - name: Bake release version from tag
         if: startsWith(github.ref, 'refs/tags/v')
@@ -326,6 +331,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
+      # node:sqlite (the worker_*.mjs tests, run by the Python tests) needs Node 22.13 or newer:
+      # pinned, so a new runner image can't change it under the tests.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.13.0'
       - run: pip install -r app/requirements.txt
       - run: npm ci --prefix tests/page   # (the page tests run the page in jsdom)
       - run: python -m unittest discover -s tests -v

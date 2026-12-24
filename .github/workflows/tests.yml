@@ -27,6 +27,11 @@ jobs:
           python-version: '3.14'
           cache: pip
           cache-dependency-path: app/requirements.txt
+      # node:sqlite (the worker_*.mjs tests, run by the Python tests) needs Node 22.13 or newer:
+      # pinned, so a new runner image can't change it under the tests.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.13.0'
       - run: pip install -r app/requirements.txt
       # The page tests (tests/test_page_smoke.py) run the page in jsdom: Node's own package.
       - run: npm ci --prefix tests/page

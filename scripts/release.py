@@ -7,6 +7,9 @@
   python scripts/release.py stable 8.4.8 addon all           both: the stable version first
   (add --dry-run to stop after the checks and the tests)
 
+With the PC off: Actions > "Release from GitHub" > Run workflow runs this same script on
+GitHub's machine (.github/workflows/release_from_github.yml, RELEASE_PUSH_TOKEN).
+
 Each add-on (addons/<id>, app/addons.py) is its own release and works on every stable
 version with the same hooks, so a stable release goes out on its own: an add-on is only
 released when it changes (its addon.json version bumped).
@@ -15,7 +18,7 @@ released when it changes (its addon.json version bumped).
    app/updater.py says and each add-on's what its addon.json says, no tag exists yet, and
    the working tree is clean.
 2. Runs the tests the way the release build does (the version written in first, from a
-   copy of the committed files).
+   copy of the committed files, with the page tests' jsdom if it's installed).
 3. Tags and pushes (main too) and waits for the builds: the stable version first, so new
    add-ons are tested on it. Add-on tags are pushed one at a time (GitHub starts no build
    for a push of more than three tags).
@@ -140,6 +143,11 @@ def run_tests(version: str) -> None:
         with tarfile.open(archive) as tar:
             tar.extractall(folder / "src", filter="data")
         src = folder / "src"
+        # The page tests' jsdom isn't committed: without it they're skipped on a PC, and on
+        # GitHub (Release from GitHub) they'd fail. Copied in, they run as in the build.
+        modules = ROOT / "tests" / "page" / "node_modules"
+        if modules.is_dir():
+            shutil.copytree(modules, src / "tests" / "page" / "node_modules", symlinks=True)
         run(sys.executable, "scripts/release_tools.py", "bake-version", f"v{version}", cwd=src)
         done = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=src,
                               capture_output=True, text=True, encoding="utf-8")
