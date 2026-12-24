@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -14,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _isolation  # noqa: E402,F401
 
 import release as rel  # noqa: E402
+import release_tools  # noqa: E402
 
 
 class VersionTests(unittest.TestCase):
@@ -73,6 +75,50 @@ class ArgTests(unittest.TestCase):
         pushes = [a for a in pushed if a[:2] == ("git", "push")]
         self.assertEqual(len(pushes), 4)
         self.assertTrue(all(len([x for x in a if x.startswith("v")]) == 1 for a in pushes))
+
+
+class TogetherTests(unittest.TestCase):
+    """Several add-ons in one release: one Discord post and one ping (worker_bot.mjs has the bot's half)."""
+
+    @staticmethod
+    def released(argv: list[str]) -> dict[str, str]:
+        """{tag: its message} for what release.py tags."""
+        made: dict[str, str] = {}
+
+        def fake_run(*args, **_kw):
+            if args[:3] == ("git", "tag", "-a"):
+                made[args[3]] = "\n\n".join(args[i + 1] for i, a in enumerate(args) if a == "-m")
+            return ""
+
+        with patch.object(rel, "run", fake_run), patch.object(rel, "say"), patch.object(rel, "check_repo"), \
+                patch.object(rel, "run_tests"), patch.object(rel, "wait_build"), \
+                patch.object(rel, "check_stable", return_value=[]), patch.object(rel, "check_addon", return_value=[]):
+            assert rel.main(argv) == 0
+        return made
+
+    def test_each_tag_names_every_add_on_of_the_release(self) -> None:
+        made = self.released(["stable", "9.0.0", "addon", "lights", "1.0.1", "addon", "mic", "1.0.2"])
+        self.assertEqual(release_tools.released_together(made["v9.0.0"]), [])
+        for tag in ("v1.0.1-lights", "v1.0.2-mic"):
+            self.assertEqual(release_tools.released_together(made[tag]), ["v1.0.1-lights", "v1.0.2-mic"])
+
+    def test_one_add_on_is_tagged_as_always(self) -> None:
+        self.assertEqual(self.released(["addon", "lights", "1.0.1"]), {"v1.0.1-lights": "GD Quiet add-on lights 1.0.1"})
+
+    def test_the_release_notes_carry_it(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        message = self.released(["addon", "lights", "1.0.1", "addon", "mic", "1.0.2"])["v1.0.1-lights"]
+        with tempfile.TemporaryDirectory() as tmp:
+            release_tools.addon_notes(root / "addons" / "lights", Path(tmp), message)
+            both = (Path(tmp) / "marker.txt").read_text(encoding="utf-8")
+            release_tools.addon_notes(root / "addons" / "lights", Path(tmp), "GD Quiet add-on lights 1.0.1")
+            alone = (Path(tmp) / "marker.txt").read_text(encoding="utf-8")
+        self.assertEqual(both, alone + '<!-- gdquiet-together ["v1.0.1-lights", "v1.0.2-mic"] -->\n')
+        self.assertNotIn("gdquiet-together", alone)
+        import app_addons
+        self.assertEqual(json.loads(app_addons.MARKER.search(both).group(1))["id"], "lights")   # (the Add-ons tab still reads it)
+        with self.assertRaises(release_tools.CantPack):
+            release_tools.released_together("Released together: v1.0.1-lights --> v1")
 
 
 class WaitBuildTests(unittest.TestCase):

@@ -344,6 +344,46 @@ export function addonEmbed(r) {
   };
 }
 
+/** The add-on releases a release was made together with (<!-- gdquiet-together [tags] -->, from
+ *  release.py through the tag's message): one post and one ping for all of them. Its own tag
+ *  alone when it was released on its own. */
+export function releasedTogether(r) {
+  const own = String(r && r.tag_name || "");
+  const m = /<!--\s*gdquiet-together\s+(\[[^\]]*\])\s*-->/.exec(String(r && r.body || ""));
+  let tags = [];
+  try { tags = m ? JSON.parse(m[1]) : []; } catch (_) { /* on its own */ }
+  tags = [...new Set(tags.filter((t) => typeof t === "string" && ADDON_TAG.test(t) && !t.endsWith("-beta")))];
+  return tags.length > 1 && tags.includes(own) ? tags : [own];
+}
+
+/** One post for add-ons released together: each with what changed. */
+export function addonsTogetherEmbed(list) {
+  const lines = list.map((r) => notesText(r, 1500).split("\n").map((l) => l.trim()).filter(Boolean));
+  // The same line in most of them ("More of it is in Spanish"): said once, at the end.
+  const count = new Map();
+  for (const own of lines) for (const l of new Set(own)) count.set(l, (count.get(l) || 0) + 1);
+  const shared = [...count].filter(([, n]) => n >= 3 && n * 2 >= list.length);
+  const isShared = new Set(shared.map(([l]) => l));
+  const text = (max) => [
+    ...list.map((r, i) => {
+      const m = ADDON_TAG.exec(r.tag_name);
+      const d = addonMarker(r.body) || {};
+      const notes = lines[i].filter((l) => !isShared.has(l)).join("\n");
+      return `**${clean(d.name || m[4], 80)} ${versionOf(m).join(".")}**${d.beta ? " (Beta)" : ""}\n${notes.length > max ? notes.slice(0, max - 1) + "…" : notes}`.trim();
+    }),
+    ...shared.map(([l, n]) => `**In ${n === list.length ? "all" : n} of them**\n${l}`),
+  ].join("\n\n");
+  // Discord takes 4096 characters: past that, each add-on's notes are cut to the same length.
+  const full = text(1500);
+  return {
+    title: `${list.length} add-on updates`,
+    color: COLORS.accent,
+    description: full.length <= 4000 ? full : text(Math.max(20, Math.floor(3400 / list.length) - 60)).slice(0, 4000),
+    footer: { text: "Update them on GD Quiet's Add-ons tab. Beta add-ons show for players who turned on Beta add-ons there." },
+    timestamp: list.map((r) => r.published_at || r.created_at).filter(Boolean).sort().pop(),
+  };
+}
+
 async function latestEmbed(env) {
   const list = (await releases(env)).filter((r) => !r.prerelease && STABLE_TAG.test(String(r.tag_name || "")));
   list.sort((a, b) => newer(versionOf(STABLE_TAG.exec(b.tag_name)), versionOf(STABLE_TAG.exec(a.tag_name))));
@@ -605,12 +645,14 @@ async function seedAnnounced(env) {
     .bind(now(), JSON.stringify(tags)).run();
 }
 
-/** The release workflow pushed the list: post each new GD Quiet and add-on version, once. */
+/** The release workflow pushed the list: post each new GD Quiet and add-on version, once.
+ *  Add-ons released together wait for the last one's build, then share one post and one ping. */
 export async function announceReleases(env, list) {
   if (!env.DISCORD_BOT_TOKEN) return { announced: 0 };
   const targets = (await guilds(env)).filter((g) => g.releases_channel || g.addons_channel);
   if (!targets.length) return { announced: 0 };
   let announced = 0;
+  const byTag = new Map((list || []).filter((r) => r && !r.draft).map((r) => [String(r.tag_name || ""), r]));
   const fresh = newestFirst(list || []).filter((r) => {
     const tag = String(r && r.tag_name || "");
     const at = Date.parse(r.published_at || r.created_at || "") / 1000;
@@ -619,10 +661,15 @@ export async function announceReleases(env, list) {
       && Number.isFinite(at) && now() - at < ANNOUNCE_MAX_AGE_S;
   }).reverse();   // oldest first, so a stable comes before the add-ons released after it
   for (const r of fresh) {
-    // Claimed before posting: two pushes close together don't both announce it.
-    const claim = await env.DB.prepare("INSERT OR IGNORE INTO bot_announced (tag, announced_at) VALUES (?, ?)").bind(r.tag_name, now()).run();
-    if (!claim || !claim.meta || claim.meta.changes !== 1) continue;
     const stable = STABLE_TAG.test(r.tag_name);
+    const tags = stable ? [r.tag_name] : releasedTogether(r);
+    if (!tags.every((t) => byTag.has(t))) continue;   // one is still building: its own push posts them all
+    // Claimed before posting, all in one statement: of two pushes close together only one
+    // adds rows, so only one announces.
+    const claim = await env.DB.prepare("INSERT OR IGNORE INTO bot_announced (tag, announced_at) SELECT value, ? FROM json_each(?)")
+      .bind(now(), JSON.stringify(tags)).run();
+    if (!claim || !claim.meta || !(claim.meta.changes > 0)) continue;
+    const embed = stable ? releaseEmbed(r) : tags.length > 1 ? addonsTogetherEmbed(tags.map((t) => byTag.get(t))) : addonEmbed(r);
     for (const g of targets) {
       // Add-ons in their own channel when one was picked, else with the new versions.
       const channel = stable ? g.releases_channel : g.addons_channel || g.releases_channel;
@@ -632,7 +679,7 @@ export async function announceReleases(env, list) {
         const role = stable ? g.ping_role : g.addon_role;
         const msg = await discord(env, "POST", `/channels/${channel}/messages`, {
           content: role ? `<@&${role}>` : undefined,
-          embeds: [stable ? releaseEmbed(r) : addonEmbed(r)],
+          embeds: [embed],
           allowed_mentions: role ? { roles: [role] } : NO_PINGS,
         });
         announced += 1;

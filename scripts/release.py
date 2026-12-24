@@ -21,7 +21,9 @@ released when it changes (its addon.json version bumped).
    copy of the committed files, with the page tests' jsdom if it's installed).
 3. Tags and pushes (main too) and waits for the builds: the stable version first, so new
    add-ons are tested on it. Add-on tags are pushed one at a time (GitHub starts no build
-   for a push of more than three tags).
+   for a push of more than three tags). Several add-ons share one Discord post and one
+   ping: each tag names them all, and the bot waits until the last one is built. If one of
+   the builds fails, run it again on GitHub ("Re-run failed jobs"): the post waits for it.
 4. Checks what came out: the stable version's files (the Setup the same as the permanent
    one), its update packs and GD Quiet's helper saying it's the latest; each add-on's zip.
 """
@@ -161,8 +163,11 @@ def run_tests(version: str) -> None:
 
 # ---- tagging and waiting ----
 
-def push_tag(tag: str, name: str = "") -> None:
-    run("git", "tag", "-a", tag, "-m", f"GD Quiet {name or tag[1:]}", "HEAD")
+def push_tag(tag: str, name: str = "", together: list[str] | None = None) -> None:
+    """`together`: the tags of every add-on in this release (release_tools.released_together
+    reads the line, for the bot's one post)."""
+    more = ["-m", "Released together: " + " ".join(together)] if together and len(together) > 1 else []
+    run("git", "tag", "-a", tag, "-m", f"GD Quiet {name or tag[1:]}", *more, "HEAD")
     run("git", "push", "-q", "origin", "main", tag)
     say(f"  pushed {tag}")
 
@@ -268,8 +273,9 @@ def main(argv: list[str]) -> int:
             wait_build(f"v{stable}")
         if addons:
             say("Releasing the add-ons (each tested on the newest stable)...")
+            tags = [addon_tag(i, v) for i, v in addons]
             for addon_id, version in addons:
-                push_tag(addon_tag(addon_id, version), f"add-on {addon_id} {version}")
+                push_tag(addon_tag(addon_id, version), f"add-on {addon_id} {version}", tags)
             for addon_id, version in addons:
                 wait_build(addon_tag(addon_id, version))
         say("Checking what came out...")

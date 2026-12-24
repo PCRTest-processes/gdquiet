@@ -29,7 +29,7 @@
       An add-on (app/addons.py): OUT_DIR/pack/ (to test) and
       OUT_DIR/GDQuiet-Addon-<id>-<version>.zip.
 
-  python scripts/release_tools.py addon-notes addons/<id> OUT_DIR
+  python scripts/release_tools.py addon-notes addons/<id> OUT_DIR [TAG_MESSAGE_FILE]
       Its release notes (notes.txt) and the line the Add-ons tab reads (marker.txt).
 """
 
@@ -293,10 +293,20 @@ def addon_pack(source: Path, version: str, out: Path) -> Path:
     return zip_path
 
 
-def addon_notes(source: Path, out: Path) -> None:
+def released_together(tag_message: str) -> list[str]:
+    """The tags in the "Released together:" line release.py puts in an add-on tag's message."""
+    found = re.search(r"^Released together:(.*)$", tag_message, re.M)
+    tags = found.group(1).split() if found else []
+    if not all(re.fullmatch(r"v\d+\.\d+\.\d+-[a-z][a-z0-9]*", t) for t in tags):
+        raise CantPack("the tag's Released together line has something that isn't an add-on's tag")
+    return tags
+
+
+def addon_notes(source: Path, out: Path, tag_message: str = "") -> None:
     """For an add-on's release: notes.txt (its "What's New") and marker.txt, the line in its
     release notes the Add-ons tab reads (app_addons.MARKER): its id, name, description,
-    icon and hooks."""
+    icon and hooks. Released with others: a second line naming them all, so the Discord bot
+    makes one post and one ping (cloudflare/src/bot.js, releasedTogether)."""
     meta = json.loads((source / "addon.json").read_text(encoding="utf-8"))
     out.mkdir(parents=True, exist_ok=True)
     (out / "notes.txt").write_text("".join(f"- {n}\n" for n in meta.get("notes") or []) or "- First version\n", encoding="utf-8")
@@ -308,7 +318,9 @@ def addon_notes(source: Path, out: Path) -> None:
     text = json.dumps(marker, ensure_ascii=False, separators=(",", ":"))
     if "-->" in text:
         raise CantPack("the add-on's details can't have --> in them")
-    (out / "marker.txt").write_text(f"<!-- gdquiet-addon {text} -->\n", encoding="utf-8")
+    together = released_together(tag_message)
+    more = f"<!-- gdquiet-together {json.dumps(together)} -->\n" if len(together) > 1 else ""
+    (out / "marker.txt").write_text(f"<!-- gdquiet-addon {text} -->\n{more}", encoding="utf-8")
 
 
 if __name__ == "__main__":
@@ -324,9 +336,10 @@ if __name__ == "__main__":
         except CantPack as exc:
             print(f"No add-on: {exc}")
             sys.exit(2)
-    elif sys.argv[1:2] == ["addon-notes"] and len(sys.argv) == 4:
+    elif sys.argv[1:2] == ["addon-notes"] and len(sys.argv) in (4, 5):
         try:
-            addon_notes(Path(sys.argv[2]), Path(sys.argv[3]))
+            message = Path(sys.argv[4]).read_text(encoding="utf-8") if len(sys.argv) == 5 else ""
+            addon_notes(Path(sys.argv[2]), Path(sys.argv[3]), message)
         except CantPack as exc:
             print(f"No add-on: {exc}")
             sys.exit(2)

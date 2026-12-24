@@ -347,12 +347,20 @@ jobs:
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           ID="${TAG#*-}"
           VER="${TAG%%-*}"
           if [ ! -f "addons/$ID/addon.json" ]; then echo "::error::No add-on called $ID in addons/"; exit 1; fi
           python scripts/release_tools.py addon-pack "addons/$ID" "${VER#v}" dist/addon
-          python scripts/release_tools.py addon-notes "addons/$ID" dist/addon
+          # The tag's message names the add-ons released together (one Discord post and one
+          # ping). Asked from GitHub, as the checkout may not keep it; if it can't be read the
+          # build stops here, so an add-on never pings on its own by mistake.
+          REF=$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')
+          : > dist/tag_message.txt
+          if [ "${REF%% *}" = tag ]; then gh api "repos/$REPO/git/tags/${REF#* }" --jq .message > dist/tag_message.txt; fi
+          python scripts/release_tools.py addon-notes "addons/$ID" dist/addon dist/tag_message.txt
           mkdir -p "dist/addontest/$ID" && cp -r dist/addon/pack/. "dist/addontest/$ID/"
           echo "$ID" > dist/addon/id.txt
       - name: Test it on the newest stable app

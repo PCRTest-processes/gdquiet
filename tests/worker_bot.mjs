@@ -284,6 +284,47 @@ assert.deepEqual(calls.filter((c) => c.method === "POST" && !c.path.endsWith("/c
   [["/channels/222222/messages", "GD Quiet 8.5.4 is out"], ["/channels/888888/messages", "Add-on: Lights 1.0.3 (Beta)"]]);
 assert.equal(calls.filter((c) => c.path.endsWith("/crosspost")).length, 2, "each published for servers following the channel");
 
+// ---- add-ons released together: one post and one ping, once the last one is built
+const trio = ["v1.0.4-lights", "v1.0.1-mic", "v1.0.2-notes"];
+const together = (tag, name, notes, extra = {}) => rel(tag, `### What's New\n\n${notes}\n\n---\n\nInstall it\n\n<!-- gdquiet-addon ${JSON.stringify({ name, ...extra })} -->\n<!-- gdquiet-together ${JSON.stringify(trio)} -->`, 5_000);
+const same = "- More of it is in Spanish";
+const made = [together(trio[0], "Lights", `- Lights go back\n${same}`, { beta: true }), together(trio[1], "Microphone", `- Unmutes again\n${same}`),
+              together(trio[2], "Level notes", `- Notes stay\n${same}`)];
+const posted3 = () => calls.filter((c) => c.method === "POST" && /\/messages$/.test(c.path));
+calls.length = 0;
+await push([made[1], ...list]);                 // the quickest build
+await push([made[1], made[0], ...list]);
+await push([made[1], made[0], ...list]);        // ...tried again
+await push([made[0], { ...made[2], draft: true }, made[1], ...list]);
+assert.equal(posted3().length, 0, "nothing until the slowest one is built");
+list = [...made, ...list];
+await Promise.all([push(list), push(list), push(list.slice().reverse())]);   // builds that end at the same moment
+await push(list);
+await push(list.filter((r) => r !== made[1]));  // an old list pushed late
+await push(list);
+assert.equal(posted3().length, 1, "one post, however often the list is pushed");
+const batch = posted3()[0];
+assert.equal(batch.path, "/channels/888888/messages");
+assert.equal(batch.body.content, "<@&666666>");
+assert.deepEqual(batch.body.allowed_mentions, { roles: ["666666"] });
+assert.equal(batch.body.embeds.length, 1);
+assert.equal(batch.body.embeds[0].title, "3 add-on updates");
+assert.equal(batch.body.embeds[0].description,
+  "**Lights 1.0.4** (Beta)\n- Lights go back\n\n**Microphone 1.0.1**\n- Unmutes again\n\n**Level notes 1.0.2**\n- Notes stay\n\n**In all of them**\n- More of it is in Spanish");
+// One released on its own right after: its own post and ping, as always.
+calls.length = 0;
+list = [rel("v1.0.5-lights", marker({ name: "Lights", beta: true }), 1_000), ...list];
+await push(list);
+assert.deepEqual(posted3().map((c) => [c.path, c.body.content, c.body.embeds[0].title]), [["/channels/888888/messages", "<@&666666>", "Add-on: Lights 1.0.5 (Beta)"]]);
+// Long notes are cut to fit Discord's limit, with every add-on still named.
+const long = Array.from({ length: 25 }, (_, i) => rel(`v1.0.0-a${String.fromCharCode(97 + i)}`, `### What's New\n- ${String(i).repeat(900)}\n<!-- gdquiet-addon ${JSON.stringify({ name: `Add-on ${i}` })} -->`));
+const longText = bot.addonsTogetherEmbed(long).description;
+assert.ok(longText.length <= 4096, String(longText.length));
+for (let i = 0; i < 25; i++) assert.ok(longText.includes(`**Add-on ${i} 1.0.0**`), `add-on ${i} is named`);
+// A line that doesn't name the release itself, or can't be read: on its own.
+assert.deepEqual(bot.releasedTogether({ tag_name: "v1.0.0-mic", body: '<!-- gdquiet-together ["v1.0.0-a","v1.0.0-b"] -->' }), ["v1.0.0-mic"]);
+assert.deepEqual(bot.releasedTogether({ tag_name: "v1.0.0-mic", body: "<!-- gdquiet-together [oops] -->" }), ["v1.0.0-mic"]);
+
 // ---- "New to GD Quiet" comes off 14 days after joining (the daily hook, same secret)
 const daysAgo = (d) => new Date(Date.now() - d * 86400_000).toISOString();
 members = [
