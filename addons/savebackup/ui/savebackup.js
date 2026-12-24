@@ -58,6 +58,9 @@ function svbRender(d) {
     : on.allowed === false ? on.reason : on.allowed === null && on.reason ? on.reason : "");
   $("svb-online-list").replaceChildren(...(on.backups || []).map((b) => addonRow(svbWhen(b.at), `Online · ${svbSize(b.size)}`, "Download", { svbGet: b.id })));
   addonText("svb-msg", d.message);
+  // A new PC with copies online: offered back.
+  $("svb-offer").hidden = !d.offer;
+  if (d.offer) addonText("svb-offer-when", `Newest online copy: ${svbWhen(d.offer.at)} · ${svbSize(d.offer.size)}`);
 }
 
 GDQ_ADDONS.savebackup = {
@@ -66,6 +69,8 @@ GDQ_ADDONS.savebackup = {
     $("svb-now").addEventListener("click", async () => svbRender(await addonCall("savebackup", "backup_now")));
     $("svb-open").addEventListener("click", async () => svbRender(await addonCall("savebackup", "open_folder")));
     $("svb-preview").addEventListener("click", async () => svbRender(await addonCall("savebackup", "merge_preview")));
+    $("svb-offer-yes").addEventListener("click", async () => svbRender(await addonCall("savebackup", "online_bring_back")));
+    $("svb-offer-no").addEventListener("click", async () => svbRender(await addonCall("savebackup", "offer_dismiss")));
     $("svb-all").addEventListener("click", () => document.querySelectorAll("[data-svb-pick]").forEach((b) => { b.checked = true; }));
     $("svb-apply").addEventListener("click", async () => {
       const picked = [...document.querySelectorAll("[data-svb-pick]:checked")].map((b) => b.dataset.svbPick);

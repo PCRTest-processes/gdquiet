@@ -1,12 +1,13 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
 import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList } from "./bot.js";
-import { staffMe, staffConfidence, discordUser } from "./staff.js";
-import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply, bugAccount, staffBugs, staffBugAnswer } from "./community.js";
+import { staffMe, staffConfidence, discordUser, staffStatus } from "./staff.js";
+import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply, bugAnswerBack, bugAccount, staffBugs, staffBugAnswer } from "./community.js";
 import { races } from "./races.js";
 import { link, unlink, askHelp, helpList, helpReply, helpSolved, suggestTags, suggest } from "./link.js";
 import { challengeNow, challengeBest } from "./challenge.js";
 import { saves } from "./saves.js";
+import { staffApplications, staffDecide } from "./applications.js";
 
 // GD Quiet's online helper (Cloudflare Worker).
 //
@@ -53,6 +54,8 @@ import { saves } from "./saves.js";
 //   GET  /v1/admin/instatus    the Instatus page's components and open incidents      } Bearer ADMIN_KEY; passed on to
 //   POST /v1/admin/instatus/incident             post an incident                    } Instatus's API with the
 //   POST /v1/admin/instatus/incident/<id>/update post an update (or resolve it)      } INSTATUS_KEY secret
+//     (these and /v1/admin/status also take the app's sign-in of an Administrator of the GD Quiet Discord:
+//      the app's Staff > Status page)
 //
 //   POST /v1/discord/interactions  the Discord bot's slash commands (src/bot.js; signed by Discord).
 //                              It also posts status and new releases in the servers that ran /setup
@@ -118,6 +121,9 @@ async function route(request, env, ctx) {
   if (path === "/v1/staff/bugs" && method === "GET") return staffBugs(request, env);
   c = path.match(/^\/v1\/staff\/bugs\/([0-9a-f-]{36})\/answer$/);
   if (c && method === "POST") return staffBugAnswer(c[1], request, env, ctx);
+  if (path === "/v1/staff/applications" && method === "GET") return staffApplications(request, env);
+  c = path.match(/^\/v1\/staff\/applications\/([a-z0-9]{8,40})\/decide$/);
+  if (c && method === "POST") return staffDecide(c[1], request, env, ctx);
   if (path === "/v1/addons/test" && method === "POST") return addonTest(request, env, ctx, await addonVersions(env));
   if (path === "/v1/news" && method === "GET") return news(env);
   if (path === "/v1/share/completion" && method === "POST") return shareCompletion(request, env);
@@ -165,6 +171,8 @@ async function route(request, env, ctx) {
   if (path === "/v1/bug" && method === "POST") return bugReport(request, env, ctx);
   m = path.match(/^\/v1\/bug\/([0-9a-f-]{36})\/reply$/);
   if (m && method === "GET") return bugReply(m[1], request, env);
+  m = path.match(/^\/v1\/bug\/([0-9a-f-]{36})\/answer-back$/);
+  if (m && method === "POST") return bugAnswerBack(m[1], request, env, ctx);
   m = path.match(/^\/v1\/bug\/([0-9a-f-]{36})\/file\/([0-9])$/);
   if (m && method === "PUT") return bugFile(m[1], Number(m[2]), request, env);
   m = path.match(/^\/v1\/bug\/([0-9a-f-]{36})\/done$/);
@@ -1045,6 +1053,22 @@ async function isAdmin(request, env) {
   return (await sha256Hex(given)) === (await sha256Hex(env.ADMIN_KEY));
 }
 
+/** The status page and its flags: the admin key, or the app's sign-in of an Administrator of the GD
+ *  Quiet Discord (or its owner): the app's Staff > Status page. Not by a role's name: anyone who can
+ *  manage roles could make one called "Developer"; Administrator can only be given by someone who has
+ *  it. Only something shaped like a sign-in token (a JWT) is ever sent on to Supabase. */
+const JWT = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
+async function isStatusAdmin(request, env) {
+  if (await isAdmin(request, env)) return true;
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (!JWT.test(token) || !env.SUPABASE_URL) return false;
+  const user = await discordUser(env, token).catch(() => null);
+  if (!user) return false;
+  const who = await staffStatus(env, user.discord_id).catch(() => null);
+  return Boolean(who && who.admin);
+}
+
 async function adminSummary(request, env) {
   if (!(await isAdmin(request, env))) return json({ error: "unauthorized" }, 401);
   const now = Math.floor(Date.now() / 1000);
@@ -1286,7 +1310,7 @@ async function publicStatus(env) {
 }
 
 async function adminStatus(request, env) {
-  if (!(await isAdmin(request, env))) return json({ error: "unauthorized" }, 401);
+  if (!(await isStatusAdmin(request, env))) return json({ error: "unauthorized" }, 401);
   const flags = await readFlags(env);
   return json({
     components: COMPONENTS.map(([id, name, checks]) => ({
@@ -1297,7 +1321,7 @@ async function adminStatus(request, env) {
 }
 
 async function setStatus(request, env, ctx) {
-  if (!(await isAdmin(request, env))) return json({ error: "unauthorized" }, 401);
+  if (!(await isStatusAdmin(request, env))) return json({ error: "unauthorized" }, 401);
   let body;
   try {
     body = await request.json();
@@ -1353,7 +1377,7 @@ async function instatusPage(env) {
 const instatusTime = () => new Date().toISOString().replace("T", " ").replace("Z", "");
 
 async function instatusOverview(request, env) {
-  if (!(await isAdmin(request, env))) return json({ error: "unauthorized" }, 401);
+  if (!(await isStatusAdmin(request, env))) return json({ error: "unauthorized" }, 401);
   if (!env.INSTATUS_KEY) return json({ configured: false });
   try {
     const page = await instatusPage(env);
@@ -1381,7 +1405,7 @@ async function instatusOverview(request, env) {
 }
 
 async function instatusIncident(request, env, incidentId, ctx) {
-  if (!(await isAdmin(request, env))) return json({ error: "unauthorized" }, 401);
+  if (!(await isStatusAdmin(request, env))) return json({ error: "unauthorized" }, 401);
   if (!env.INSTATUS_KEY) return json({ error: "Instatus isn't set up (no INSTATUS_KEY)." }, 400);
   let body;
   try {

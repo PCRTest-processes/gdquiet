@@ -323,9 +323,83 @@ async function suggestSend() {
   }
 }
 
-// The Report a bug page opened: fresh answers, and the suggestion tags.
+// ---- Your bug reports (Report a bug page): the staff's answers, and answering back ----
+
+let bugMineSig = "";
+
+function renderBugMine(reports) {
+  const box = $("bug-mine");
+  if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  const sig = JSON.stringify(reports);
+  if (sig === bugMineSig) return;
+  bugMineSig = sig;
+  box.replaceChildren(...reports.map((r) => {
+    const item = document.createElement("div");
+    item.className = "help-item";
+    const head = document.createElement("div");
+    head.className = "help-item-head";
+    const title = document.createElement("b");
+    title.textContent = r.summary;
+    title.dataset.noI18n = "";
+    const when = document.createElement("span");
+    when.className = "sub-desc";
+    when.textContent = r.answered ? r.label : "Waiting for an answer";
+    head.append(title, when);
+    item.append(head);
+    // (A report answered before conversations were kept has only the staff's latest answer.)
+    const talk = (r.messages || []).length ? r.messages : (r.answered ? [{ who: "staff", label: r.label, text: r.reply }] : []);
+    for (const m of talk) {
+      const row = document.createElement("div");
+      row.className = "help-ans" + (m.who === "player" ? " you" : "");
+      const who = document.createElement("span");
+      who.className = "help-who";
+      who.textContent = m.who === "player" ? "You" : `Staff · ${m.label}`;
+      const text = document.createElement("span");
+      text.className = "help-text";
+      text.textContent = m.text || "";
+      text.dataset.noI18n = "";
+      row.append(who, text);
+      if (m.text || m.who !== "player") item.append(row);
+    }
+    if (r.answered) {
+      const form = document.createElement("div");
+      form.className = "dc-row";
+      const input = document.createElement("input");
+      input.className = "inp";
+      input.maxLength = 1500;
+      input.placeholder = "Answer the staff";
+      input.setAttribute("aria-label", "Answer the staff");
+      const send = document.createElement("button");
+      send.type = "button";
+      send.className = "btn ghost sm";
+      send.textContent = "Send";
+      const go = async () => {
+        const text = input.value.trim();
+        if (!text || !api() || send.disabled) return;
+        send.disabled = true;
+        try {
+          const res = await api().bug_answer_back(r.ref, text);
+          $("report-status").textContent = res.message;
+          if (res.ok) { input.value = ""; input.blur(); bugMineSig = ""; renderBugMine(res.reports || []); }
+        } catch (_) {
+          $("report-status").textContent = "Couldn't send it. Try again in a minute.";
+        } finally {
+          send.disabled = false;
+        }
+      };
+      send.addEventListener("click", go);
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+      form.append(input, send);
+      item.append(form);
+    }
+    return item;
+  }));
+}
+
+// The Report a bug page opened: fresh answers (to your questions and bug reports), and the suggestion tags.
 async function communityPage() {
   suggestLoadTags();
+  if (api() && api().bug_reports) api().bug_reports().then((d) => renderBugMine((d && d.reports) || [])).catch(() => {});
   if (!api() || !api().help_refresh) return;
   try {
     const help = await api().help_refresh();

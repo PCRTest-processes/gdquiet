@@ -192,9 +192,15 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   Discord, never by a setting (the old right-click "developer settings" is gone): Staff see the Staff
   home and Bugs (every bug report staff may read, per the terms: title, what happened, steps, how often,
   version; answered with Fixed / Need more info / Can't reproduce, same as #bug-inbox:
-  `/v1/staff/bugs`, `src/community.js answerBug`); the Developer role sees Developer too; the creator's
-  account sees Creator tools as well. A higher role shows the lower ones' parts. Right-click Inspect is
-  read at start, so it's kept for the account the Developer role was last seen on (`dev_role_for`).
+  `/v1/staff/bugs`, `src/community.js answerBug`; the player can answer back from Report a bug, and
+  the report is open again: table `bug_messages`), Applications (as #applications: `/v1/staff/applications`)
+  and Beta testing; the Developer role sees Developer too; an Administrator of the server (or its owner)
+  sees the Status page (the status page's incidents and flags: the `/v1/admin/instatus*` and
+  `/v1/admin/status` endpoints take that sign-in, never a role's name, which anyone who manages roles
+  could make); the creator's account sees Creator tools as well. A higher role shows the lower ones'
+  parts. Right-click Inspect is read at start, so it's kept for the account the Developer role was last
+  seen on (`dev_role_for`). `/challenge queue` lines up the next challenges (table `challenge_queue`):
+  one starts by itself when the running one ends, by a guarded insert so it's only ever one.
 - Supporters: boosting the GD Quiet Discord (Discord's `premium_since`), a "Supporter" role, or the
   Developer role gives the perks in `cloudflare/src/staff.js` (`PERKS`, in `/v1/staff/me`). A perk only
   ever adds something: nothing that existed before is taken away from anyone who doesn't support. Right

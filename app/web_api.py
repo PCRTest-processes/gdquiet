@@ -551,6 +551,30 @@ class WebApi:
     def staff_bug_answer(self, bug_id: str, status: str, text: str = "") -> dict[str, Any]:
         return self._app.staff_bug_answer(bug_id, status, text)
 
+    def staff_applications(self, show_all: bool = False) -> dict[str, Any]:
+        return self._app.staff_applications(show_all)
+
+    def staff_decide(self, app_id: str, approve: bool) -> dict[str, Any]:
+        return self._app.staff_decide(app_id, approve)
+
+    def staff_tests(self) -> dict[str, Any]:
+        return self._app.staff_tests()
+
+    def staff_status(self) -> dict[str, Any]:
+        return self._app.staff_status()
+
+    def staff_incident(self, form: dict[str, Any]) -> dict[str, Any]:
+        return self._app.staff_incident(form)
+
+    def staff_flag(self, component: str, status: str, message: str = "") -> dict[str, Any]:
+        return self._app.staff_flag(component, status, message)
+
+    def bug_reports(self) -> dict[str, Any]:
+        return self._app.bug_reports()
+
+    def bug_answer_back(self, ref: str, text: str) -> dict[str, Any]:
+        return self._app.bug_answer_back(ref, text)
+
     def help_solved(self, thread_id: str) -> dict[str, Any]:
         return self._app.help_solved(thread_id)
 

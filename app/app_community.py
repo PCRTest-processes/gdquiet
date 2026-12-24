@@ -24,6 +24,7 @@ import json
 import platform
 import threading
 import time
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -36,6 +37,7 @@ NEWS_URL = f"{online_api.API_BASE}/v1/news"
 SHARE_URL = f"{online_api.API_BASE}/v1/share/completion"
 TEST_URL = f"{online_api.API_BASE}/v1/addons/test"
 BUG_REPLY_URL = f"{online_api.API_BASE}/v1/bug/{{ref}}/reply"
+BUG_ANSWER_BACK_URL = f"{online_api.API_BASE}/v1/bug/{{ref}}/answer-back"
 DISCORD_INVITE = "https://discord.gg/ZbeF56aUQJ"
 COMMUNITY_CHECK_S = 1800          # news and bug answers, every half hour
 BUG_REPORTS_FILE = "bug_reports.json"
@@ -166,6 +168,59 @@ class CommunityMixin(AppPart):
                     r["seen"] = seen[r["ref"]]
             if seen or len(now_rows) != len(self._bug_reports()):
                 self._save_bug_reports(now_rows)
+
+    # ---- the Report a bug page: your reports, and answering the staff back ----
+
+    _bug_view: tuple[float, list[dict[str, Any]]] | None = None   # (asked at most once a minute)
+
+    def bug_reports(self) -> dict[str, Any]:
+        """Your bug reports sent from this PC (the last 60 days), each with its conversation with the staff."""
+        if not online_api.enabled():
+            return {"reports": []}
+        if self._bug_view is not None and time.monotonic() - self._bug_view[0] < 60:
+            return {"reports": self._bug_view[1]}
+        with self._bug_reports_lock:
+            rows = [dict(r) for r in self._bug_reports() if time.time() - float(r.get("at") or 0) < BUG_REPORT_KEEP_S]
+        out = []
+        for r in reversed(rows[-10:]):
+            answer: dict[str, Any] = {}
+            try:
+                req = urllib.request.Request(BUG_REPLY_URL.format(ref=r["ref"]), headers={"Authorization": f"Bearer {r['token']}", "User-Agent": UA})
+                with urllib.request.urlopen(req, timeout=6) as resp:
+                    answer = json.loads(resp.read().decode("utf-8"))
+            except Exception:
+                pass
+            out.append({"ref": r["ref"], "summary": str(r.get("summary") or "Your report"), "at": float(r.get("at") or 0),
+                        "label": str(answer.get("label") or ""), "answered": bool(answer.get("status")), "reply": str(answer.get("reply") or ""),
+                        "messages": [m for m in answer.get("messages") or [] if isinstance(m, dict)][-20:]})
+        self._bug_view = (time.monotonic(), out)
+        return {"reports": out}
+
+    def bug_answer_back(self, ref: Any, text: Any) -> dict[str, Any]:
+        """Your answer to the staff on one of your reports (they see it in the bug inbox, and it's open again)."""
+        text = " ".join(str(text or "").split())[:1500]
+        with self._bug_reports_lock:
+            row = next((dict(r) for r in self._bug_reports() if r.get("ref") == str(ref or "")), None)
+        if row is None:
+            return {"ok": False, "message": "That report wasn't found on this PC."}
+        if not text:
+            return {"ok": False, "message": "Write something first."}
+        req = urllib.request.Request(BUG_ANSWER_BACK_URL.format(ref=row["ref"]), data=json.dumps({"text": text}).encode("utf-8"), method="POST",
+                                     headers={"Authorization": f"Bearer {row['token']}", "Content-Type": "application/json", "User-Agent": UA})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            try:
+                said = json.loads(exc.read().decode("utf-8")).get("error")
+            except Exception:
+                said = None
+            return {"ok": False, "message": str(said or f"GD Quiet's helper said {exc.code}")}
+        except Exception as exc:
+            return {"ok": False, "message": f"Couldn't send it: {exc}"}
+        self._bug_view = None
+        log().info("Bug report: answered the staff back")
+        return {"ok": True, "message": "Sent: the staff see it with your report.", **self.bug_reports()}
 
     # ---- sharing a level beaten ----
 

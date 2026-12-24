@@ -64,13 +64,17 @@ class StaffAccessTests(unittest.TestCase):
         self.assertFalse(self.api.get_dev_info()["ok"], "a setting can't open it: only the role")
 
     def test_each_role_sees_its_parts_and_the_ones_below(self) -> None:
-        self.assertEqual(self.app._staff_access(), {"staff": False, "developer": False, "owner": False})
+        no = {"staff": False, "developer": False, "owner": False, "status": False}
+        self.assertEqual(self.app._staff_access(), no)
         self.status = {"member": True, "staff": True}
-        self.assertEqual(self.app._staff_access(), {"staff": True, "developer": False, "owner": False})
+        self.assertEqual(self.app._staff_access(), {**no, "staff": True})
         self.status = {"member": True, "developer": True}
-        self.assertEqual(self.app._staff_access(), {"staff": True, "developer": True, "owner": False}, "Developer shows Staff too")
+        self.assertEqual(self.app._staff_access(), {**no, "staff": True, "developer": True}, "Developer shows Staff too")
+        self.status = {"member": True, "admin": True}
+        self.assertEqual(self.app._staff_access(), {**no, "staff": True, "status": True}, "an Administrator: the Status page, as the helper allows")
         self.status, self.owner = {}, True
-        self.assertEqual(self.app._staff_access(), {"staff": True, "developer": True, "owner": True}, "the creator sees all of it")
+        self.assertEqual(self.app._staff_access(), {**no, "staff": True, "developer": True, "owner": True},
+                         "the creator's account: Developer and Creator tools (the Status page goes by the helper's check)")
         self.assertEqual(self.api.get_state()["staff"]["owner"], True)
 
     def test_the_developer_tab_by_role_without_secrets(self) -> None:
@@ -144,6 +148,57 @@ class StaffBugsTests(unittest.TestCase):
         self.answer = urllib.error.HTTPError("u", 400, "no", {}, io.BytesIO(b'{"error":"Say a few words for the player."}'))
         self.assertEqual(self.app.staff_bug_answer(bid, "info", "")["message"], "Say a few words for the player.")
 
+    def test_applications(self) -> None:
+        self.answer = {"apps": [{"id": "aaaa1111bbbb2222", "kind": "beta", "can_decide": True}], "admin": False}
+        res = self.app.staff_applications()
+        self.assertEqual((res["ok"], res["admin"], len(res["apps"])), (True, False, 1))
+        self.assertEqual(self.sent[-1][1], app_staff.STAFF_APPS_URL)
+        self.answer = {"ok": True}
+        self.assertIn("Approved", self.app.staff_decide("aaaa1111bbbb2222", True)["message"])
+        self.assertEqual(self.sent[-1][1:3], (app_staff.STAFF_DECIDE_URL.format(id="aaaa1111bbbb2222"), {"approve": True}))
+        self.assertFalse(self.app.staff_decide("../x", True)["ok"])
+        self.assertFalse(self.app.staff_decide("aaaa1111bbbb2222", "yes")["ok"])
+
+    def test_beta_testing_overview(self) -> None:
+        import app_addons
+
+        releases = [{"tag_name": "v1.0.0-savebackup", "assets": [], "body": "<!-- gdquiet-addon " + json.dumps(
+            {"id": "savebackup", "name": "Save backup", "beta": True, "beta_reason": "Untested", "progress": {"reviewed": True}}) + " -->"}]
+        with patch.object(self.app, "_addon_releases", return_value=releases), \
+                patch.object(app_addons, "catalog", return_value={"savebackup": {"name": "Save backup", "version": "1.0.0", "beta": True,
+                                                                                 "beta_reason": "Untested", "progress": {"reviewed": True}}}):
+            self.app._addon_confidence = {"needed": 3, "addons": {"savebackup": {"total": 1}},
+                                          "tests": {"savebackup": {"works": 3, "broken": 1, "needed": 3}}}
+            res = self.app.staff_tests()
+        row = res["addons"][0]
+        self.assertEqual((row["name"], row["works"], row["broken"], row["confidence"]), ("Save backup", 3, 1, 1))
+        self.assertTrue(next(st for st in row["steps"] if st["id"] == "tested")["done"], "enough testers: the Tested step is done")
+
+    def test_the_status_page_is_for_the_developer_role(self) -> None:
+        res = self.app.staff_status()
+        self.assertFalse(res["ok"])
+        self.assertIn("Administrators", res["message"])
+        self.assertEqual(self.sent, [], "Staff alone: nothing asked")
+        with patch.object(self.app, "_discord_status", return_value={"member": True, "staff": True, "developer": True}):
+            self.assertFalse(self.app.staff_status()["ok"], "the Developer role alone isn't enough")
+        with patch.object(self.app, "_discord_status", return_value={"member": True, "staff": True, "admin": True}):
+            self.answer = {"configured": True, "components": [{"id": "c1", "name": "Windows app"}], "incidents": []}
+            self.assertTrue(self.app.staff_status()["ok"])
+            self.answer = {"ok": True, "id": "inc1"}
+            res = self.app.staff_incident({"name": "Updates fail", "message": "Some can't update", "status": "INVESTIGATING",
+                                           "impact": "PARTIALOUTAGE", "components": ["c1"], "notify": False})
+            self.assertTrue(res["ok"], res)
+            self.assertEqual(self.sent[-1][1], app_staff.INCIDENT_URL)
+            self.assertEqual(self.sent[-1][2]["statuses"], [{"id": "c1", "status": "PARTIALOUTAGE"}])
+            self.app.staff_incident({"id": "inc1", "message": "Cause found", "status": "IDENTIFIED", "impact": "DEGRADEDPERFORMANCE", "components": ["c1"]})
+            self.assertEqual(self.sent[-1][2]["statuses"], [], "an update keeps each part as it is (a major outage stays one)")
+            self.app.staff_incident({"id": "inc1", "message": "Fixed in 8.6.1", "status": "RESOLVED", "components": ["c1"]})
+            self.assertEqual(self.sent[-1][1], app_staff.INCIDENT_UPDATE_URL.format(id="inc1"))
+            self.assertEqual(self.sent[-1][2]["statuses"], [{"id": "c1", "status": "OPERATIONAL"}], "resolved: the parts back to working")
+            self.assertFalse(self.app.staff_incident({"name": "x", "message": "", "status": "INVESTIGATING"})["ok"])
+            self.assertFalse(self.app.staff_incident({"name": "x", "message": "y", "status": "MAYBE"})["ok"])
+            self.assertFalse(self.app.staff_flag("windows-app", "broken")["ok"])
+
     def test_not_staff_nothing_is_asked(self) -> None:
         with patch.object(self.app, "_discord_status", return_value={"member": True}):
             res = self.app.staff_bugs()
@@ -157,13 +212,13 @@ class StaffPageTests(unittest.TestCase):
 
     def test_the_staff_tab_holds_bugs_developer_and_creator_tools(self) -> None:
         nav = self.html[self.html.index("<nav>"):self.html.index("</nav>")]
-        for page in ("staffbugs", "dev", "owner"):
+        for page in ("staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "owner"):
             self.assertRegex(nav, rf'<button[^>]*data-page="{page}"[^>]*data-parent="staff"[^>]*\bhidden\b')
         self.assertRegex(nav, r'<button[^>]*data-page="staff"[^>]*\bhidden\b')
-        for view in ("view-staff", "view-staffbugs", "view-dev", "view-owner"):
+        for view in ("view-staff", "view-staffbugs", "view-staffapps", "view-stafftests", "view-staffstatus", "view-dev", "view-owner"):
             self.assertIn(f'id="{view}"', self.html)
         nav_js = (UI / "app-nav.js").read_text(encoding="utf-8")
-        self.assertIn('staff: ["staffbugs", "dev", "owner"]', nav_js)
+        self.assertIn('staff: ["staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "owner"]', nav_js)
         self.assertIn('settings: ["recording", "backup", "report"]', nav_js)
 
     def test_no_right_click_switch_any_more(self) -> None:

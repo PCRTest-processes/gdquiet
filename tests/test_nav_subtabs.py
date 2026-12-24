@@ -30,7 +30,7 @@ GROUPS = {
     "levels": ["startpos", "practice", "goals", "platformer"],
     "addons": [],   # (each installed add-on's tab, put there by app-addons.js)
     "settings": ["recording", "backup", "report"],
-    "staff": ["staffbugs", "dev", "owner"],   # (by the role in the GD Quiet Discord)
+    "staff": ["staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "owner"],   # (by the role in the GD Quiet Discord)
 }
 
 

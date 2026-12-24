@@ -218,6 +218,30 @@ class AddonTests(unittest.TestCase):
         (self.gd / "CCGameManager2.dat").write_bytes(b"junk")
         self.assertIn("Nothing was restored", self.part.restore_spare()["message"], "a spare that doesn't read is never put back")
 
+    def test_a_new_pc_is_offered_its_newest_online_copy(self) -> None:
+        self.assertIsNone(self.part.state()["offer"], "no copies online: nothing offered")
+        online_zip = io.BytesIO()
+        with zipfile.ZipFile(online_zip, "w") as z:
+            z.writestr("CCGameManager.dat", svb_save.encode(save_xml().replace(b"4128", b"9000")))
+            z.writestr("manifest.json", json.dumps({"reason": "online"}))
+        self.part.online = {"allowed": True, "reason": "", "backups": [{"id": "old-1", "at": 10, "size": 5}, {"id": "new-2", "at": 20, "size": 6}]}
+        self.assertEqual(self.part.state()["offer"]["id"], "new-2", "the newest one")
+        got = []
+        with patch.object(self.part, "_call", side_effect=lambda method, url, *a: got.append(url) or online_zip.getvalue()):
+            st = self.part.online_bring_back()
+        self.assertTrue(got[0].endswith("/new-2"))
+        self.assertIn("Restored", st["message"])
+        self.assertIn("Log in to your Geometry Dash account again", st["message"])
+        self.assertEqual(svb_save.levels(svb_save.decode((self.gd / "CCGameManager.dat").read_bytes()))["10565740"]["attempts"], 9000)
+        self.assertIn("before-restore", [b["reason"] for b in st["backups"]], "what was here is backed up first")
+        self.assertIsNone(st["offer"], "offered once: done")
+
+    def test_the_offer_can_be_turned_down(self) -> None:
+        self.part.online = {"allowed": True, "reason": "", "backups": [{"id": "x", "at": 1, "size": 1}]}
+        self.assertIsNotNone(self.part.state()["offer"])
+        self.assertIsNone(self.part.offer_dismiss()["offer"])
+        self.assertIs(self.app.cfg["svb_offer_done"], True)
+
     def test_a_damaged_backup_isnt_restored(self) -> None:
         name = self.part.backup_now()["backups"][0]["name"]
         path = svb_backup.backup_dir() / name

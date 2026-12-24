@@ -67,6 +67,32 @@ class CommunityTests(unittest.TestCase):
             self.assertEqual(len(self.told), 2, "not again")
 
     # ---- bug reports
+    def test_your_bug_reports_and_answering_back(self) -> None:
+        ref, token = "0123abcd-0000-4000-8000-000000000001", "b" * 48
+        self.app._remember_bug_report(ref, token, "0123abcd", "Mutes late")
+        sent = []
+        talk = [{"who": "staff", "label": "Need more info", "text": "Which mute %?", "at": 1}]
+
+        def urlopen(req, timeout=10):
+            sent.append((req.get_method(), req.full_url, req.data, req.headers.get("Authorization")))
+            if req.get_method() == "POST":
+                talk.append({"who": "player", "label": "", "text": json.loads(req.data)["text"], "at": 2})
+                return Resp({"ok": True, "messages": talk})
+            return Resp({"status": "info", "label": "Need more info", "reply": "Which mute %?", "replied_at": 1, "messages": talk})
+
+        with patch.object(app_community.urllib.request, "urlopen", side_effect=urlopen):
+            mine = self.app.bug_reports()["reports"]
+            self.assertEqual([(r["summary"], r["label"], r["answered"], r["reply"]) for r in mine], [("Mutes late", "Need more info", True, "Which mute %?")],
+                             "the answer's text too (shown for reports answered before conversations were kept)")
+            self.assertEqual(sent[-1][3], f"Bearer {token}", "the report's own token")
+            res = self.app.bug_answer_back(ref, "  50%,\n set on the Overview  ")
+            self.assertTrue(res["ok"], res)
+            self.assertEqual(json.loads([x for x in sent if x[0] == "POST"][0][2]), {"text": "50%, set on the Overview"})
+            self.assertEqual([m["who"] for m in res["reports"][0]["messages"]], ["staff", "player"])
+            self.assertFalse(self.app.bug_answer_back("nope", "hi")["ok"])
+            self.assertFalse(self.app.bug_answer_back(ref, "   ")["ok"])
+
+    # ---- bug reports
     def test_the_staff_answer_to_a_bug_report(self) -> None:
         ref, token = "0123abcd-0000-4000-8000-000000000000", "a" * 48
         self.app._remember_bug_report(ref, token, "0123abcd", "Doesn't mute on Bloodbath")

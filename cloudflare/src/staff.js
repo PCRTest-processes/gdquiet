@@ -23,6 +23,7 @@ const ADDON_ID = /^[a-z][a-z0-9_]{0,39}$/;
 const tokenCache = new Map();   // sha256(token) -> { at, user }
 const memberCache = new Map();  // discord id -> { at, result }
 let rolesCache = { at: 0, list: [] };
+let ownerCache = { at: 0, id: "" };
 
 const out = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -70,12 +71,20 @@ export async function guildRoles(env) {
   return list;
 }
 
+/** The GD Quiet server's owner (an Administrator whatever their roles), kept a few minutes. */
+async function guildOwner(env) {
+  if (Date.now() - ownerCache.at < CACHE_MS && ownerCache.id) return ownerCache.id;
+  const g = await discord(env, "GET", `/guilds/${env.DISCORD_GUILD_ID}`).catch(() => null);
+  ownerCache = { at: Date.now(), id: String((g && g.owner_id) || "") };
+  return ownerCache.id;
+}
+
 /** Whether this Discord account has Staff (or Developer) in the GD Quiet server, and its roles
  *  there (their names, top one first, for the app's account card). */
 export async function staffStatus(env, discordId) {
   const hit = memberCache.get(discordId);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.result;
-  let result = { staff: false, developer: false, beta_tester: false, member: false, booster: false, perks: [], roles: [] };
+  let result = { staff: false, developer: false, beta_tester: false, member: false, admin: false, booster: false, perks: [], roles: [] };
   if (env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID) {
     try {
       const [member, roles] = await Promise.all([
@@ -88,10 +97,13 @@ export async function staffStatus(env, discordId) {
         .sort((a, b) => (b.position || 0) - (a.position || 0));
       const have = new Set(held.map((r) => r.name));
       const booster = Boolean(member && member.premium_since);
+      // Administrator: a role with that permission, or owning the server (decides Staff applications).
+      let admin = roles.some((r) => mine.has(r.id) && (BigInt(r.permissions || "0") & 0x8n));
+      if (!admin) admin = (await guildOwner(env)) === discordId;
       // (The Developer has the perks too, to try them.)
       const supporter = booster || SUPPORTER_ROLES.some((n) => have.has(n)) || have.has("Developer");
       result = { staff: STAFF_ROLES.some((n) => have.has(n)), developer: have.has("Developer"), beta_tester: have.has("Beta Tester"), member: true,
-                 booster, perks: supporter ? PERKS.slice() : [], roles: held.map((r) => String(r.name).slice(0, 60)).slice(0, 25) };
+                 admin, booster, perks: supporter ? PERKS.slice() : [], roles: held.map((r) => String(r.name).slice(0, 60)).slice(0, 25) };
     } catch (err) {
       if (err.status !== 404) throw err;   // (404: not in the server)
     }
@@ -142,4 +154,5 @@ export function forgetStaffCache() {
   tokenCache.clear();
   memberCache.clear();
   rolesCache = { at: 0, list: [] };
+  ownerCache = { at: 0, id: "" };
 }

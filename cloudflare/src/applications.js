@@ -14,6 +14,7 @@
 // Kept in D1: bot_applications (schema.sql); the applications channel is bot_guilds.applications_channel.
 
 import { discord, NO_PINGS } from "./bot.js";
+import { discordUser, staffStatus } from "./staff.js";
 
 const EPHEMERAL = 64;
 const ADMIN = 0x8n;
@@ -201,8 +202,13 @@ async function finish(env, it, app, approve, decider, ids) {
   const told = await tell(env, app, approve
     ? `Your ${what} application in the GD Quiet server was **approved**. Welcome aboard!${app.kind === "beta" ? " You can now see the beta channels." : ""}`
     : `Your ${what} application in the GD Quiet server wasn't accepted this time. You can apply again in 7 days.`);
-  // The application message: decided, and its buttons gone.
-  const msg = it.message || {};
+  // The application message: decided, and its buttons gone. (From the app's Staff tab there's no
+  // message in hand: it's fetched from the applications channel.)
+  let msg = it.message || {};
+  if (!msg.id && it.channel_id && app.message_id) {
+    msg = (await discord(env, "GET", `/channels/${it.channel_id}/messages/${app.message_id}`).catch(() => null)) || {};
+  }
+  if (!msg.id || !it.channel_id) return;
   const embed = { ...((msg.embeds && msg.embeds[0]) || {}) };
   embed.color = approve ? 0x3ba55c : 0xed4245;
   embed.fields = [...(embed.fields || []), { name: approve ? "Approved" : "Denied", value: `by <@${decider}> <t:${now()}:R>${roleNote}\n-# ${told}` }];
@@ -259,4 +265,72 @@ export async function onForm(it, env) {
   await env.DB.prepare("INSERT INTO bot_applications (id, guild_id, user_id, kind, status, answers, message_id, apply_channel, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)")
     .bind(appId, guild, u.id, kind, JSON.stringify(answers), msg && msg.id || "", String(it.channel_id || ""), now()).run();
   return say("Sent! Only the staff can see it, and you'll get a DM when it's decided.");
+}
+
+// ---------------------------------------------------------------- the app's Staff tab
+
+const out = (body, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+const names = new Map();   // user id -> { at, name }
+
+async function userName(env, id) {
+  const hit = names.get(id);
+  if (hit && Date.now() - hit.at < 3600_000) return hit.name;
+  const u = await discord(env, "GET", `/users/${id}`).catch(() => null);
+  const name = clean((u && (u.global_name || u.username)) || "", 60);
+  names.set(id, { at: Date.now(), name });
+  if (names.size > 500) names.delete(names.keys().next().value);
+  return name;
+}
+
+async function staffWho(request, env) {
+  const user = await discordUser(env, (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim());
+  if (!user) return [null, null, out({ error: "not signed in" }, 401)];
+  const who = await staffStatus(env, user.discord_id);
+  if (!who.staff && !who.admin) return [null, null, out({ error: "Only staff in the GD Quiet Discord can see applications." }, 403)];
+  return [user, who, null];
+}
+
+/** GET /v1/staff/applications[?show=all]: pending ones (or the latest 50), with the form's answers. */
+export async function staffApplications(request, env) {
+  const [, who, refused] = await staffWho(request, env);
+  if (refused) return refused;
+  const all = new URL(request.url).searchParams.get("show") === "all";
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM bot_applications WHERE guild_id = ? ${all ? "" : "AND status = 'pending'"} ORDER BY created_at DESC LIMIT 50`)
+    .bind(String(env.DISCORD_GUILD_ID || "")).all();
+  const apps = await Promise.all((results || []).map(async (a) => {
+    let answers = {};
+    try { answers = JSON.parse(a.answers) || {}; } catch (_) {}
+    const form = FORMS[a.kind] || { title: a.kind, fields: [] };
+    return {
+      id: a.id, kind: a.kind, title: form.title, status: a.status, at: a.created_at, decided_at: a.decided_at || null,
+      name: (await userName(env, a.user_id)) || "A member",
+      answers: form.fields.map(([key, label]) => ({ label, text: clean(answers[key], 1000) })).filter((x) => x.text),
+      // (Staff applications: only an Administrator decides; Beta Tester: Staff decide.)
+      can_decide: a.status === "pending" && (a.kind === "staff" ? who.admin : who.staff || who.admin),
+    };
+  }));
+  return out({ apps, admin: Boolean(who.admin) });
+}
+
+/** POST /v1/staff/applications/<id>/decide { approve: true | false } */
+export async function staffDecide(id, request, env, ctx) {
+  const [user, who, refused] = await staffWho(request, env);
+  if (refused) return refused;
+  let body;
+  try { body = await request.json(); } catch (_) { return out({ error: "bad json" }, 400); }
+  if (typeof (body && body.approve) !== "boolean") return out({ error: "Approve or deny?" }, 400);
+  const app = await env.DB.prepare("SELECT * FROM bot_applications WHERE id = ? AND guild_id = ?").bind(id, String(env.DISCORD_GUILD_ID || "")).first();
+  if (!app) return out({ error: "That application wasn't found." }, 404);
+  if (app.status !== "pending") return out({ error: `That one was already ${app.status}.` }, 409);
+  if (app.kind === "staff" && !who.admin) return out({ error: "Only an administrator can decide staff applications." }, 403);
+  const claim = await env.DB.prepare("UPDATE bot_applications SET status = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'")
+    .bind(body.approve ? "approved" : "denied", user.discord_id, now(), app.id).run();
+  if (!claim || !claim.meta || claim.meta.changes !== 1) return out({ error: "Someone else just decided that one." }, 409);
+  const g = await env.DB.prepare("SELECT applications_channel FROM bot_guilds WHERE guild_id = ?").bind(app.guild_id).first();
+  const ids = await roleIds(env, app.guild_id);
+  ctx.waitUntil(finish(env, { message: null, channel_id: (g && g.applications_channel) || "" }, app, body.approve, user.discord_id, ids)
+    .catch((err) => console.error("application decision:", String(err && err.message || err))));
+  return out({ ok: true });
 }

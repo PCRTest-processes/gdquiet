@@ -56,8 +56,10 @@ jobs:
             echo "::warning::No CLOUDFLARE_API_TOKEN secret: nothing deployed"
             exit 0
           fi
-          npx --yes wrangler@4.109.0 d1 execute gdquiet --remote --file schema.sql
-          npx --yes wrangler@4.109.0 deploy
+          # (npm's download cache can fail for a moment, "Lock compromised": each is safe to run again.)
+          try() { for i in 1 2 3; do "$@" && return 0; echo "Trying again ($i)..."; sleep 10; done; return 1; }
+          try npx --yes wrangler@4.109.0 d1 execute gdquiet --remote --file schema.sql
+          try npx --yes wrangler@4.109.0 deploy
           sleep 5
           curl -sS --fail --retry 3 --max-time 20 https://gdquiet-api.plugtopower.com/health
           echo

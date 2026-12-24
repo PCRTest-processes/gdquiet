@@ -21,20 +21,35 @@ function stmt(sql, args = []) {
 }
 const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
 const pub = Buffer.from(await crypto.subtle.exportKey("raw", keys.publicKey)).toString("hex");
-const env = { DB: { prepare: (sql) => stmt(sql) }, DISCORD_PUBLIC_KEY: pub, DISCORD_BOT_TOKEN: "token-1" };
+const env = { DB: { prepare: (sql) => stmt(sql) }, DISCORD_PUBLIC_KEY: pub, DISCORD_BOT_TOKEN: "token-1",
+  DISCORD_GUILD_ID: "555555", SUPABASE_URL: "https://proj.supabase.co", SUPABASE_KEY: "k" };
 const waits = [];
 const ctx = { waitUntil: (p) => waits.push(p) };
 const settle = async () => { while (waits.length) await waits.shift(); };
 sqlite.prepare("INSERT INTO bot_guilds (guild_id, applications_channel, updated_at) VALUES ('555555', '777777', 1)").run();
 
 // ---- fake Discord
-const ROLES = [{ id: "801", name: "Staff" }, { id: "802", name: "Beta Tester" }, { id: "803", name: "Beta Interested" }];
+const ROLES = [{ id: "801", name: "Staff" }, { id: "802", name: "Beta Tester" }, { id: "803", name: "Beta Interested" },
+  { id: "899", name: "Admins", permissions: "8" }];
 const calls = [];
 const messages = new Map();
 let nextId = 5000;
 let dmsClosed = false;
+// The app's sign-ins (the Staff tab): token -> Discord account, and their roles in the server.
+const APP_TOKENS = { "tok-staff": "2001", "tok-admin": "2002", "tok-member": "2003" };
+const APP_MEMBERS = { "2001": { roles: ["801"] }, "2002": { roles: ["899"] }, "2003": { roles: [] } };
 globalThis.fetch = async (url, init = {}) => {
+  if (String(url).endsWith("/auth/v1/user")) {
+    const id = APP_TOKENS[(init.headers.Authorization || "").replace("Bearer ", "")];
+    return id ? Response.json({ identities: [{ provider: "discord", identity_data: { sub: id + "0000000" } }] }) : new Response("{}", { status: 401 });
+  }
   const path = String(url).replace("https://discord.com/api/v10", "");
+  const am = /^\/guilds\/555555\/members\/(\d{4})0000000$/.exec(path);
+  if (am) return APP_MEMBERS[am[1]] ? Response.json(APP_MEMBERS[am[1]]) : new Response("{}", { status: 404 });
+  if (path === "/guilds/555555") return Response.json({ owner_id: "1" });
+  if (/^\/users\/\d+$/.test(path)) return Response.json({ global_name: "Applicant " + path.slice(-4) });
+  const gm = /^\/channels\/777777\/messages\/(\d+)$/.exec(path);
+  if (gm && init.method === "GET") return Response.json({ id: gm[1], ...(messages.get(gm[1]) || {}) });
   const body = init.body ? JSON.parse(init.body) : undefined;
   calls.push({ method: init.method, path, body });
   if (path === "/guilds/555555/roles") return Response.json(ROLES);
@@ -146,6 +161,36 @@ dmsClosed = false;
 assert.match((await press(anyone, "apply:staff")).data.content, /You can apply again <t:\d+:R>/);
 sqlite.prepare("UPDATE bot_applications SET decided_at = decided_at - 8 * 86400 WHERE user_id = '1001'").run();
 assert.equal((await press(anyone, "apply:staff")).type, 9, "after 7 days: again");
+
+// ---- the app's Staff tab: applications listed and decided there, the same as the buttons
+const appGet = (tok, q = "") => worker.fetch(new Request("https://x/v1/staff/applications" + q, { headers: { Authorization: `Bearer ${tok}` } }), env, ctx);
+const decide = (tok, id, approve) => worker.fetch(new Request(`https://x/v1/staff/applications/${id}/decide`, { method: "POST",
+  body: JSON.stringify({ approve }), headers: { Authorization: `Bearer ${tok}` } }), env, ctx);
+assert.equal((await appGet("tok-member")).status, 403, "not staff");
+sqlite.prepare("INSERT INTO bot_applications (id, guild_id, user_id, kind, status, answers, message_id, created_at) VALUES ('aaaa1111bbbb2222', '555555', '3001', 'beta', 'pending', ?, '4001', 5)")
+  .run(JSON.stringify({ pc: "Windows 11, fast", addons: "Lights", reading: "memory", often: "daily" }));
+sqlite.prepare("INSERT INTO bot_applications (id, guild_id, user_id, kind, status, answers, message_id, created_at) VALUES ('cccc3333dddd4444', '555555', '3002', 'staff', 'pending', ?, '4002', 6)")
+  .run(JSON.stringify({ why: "I like helping", experience: "Two servers", gdquiet: "A year", online: "UTC" }));
+messages.set("4001", { embeds: [{ title: "Beta tester application", fields: [] }] });
+messages.set("4002", { embeds: [{ title: "Staff application", fields: [] }] });
+let list = await (await appGet("tok-staff")).json();
+const byId = Object.fromEntries(list.apps.map((a) => [a.id, a]));
+assert.equal(byId.aaaa1111bbbb2222.name, "Applicant 3001");
+assert.deepEqual(byId.aaaa1111bbbb2222.answers[0], { label: "Your PC (Windows version, how fast it is)", text: "Windows 11, fast" });
+assert.deepEqual([byId.aaaa1111bbbb2222.can_decide, byId.cccc3333dddd4444.can_decide], [true, false], "staff decide Beta Tester, not Staff");
+assert.equal((await decide("tok-staff", "cccc3333dddd4444", true)).status, 403);
+calls.length = 0;
+assert.equal((await decide("tok-staff", "aaaa1111bbbb2222", true)).status, 200);
+await settle();
+assert.ok(calls.some((c) => c.method === "PUT" && c.path === "/guilds/555555/members/3001/roles/802"), "gets Beta Tester");
+assert.ok(calls.some((c) => c.method === "PATCH" && c.path === "/channels/777777/messages/4001"), "the message in #applications says it");
+assert.equal((await decide("tok-staff", "aaaa1111bbbb2222", false)).status, 409, "decided already");
+list = await (await appGet("tok-admin")).json();
+assert.equal(list.admin, true);
+assert.deepEqual(list.apps.map((a) => [a.id, a.can_decide]), [["cccc3333dddd4444", true]], "an administrator decides Staff ones");
+assert.equal((await decide("tok-admin", "cccc3333dddd4444", false)).status, 200);
+await settle();
+assert.equal(sqlite.prepare("SELECT status FROM bot_applications WHERE id = 'cccc3333dddd4444'").get().status, "denied");
 
 // ---- old or unknown buttons
 assert.match((await press(staffer, "app:approve:0000000000000000", appMsg)).data.content, /wasn't found/);

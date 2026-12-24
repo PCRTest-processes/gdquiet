@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.1",
+ "version": "1.0.2",
  "entry": "svb_backup",
  "tab": {
   "page": "savebackup",
@@ -29,7 +29,6 @@
   "savebackup.js"
  ],
  "notes": [
-  "Puts back Geometry Dash's own spare copy of your progress (CCGameManager2.dat), handy right after a crash",
-  "Boosters keep 10 copies online instead of 5"
+  "On a new PC with copies online, it offers to put your newest one back"
  ]
 }

@@ -287,3 +287,23 @@ CREATE TABLE IF NOT EXISTS help_solved (
   thread_id   TEXT PRIMARY KEY,
   at          INTEGER NOT NULL
 );
+-- Weekly challenges waiting their turn (/challenge queue): the next starts when one ends.
+CREATE TABLE IF NOT EXISTS challenge_queue (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  level       TEXT NOT NULL,
+  level_id    TEXT NOT NULL,
+  days        INTEGER NOT NULL,
+  channel_id  TEXT NOT NULL,
+  created_by  TEXT NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL
+);
+-- A bug report's conversation (src/community.js): the staff's answers and the player's, in order.
+CREATE TABLE IF NOT EXISTS bug_messages (
+  report_id   TEXT NOT NULL,
+  at          INTEGER NOT NULL,
+  who         TEXT NOT NULL,      -- staff | player
+  status      TEXT NOT NULL DEFAULT '',   -- a staff answer's: fixed | info | norepro
+  text        TEXT NOT NULL,
+  by          TEXT NOT NULL DEFAULT ''    -- the staff member's Discord ID
+);
+CREATE INDEX IF NOT EXISTS bug_messages_report ON bug_messages (report_id, at);

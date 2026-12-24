@@ -36,13 +36,15 @@ const settle = async () => { while (waits.length) await waits.shift(); };
 const now = () => Math.floor(Date.now() / 1000);
 
 const ID = { member: "930000000000000001", stranger: "930000000000000002", staff: "930000000000000003", friend: "930000000000000004" };
-const TOKENS = { "tok-member": ID.member, "tok-stranger": ID.stranger, "tok-staff": ID.staff, "tok-friend": ID.friend };
+const TOKENS = { "tok-member": ID.member, "tok-stranger": ID.stranger, "tok-staff": ID.staff, "tok-friend": ID.friend,
+  "eyJstaff.sign.in": ID.staff };   // (shaped like a real sign-in token: the status page only takes those)
 const NAMES = { [ID.member]: "Ana", [ID.stranger]: "Sam", [ID.staff]: "Kit", [ID.friend]: "Bo" };
 const ROLES = [
   { id: "555555", name: "@everyone", position: 0 }, { id: "801", name: "Staff", position: 9 }, { id: "803", name: "Beta Tester", position: 8 },
   { id: "810", name: "Extreme Demon", position: 7 }, { id: "811", name: "Insane Demon", position: 6 }, { id: "812", name: "Hard Demon", position: 5 },
   { id: "813", name: "Medium Demon", position: 4 }, { id: "814", name: "Easy Demon", position: 3 }, { id: "820", name: "GD Quiet User", position: 2 },
   { id: "899", name: "GD Quiet Bot", position: 10, managed: true },
+  { id: "802", name: "Developer", position: 11 }, { id: "898", name: "Admins", position: 12, permissions: "8" },
 ];
 const MEMBERS = { [ID.member]: ["814"], [ID.staff]: ["801"], [ID.friend]: [] };
 const LEVELS = {
@@ -286,6 +288,49 @@ assert.deepEqual(winners.body.allowed_mentions, { parse: [] }, "names, never pin
 ch = (await (await call("GET", "/v1/challenge")).json()).challenge;
 assert.equal(ch.over, true, "the results still show in the app for a while");
 assert.equal((await call("POST", "/v1/challenge/best", "tok-member", { id: ch.id, best: 99, attempts: 31 })).status, 409, "over: nothing more counts");
+
+// ---- 8b. the queue: the next challenge starts by itself when the one running ends
+res = await interact({ type: 2, guild_id: "555555", channel_id: "640003", member: memberOf(ID.member),
+  data: { name: "challenge", options: [{ name: "queue", type: 1, options: [{ name: "level", value: "Nope" }, { name: "level_id", value: "1" }] }] } });
+assert.match(res.data.content, /Only staff/);
+res = await interact({ type: 2, guild_id: "555555", channel_id: "640003", member: memberOf(ID.staff),
+  data: { name: "challenge", options: [{ name: "queue", type: 1, options: [{ name: "level", value: "Theory of Everything" }, { name: "level_id", value: "3" }] }] } });
+assert.match(res.data.content, /Nothing was running, so \*\*Theory of Everything\*\* started now/);
+res = await interact({ type: 2, guild_id: "555555", channel_id: "640003", member: memberOf(ID.staff),
+  data: { name: "challenge", options: [{ name: "queue", type: 1, options: [{ name: "level", value: "Deadlocked" }, { name: "level_id", value: "20" }, { name: "days", value: 3 }] }] } });
+assert.match(res.data.content, /Queued: \*\*Deadlocked\*\* \(3 days\), number 1 in line/);
+res = await interact({ type: 2, guild_id: "555555", member: memberOf(ID.friend), data: { name: "challenge", options: [{ name: "show", type: 1 }] } });
+assert.equal(res.data.embeds[0].footer.text, "Next up: Deadlocked");
+sqlite.prepare("UPDATE challenges SET ends_at = ? WHERE finished = 0").run(now() - 5);
+await challengeMod.finishChallenges(env);
+ch = (await (await call("GET", "/v1/challenge")).json()).challenge;
+assert.deepEqual([ch.level, ch.over], ["Deadlocked", false], "the next one started by itself");
+assert.ok(ch.ends_at - ch.starts_at === 3 * 86400);
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM challenge_queue").get().n, 0);
+// Two requests at the very moment one ends, with two queued: only one starts (the other stays queued).
+for (const lv of ["Cataclysm", "Acu"]) {
+  await interact({ type: 2, guild_id: "555555", channel_id: "640003", member: memberOf(ID.staff),
+    data: { name: "challenge", options: [{ name: "queue", type: 1, options: [{ name: "level", value: lv }, { name: "level_id", value: "9" }] }] } });
+}
+sqlite.prepare("UPDATE challenges SET ends_at = ? WHERE finished = 0").run(now() - 5);
+await Promise.all([challengeMod.finishChallenges(env), challengeMod.finishChallenges(env), call("GET", "/v1/challenge")]);
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM challenges WHERE finished = 0 AND ends_at > ?").get(now()).n, 1, "one running");
+assert.deepEqual(sqlite.prepare("SELECT level FROM challenge_queue").all().map((r) => r.level), ["Acu"], "the other still waits");
+
+// ---- 8c. the status page from the app: an Administrator of the server only (Staff > Status page)
+staffMod.forgetStaffCache();
+assert.equal((await call("GET", "/v1/admin/status", "eyJstaff.sign.in")).status, 401, "Staff alone can't");
+MEMBERS[ID.staff].push("802");
+staffMod.forgetStaffCache();
+assert.equal((await call("GET", "/v1/admin/status", "eyJstaff.sign.in")).status, 401, "nor a role that's only called Developer");
+MEMBERS[ID.staff].push("898");
+staffMod.forgetStaffCache();
+assert.equal((await call("GET", "/v1/admin/status", "tok-staff")).status, 401, "only something shaped like a sign-in token");
+assert.equal((await call("GET", "/v1/admin/status", "eyJstaff.sign.in")).status, 200, "an Administrator can");
+assert.equal((await call("POST", "/v1/admin/status", "eyJstaff.sign.in", { component: "windows-app", status: "problems", message: "Slow to open" })).status, 200);
+await call("POST", "/v1/admin/status", "eyJstaff.sign.in", { component: "windows-app", status: "working" });
+MEMBERS[ID.staff] = MEMBERS[ID.staff].filter((r) => r !== "802" && r !== "898");
+staffMod.forgetStaffCache();
 
 // ---- 9. signed out of GD Quiet: the roles GD Quiet gave are taken back, no more DMs
 MEMBERS[ID.member].push("812");

@@ -7,7 +7,10 @@
  "Fill in what's ticked": "Completar lo marcado",
  "Geometry Dash keeps a spare copy of your progress itself. Right after a crash it can be the newest copy there is.": "Geometry Dash guarda por sí mismo una copia de repuesto de tu progreso. Justo después de un fallo puede ser la copia más nueva que hay.",
  "Geometry Dash's save, kept safe": "La partida de Geometry Dash, a salvo",
+ "Get it back": "Recuperarla",
+ "Get your save back?": "¿Recuperar tu partida?",
  "Keep a copy online": "Guardar una copia en línea",
+ "Not now": "Ahora no",
  "Online copies": "Copias en línea",
  "Open the folder": "Abrir la carpeta",
  "Restoring needs Geometry Dash closed, and backs up the files there now first, so it can be undone.": "Para restaurar, Geometry Dash debe estar cerrado, y antes se copian los archivos actuales, así que se puede deshacer.",
@@ -15,6 +18,7 @@
  "Saved": "Guardado",
  "See what's missing": "Ver qué falta",
  "Sometimes the game closes without saving. With game memory on, GD Quiet reads the game's own best %, attempts and practice best while you play, so it can fill in what the save is missing (never its own guesses from the screen). It only ever raises a number, never marks a level beaten (that would change your stars), and only changes levels already in the save. Tick what to fill in: GD Quiet backs the save up first and checks every change before writing it.": "A veces el juego se cierra sin guardar. Con la memoria del juego activada, GD Quiet lee el mejor %, los intentos y el mejor en práctica del propio juego mientras juegas, así que puede completar lo que falta en la partida (nunca sus propias estimaciones de la pantalla). Solo sube números, nunca marca un nivel como superado (eso cambiaría tus estrellas) y solo cambia niveles que ya están en la partida. Marca qué completar: GD Quiet copia la partida antes y revisa cada cambio antes de escribirlo.",
+ "This PC has no backups yet, and you have copies online. Put your newest one back as this PC's Geometry Dash save? Close Geometry Dash first. The save here now is backed up before it's replaced, and you'll log in to your Geometry Dash account again in the game.": "Este PC aún no tiene copias, y tienes copias en línea. ¿Poner la más nueva como la partida de Geometry Dash de este PC? Cierra Geometry Dash antes. La partida de aquí se copia antes de reemplazarla, y tendrás que volver a iniciar sesión en tu cuenta de Geometry Dash en el juego.",
  "Tick all": "Marcar todo",
  "When Geometry Dash closes and its save changed, a copy of your progress and your own levels is kept here. The newest 25 are kept.": "Cuando Geometry Dash se cierra y su partida cambió, se guarda aquí una copia de tu progreso y tus propios niveles. Se conservan las 25 más nuevas."
 }

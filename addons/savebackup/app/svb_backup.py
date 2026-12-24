@@ -19,6 +19,7 @@
   playing (and by hand) also go to GD Quiet's helper, without the Geometry Dash login in it; the newest
   few are kept there. Only your Discord sign-in can see them. A save with less progress than the
   online copies (a new PC's empty save, say) isn't sent by itself, so it can't push them out.
+  On a PC with no backups yet (a new one), the page offers to put your newest online copy back.
 
 Nothing here runs while Geometry Dash is open, except noticing that it is."""
 
@@ -130,7 +131,8 @@ def new_name(reason: str) -> str:
 
 
 class SaveBackup:
-    PAGE_METHODS = ("state", "backup_now", "restore", "restore_spare", "merge_preview", "merge_apply", "online_refresh", "online_get", "open_folder")
+    PAGE_METHODS = ("state", "backup_now", "restore", "restore_spare", "merge_preview", "merge_apply", "online_refresh", "online_get",
+                    "online_bring_back", "offer_dismiss", "open_folder")
 
     def __init__(self, app: Any) -> None:
         self.app = app
@@ -447,6 +449,41 @@ class SaveBackup:
             self.online = {"allowed": None, "reason": str(exc), "backups": []}
         return self.state()
 
+    def _offer(self) -> dict[str, Any] | None:
+        """A new PC (no backups here yet) and copies online: the newest one, to offer back."""
+        copies = self.online.get("backups") or []
+        if not copies or cfg(self.app, "svb_offer_done")["svb_offer_done"] or any(backup_dir().glob("*.zip")):
+            return None
+        newest = max(copies, key=lambda b: float(b.get("at") or 0))
+        return {"id": str(newest.get("id") or ""), "at": float(newest.get("at") or 0), "size": int(newest.get("size") or 0)}
+
+    def online_bring_back(self) -> dict[str, Any]:
+        """The newest online copy, put back as this PC's save (the save there now backed up first)."""
+        offer = self._offer()
+        if not offer:
+            self.message = "There's no online copy to bring back."
+            return self.state()
+        if game_running():
+            self.message = "Close Geometry Dash first: it would save over the restored files when it closes."
+            return self.state()
+        self.online_get(offer["id"])
+        newest = next((b for b in self.backups() if b["reason"] == "online"), None)
+        if newest is None:
+            return self.state()
+        self.restore(newest["name"])
+        if self.message.startswith("Restored"):
+            self._set_offer_done()
+        return self.state()
+
+    def offer_dismiss(self) -> dict[str, Any]:
+        self._set_offer_done()
+        return self.state()
+
+    def _set_offer_done(self) -> None:
+        with self.app.cfg_lock:
+            self.app.cfg["svb_offer_done"] = True
+        self.app._save_cfg()
+
     def online_get(self, backup_id: Any) -> dict[str, Any]:
         """An online copy brought down into the backups here (then restored like any other)."""
         bid = str(backup_id or "")
@@ -474,15 +511,15 @@ class SaveBackup:
         return {"message": self.message, "folder": str(backup_dir()), "game_running": self._game,
                 "save_found": (save_dir() / FILES[0]).is_file(), "backups": self.backups()[:KEEP],
                 "preview": self.preview, "online": self.online, "signed_in": bool(self.app.auth.user_id()), "spare": self.spare(),
-                "auto": bool(c["svb_auto"]), "online_on": bool(c["svb_online"])}
+                "auto": bool(c["svb_auto"]), "online_on": bool(c["svb_online"]), "offer": self._offer()}
 
     def close(self) -> None:
         self.worker.stop()
 
 
-DEFAULTS: dict[str, Any] = {"svb_auto": True, "svb_online": False}
+DEFAULTS: dict[str, Any] = {"svb_auto": True, "svb_online": False, "svb_offer_done": False}
 PROFILE_KEYS: tuple[str, ...] = ()
-THIS_PC_KEYS = ("svb_auto", "svb_online")
+THIS_PC_KEYS = ("svb_auto", "svb_online", "svb_offer_done")
 
 
 def make(app: Any) -> SaveBackup:

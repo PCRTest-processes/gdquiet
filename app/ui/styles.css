@@ -1981,3 +1981,14 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .sb-form{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:8px;align-items:start}
 .sb-form .inp{text-align:left}
 .sb-form textarea.inp{resize:vertical;min-height:34px;font-family:inherit;line-height:1.4;padding-top:6px;padding-bottom:6px}
+.sb-answer.player{background:rgba(88,101,242,.14)}
+.bug-mine{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.bug-mine:empty{display:none}
+.st-nums{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted)}
+.st-nums .ok{color:var(--green)}
+.st-nums .bad{color:var(--red)}
+.st-steps{display:flex;flex-wrap:wrap;gap:6px}
+.st-steps span{font-size:11px;padding:2px 7px;border:1px solid var(--line2);border-radius:999px;color:var(--faint)}
+.st-steps span.done{color:var(--green);border-color:rgba(59,165,92,.45)}
+.ss-parts{display:flex;flex-wrap:wrap;gap:6px 14px}
+.ss-parts:empty{display:none}

@@ -270,6 +270,35 @@
             "max_value": 14
           }
         ]
+      },
+      {
+        "name": "queue",
+        "description": "(Staff) Queue the next challenge: it starts by itself when the running one ends",
+        "type": 1,
+        "options": [
+          {
+            "name": "level",
+            "description": "The level's name",
+            "type": 3,
+            "required": true,
+            "max_length": 80
+          },
+          {
+            "name": "level_id",
+            "description": "Its ID in Geometry Dash",
+            "type": 3,
+            "required": true,
+            "max_length": 12
+          },
+          {
+            "name": "days",
+            "description": "How long it runs (7 days if left out)",
+            "type": 4,
+            "required": false,
+            "min_value": 1,
+            "max_value": 14
+          }
+        ]
       }
     ]
   }

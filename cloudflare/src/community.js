@@ -5,7 +5,8 @@
 //                               Tested step (GET /v1/addons/confidence carries the counts)
 //   GET  /v1/news               the newest posts in #announcements, for the app's notifications
 //   POST /v1/share/completion   a level beaten, posted in #completions (only for players who turned it on)
-//   GET  /v1/bug/<ref>/reply    what the staff answered on a bug report (Bearer the report's token)
+//   GET  /v1/bug/<ref>/reply    what the staff answered on a bug report, and the whole conversation (Bearer the report's token)
+//   POST /v1/bug/<ref>/answer-back   the player's answer to it (same token): in the inbox, and open again for the staff
 //   bug reports also go to a staff inbox channel with Fixed / Need more info / Can't reproduce buttons
 //   /mystats, /level, /leaderboard  the player's synced levels, read from Supabase through a function
 //                               that only answers with the BOT_DATA_SECRET (see supabase_bot.sql)
@@ -265,8 +266,10 @@ export async function answerBug(env, ctx, ref, status, text, by, message = null,
   const [label, color] = BUG_ANSWERS[status];
   const row = await env.DB.prepare("SELECT * FROM bug_reports WHERE report_id = ?").bind(ref).first();
   if (!row) return null;
-  await env.DB.prepare("UPDATE bug_reports SET status = ?, reply = ?, replied_by = ?, replied_at = ? WHERE report_id = ?")
-    .bind(status, text, by, now(), ref).run();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE bug_reports SET status = ?, reply = ?, replied_by = ?, replied_at = ? WHERE report_id = ?").bind(status, text, by, now(), ref),
+    env.DB.prepare("INSERT INTO bug_messages (report_id, at, who, status, text, by) VALUES (?, ?, 'staff', ?, ?, ?)").bind(ref, now(), status, text, by),
+  ]);
   ctx.waitUntil((async () => {
     // The inbox message (the one the button was on, or the report's own).
     const chan = channel || env.BUG_INBOX_CHANNEL_ID;
@@ -304,7 +307,8 @@ async function staffOnly(request, env) {
   const user = await discordUser(env, bearer(request));
   if (!user) return [null, out({ error: "not signed in" }, 401)];
   const who = await staffStatus(env, user.discord_id);
-  if (!who.staff) return [null, out({ error: "Only staff in the GD Quiet Discord can see bug reports." }, 403)];
+  // (An Administrator counts too, as in the app's Staff tab.)
+  if (!who.staff && !who.admin) return [null, out({ error: "Only staff in the GD Quiet Discord can see bug reports." }, 403)];
   return [user, null];
 }
 
@@ -317,7 +321,10 @@ export async function staffBugs(request, env) {
   const { results } = await env.DB.prepare(
     `SELECT b.report_id, b.created_at, b.meta, b.status, b.reply, b.replied_by, b.replied_at, b.discord_id, r.app_version
        FROM bug_reports b LEFT JOIN reports r ON r.id = b.report_id
-      WHERE b.notified >= 1 ${all ? "" : "AND b.status IS NULL"} ORDER BY b.created_at DESC LIMIT ${STAFF_BUGS_MAX}`).all();
+      WHERE b.notified >= 1 ${all ? "" : `AND (b.status IS NULL OR EXISTS (SELECT 1 FROM bug_messages m
+             WHERE m.report_id = b.report_id AND m.who = 'player' AND m.at >= COALESCE(b.replied_at, 0)))`}
+      ORDER BY b.created_at DESC LIMIT ${STAFF_BUGS_MAX}`).all();
+  const talk = await conversations(env, (results || []).map((r) => r.report_id));
   const bugs = (results || []).map((r) => {
     let meta = {};
     try { meta = JSON.parse(r.meta) || {}; } catch (_) {}
@@ -326,6 +333,7 @@ export async function staffBugs(request, env) {
       summary: clean(meta.summary, 250) || "Bug report", details: clean(meta.details, 1500), steps: clean(meta.steps, 1000),
       often: clean(meta.often, 40), signed_in: Boolean(r.discord_id),
       status: r.status || "", label: r.status ? BUG_ANSWERS[r.status][0] : "", reply: r.reply || "", replied_at: r.replied_at || null,
+      messages: talk.get(r.report_id) || [],
     };
   });
   return out({ bugs, answers: Object.entries(BUG_ANSWERS).map(([id, [label, , hint]]) => ({ id, label, hint })) });
@@ -351,13 +359,59 @@ async function sha256Hex(text) {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** GET /v1/bug/<ref>/reply: the staff's answer, for the app that sent the report (its token). */
-export async function bugReply(ref, request, env) {
+/** Each report's conversation, oldest first: { report id: [{ who, label, text, at }] }. */
+async function conversations(env, refs) {
+  const map = new Map();
+  if (!refs.length) return map;
+  const { results } = await env.DB.prepare(
+    `SELECT report_id, at, who, status, text FROM bug_messages WHERE report_id IN (SELECT value FROM json_each(?)) ORDER BY at, rowid`)
+    .bind(JSON.stringify(refs)).all();
+  for (const m of results || []) {
+    const list = map.get(m.report_id) || [];
+    list.push({ who: m.who, label: m.status && BUG_ANSWERS[m.status] ? BUG_ANSWERS[m.status][0] : "", text: m.text, at: m.at });
+    map.set(m.report_id, list);
+  }
+  return map;
+}
+
+async function withToken(ref, request, env, fields) {
   const given = bearer(request);
-  if (!/^[0-9a-f]{48}$/.test(given)) return out({ error: "unauthorized" }, 401);
-  const row = await env.DB.prepare("SELECT token_hash, status, reply, replied_at FROM bug_reports WHERE report_id = ?").bind(ref).first();
-  if (!row || row.token_hash !== (await sha256Hex(given))) return out({ error: "unauthorized" }, 401);
-  return out({ status: row.status || "", label: row.status ? BUG_ANSWERS[row.status][0] : "", reply: row.reply || "", replied_at: row.replied_at || null });
+  if (!/^[0-9a-f]{48}$/.test(given)) return null;
+  const row = await env.DB.prepare(`SELECT token_hash, ${fields} FROM bug_reports WHERE report_id = ?`).bind(ref).first();
+  return row && row.token_hash === (await sha256Hex(given)) ? row : null;
+}
+
+/** GET /v1/bug/<ref>/reply: the staff's answer, and the conversation, for the app that sent the report (its token). */
+export async function bugReply(ref, request, env) {
+  const row = await withToken(ref, request, env, "status, reply, replied_at");
+  if (!row) return out({ error: "unauthorized" }, 401);
+  return out({ status: row.status || "", label: row.status ? BUG_ANSWERS[row.status][0] : "", reply: row.reply || "", replied_at: row.replied_at || null,
+               messages: (await conversations(env, [ref])).get(ref) || [] });
+}
+
+export const ANSWER_BACK_PER_DAY = 10;
+
+/** POST /v1/bug/<ref>/answer-back { text }: the player answers the staff (it opens again for them). */
+export async function bugAnswerBack(ref, request, env, ctx) {
+  const row = await withToken(ref, request, env, "status, inbox_message, meta");
+  if (!row) return out({ error: "unauthorized" }, 401);
+  if (!row.status) return out({ error: "Nobody has answered this report yet." }, 409);
+  let body;
+  try { body = await request.json(); } catch (_) { return out({ error: "bad json" }, 400); }
+  const text = clean(body && body.text, 1500);
+  if (!text) return out({ error: "Write something first." }, 400);
+  const sent = await env.DB.prepare("SELECT COUNT(*) AS n FROM bug_messages WHERE report_id = ? AND who = 'player' AND at > ?").bind(ref, now() - 86400).first();
+  if (sent && sent.n >= ANSWER_BACK_PER_DAY) return out({ error: "That's a lot of answers today. Carry on tomorrow." }, 429);
+  await env.DB.prepare("INSERT INTO bug_messages (report_id, at, who, text) VALUES (?, ?, 'player', ?)").bind(ref, now(), text).run();
+  if (env.DISCORD_BOT_TOKEN && env.BUG_INBOX_CHANNEL_ID && row.inbox_message) {
+    ctx.waitUntil(discord(env, "POST", `/channels/${env.BUG_INBOX_CHANNEL_ID}/messages`, {
+      embeds: [{ author: { name: "The player answered" }, description: text, color: 0x2d7e8f, footer: { text: `Report ${ref.slice(0, 8)}` } }],
+      message_reference: { message_id: row.inbox_message, fail_if_not_exists: false },
+      components: bugButtons(ref),
+      allowed_mentions: NO_PINGS,
+    }).catch((err) => console.error("bug answer-back:", String(err && err.message || err))));
+  }
+  return out({ ok: true, messages: (await conversations(env, [ref])).get(ref) || [] });
 }
 
 /** The player's Discord account on a new bug report (they were signed in): for the DM later. */

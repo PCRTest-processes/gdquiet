@@ -159,8 +159,22 @@ assert.match(calls.find((c) => c.path === "/channels/800001/messages").body.cont
 // The app (with the report's token) sees the answer; nobody else does.
 const rep = (tok) => worker.fetch(new Request(`https://x/v1/bug/${bug.ref}/reply`, { headers: { Authorization: "Bearer " + tok } }), env, ctx);
 assert.equal((await rep("0".repeat(48))).status, 401);
-assert.deepEqual(await (await rep(bug.token)).json(), { status: "fixed", label: "Fixed", reply: "Fixed in 8.5.4",
-  replied_at: sqlite.prepare("SELECT replied_at FROM bug_reports").get().replied_at });
+const firstAt = sqlite.prepare("SELECT replied_at FROM bug_reports").get().replied_at;
+assert.deepEqual(await (await rep(bug.token)).json(), { status: "fixed", label: "Fixed", reply: "Fixed in 8.5.4", replied_at: firstAt,
+  messages: [{ who: "staff", label: "Fixed", text: "Fixed in 8.5.4", at: firstAt }] });
+// The player answers back: in the inbox (with the buttons again), and open again for the staff.
+const back = (tok, body) => worker.fetch(new Request(`https://x/v1/bug/${bug.ref}/answer-back`, { method: "POST", body: JSON.stringify(body),
+  headers: { Authorization: `Bearer ${tok}` } }), env, ctx);
+assert.equal((await back("0".repeat(48), { text: "hi" })).status, 401);
+assert.equal((await back(bug.token, { text: "" })).status, 400);
+calls.length = 0;
+r = await (await back(bug.token, { text: "Still happens on 8.5.4 for me" })).json();
+assert.deepEqual(r.messages.map((m) => [m.who, m.text]), [["staff", "Fixed in 8.5.4"], ["player", "Still happens on 8.5.4 for me"]]);
+await settle();
+const backPost = calls.find((c) => c.path === "/channels/700004/messages" && c.method === "POST");
+assert.equal(backPost.body.embeds[0].description, "Still happens on 8.5.4 for me");
+assert.equal(backPost.body.message_reference.message_id, inboxMsg.id);
+assert.deepEqual(backPost.body.allowed_mentions, { parse: [] });
 
 // ---- 6. /mystats, /level, /leaderboard from synced levels
 const cmd = (name, id, options) => interact({ type: 2, guild_id: "555555", member: { user: { id, username: "p" + id.slice(-1) } }, data: { name, options } });
@@ -185,6 +199,10 @@ const staffGet = (tok, q = "") => worker.fetch(new Request("https://x/v1/staff/b
 assert.equal((await staffGet("tok-member")).status, 403, "not staff");
 assert.equal((await staffGet("")).status, 401);
 let sb = await (await staffGet("tok-staff")).json();
+assert.equal(sb.bugs.length, 1, "answered, but the player answered back since: open again");
+assert.deepEqual(sb.bugs[0].messages.map((m) => m.who), ["staff", "player"], "staff see the whole conversation");
+sqlite.prepare("DELETE FROM bug_messages WHERE who = 'player'").run();
+sb = await (await staffGet("tok-staff")).json();
 assert.deepEqual(sb.bugs, [], "open ones only: that report was answered");
 sb = await (await staffGet("tok-staff", "?show=all")).json();
 assert.equal(sb.bugs.length, 1);

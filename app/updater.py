@@ -18,12 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.6.0"
+APP_VERSION = "8.6.1"
 PATCH_NOTES = """
-- A Staff tab for the GD Quiet Discord's staff: every bug report, answered from GD Quiet with Fixed, Need more info or Can't reproduce. Developer and Creator tools moved there, and show by your role in the server (developer settings are gone)
-- Boosting the GD Quiet Discord: a Booster badge by your name, a thank-you on the account card, and the Booster theme (Settings > Look)
-- Ask for help: "This answered it" marks your question solved in the GD Quiet Discord
-- A Discord checklist in Settings: what's set up between GD Quiet and the GD Quiet Discord, and a button for what's left
+- Your bug reports on the Report a bug page: what the staff answered, and you can answer them back from GD Quiet
+- Staff tab: Applications (Staff and Beta Tester, approved or denied there), Beta testing (each beta add-on's tests and confidence), and for Administrators the Status page
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
