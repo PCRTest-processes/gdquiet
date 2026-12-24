@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.6.4"
+APP_VERSION = "8.6.5"
 PATCH_NOTES = """
-- Staff tab: the console has its own Console tab (for the Developer role), with quick buttons, Tab to finish a command, Copy output, and new commands: staff, perks, server, ping, challenge, history, find and notifications
+- The GD Quiet team (Developer, Staff and Beta Tester in the GD Quiet Discord) gets the booster perks too, the Booster theme included
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

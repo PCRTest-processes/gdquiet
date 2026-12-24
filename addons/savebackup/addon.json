@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.1.0",
+ "version": "1.1.1",
  "entry": "svb_backup",
  "tab": {
   "page": "savebackup",
@@ -29,7 +29,6 @@
   "savebackup.js"
  ],
  "notes": [
-  "Copies to your own Google Drive, free for everyone (GD Quiet only sees the files it puts there)",
-  "Online copies on GD Quiet's server stay a booster perk, now up to 150 MB in all"
+  "Says that filled-in numbers aren't proof for Pointercrate or AREDL: records need a video"
  ]
 }

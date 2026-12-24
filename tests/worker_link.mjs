@@ -161,6 +161,9 @@ staffMod.forgetStaffCache();
 r = await (await call("GET", "/v1/staff/me", "tok-staff")).json();
 assert.deepEqual(r.roles, ["Staff"]);
 assert.equal(r.staff, true);
+assert.deepEqual([r.perks, r.gifted, r.booster], [staffMod.PERKS, false, false], "the team gets the perks, without being marked gifted");
+r = await (await call("GET", "/v1/staff/me", "tok-member")).json();
+assert.deepEqual(r.perks, [], "a member (GD Quiet User, a demon role) doesn't");
 
 // ---- 3. DMs: a new version of an add-on, to those who have it and asked
 sqlite.prepare("INSERT INTO bot_guilds (guild_id, releases_channel, addons_channel, updated_at) VALUES ('555555', '650001', '650002', 0)").run();

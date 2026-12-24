@@ -8,3 +8,4 @@
 .svb-merge-row b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
 .svb-merge-row span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .svb-game{min-height:15px}
+.svb-proof{color:var(--amber)}

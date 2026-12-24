@@ -18,6 +18,9 @@ export const STAFF_ROLES = ["Staff", "Developer"];
 // "Supporter" role, say for a server subscription later). Supporters get the perks; nothing anyone had
 // before is ever taken away for not being one.
 export const SUPPORTER_ROLES = ["Supporter", "Server Booster"];
+// The team (every role above Member on GD Quiet's badge) gets the perks too, as a thank-you. Not
+// "gifted": no "you've got the perks" banner or Selected tag for them, those stay for perk_grants.
+export const TEAM_ROLES = ["Developer", "Staff", "Beta Tester"];
 // The perks: online_saves (Save backup's online copies), history (levels and settings history),
 // accent (the app's own accent colour), overlay_styles (the OBS overlay's extra looks), profile_color
 // (the /profile card's colour), big_races (bigger Friend races).
@@ -105,8 +108,7 @@ export async function staffStatus(env, discordId) {
       let admin = roles.some((r) => mine.has(r.id) && (BigInt(r.permissions || "0") & 0x8n));
       if (!admin) admin = (await guildOwner(env)) === discordId;
       const gifted = Boolean(env.DB && await env.DB.prepare("SELECT 1 AS yes FROM perk_grants WHERE discord_id = ?").bind(discordId).first().catch(() => null));
-      // (The Developer has the perks too, to try them.)
-      const supporter = booster || gifted || SUPPORTER_ROLES.some((n) => have.has(n)) || have.has("Developer");
+      const supporter = booster || gifted || SUPPORTER_ROLES.some((n) => have.has(n)) || TEAM_ROLES.some((n) => have.has(n));
       result = { staff: STAFF_ROLES.some((n) => have.has(n)), developer: have.has("Developer"), beta_tester: have.has("Beta Tester"), member: true,
                  admin, booster, gifted, perks: supporter ? PERKS.slice() : [], roles: held.map((r) => String(r.name).slice(0, 60)).slice(0, 25) };
     } catch (err) {

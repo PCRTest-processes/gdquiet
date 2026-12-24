@@ -206,7 +206,7 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   at start, so it's kept for the account the Developer role was last seen on (`dev_role_for`). `/challenge queue` lines up the next challenges (table `challenge_queue`):
   one starts by itself when the running one ends, by a guarded insert so it's only ever one.
 - Supporters: boosting the GD Quiet Discord (Discord's `premium_since`), a "Supporter" role, or the
-  Developer role gives the perks in `cloudflare/src/staff.js` (`PERKS`, in `/v1/staff/me`). A perk only
+  team's roles (Developer, Staff, Beta Tester: `TEAM_ROLES`, never marked gifted) gives the perks in `cloudflare/src/staff.js` (`PERKS`, in `/v1/staff/me`). A perk only
   ever adds something: nothing that existed before is taken away from anyone who doesn't support. Right
   now the perks are online save copies (`online_saves`: the Save backup add-on, `src/saves.js`, files
   in R2 under `saves/`, the newest 10 a player within 150 MB in all, the Geometry Dash login taken out before sending),
