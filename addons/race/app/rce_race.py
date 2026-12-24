@@ -236,7 +236,16 @@ class Race:
         with self._lock:
             lines, self._waiting = self._waiting, []
         if lines and cfg(self.app, "rce_alerts")["rce_alerts"]:
-            self.app._raise_alert("; ".join(lines[-3:]))
+            text = "; ".join(lines[-3:])
+            self.app._raise_alert(text)
+            # And a Windows notification, for when GD Quiet isn't in front (never over the game:
+            # the app holds it back while you play). Older GD Quiets without notifications: just the alert.
+            notify = getattr(self.app, "_notify", None)
+            if callable(notify):
+                try:
+                    notify("race", "Friend race", text)
+                except Exception:
+                    log().info("Friend race: couldn't show the notification")
 
     def tick(self) -> None:
         in_level = bool(self.app._in_level_now())

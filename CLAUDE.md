@@ -188,8 +188,17 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   `schema.sql` (always `CREATE ... IF NOT EXISTS`: it's applied on every deploy); a new column
   on an existing table also needs an `ALTER TABLE` on the live database, by hand.
 - Never post test messages in the real server.
+- The app's Staff tab (`app/app_staff.py`, `app/ui/app-staff.js`) shows by the role in the GD Quiet
+  Discord, never by a setting (the old right-click "developer settings" is gone): Staff see the Staff
+  home and Bugs (every bug report staff may read, per the terms: title, what happened, steps, how often,
+  version; answered with Fixed / Need more info / Can't reproduce, same as #bug-inbox:
+  `/v1/staff/bugs`, `src/community.js answerBug`); the Developer role sees Developer too; the creator's
+  account sees Creator tools as well. A higher role shows the lower ones' parts. Right-click Inspect is
+  read at start, so it's kept for the account the Developer role was last seen on (`dev_role_for`).
 - Supporters: boosting the GD Quiet Discord (Discord's `premium_since`), a "Supporter" role, or the
   Developer role gives the perks in `cloudflare/src/staff.js` (`PERKS`, in `/v1/staff/me`). A perk only
   ever adds something: nothing that existed before is taken away from anyone who doesn't support. Right
-  now the one perk is online save copies (`online_saves`: the Save backup add-on, `src/saves.js`, files
-  in R2 under `saves/`, the newest 5 a player, the Geometry Dash login taken out before sending).
+  now the perks are online save copies (`online_saves`: the Save backup add-on, `src/saves.js`, files
+  in R2 under `saves/`, the newest 10 a player, the Geometry Dash login taken out before sending), the
+  Booster theme (Settings > Look; Dark for anyone not boosting), a Booster badge by the name in the
+  sidebar, and a Booster mark on `/leaderboard` and `/profile`.

@@ -13,7 +13,9 @@ function uiZoom() {
 }
 
 function renderLook(cfg) {
-  const want = ["dark", "light", "system"].includes(cfg.theme) ? cfg.theme : "dark";
+  // (Booster: a thank-you for boosting the GD Quiet Discord; for anyone else it's Dark.)
+  const booster = Boolean(latestState && latestState.discord_booster);
+  const want = ["dark", "light", "system"].includes(cfg.theme) || (cfg.theme === "booster" && booster) ? cfg.theme : "dark";
   const theme = want === "system" ? (lookDark && lookDark.matches ? "light" : "dark") : want;
   const root = document.documentElement;
   if (theme !== lookTheme) {
@@ -38,6 +40,7 @@ function renderLook(cfg) {
     root.style.setProperty("--zoom", zoom);
     if (typeof sideLevelFit === "function") sideLevelFit();
   }
+  $("set-theme-booster").hidden = !booster;
   const themeSel = $("set-theme");
   if (document.activeElement !== themeSel) themeSel.value = want;
   const sizeSel = $("set-text-size");
@@ -67,7 +70,8 @@ function searchIndex() {
   document.querySelectorAll("section.view .togrow, section.view .setrow, section.view .prow").forEach((row) => {
     const view = row.closest("section.view");
     const page = view.id.replace(/^view-/, "");
-    if (!navButton(page) || (!navAvailable(page) && !NAV_SETTINGS_PARTS.includes(page))) return;
+    // (Settings' own parts, even folded away; the Staff tab's only for those who have it.)
+    if (!navButton(page) || (!navAvailable(page) && !NAV_GROUPS.settings.includes(page))) return;
     for (let el = row; el && el !== view; el = el.parentElement) if (el.hidden) return;
     const labelEl = row.querySelector(":scope > .l, .prow-l, :scope > div > span:first-child, :scope > span:first-child");
     if (!labelEl) return;

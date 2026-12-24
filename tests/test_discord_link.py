@@ -153,6 +153,24 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(self.posts(L.HELP_REPLY_URL.format(id="700001")), [{"text": "It's ticked"}])
         self.assertFalse(self.app.help_answer("../x", "hi")["ok"])
 
+    def test_this_answered_it(self) -> None:
+        self.answers[("POST", L.HELP_SOLVED_URL.format(id="700001"))] = {"ok": True}
+        self.answers[("GET", L.HELP_URL)] = {"threads": [{"id": "700001", "title": "Q", "answers": [{"you": False, "name": "Kit", "text": "Try this"}], "solved": True}]}
+        res = self.app.help_solved("700001")
+        self.assertEqual(res["message"], "Marked as answered. Thanks!")
+        self.assertTrue(res["help"]["threads"][0]["solved"])
+        self.assertFalse(self.app.help_solved("x/../1")["ok"])
+
+    def test_boosting_shows_and_unlocks_the_theme(self) -> None:
+        import web_ui
+
+        self.assertIn("booster", web_ui.THEMES)
+        with patch.object(self.app, "_discord_status", return_value={"member": True, "booster": True, "perks": ["online_saves"]}):
+            state = self.app.get_state()
+        self.assertEqual((state["discord_booster"], state["discord_perks"]), (True, ["online_saves"]))
+        self.web_ui.WebApi(self.app).set_setting("theme", "booster")
+        self.assertEqual(self.app.cfg["theme"], "booster", "kept: the page shows Dark for anyone not boosting")
+
     def test_no_questions_asked_here_nothing_to_look_for(self) -> None:
         self.app._help_check()
         self.assertEqual(self.sent, [])

@@ -15,7 +15,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.0",
+ "version": "1.0.1",
  "entry": "rce_race",
  "tab": {
   "page": "race",
@@ -30,6 +30,6 @@
   "race.js"
  ],
  "notes": [
-  "First version"
+  "Someone passing you, beating the level or the race ending also shows as a Windows notification when GD Quiet isn't in front"
  ]
 }

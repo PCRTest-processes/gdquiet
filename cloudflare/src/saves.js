@@ -15,7 +15,7 @@
 import { discordUser, staffStatus } from "./staff.js";
 
 export const MAX_BYTES = 40 * 1024 * 1024;
-export const KEEP = 5;
+export const KEEP = 10;
 const ID = /^[0-9a-f-]{36}$/;
 
 const now = () => Math.floor(Date.now() / 1000);

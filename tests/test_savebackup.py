@@ -201,6 +201,23 @@ class AddonTests(unittest.TestCase):
         self.assertEqual({n: (self.gd / n).read_bytes() for n in svb_backup.FILES}, now, "the first file was put back")
         self.assertEqual(sorted(p.name for p in self.gd.iterdir()), sorted(svb_backup.FILES), "no files left over")
 
+    def test_geometry_dashs_own_spare_copy(self) -> None:
+        self.assertEqual(self.part.state()["spare"], {})
+        spare = save_xml().replace(b"4128", b"4500")
+        (self.gd / "CCGameManager2.dat").write_bytes(svb_save.encode(spare))
+        st = self.part.state()
+        self.assertEqual((st["spare"]["ok"], st["spare"]["levels"]), (True, 5))
+        self.running = True
+        self.assertIn("Close Geometry Dash first", self.part.restore_spare()["message"])
+        self.running = False
+        st = self.part.restore_spare()
+        self.assertIn("Restored Geometry Dash's own spare copy", st["message"])
+        self.assertEqual(svb_save.decode((self.gd / "CCGameManager.dat").read_bytes()), spare)
+        self.assertEqual((self.gd / "CCLocalLevels.dat").read_bytes(), b"my own levels", "your own levels stay")
+        self.assertEqual([b["reason"] for b in st["backups"]], ["before-restore"])
+        (self.gd / "CCGameManager2.dat").write_bytes(b"junk")
+        self.assertIn("Nothing was restored", self.part.restore_spare()["message"], "a spare that doesn't read is never put back")
+
     def test_a_damaged_backup_isnt_restored(self) -> None:
         name = self.part.backup_now()["backups"][0]["name"]
         path = svb_backup.backup_dir() / name

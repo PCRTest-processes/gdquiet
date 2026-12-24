@@ -437,6 +437,9 @@ class AddonsMixin(AppPart):
                             data = json.loads(resp.read().decode("utf-8"))
                         status = {k: bool(data.get(k)) for k in ("staff", "developer", "beta_tester", "member")}
                         status["roles"] = [str(r)[:60] for r in (data.get("roles") or []) if isinstance(r, str)][:25]
+                        # Boosting the GD Quiet Discord, and the perks that gives (cloudflare/src/staff.js PERKS).
+                        status["booster"] = bool(data.get("booster"))
+                        status["perks"] = [str(p)[:40] for p in (data.get("perks") or []) if isinstance(p, str)][:10]
                     self._addon_staff = (account, status)
                     if status.get("beta_tester"):
                         self._beta_tester_on(account)

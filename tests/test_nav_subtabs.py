@@ -29,7 +29,8 @@ GROUPS = {
     "detection": ["capture", "memory"],
     "levels": ["startpos", "practice", "goals", "platformer"],
     "addons": [],   # (each installed add-on's tab, put there by app-addons.js)
-    "settings": ["recording", "backup", "report", "dev", "owner"],
+    "settings": ["recording", "backup", "report"],
+    "staff": ["staffbugs", "dev", "owner"],   # (by the role in the GD Quiet Discord)
 }
 
 
@@ -58,7 +59,7 @@ class SubTabTests(unittest.TestCase):
         grouped = re.findall(r'^        <button type="button" data-page="(\w+)"', NAV, re.M)
         tops = [p for p in top if not any(p in kids for kids in GROUPS.values())] + grouped
         self.assertEqual(sorted(tops), sorted(["overview", "apps", "deafen", "levels", "heart", "tracker", "rules",
-                                               "processing", "obs", "addons", "settings"]))
+                                               "processing", "obs", "addons", "settings", "staff"]))
         self.assertIn('id="nav-detection" data-open-group="detection"', NAV)   # (Detection: no page of its own)
 
     def test_settings_parts_moved_to_their_own_pages(self) -> None:
@@ -84,7 +85,7 @@ class SubTabTests(unittest.TestCase):
         self.assertIn('b.classList.toggle("nav-folded", parentShown && !open && page !== current);', JS)
 
     def test_settings_parts_are_not_in_the_sidebar_hide_list(self) -> None:
-        self.assertIn("const NAV_SETTINGS_PARTS = NAV_GROUPS.settings;", JS)
+        self.assertIn('const NAV_SETTINGS_PARTS = [...NAV_GROUPS.settings, "staff", ...NAV_GROUPS.staff];', JS)
 
 
 class MovedNoteTests(unittest.TestCase):

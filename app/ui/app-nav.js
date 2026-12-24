@@ -8,10 +8,11 @@ const NAV_GROUPS = {
   detection: ["capture", "memory"],
   levels: ["startpos", "practice", "goals", "platformer"],
   addons: [],   // (the installed add-ons' tabs: app-addons.js)
-  settings: ["recording", "backup", "report", "dev", "owner"],
+  settings: ["recording", "backup", "report"],
+  staff: ["staffbugs", "dev", "owner"],   // (by the role in the GD Quiet Discord: app-staff.js)
 };
-// Parts of Settings: not in Settings > Sidebar's show/hide list.
-const NAV_SETTINGS_PARTS = NAV_GROUPS.settings;
+// Parts of Settings, and the Staff tab (by role): not in Settings > Sidebar's show/hide list.
+const NAV_SETTINGS_PARTS = [...NAV_GROUPS.settings, "staff", ...NAV_GROUPS.staff];
 
 let navOpen = new Set();
 function navPrefsRead() {

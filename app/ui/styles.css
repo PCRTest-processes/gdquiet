@@ -76,11 +76,14 @@ nav button.on svg{opacity:1;color:var(--accent-ink)}
 .side-acct-text span:empty{display:none}
 /* The name and your rank in the GD Quiet Discord (its role colors) */
 .side-acct-text .side-acct-top{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px;color:var(--ink)}
+.side-acct-text .side-acct-sub{display:flex;align-items:center;gap:6px;min-width:0;margin-top:1px}
+.side-acct-text .side-acct-sub:has(> :not(:empty):not([hidden])){display:flex}
 .side-acct-text .side-rank{flex:none;padding:0 5px;border:1px solid var(--line2);border-radius:2px;font-size:9.5px;font-weight:700;letter-spacing:.03em;line-height:1.5;text-transform:uppercase;color:var(--muted)}
 .side-acct-text .side-rank[hidden]{display:none}
 .side-acct-text .side-rank.developer{color:#5bc0d8;border-color:rgba(91,192,216,.5);background:rgba(91,192,216,.1)}
 .side-acct-text .side-rank.staff{color:#3ba55c;border-color:rgba(59,165,92,.5);background:rgba(59,165,92,.1)}
 .side-acct-text .side-rank.beta-tester{color:#f0b232;border-color:rgba(240,178,50,.5);background:rgba(240,178,50,.1)}
+.side-acct-text .side-rank.booster{color:#ff8cf0;border-color:rgba(255,115,250,.5);background:rgba(255,115,250,.1)}
 .status-box{background:var(--sunken);border:1px solid var(--line);border-left:2px solid var(--green);border-radius:2px;padding:9px 10px;box-shadow:inset 0 1px 2px rgba(0,0,0,.22)}
 .status-box:has(.watcher-head.paused){border-left-color:var(--amber)}
 .status-box:has(.watcher-head.muted){border-left-color:var(--red)}
@@ -1943,3 +1946,38 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .chal-list li span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .chal-list li.you{background:rgba(88,101,242,.12)}
 .chal-note{margin-top:8px}
+
+/* ---- Boosting the GD Quiet Discord: the thank-you, and the Booster theme (Dark, in pink) ---- */
+.acct-boost{margin:6px 0 0;font-size:12px;line-height:1.45;color:#ff9cf3}
+.acct-boost[hidden]{display:none}
+:root[data-theme="booster"]{--accent:#a8409a;--accent-hover:#bd4fae;--accent-soft:rgba(255,115,250,.12);--accent-ink:#ff9cf3}
+
+/* ---- The Discord checklist (Settings) ---- */
+.dc-checklist{display:flex;flex-direction:column;gap:1px}
+.dc-check-row{display:flex;align-items:center;gap:9px;min-height:30px;font-size:12.5px}
+.dc-check-row .dc-mark{flex:none;display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:1px solid var(--line2);font-size:10px;font-weight:700;color:var(--accent-ink)}
+.dc-check-row.done .dc-mark{border-color:transparent;background:var(--accent-soft)}
+.dc-check-row .dc-check-text{flex:1;min-width:0;color:var(--ink)}
+.dc-check-row.done .dc-check-text{color:var(--muted)}
+.help-solved{font-size:12px;color:var(--green)}
+
+/* ---- The Staff tab (app-staff.js) ---- */
+.staff-list{margin:0 0 8px;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.45}
+.staff-list li[hidden]{display:none}
+.sb-tools{display:flex;align-items:center;gap:10px}
+.sb-list{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.sb-list:empty{display:none}
+.sb-item{border:1px solid var(--line);border-radius:4px;padding:10px 12px;background:var(--sunken);display:flex;flex-direction:column;gap:7px}
+.sb-item.answered{opacity:.85}
+.sb-head{display:flex;flex-direction:column;gap:2px}
+.sb-head b{font-size:13px;color:var(--ink);overflow-wrap:anywhere}
+.sb-meta{font-size:11px;color:var(--faint)}
+.sb-text{display:flex;flex-direction:column;gap:1px;font-size:12.5px;line-height:1.45}
+.sb-text span:last-child{color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.sb-k{font-size:11px;font-weight:600;color:var(--faint)}
+.sb-answer{font-size:12px;padding:5px 8px;border-radius:3px;background:var(--accent-soft);color:var(--ink);overflow-wrap:anywhere}
+.sb-answer.fixed{background:rgba(59,165,92,.14)}
+.sb-answer.info{background:rgba(240,178,50,.14)}
+.sb-form{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:8px;align-items:start}
+.sb-form .inp{text-align:left}
+.sb-form textarea.inp{resize:vertical;min-height:34px;font-family:inherit;line-height:1.4;padding-top:6px;padding-bottom:6px}

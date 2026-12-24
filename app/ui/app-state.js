@@ -316,6 +316,7 @@ function applyState(state) {
 
   renderDiscordApp(state.discord_app || {});
   renderCommunity(state);   // (roles, the weekly challenge, Ask for help: app-community.js)
+  renderStaff(state);       // (the Staff tab, by role: app-staff.js)
 
   const dPill = $("deafen-status-pill");
   let dCls = "ready";

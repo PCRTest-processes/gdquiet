@@ -59,6 +59,7 @@ const threads = new Map();     // thread id -> its messages (newest first, as Di
 const messages = new Map();    // message id -> body
 const dms = [];                // { to, body }
 const dmChannels = new Map();
+const threadState = new Map();   // thread id -> its last PATCH (tags, archived)
 let nextId = 700000;
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
@@ -85,6 +86,11 @@ globalThis.fetch = async (url, init = {}) => {
     if (method === "PUT" && !held.includes(m[2])) held.push(m[2]);
     if (method === "DELETE") MEMBERS[m[1]] = held.filter((r) => r !== m[2]);
     return new Response(null, { status: 204 });
+  }
+  m = /^\/channels\/(\d+)$/.exec(path);
+  if (m && threads.has(m[1])) {
+    if (method === "PATCH") { threadState.set(m[1], body); return Response.json({ id: m[1], ...body }); }
+    return Response.json({ id: m[1], applied_tags: ["71"] });
   }
   m = /^\/channels\/(\d+)\/threads$/.exec(path);
   if (m && method === "POST") {
@@ -182,6 +188,13 @@ assert.equal((await call("POST", `/v1/help/${r.id}/reply`, "tok-member", { text:
 assert.equal((await call("POST", `/v1/help/${r.id}/reply`, "tok-stranger", { text: "Yes, it's ticked." })).status, 200);
 list = await (await call("GET", "/v1/help", "tok-stranger")).json();
 assert.deepEqual(list.threads[0].answers.map((a) => [a.text, a.you]), [["Is Spotify in Apps to mute?", false], ["Yes, it's ticked.", true]]);
+// "This answered it": the Solved tag (staff-only, but the bot puts it on) and closed.
+assert.equal((await call("POST", `/v1/help/${r.id}/solved`, "tok-member", {})).status, 404, "only your own");
+assert.equal((await call("POST", `/v1/help/${r.id}/solved`, "tok-stranger", {})).status, 200);
+assert.deepEqual(threadState.get(r.id), { applied_tags: ["71", "72"], archived: true });
+assert.match(threads.get(r.id)[0].embeds[0].description, /says this answered it/);
+list = await (await call("GET", "/v1/help", "tok-stranger")).json();
+assert.equal(list.threads[0].solved, true);
 await call("POST", "/v1/help", "tok-stranger", { title: "Second one", text: "Another question here" });
 await call("POST", "/v1/help", "tok-stranger", { title: "Third one", text: "Another question here" });
 assert.equal((await call("POST", "/v1/help", "tok-stranger", { title: "Fourth one", text: "Another question here" })).status, 429, "3 a day");
@@ -210,6 +223,9 @@ res = await interact({ type: 2, guild_id: "555555", member: memberOf(ID.member),
   resolved: { users: { [ID.friend]: { id: ID.friend, global_name: "Bo", avatar: "abc" } }, members: { [ID.friend]: { roles: ["803"] } } } } });
 assert.equal(res.data.embeds[0].author.name, "Bo · Beta Tester");
 assert.equal(res.data.embeds[0].thumbnail.url, `https://cdn.discordapp.com/avatars/${ID.friend}/abc.png?size=128`);
+res = await interact({ type: 2, guild_id: "555555", member: memberOf(ID.member), data: { name: "profile", options: [{ name: "user", value: ID.friend }],
+  resolved: { users: { [ID.friend]: { id: ID.friend, global_name: "Bo" } }, members: { [ID.friend]: { roles: ["803"], premium_since: "2026-12-01T00:00:00Z" } } } } });
+assert.equal(res.data.embeds[0].author.name, "Bo · Beta Tester · Booster", "boosting shows on the card");
 
 // ---- 7. /race: a race with a Join button; joining there; the standings; the end, with DMs
 calls.length = 0;

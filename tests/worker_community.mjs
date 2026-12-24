@@ -70,6 +70,7 @@ globalThis.fetch = async (url, init = {}) => {
   const m = /^\/channels\/(\d+)\/messages(?:\/(\d+))?$/.exec(path);
   if (m && init.method === "POST") { const id = String(nextId++); messages.set(id, body); return Response.json({ id }); }
   if (m && init.method === "PATCH") { messages.set(m[2], body); return Response.json({ id: m[2] }); }
+  if (m && init.method === "GET" && m[2] && messages.has(m[2])) return Response.json({ id: m[2], ...messages.get(m[2]) });
   throw new Error("unexpected fetch " + init.method + " " + url);
 };
 const post = (path, token, body) => worker.fetch(new Request("https://x" + path, { method: "POST", body: JSON.stringify(body),
@@ -178,6 +179,40 @@ assert.match(it.data.content, /isn't one of your synced levels/);
 it = await cmd("leaderboard", ID.member);
 assert.equal(it.data.embeds[0].description, `**1.** <@${ID.member}> · 2 demons · 3 levels beaten`);
 assert.deepEqual(it.data.allowed_mentions, { parse: [] });
+
+// ---- the app's Staff tab: the bug reports (staff only), answered from the app like from Discord
+const staffGet = (tok, q = "") => worker.fetch(new Request("https://x/v1/staff/bugs" + q, { headers: tok ? { Authorization: `Bearer ${tok}` } : {} }), env, ctx);
+assert.equal((await staffGet("tok-member")).status, 403, "not staff");
+assert.equal((await staffGet("")).status, 401);
+let sb = await (await staffGet("tok-staff")).json();
+assert.deepEqual(sb.bugs, [], "open ones only: that report was answered");
+sb = await (await staffGet("tok-staff", "?show=all")).json();
+assert.equal(sb.bugs.length, 1);
+assert.deepEqual([sb.bugs[0].status, sb.bugs[0].label, sb.bugs[0].reply], ["fixed", "Fixed", "Fixed in 8.5.4"]);
+assert.ok(!("contact" in sb.bugs[0]) && !("diagnostics" in sb.bugs[0]), "staff see what the inbox shows, not the contact or diagnostics");
+assert.deepEqual(sb.answers.map((x) => x.id), ["fixed", "info", "norepro"]);
+// A new one, answered from the app.
+const ref2 = "11111111-2222-4333-8444-555555555555";
+sqlite.prepare("INSERT INTO reports (id, created_at, kind, app_version, note, report, country, sender) VALUES (?, 1, 'bug', '8.5.9', '', '', 'X', 'x')").run(ref2);
+sqlite.prepare("INSERT INTO bug_reports (report_id, created_at, token_hash, files, notified, meta, discord_id, inbox_message) VALUES (?, 2, 'h', 0, 1, ?, ?, ?)")
+  .run(ref2, JSON.stringify({ summary: "Mutes too late", details: "At 52% not 50%", contact: "me@example.com" }), ID.member, inboxMsg.id);
+sb = await (await staffGet("tok-staff")).json();
+assert.deepEqual(sb.bugs.map((b) => [b.summary, b.version, b.signed_in]), [["Mutes too late", "8.5.9", true]]);
+const answer = (tok, ref, body) => post(`/v1/staff/bugs/${ref}/answer`, tok, body);
+assert.equal((await answer("tok-member", ref2, { status: "info", text: "Which?" })).status, 403);
+assert.equal((await answer("tok-staff", ref2, { status: "info", text: "" })).status, 400, "a few words for the player");
+assert.equal((await answer("tok-staff", ref2, { status: "maybe", text: "x" })).status, 400);
+assert.equal((await answer("tok-staff", "99999999-2222-4333-8444-555555555555", { status: "fixed" })).status, 404);
+calls.length = 0;
+r = await (await answer("tok-staff", ref2, { status: "info", text: "Which mute % do you have?" })).json();
+assert.deepEqual(r, { ok: true, dm: true });
+await settle();
+const row2 = sqlite.prepare("SELECT status, reply, replied_by FROM bug_reports WHERE report_id = ?").get(ref2);
+assert.deepEqual({ ...row2 }, { status: "info", reply: "Which mute % do you have?", replied_by: ID.staff });
+const edited2 = calls.find((c) => c.method === "PATCH" && c.path === `/channels/700004/messages/${inboxMsg.id}`);
+assert.ok(edited2 && edited2.body.embeds[0].fields.some((x) => x.name === "Need more info"), "the inbox message says it too");
+assert.ok(calls.some((c) => c.path === "/channels/800001/messages" && /Need more info/.test(c.body.content)), "the player gets a DM");
+assert.deepEqual((await (await staffGet("tok-staff")).json()).bugs, [], "answered: off the open list");
 
 // ---- a level's name is only text, and a new version of an add-on is tested again
 calls.length = 0;

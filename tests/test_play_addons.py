@@ -345,8 +345,10 @@ class RaceTests(PlayApp):
             n = len(self.sent)
             self.race.tick()
             self.assertEqual(len(self.sent), n)                              # (not on every tick)
-        self.app._addons_event("died", {})
+        with patch.object(self.app, "_notify") as notify:
+            self.app._addons_event("died", {})
         self.assertEqual(self.alerts, ["Bob passed you on Bloodbath: 55.5%"])
+        notify.assert_called_once_with("race", "Friend race", "Bob passed you on Bloodbath: 55.5%")   # (a Windows one too, when GD Quiet isn't in front)
         self.assertEqual([m["name"] for m in self.race._show()["races"][0]["members"]], ["Bob", "Me"])
 
     def test_on_a_gd_quiet_before_8_5_4_too(self) -> None:

@@ -14,6 +14,8 @@ function renderCommunity(state) {
   $("acct-dc-roles").hidden = !roles.length;
   const rolesText = roles.join(" · ");
   if ($("acct-dc-role-list").textContent !== rolesText) $("acct-dc-role-list").textContent = rolesText;
+  $("acct-boost").hidden = !state.discord_booster;
+  renderChecklist(state);
   renderChallenge(state.challenge || null);
   const help = state.help || {};
   const signedIn = Boolean(help.signed_in);
@@ -22,6 +24,58 @@ function renderCommunity(state) {
   $("suggest-signin").hidden = signedIn;
   $("suggest-form").hidden = !signedIn;
   renderHelpList(signedIn ? help.threads || [] : []);
+}
+
+// ---- the Discord checklist (Settings) ----
+
+let checkSig = "";
+
+function renderChecklist(state) {
+  const cfg = state.cfg || {};
+  const acct = state.account || {};
+  const signedIn = acct.status === "signed_in";
+  const member = state.discord_member === true;
+  const roles = state.discord_roles || [];
+  const items = [
+    { done: signedIn, text: "Signed in with Discord", act: signedIn ? null : ["Sign in", () => $("acct-signin-btn").click()] },
+    { done: member, text: "In the GD Quiet Discord", act: member || !signedIn ? null : ["Join", () => api() && api().open_url(state.discord_invite)] },
+    { done: roles.includes("GD Quiet User"), text: "The GD Quiet User role", note: member && !roles.includes("GD Quiet User") ? "Given within a minute or two" : "" },
+    { done: Boolean(cfg.discord_demon_role), text: "My demon role from my levels", key: "discord_demon_role" },
+    { done: Boolean(cfg.challenge_join), text: "Weekly challenge", key: "challenge_join" },
+    { done: Boolean(cfg.discord_dm_addons || cfg.discord_dm_races), text: "DMs from the bot", key: "discord_dm_addons" },
+    { done: Boolean(cfg.share_completions), text: "Share completions", key: "share_completions" },
+  ];
+  const sig = JSON.stringify(items.map((i) => [i.done, i.text, i.note, Boolean(i.act), signedIn, member]));
+  if (sig === checkSig) return;
+  checkSig = sig;
+  $("dc-checklist").replaceChildren(...items.map((i) => {
+    const row = document.createElement("div");
+    row.className = "dc-check-row" + (i.done ? " done" : "");
+    const mark = document.createElement("span");
+    mark.className = "dc-mark";
+    mark.textContent = i.done ? "✓" : "";
+    const text = document.createElement("span");
+    text.className = "dc-check-text";
+    text.textContent = i.text;
+    row.append(mark, text);
+    if (i.note) {
+      const note = document.createElement("span");
+      note.className = "sub-desc";
+      note.textContent = i.note;
+      row.append(note);
+    }
+    let act = i.act;
+    if (!i.done && i.key && signedIn) act = ["Turn on", async () => { await mutate((a) => a.set_setting(i.key, true)); flashSaved(); }];
+    if (!i.done && act) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn ghost sm";
+      btn.textContent = act[0];
+      btn.addEventListener("click", act[1]);
+      row.append(btn);
+    }
+    return row;
+  }));
 }
 
 // ---- the weekly challenge (Overview) ----
@@ -113,6 +167,12 @@ function renderHelpList(threads) {
       item.append(gone);
       return item;
     }
+    if (t.solved) {
+      const solved = document.createElement("div");
+      solved.className = "help-solved";
+      solved.textContent = "Answered: you marked this solved.";
+      item.append(solved);
+    }
     if (!answers.length) {
       const none = document.createElement("div");
       none.className = "sub-desc";
@@ -164,6 +224,27 @@ function renderHelpList(threads) {
     send.addEventListener("click", go);
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
     form.append(input, send);
+    // "This answered it": tagged Solved and closed in the GD Quiet Discord.
+    if (!t.solved && answers.some((a) => !a.you)) {
+      const solved = document.createElement("button");
+      solved.type = "button";
+      solved.className = "btn ghost sm";
+      solved.textContent = "This answered it";
+      solved.addEventListener("click", async () => {
+        if (!api() || solved.disabled) return;
+        solved.disabled = true;
+        try {
+          const res = await api().help_solved(t.id);
+          helpStatus(res.message);
+          if (res.ok) { helpSig = ""; renderHelpList((res.help && res.help.threads) || []); }
+        } catch (_) {
+          helpStatus("Couldn't send it. Try again in a minute.");
+        } finally {
+          solved.disabled = false;
+        }
+      });
+      form.append(solved);
+    }
     item.append(form);
     return item;
   }));

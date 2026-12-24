@@ -252,20 +252,35 @@ export async function onBugForm(it, env, ctx) {
   const m = /^bugform:(fixed|info|norepro):([0-9a-f-]{36})$/.exec(String(it.data && it.data.custom_id || ""));
   if (!m) return say("That form didn't come through.");
   if (!(await isStaffMember(env, it))) return say("Only staff can answer bug reports.");
-  const [label, color] = BUG_ANSWERS[m[1]];
   const text = clean(((((it.data.components || [])[0] || {}).components || [])[0] || {}).value, 800);
   const by = String((it.member && it.member.user && it.member.user.id) || "");
-  const row = await env.DB.prepare("SELECT * FROM bug_reports WHERE report_id = ?").bind(m[2]).first();
-  if (!row) return say("That report wasn't found.");
+  const done = await answerBug(env, ctx, m[2], m[1], text, by, it.message || null, it.channel_id);
+  if (!done) return say("That report wasn't found.");
+  return reply({ type: 4, data: { content: `Answered (${BUG_ANSWERS[m[1]][0]}). The player sees it in GD Quiet${done.dm ? " and by DM" : ""}.`, flags: EPHEMERAL } });
+}
+
+/** A staff answer to a bug report (from Discord's buttons or the app's Staff tab): kept for the app
+ *  that sent it, the inbox message updated, a DM if the player was signed in. Null: no such report. */
+export async function answerBug(env, ctx, ref, status, text, by, message = null, channel = null) {
+  const [label, color] = BUG_ANSWERS[status];
+  const row = await env.DB.prepare("SELECT * FROM bug_reports WHERE report_id = ?").bind(ref).first();
+  if (!row) return null;
   await env.DB.prepare("UPDATE bug_reports SET status = ?, reply = ?, replied_by = ?, replied_at = ? WHERE report_id = ?")
-    .bind(m[1], text, by, now(), m[2]).run();
+    .bind(status, text, by, now(), ref).run();
   ctx.waitUntil((async () => {
-    const msg = it.message || {};
-    const embed = { ...((msg.embeds && msg.embeds[0]) || {}) };
-    embed.color = color;
-    embed.fields = [...(embed.fields || []).filter((f) => !Object.values(BUG_ANSWERS).some(([l]) => f.name === l)),
-                    { name: label, value: `${text || "(no message)"}\n-# by <@${by}> <t:${now()}:R>` }];
-    await discord(env, "PATCH", `/channels/${it.channel_id}/messages/${msg.id}`, { embeds: [embed], components: bugButtons(m[2]), allowed_mentions: NO_PINGS });
+    // The inbox message (the one the button was on, or the report's own).
+    const chan = channel || env.BUG_INBOX_CHANNEL_ID;
+    let msg = message;
+    if (!msg && row.inbox_message && chan && env.DISCORD_BOT_TOKEN) {
+      msg = await discord(env, "GET", `/channels/${chan}/messages/${row.inbox_message}`).catch(() => null);
+    }
+    if (msg && msg.id && chan) {
+      const embed = { ...((msg.embeds && msg.embeds[0]) || {}) };
+      embed.color = color;
+      embed.fields = [...(embed.fields || []).filter((f) => !Object.values(BUG_ANSWERS).some(([l]) => f.name === l)),
+                      { name: label, value: `${text || "(no message)"}\n-# by <@${by}> <t:${now()}:R>` }];
+      await discord(env, "PATCH", `/channels/${chan}/messages/${msg.id}`, { embeds: [embed], components: bugButtons(ref), allowed_mentions: NO_PINGS });
+    }
     if (row.discord_id) {
       try {
         const dm = await discord(env, "POST", "/users/@me/channels", { recipient_id: row.discord_id });
@@ -278,7 +293,57 @@ export async function onBugForm(it, env, ctx) {
       } catch (_) { /* DMs closed: GD Quiet shows it anyway */ }
     }
   })().catch((err) => console.error("bug answer:", String(err && err.message || err))));
-  return reply({ type: 4, data: { content: `Answered (${label}). The player sees it in GD Quiet${row.discord_id ? " and by DM" : ""}.`, flags: EPHEMERAL } });
+  return { dm: Boolean(row.discord_id) };
+}
+
+// ---------------------------------------------------------------- the app's Staff tab: bug reports
+
+const STAFF_BUGS_MAX = 100;
+
+async function staffOnly(request, env) {
+  const user = await discordUser(env, bearer(request));
+  if (!user) return [null, out({ error: "not signed in" }, 401)];
+  const who = await staffStatus(env, user.discord_id);
+  if (!who.staff) return [null, out({ error: "Only staff in the GD Quiet Discord can see bug reports." }, 403)];
+  return [user, null];
+}
+
+/** GET /v1/staff/bugs[?show=all]: the reports staff may read (what the inbox shows: the title, what
+ *  happened, steps, how often, the version; not the contact, diagnostics or screenshots). Open first. */
+export async function staffBugs(request, env) {
+  const [, refused] = await staffOnly(request, env);
+  if (refused) return refused;
+  const all = new URL(request.url).searchParams.get("show") === "all";
+  const { results } = await env.DB.prepare(
+    `SELECT b.report_id, b.created_at, b.meta, b.status, b.reply, b.replied_by, b.replied_at, b.discord_id, r.app_version
+       FROM bug_reports b LEFT JOIN reports r ON r.id = b.report_id
+      WHERE b.notified >= 1 ${all ? "" : "AND b.status IS NULL"} ORDER BY b.created_at DESC LIMIT ${STAFF_BUGS_MAX}`).all();
+  const bugs = (results || []).map((r) => {
+    let meta = {};
+    try { meta = JSON.parse(r.meta) || {}; } catch (_) {}
+    return {
+      id: r.report_id, short: r.report_id.slice(0, 8), at: r.created_at, version: clean(r.app_version, 40),
+      summary: clean(meta.summary, 250) || "Bug report", details: clean(meta.details, 1500), steps: clean(meta.steps, 1000),
+      often: clean(meta.often, 40), signed_in: Boolean(r.discord_id),
+      status: r.status || "", label: r.status ? BUG_ANSWERS[r.status][0] : "", reply: r.reply || "", replied_at: r.replied_at || null,
+    };
+  });
+  return out({ bugs, answers: Object.entries(BUG_ANSWERS).map(([id, [label, , hint]]) => ({ id, label, hint })) });
+}
+
+/** POST /v1/staff/bugs/<ref>/answer { status: fixed | info | norepro, text } */
+export async function staffBugAnswer(ref, request, env, ctx) {
+  const [user, refused] = await staffOnly(request, env);
+  if (refused) return refused;
+  let body;
+  try { body = await request.json(); } catch (_) { return out({ error: "bad json" }, 400); }
+  const status = String(body && body.status || "");
+  if (!BUG_ANSWERS[status]) return out({ error: "Pick Fixed, Need more info or Can't reproduce." }, 400);
+  const text = clean(body.text, 800);
+  if (status !== "fixed" && !text) return out({ error: "Say a few words for the player." }, 400);
+  const done = await answerBug(env, ctx, ref, status, text, user.discord_id);
+  if (!done) return out({ error: "That report wasn't found." }, 404);
+  return out({ ok: true, dm: done.dm });
 }
 
 async function sha256Hex(text) {
@@ -337,8 +402,10 @@ export async function onStatsCommand(it, env) {
   const user = (it.member && it.member.user) || it.user || {};
   try {
     if (name === "leaderboard") {
-      const rows = (await rpc(env, "gdquiet_bot_leaderboard", {})) || [];
-      const lines = rows.slice(0, 10).map((r, i) => `**${i + 1}.** <@${r.discord_id}> · ${fmt(r.demons)} demons · ${fmt(r.beaten)} levels beaten`);
+      const rows = ((await rpc(env, "gdquiet_bot_leaderboard", {})) || []).slice(0, 10);
+      // (Boosting the GD Quiet Discord: a mark by the name. Asked per player, kept a few minutes.)
+      const boosting = await Promise.all(rows.map((r) => staffStatus(env, String(r.discord_id)).then((w) => w.booster).catch(() => false)));
+      const lines = rows.map((r, i) => `**${i + 1}.** <@${r.discord_id}>${boosting[i] ? " (Booster)" : ""} · ${fmt(r.demons)} demons · ${fmt(r.beaten)} levels beaten`);
       return reply({ type: 4, data: { embeds: [{
         title: "GD Quiet leaderboard", color: 0x5bc0d8,
         description: lines.join("\n") || "Nobody is on it yet.",

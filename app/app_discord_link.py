@@ -37,6 +37,7 @@ LINK_URL = f"{online_api.API_BASE}/v1/discord/link"
 UNLINK_URL = f"{online_api.API_BASE}/v1/discord/unlink"
 HELP_URL = f"{online_api.API_BASE}/v1/help"
 HELP_REPLY_URL = f"{online_api.API_BASE}/v1/help/{{id}}/reply"
+HELP_SOLVED_URL = f"{online_api.API_BASE}/v1/help/{{id}}/solved"
 SUGGEST_URL = f"{online_api.API_BASE}/v1/suggest"
 CHALLENGE_URL = f"{online_api.API_BASE}/v1/challenge"
 CHALLENGE_BEST_URL = f"{online_api.API_BASE}/v1/challenge/best"
@@ -285,6 +286,18 @@ class DiscordLinkMixin(AppPart):
         except Exception as exc:
             return {"ok": False, "message": str(exc), "help": self._help_state()}
         return {"ok": True, "message": "Sent.", "help": self._help_state()}
+
+    def help_solved(self, thread_id: Any) -> dict[str, Any]:
+        """"This answered it": the thread is tagged Solved and closed in the GD Quiet Discord."""
+        tid = str(thread_id or "")
+        if not tid.isdigit():
+            return {"ok": False, "message": "That question wasn't found.", "help": self._help_state()}
+        try:
+            self._link_call(HELP_SOLVED_URL.format(id=tid), {}, self._signed_in_token())
+            self._help_check(force=True)
+        except Exception as exc:
+            return {"ok": False, "message": str(exc), "help": self._help_state()}
+        return {"ok": True, "message": "Marked as answered. Thanks!", "help": self._help_state()}
 
     def help_refresh(self) -> dict[str, Any]:
         """The Report a bug page opened: your questions' answers, fresh (at most once a minute)."""

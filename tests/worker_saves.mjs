@@ -61,20 +61,20 @@ assert.match(r.reason, /Join the GD Quiet Discord/);
 
 assert.equal((await call("PUT", "/v1/saves", "tok-booster", new Uint8Array(500))).status, 400, "not a zip");
 const ids = [];
-for (let i = 0; i < 7; i++) {
+for (let i = 0; i < saves.KEEP + 2; i++) {
   r = await (await call("PUT", "/v1/saves", "tok-booster", zip(i), { "X-Save-Progress": String(100 * i) })).json();
   assert.equal(r.ok, true);
   ids.push(r.id);
   sqlite.prepare("UPDATE save_backups SET at = ? WHERE id = ?").run(1000 + i, r.id);   // (in order)
 }
 r = await (await call("GET", "/v1/saves", "tok-booster")).json();
-assert.equal(r.backups.length, saves.KEEP, "the newest 5 kept");
-assert.deepEqual(r.backups.map((b) => b.progress), [600, 500, 400, 300, 200], "each with its progress, for the add-on to compare");
+assert.equal(r.backups.length, saves.KEEP, "the newest 10 kept");
+assert.deepEqual(r.backups.map((b) => b.progress), Array.from({ length: saves.KEEP }, (_, j) => 100 * (saves.KEEP + 1 - j)), "each with its progress, for the add-on to compare");
 assert.equal(r2.size, saves.KEEP, "and only theirs in R2");
 const newest = r.backups[0].id;
 const got = await call("GET", `/v1/saves/${newest}`, "tok-booster");
 assert.equal(got.headers.get("Content-Type"), "application/zip");
-assert.equal((await got.arrayBuffer()).byteLength, 206);
+assert.equal((await got.arrayBuffer()).byteLength, 200 + saves.KEEP + 1, "the newest one");
 assert.equal((await call("GET", `/v1/saves/${newest}`, "tok-member")).status, 404, "nobody else's");
 assert.equal((await call("DELETE", `/v1/saves/${newest}`, "tok-member")).status, 404);
 // Not boosting any more: what's there can still be downloaded and deleted.

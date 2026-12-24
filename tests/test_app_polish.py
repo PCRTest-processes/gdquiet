@@ -182,7 +182,7 @@ class PageTests(unittest.TestCase):
     def test_text_size_keeps_the_window_layout(self) -> None:
         self.assertIn("height:calc(100vh / var(--zoom, 1) - 32px)", CSS)
         # Menus and tips placed at the mouse or a chart's screen size take the zoom off.
-        for script in ("app-dev.js", "app-overview.js", "app-processing.js", "app-charts.js", "app-heart.js"):
+        for script in ("app-overview.js", "app-processing.js", "app-charts.js", "app-heart.js"):
             self.assertIn("uiZoom()", (UI / script).read_text(encoding="utf-8"), script)
 
     def test_highlights_on_colored_surfaces_stay_white(self) -> None:

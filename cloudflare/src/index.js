@@ -2,9 +2,9 @@ import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
 import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList } from "./bot.js";
 import { staffMe, staffConfidence, discordUser } from "./staff.js";
-import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply, bugAccount } from "./community.js";
+import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply, bugAccount, staffBugs, staffBugAnswer } from "./community.js";
 import { races } from "./races.js";
-import { link, unlink, askHelp, helpList, helpReply, suggestTags, suggest } from "./link.js";
+import { link, unlink, askHelp, helpList, helpReply, helpSolved, suggestTags, suggest } from "./link.js";
 import { challengeNow, challengeBest } from "./challenge.js";
 import { saves } from "./saves.js";
 
@@ -40,6 +40,7 @@ import { saves } from "./saves.js";
 //   POST /v1/addons/confidence/staff  a staff member's (1 each): Bearer the app's Supabase sign-in token,
 //                              staff = the Staff or Developer role in the GD Quiet Discord (src/staff.js)
 //   GET  /v1/staff/me          whether the signed-in app user is staff (same token)
+//   GET  /v1/staff/bugs, POST /v1/staff/bugs/<id>/answer   the app's Staff tab: bug reports (staff only)
 //   POST /v1/addons/test       a Beta Tester's "works on my PC" (or not); GET /v1/news (#announcements);
 //   POST /v1/share/completion  (#completions, opt-in); GET /v1/bug/<ref>/reply (the staff's answer):
 //                              all in src/community.js
@@ -114,6 +115,9 @@ async function route(request, env, ctx) {
   if (path === "/v1/admin/addons/confidence" && method === "POST") return setAddonConfidence(request, env);
   if (path === "/v1/addons/confidence/staff" && method === "POST") return staffConfidence(request, env, addonConfidence);
   if (path === "/v1/staff/me" && method === "GET") return staffMe(request, env);
+  if (path === "/v1/staff/bugs" && method === "GET") return staffBugs(request, env);
+  c = path.match(/^\/v1\/staff\/bugs\/([0-9a-f-]{36})\/answer$/);
+  if (c && method === "POST") return staffBugAnswer(c[1], request, env, ctx);
   if (path === "/v1/addons/test" && method === "POST") return addonTest(request, env, ctx, await addonVersions(env));
   if (path === "/v1/news" && method === "GET") return news(env);
   if (path === "/v1/share/completion" && method === "POST") return shareCompletion(request, env);
@@ -123,8 +127,8 @@ async function route(request, env, ctx) {
   if (path === "/v1/discord/unlink" && method === "POST") return unlink(request, env);
   if (path === "/v1/help" && method === "GET") return helpList(request, env);
   if (path === "/v1/help" && method === "POST") return askHelp(request, env);
-  c = path.match(/^\/v1\/help\/(\d{5,25})\/reply$/);
-  if (c && method === "POST") return helpReply(c[1], request, env);
+  c = path.match(/^\/v1\/help\/(\d{5,25})\/(reply|solved)$/);
+  if (c && method === "POST") return c[2] === "reply" ? helpReply(c[1], request, env) : helpSolved(c[1], request, env);
   if (path === "/v1/suggest" && method === "GET") return suggestTags(env);
   if (path === "/v1/suggest" && method === "POST") return suggest(request, env);
   if (path === "/v1/challenge" && method === "GET") return challengeNow(request, env);

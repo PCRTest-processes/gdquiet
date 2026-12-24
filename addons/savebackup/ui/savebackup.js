@@ -26,6 +26,13 @@ function svbRender(d) {
     return row;
   }));
   if (!(d.backups || []).length) $("svb-list").replaceChildren(addonRow("No backups yet", "One is made when Geometry Dash closes, or with Back up now."));
+  // Geometry Dash's own spare copy (CCGameManager2.dat).
+  const spare = d.spare || {};
+  $("svb-spare-note").hidden = !spare.at;
+  if (!document.querySelector("[data-svb-sure='1']")) {
+    $("svb-spare").replaceChildren(...(spare.at ? [addonRow(`Geometry Dash's spare copy · ${svbWhen(spare.at)}`,
+      spare.ok ? `${spare.levels} levels` : "Damaged: can't be restored", spare.ok ? "Restore" : "", { svbSpare: "1" })] : []));
+  }
   // Fill in: the list (kept as it is while you tick).
   const sig = JSON.stringify(d.preview || []);
   if (sig !== svbPreviewSig) {
@@ -76,6 +83,17 @@ GDQ_ADDONS.savebackup = {
         return;
       }
       svbRender(await addonCall("savebackup", "restore", btn.dataset.svbRestore));
+    });
+    $("svb-spare").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-svb-spare]");
+      if (!btn) return;
+      if (btn.dataset.svbSure !== "1") {
+        btn.dataset.svbSure = "1";
+        btn.textContent = "Sure? Click again";
+        setTimeout(() => { btn.dataset.svbSure = ""; btn.textContent = "Restore"; }, 4000);
+        return;
+      }
+      svbRender(await addonCall("savebackup", "restore_spare"));
     });
     $("svb-online-list").addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-svb-get]");

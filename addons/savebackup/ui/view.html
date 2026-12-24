@@ -11,6 +11,8 @@
                 <div class="togrow"><div><span>Back up by itself</span><span class="sub-desc">When Geometry Dash closes and its save changed, a copy of your progress and your own levels is kept here. The newest 25 are kept.</span></div><button type="button" class="toggle" data-bool-key="svb_auto" aria-label="Back up by itself"></button></div>
                 <p class="sub-desc svb-game" id="svb-game" role="status"></p>
                 <div class="ad-list svb-list" id="svb-list"></div>
+                <div class="ad-list svb-list" id="svb-spare"></div>
+                <p class="sub-desc" id="svb-spare-note" hidden>Geometry Dash keeps a spare copy of your progress itself. Right after a crash it can be the newest copy there is.</p>
                 <div class="row-btns"><button type="button" class="btn primary sm" id="svb-now">Back up now</button><button type="button" class="btn ghost sm" id="svb-open">Open the folder</button></div>
                 <p class="sub-desc">Restoring needs Geometry Dash closed, and backs up the files there now first, so it can be undone.</p>
               </div>
@@ -29,7 +31,7 @@
             <div class="panel-group">
               <div class="panel-title">Online copies</div>
               <div class="panel pad-rows">
-                <div class="togrow"><div><span>Keep a copy online</span><span class="sub-desc">A thank-you for boosting the GD Quiet Discord: each backup is also kept on GD Quiet's server (the newest 5), so a new PC can get your save back. Your Geometry Dash login is taken out first: after restoring one, log in again in the game. Only you can see them, signed in with Discord.</span></div><button type="button" class="toggle" data-bool-key="svb_online" aria-label="Keep a copy online"></button></div>
+                <div class="togrow"><div><span>Keep a copy online</span><span class="sub-desc">A thank-you for boosting the GD Quiet Discord: each backup is also kept on GD Quiet's server (the newest 10), so a new PC can get your save back. Your Geometry Dash login is taken out first: after restoring one, log in again in the game. Only you can see them, signed in with Discord.</span></div><button type="button" class="toggle" data-bool-key="svb_online" aria-label="Keep a copy online"></button></div>
                 <p class="sub-desc" id="svb-online-why" role="status"></p>
                 <div class="ad-list svb-list" id="svb-online-list"></div>
               </div>

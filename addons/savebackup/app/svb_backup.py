@@ -4,6 +4,8 @@
   GD Quiet's settings folder (save_backups), each checked after it's written. Made by themselves
   when Geometry Dash closes and its save changed (Back up by itself), or with Back up now. The
   newest KEEP are kept.
+- Geometry Dash's own spare copy (CCGameManager2.dat, which the game keeps itself) can be put back
+  the same way: right after a crash it can be the newest copy there is.
 - Restore: puts a backup back. Only with Geometry Dash closed, and the files there now are backed up
   first, so a restore can be undone too.
 - Fill in what Geometry Dash forgot: sometimes the game closes without saving, but GD Quiet read the
@@ -41,6 +43,7 @@ from diagnostics import log
 import svb_save
 
 FILES = ("CCGameManager.dat", "CCLocalLevels.dat")
+SPARE = "CCGameManager2.dat"   # (Geometry Dash's own spare copy of your progress)
 KEEP = 25
 MAX_FILE = 300 * 1024 * 1024
 CHECK_GAME_S = 5.0
@@ -127,7 +130,7 @@ def new_name(reason: str) -> str:
 
 
 class SaveBackup:
-    PAGE_METHODS = ("state", "backup_now", "restore", "merge_preview", "merge_apply", "online_refresh", "online_get", "open_folder")
+    PAGE_METHODS = ("state", "backup_now", "restore", "restore_spare", "merge_preview", "merge_apply", "online_refresh", "online_get", "open_folder")
 
     def __init__(self, app: Any) -> None:
         self.app = app
@@ -141,6 +144,7 @@ class SaveBackup:
         self._started = False
         self.online: dict[str, Any] = {"allowed": None, "reason": "", "backups": []}
         self.preview: list[dict[str, Any]] = []
+        self._spare: tuple[float, dict[str, Any]] | None = None   # (its time, what it says: read again when it changes)
 
     # ---- backups ----
 
@@ -286,6 +290,39 @@ class SaveBackup:
             online = manifest.get("reason") == "online"
             self.message = "Restored." + (" Log in to your Geometry Dash account again in the game (the online copy doesn't keep your login)." if online else "")
             log().info("Save backup: restored %s", path.name)
+        except Exception as exc:
+            self.message = f"Nothing was restored: {exc}"
+        return self.state()
+
+    def spare(self) -> dict[str, Any]:
+        """Geometry Dash's own spare copy: when it's from and how many levels it has ({} none, or damaged)."""
+        path = save_dir() / SPARE
+        try:
+            at = path.stat().st_mtime
+        except OSError:
+            return {}
+        if self._spare is None or self._spare[0] != at:
+            try:
+                info = {"at": at, "levels": len(svb_save.levels(svb_save.decode(path.read_bytes()))), "ok": True}
+            except Exception:
+                info = {"at": at, "levels": 0, "ok": False}
+            self._spare = (at, info)
+        return self._spare[1]
+
+    def restore_spare(self) -> dict[str, Any]:
+        """Geometry Dash's spare copy back as your progress (your own levels stay as they are)."""
+        if game_running():
+            self.message = "Close Geometry Dash first: it would save over the restored file when it closes."
+            return self.state()
+        try:
+            data = (save_dir() / SPARE).read_bytes()
+            svb_save.decode(data)   # (a spare that doesn't read is never put back)
+            self._backup("before-restore", must_read=False)
+            self._replace({FILES[0]: data})
+            self.message = "Restored Geometry Dash's own spare copy. Your progress from before is backed up."
+            log().info("Save backup: restored Geometry Dash's spare copy")
+        except FileNotFoundError:
+            self.message = "Geometry Dash has no spare copy on this PC."
         except Exception as exc:
             self.message = f"Nothing was restored: {exc}"
         return self.state()
@@ -436,7 +473,7 @@ class SaveBackup:
         c = cfg(self.app, "svb_auto", "svb_online")
         return {"message": self.message, "folder": str(backup_dir()), "game_running": self._game,
                 "save_found": (save_dir() / FILES[0]).is_file(), "backups": self.backups()[:KEEP],
-                "preview": self.preview, "online": self.online, "signed_in": bool(self.app.auth.user_id()),
+                "preview": self.preview, "online": self.online, "signed_in": bool(self.app.auth.user_id()), "spare": self.spare(),
                 "auto": bool(c["svb_auto"]), "online_on": bool(c["svb_online"])}
 
     def close(self) -> None:

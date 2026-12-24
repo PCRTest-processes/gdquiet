@@ -18,12 +18,12 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.5.9"
+APP_VERSION = "8.6.0"
 PATCH_NOTES = """
-- Ask for help and Suggest something, on the Report a bug page: your question goes to the GD Quiet Discord's help forum and the answers show up in GD Quiet (you can answer back from here); ideas go to its suggestions forum
-- The weekly challenge on the Overview: a level picked in the GD Quiet Discord, with its standings. Turn on Weekly challenge (Settings > Discord & levels) to go on them with your best since it started
-- Settings > Discord & levels: My demon role from my levels (the server role of the hardest demon you've beaten), and DMs from the bot when your add-ons update or a Friend race you're in ends (all off until you turn them on)
-- Signed in with Discord and in the server, you get the GD Quiet User role, and your roles there show on the account card
+- A Staff tab for the GD Quiet Discord's staff: every bug report, answered from GD Quiet with Fixed, Need more info or Can't reproduce. Developer and Creator tools moved there, and show by your role in the server (developer settings are gone)
+- Boosting the GD Quiet Discord: a Booster badge by your name, a thank-you on the account card, and the Booster theme (Settings > Look)
+- Ask for help: "This answered it" marks your question solved in the GD Quiet Discord
+- A Discord checklist in Settings: what's set up between GD Quiet and the GD Quiet Discord, and a button for what's left
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

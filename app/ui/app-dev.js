@@ -1,54 +1,13 @@
-// GD Quiet page script: Developer settings. Right-click Settings in the sidebar to turn
-// them on or off; on, the Developer tab is one of Settings' sub-tabs (see app-nav.js).
+// GD Quiet page script: Staff > Developer: for the Developer role in the GD Quiet Discord and the
+// creator's account (app_staff.py), with nothing to switch on here (see app-staff.js).
 
 let devTimer = null;
 let devInspectNow = null; // what this GD Quiet opened with (Inspect is read at start)
-function devOn(cfg) {
-  return !!(cfg || (latestState && latestState.cfg) || {}).dev_settings;
-}
-
-function devCloseMenu() {
-  $("nav-ctx").hidden = true;
-}
-
-async function devSet(on) {
-  devCloseMenu();
-  await mutate((a) => a.set_setting("dev_settings", on));
-  flashSaved();
-  if (on) showPage("dev");
+function devOn() {
+  return Boolean(latestState && latestState.staff && latestState.staff.developer);
 }
 
 function devBind() {
-  const navBtn = document.querySelector('nav button[data-page="settings"]');
-  const menu = $("nav-ctx");
-  const item = $("nav-ctx-dev");
-  navBtn.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    item.textContent = devOn() ? "Turn off developer settings" : "Turn on developer settings";
-    menu.hidden = false;
-    // Shift+F10 / the menu key has no mouse position: open it by the button.
-    const r = navBtn.getBoundingClientRect();
-    const x = e.clientX || e.clientY ? e.clientX : r.left + 24;
-    const y = e.clientX || e.clientY ? e.clientY : r.bottom - 4;
-    const m = menu.getBoundingClientRect();
-    menu.style.left = Math.max(4, Math.min(x, innerWidth - m.width - 4)) / uiZoom() + "px";
-    menu.style.top = Math.max(4, Math.min(y, innerHeight - m.height - 4)) / uiZoom() + "px";
-    item.focus();
-  });
-  item.addEventListener("click", () => devSet(!devOn()));
-  document.addEventListener("pointerdown", (e) => {
-    if (!menu.hidden && !menu.contains(e.target)) devCloseMenu();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !menu.hidden) {
-      devCloseMenu();
-      navBtn.focus();
-    }
-  });
-  window.addEventListener("blur", devCloseMenu);
-  window.addEventListener("resize", devCloseMenu);
-
-  $("dev-off").addEventListener("click", () => devSet(false));
   $("dev-reload").addEventListener("click", () => location.reload());
   $("dev-log-copy").addEventListener("click", () => devCopy("dev-log", "dev-log-copy"));
   $("dev-settings-copy").addEventListener("click", () => devCopy("dev-settings", "dev-settings-copy"));
@@ -121,7 +80,8 @@ function devSetText(id, text) {
 
 function renderDev(state) {
   const cfg = state.cfg || {};
-  $("nav-dev").hidden = !devOn(cfg);
+  $("nav-dev").hidden = !devOn();
+  if (!devOn() && navCurrent() === "dev") showPage("overview");
   if (!$("view-dev").classList.contains("on")) return;
   const reading = state.reading || {};
   const status = state.status || {};

@@ -44,6 +44,7 @@ function showPage(page) {
   if (page === "overview") ovlLoop();
   if (page === "deafen") dappFillLoop();
   if (page === "report") communityPage();   // (your questions' answers, fresh: app-community.js)
+  staffPage(page);   // (the Staff tab's bug reports: app-staff.js)
   if (page === "rules" || page === "settings") balanceShown();
   if (page === "settings") ntLoad();   // (Recent notifications: its count)
   navRender();
@@ -315,6 +316,11 @@ function renderSideAccount(u) {
   rankEl.hidden = !rankText;
   if (rankEl.textContent !== rankText) rankEl.textContent = rankText;
   rankEl.className = "side-rank" + (rank ? " " + rank.replace("_", "-") : "");
+  // (Its text only while it shows: a hidden badge's text would still read as part of the name.)
+  const boost = Boolean(latestState && latestState.discord_booster);
+  const boostEl = $("side-acct-boost");
+  boostEl.hidden = !boost;
+  if (boostEl.textContent !== (boost ? "Booster" : "")) boostEl.textContent = boost ? "Booster" : "";
   const handle = u.username && u.username !== u.display_name ? "@" + u.username : "";
   if ($("side-acct-handle").textContent !== handle) $("side-acct-handle").textContent = handle;
   $("side-acct-initial").textContent = name.trim().charAt(0).toUpperCase();

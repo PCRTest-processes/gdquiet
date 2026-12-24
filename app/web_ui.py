@@ -165,6 +165,7 @@ from app_features import FeaturesMixin
 from app_addons import AddonsMixin
 from app_community import CommunityMixin, DISCORD_INVITE
 from app_discord_link import DiscordLinkMixin
+from app_staff import StaffMixin
 from app_console import ConsoleMixin
 import addons
 import languages
@@ -178,7 +179,7 @@ from app_categories import LevelCategoriesMixin, categories_of, category_setting
 
 UI_LANGUAGES = ("", *languages.LANGUAGES)   # (only English comes with GD Quiet: languages.py)
 UI_TABS = ("default", "ultimate")
-THEMES = ("dark", "light", "system")
+THEMES = ("dark", "light", "system", "booster")   # (booster: shown as Dark for anyone not boosting)
 TEXT_SIZES = ("100", "110", "125", "150")
 _WINDOWS_LANGUAGE: list[str] = []
 
@@ -228,7 +229,7 @@ class GDQuietWebApp(
     DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
     LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
     MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin, ConsoleMixin, CommunityMixin,
-    DiscordLinkMixin,
+    DiscordLinkMixin, StaffMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -1017,6 +1018,9 @@ class GDQuietWebApp(
             "discord_rank": self._discord_rank(),       # (the sidebar's badge by your name)
             "discord_invite": DISCORD_INVITE,
             "discord_roles": self._discord_roles(),     # (your roles there, for the account card)
+            "discord_booster": bool(self._discord_status().get("booster")),   # (boosting it: the badge, the theme)
+            "discord_perks": list(self._discord_status().get("perks") or []),
+            "staff": self._staff_state(),               # (the Staff tab: which parts show)
             "help": self._help_state(),                 # (your questions in its #help forum)
             "challenge": self._challenge_state(),       # (the weekly challenge, for the Overview)
             "autostart_note": self._autostart_note,
@@ -1935,7 +1939,7 @@ def run_web_app() -> None:
     app._window_opening_at = time.monotonic()
     # Developer tab > Inspect: right-click > Inspect on the page, without the DevTools
     # window opening by itself at every start.
-    inspect = dev_inspect_on(app.cfg)
+    inspect = dev_inspect_on(app.cfg, app.auth.user_id() or "")
     app._dev_inspect_at_start = inspect
     webview.settings["OPEN_DEVTOOLS_IN_DEBUG"] = False
     try:

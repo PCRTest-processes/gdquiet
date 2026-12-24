@@ -282,3 +282,8 @@ CREATE TABLE IF NOT EXISTS save_backups (
   progress    INTEGER NOT NULL DEFAULT 0   -- the save's attempts in all (an emptier one isn't sent by itself)
 );
 CREATE INDEX IF NOT EXISTS save_backups_who ON save_backups (discord_id, at);
+-- Help questions the player marked answered from the app ("This answered it": Solved tag, closed).
+CREATE TABLE IF NOT EXISTS help_solved (
+  thread_id   TEXT PRIMARY KEY,
+  at          INTEGER NOT NULL
+);

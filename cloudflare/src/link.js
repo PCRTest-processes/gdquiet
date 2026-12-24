@@ -11,6 +11,7 @@
 //   GET  /v1/help                your questions sent from GD Quiet, with the answers in their threads
 //   POST /v1/help                { title, text, info }   a new thread in the #help forum
 //   POST /v1/help/<thread>/reply { text }                your answer in that thread
+//   POST /v1/help/<thread>/solved                        "This answered it": tagged Solved and closed
 //   GET  /v1/suggest             the #suggestions forum's tags
 //   POST /v1/suggest             { title, text, tag }    a new post in #suggestions
 //   /profile [user]              a player's GD Quiet card (anyone's own; others only if they're on
@@ -275,7 +276,8 @@ export async function helpList(request, env) {
   if (!user) return out({ error: "not signed in" }, 401);
   const hit = helpCache.get(user.discord_id);
   if (hit && Date.now() - hit.at < 60_000) return out({ threads: hit.threads });
-  const { results } = await env.DB.prepare("SELECT thread_id, title, created_at FROM help_threads WHERE discord_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 5")
+  const { results } = await env.DB.prepare(`SELECT h.thread_id, h.title, h.created_at, s.at AS solved_at FROM help_threads h
+      LEFT JOIN help_solved s ON s.thread_id = h.thread_id WHERE h.discord_id = ? AND h.created_at > ? ORDER BY h.created_at DESC LIMIT 5`)
     .bind(user.discord_id, now() - HELP_KEEP_S).all();
   const threads = await Promise.all((results || []).map(async (t) => {
     let answers = [], gone = false;
@@ -284,7 +286,7 @@ export async function helpList(request, env) {
     } catch (err) {
       gone = err.status === 404 || err.status === 403;   // (deleted by the staff)
     }
-    return { id: t.thread_id, title: t.title, created_at: t.created_at, url: threadUrl(env, t.thread_id), answers, gone };
+    return { id: t.thread_id, title: t.title, created_at: t.created_at, url: threadUrl(env, t.thread_id), answers, gone, solved: Boolean(t.solved_at) };
   }));
   helpCache.set(user.discord_id, { at: Date.now(), threads });
   if (helpCache.size > 500) helpCache.delete(helpCache.keys().next().value);
@@ -306,6 +308,31 @@ export async function helpReply(threadId, request, env) {
     allowed_mentions: NO_PINGS,
   });
   await notePost(env, user.discord_id, "reply");
+  helpCache.delete(user.discord_id);
+  return out({ ok: true });
+}
+
+const SOLVED_TAG = /^(solved|answered|resolved|fixed)$/i;
+
+/** "This answered it": the thread gets the forum's Solved tag (a staff-only one is fine: the bot
+ *  puts it on) and is closed; anyone can still reopen it by writing in it. */
+export async function helpSolved(threadId, request, env) {
+  const user = await signedIn(request, env);
+  if (!user) return out({ error: "not signed in" }, 401);
+  if (!THREAD_ID.test(threadId)) return out({ error: "bad thread" }, 400);
+  const row = await env.DB.prepare("SELECT 1 AS yes FROM help_threads WHERE thread_id = ? AND discord_id = ?").bind(threadId, user.discord_id).first();
+  if (!row) return out({ error: "That isn't one of your questions." }, 404);
+  const f = await forum(env, "help");
+  const tag = ((f && f.available_tags) || []).find((t) => t && SOLVED_TAG.test(String(t.name || "").trim()));
+  const thread = await discord(env, "GET", `/channels/${threadId}`).catch(() => null);
+  if (!thread) return out({ error: "That question was closed in the GD Quiet Discord." }, 404);
+  await discord(env, "POST", `/channels/${threadId}/messages`, {
+    embeds: [{ description: `${clean(user.name, 60) || "The player"} says this answered it (from GD Quiet). Thanks!`, color: 0x3ba55c }],
+    allowed_mentions: NO_PINGS,
+  });
+  const tags = [...new Set([...(thread.applied_tags || []).map(String), ...(tag ? [String(tag.id)] : [])])].slice(0, 5);
+  await discord(env, "PATCH", `/channels/${threadId}`, { applied_tags: tags, archived: true });
+  await env.DB.prepare("INSERT OR IGNORE INTO help_solved (thread_id, at) VALUES (?, ?)").bind(threadId, now()).run();
   helpCache.delete(user.discord_id);
   return out({ ok: true });
 }
@@ -337,6 +364,7 @@ export async function suggest(request, env) {
 
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
 const RANKS = ["Developer", "Staff", "Beta Tester"];
+export const BOOSTER_MARK = "Booster";
 
 export async function onProfileCommand(it, env) {
   const self = (it.member && it.member.user) || it.user || {};
@@ -360,9 +388,10 @@ export async function onProfileCommand(it, env) {
   // Their top role among Developer, Staff and Beta Tester (from the member Discord sent along).
   let rank = "";
   try {
-    const held = new Set(((resolved.members || {})[id] || (mine ? it.member : null) || {}).roles || []);
+    const m = (resolved.members || {})[id] || (mine ? it.member : null) || {};
+    const held = new Set(m.roles || []);
     const names = new Set((await guildRoles(env)).filter((r) => held.has(r.id)).map((r) => r.name));
-    rank = RANKS.find((r) => names.has(r)) || "";
+    rank = [RANKS.find((r) => names.has(r)), m.premium_since ? BOOSTER_MARK : ""].filter(Boolean).join(" · ");
   } catch (_) { /* (no rank shown) */ }
   const demon = s.hardest.find((p) => String(p.difficulty || "").endsWith("_demon"));
   const hardest = s.hardest[0];
