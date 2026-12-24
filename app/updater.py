@@ -18,10 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.6.1"
+APP_VERSION = "8.6.2"
 PATCH_NOTES = """
-- Your bug reports on the Report a bug page: what the staff answered, and you can answer them back from GD Quiet
-- Staff tab: Applications (Staff and Beta Tester, approved or denied there), Beta testing (each beta add-on's tests and confidence), and for Administrators the Status page
+- The GD Quiet team can give someone the booster perks without boosting: they get a banner saying so, a Selected tag by their name, the Booster theme and online save copies
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

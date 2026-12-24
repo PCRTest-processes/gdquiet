@@ -13,9 +13,10 @@
 import { discord } from "./bot.js";
 
 export const STAFF_ROLES = ["Staff", "Developer"];
-// Supporting GD Quiet: boosting the GD Quiet server (Discord says since when), or a role given for it
-// some other way (a "Supporter" role, say for a server subscription later). Supporters get the perks;
-// nothing anyone had before is ever taken away for not being one.
+// Supporting GD Quiet: boosting the GD Quiet server (Discord says since when), the perks given as a gift
+// (perk_grants, by the developer through /v1/admin/perks), or a role given for it some other way (a
+// "Supporter" role, say for a server subscription later). Supporters get the perks; nothing anyone had
+// before is ever taken away for not being one.
 export const SUPPORTER_ROLES = ["Supporter", "Server Booster"];
 export const PERKS = ["online_saves"];   // (Save backup add-on: copies of your save online)
 const CACHE_MS = 5 * 60_000;
@@ -84,7 +85,7 @@ async function guildOwner(env) {
 export async function staffStatus(env, discordId) {
   const hit = memberCache.get(discordId);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.result;
-  let result = { staff: false, developer: false, beta_tester: false, member: false, admin: false, booster: false, perks: [], roles: [] };
+  let result = { staff: false, developer: false, beta_tester: false, member: false, admin: false, booster: false, gifted: false, perks: [], roles: [] };
   if (env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID) {
     try {
       const [member, roles] = await Promise.all([
@@ -100,10 +101,11 @@ export async function staffStatus(env, discordId) {
       // Administrator: a role with that permission, or owning the server (decides Staff applications).
       let admin = roles.some((r) => mine.has(r.id) && (BigInt(r.permissions || "0") & 0x8n));
       if (!admin) admin = (await guildOwner(env)) === discordId;
+      const gifted = Boolean(env.DB && await env.DB.prepare("SELECT 1 AS yes FROM perk_grants WHERE discord_id = ?").bind(discordId).first().catch(() => null));
       // (The Developer has the perks too, to try them.)
-      const supporter = booster || SUPPORTER_ROLES.some((n) => have.has(n)) || have.has("Developer");
+      const supporter = booster || gifted || SUPPORTER_ROLES.some((n) => have.has(n)) || have.has("Developer");
       result = { staff: STAFF_ROLES.some((n) => have.has(n)), developer: have.has("Developer"), beta_tester: have.has("Beta Tester"), member: true,
-                 admin, booster, perks: supporter ? PERKS.slice() : [], roles: held.map((r) => String(r.name).slice(0, 60)).slice(0, 25) };
+                 admin, booster, gifted, perks: supporter ? PERKS.slice() : [], roles: held.map((r) => String(r.name).slice(0, 60)).slice(0, 25) };
     } catch (err) {
       if (err.status !== 404) throw err;   // (404: not in the server)
     }
@@ -142,6 +144,35 @@ export async function staffConfidence(request, env, after) {
       .bind(addon, staff, String(body.version || "").slice(0, 20), Math.floor(Date.now() / 1000)).run();
   }
   return after(env, user.discord_id);
+}
+
+/** POST /v1/admin/perks { username | discord_id, remove } (Bearer ADMIN_KEY, checked by index.js): the
+ *  booster perks given to a member without boosting, or taken back. A username is looked up among the
+ *  GD Quiet server's members. GET lists who has them. */
+export async function adminPerks(request, env) {
+  const out2 = (body, status = 200) => out(body, status);
+  if (request.method === "GET") {
+    const { results } = await env.DB.prepare("SELECT discord_id, granted_at FROM perk_grants ORDER BY granted_at").all();
+    return out2({ grants: results || [] });
+  }
+  let body;
+  try { body = await request.json(); } catch (_) { return out2({ error: "bad json" }, 400); }
+  let id = /^\d{5,25}$/.test(String(body && body.discord_id || "")) ? String(body.discord_id) : "";
+  const username = String(body && body.username || "").trim().toLowerCase().replace(/^@/, "");
+  if (!id && /^[a-z0-9_.]{2,32}$/.test(username)) {
+    const found = (await discord(env, "GET", `/guilds/${env.DISCORD_GUILD_ID}/members/search?query=${encodeURIComponent(username)}&limit=10`)) || [];
+    const m = found.find((x) => x && x.user && String(x.user.username).toLowerCase() === username);
+    if (!m) return out2({ error: `Nobody called ${username} is in the GD Quiet server.` }, 404);
+    id = String(m.user.id);
+  }
+  if (!id) return out2({ error: "Give a username or a Discord ID." }, 400);
+  if (body.remove === true) {
+    await env.DB.prepare("DELETE FROM perk_grants WHERE discord_id = ?").bind(id).run();
+  } else {
+    await env.DB.prepare("INSERT OR IGNORE INTO perk_grants (discord_id, granted_at) VALUES (?, ?)").bind(id, Math.floor(Date.now() / 1000)).run();
+  }
+  forgetMember(id);
+  return out2({ ok: true, discord_id: id, gifted: body.remove !== true });
 }
 
 /** After the bot changed someone's roles: asked again next time. */

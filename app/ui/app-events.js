@@ -79,6 +79,8 @@ function bindEvents() {
     if (typeof navRender === "function") navRender();
   });
   $("staff-banner-hide").addEventListener("click", () => mutate((a) => a.dismiss_staff_banner()));
+  $("gift-banner-hide").addEventListener("click", () => mutate((a) => a.dismiss_gift_banner()));
+  $("gift-banner-theme").addEventListener("click", async () => { await mutate((a) => a.set_setting("theme", "booster")); flashSaved(); });
   $("acct-dc-join").addEventListener("click", () => {
     if (api() && latestState && latestState.discord_invite) api().open_url(latestState.discord_invite);
   });

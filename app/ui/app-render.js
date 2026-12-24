@@ -316,11 +316,16 @@ function renderSideAccount(u) {
   rankEl.hidden = !rankText;
   if (rankEl.textContent !== rankText) rankEl.textContent = rankText;
   rankEl.className = "side-rank" + (rank ? " " + rank.replace("_", "-") : "");
+  // Boosting the GD Quiet Discord: Booster. Given the booster perks without boosting: Selected.
   // (Its text only while it shows: a hidden badge's text would still read as part of the name.)
   const boost = Boolean(latestState && latestState.discord_booster);
+  const gifted = !boost && Boolean(latestState && latestState.discord_gifted);
   const boostEl = $("side-acct-boost");
-  boostEl.hidden = !boost;
-  if (boostEl.textContent !== (boost ? "Booster" : "")) boostEl.textContent = boost ? "Booster" : "";
+  const tag = boost ? "Booster" : gifted ? "Selected" : "";
+  boostEl.hidden = !tag;
+  if (boostEl.textContent !== tag) boostEl.textContent = tag;
+  boostEl.className = "side-rank " + (gifted ? "selected" : "booster");
+  boostEl.title = gifted ? "Given the booster perks by the GD Quiet team" : "Boosting the GD Quiet Discord";
   const handle = u.username && u.username !== u.display_name ? "@" + u.username : "";
   if ($("side-acct-handle").textContent !== handle) $("side-acct-handle").textContent = handle;
   $("side-acct-initial").textContent = name.trim().charAt(0).toUpperCase();

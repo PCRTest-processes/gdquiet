@@ -161,6 +161,15 @@ class LinkTests(unittest.TestCase):
         self.assertTrue(res["help"]["threads"][0]["solved"])
         self.assertFalse(self.app.help_solved("x/../1")["ok"])
 
+    def test_the_perks_given_without_boosting(self) -> None:
+        with patch.object(self.app, "_discord_status", return_value={"member": True, "gifted": True, "perks": ["online_saves"]}):
+            state = self.app.get_state()
+            self.assertEqual((state["discord_booster"], state["discord_gifted"], state["gift_banner"]), (False, True, True))
+            self.assertFalse(self.app.dismiss_gift_banner()["gift_banner"], "Got it: gone for this account")
+            self.assertEqual(self.app.cfg["gift_banner_hidden"], "uuid-1")
+        with patch.object(self.app, "_discord_status", return_value={"member": True}):
+            self.assertFalse(self.app.get_state()["gift_banner"])
+
     def test_boosting_shows_and_unlocks_the_theme(self) -> None:
         import web_ui
 

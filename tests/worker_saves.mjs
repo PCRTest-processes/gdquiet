@@ -23,7 +23,7 @@ const r2 = new Map();
 const env = {
   DB: { prepare: (sql) => stmt(sql), batch: async (l) => Promise.all(l.map((s) => s.run())) },
   FILES: { put: async (k, v) => { r2.set(k, new Uint8Array(v)); }, get: async (k) => (r2.has(k) ? { body: r2.get(k) } : null), delete: async (k) => { r2.delete(k); } },
-  DISCORD_BOT_TOKEN: "bot", DISCORD_GUILD_ID: "555555", SUPABASE_URL: "https://proj.supabase.co", SUPABASE_KEY: "k",
+  DISCORD_BOT_TOKEN: "bot", DISCORD_GUILD_ID: "555555", SUPABASE_URL: "https://proj.supabase.co", SUPABASE_KEY: "k", ADMIN_KEY: "admin-key",
 };
 const ctx = { waitUntil() {} };
 const ID = { booster: "940000000000000001", member: "940000000000000002", stranger: "940000000000000003" };
@@ -37,6 +37,10 @@ globalThis.fetch = async (url, init = {}) => {
   }
   const path = url.replace("https://discord.com/api/v10", "");
   if (path === "/guilds/555555/roles") return Response.json([{ id: "555555", name: "@everyone" }]);
+  if (path.startsWith("/guilds/555555/members/search?query=")) {
+    const q = decodeURIComponent(path.split("query=")[1].split("&")[0]);
+    return Response.json(q === "toast_player42" ? [{ user: { id: ID.member, username: "toast_player42" } }, { user: { id: "1", username: "toast_player421" } }] : []);
+  }
   const m = /^\/guilds\/555555\/members\/(\d+)$/.exec(path);
   if (m) return MEMBERS[m[1]] ? Response.json(MEMBERS[m[1]]) : new Response("{}", { status: 404 });
   throw new Error("unexpected fetch " + url);
@@ -85,4 +89,20 @@ assert.equal((await call("GET", `/v1/saves/${newest}`, "tok-booster")).status, 2
 r = await (await call("DELETE", `/v1/saves/${newest}`, "tok-booster")).json();
 assert.equal(r.backups.length, saves.KEEP - 1);
 assert.equal((await call("GET", "/v1/saves/not-an-id", "tok-booster")).status, 404);
+// ---- the perks given without boosting: by username, only with the admin key, and taken back the same way
+const perks = (key, body) => worker.fetch(new Request("https://x/v1/admin/perks", { method: body ? "POST" : "GET",
+  body: body ? JSON.stringify(body) : undefined, headers: { Authorization: `Bearer ${key}` } }), env, ctx);
+assert.equal((await perks("nope", { username: "toast_player42" })).status, 401);
+assert.equal((await perks("tok-member", { username: "toast_player42" })).status, 401, "a sign-in isn't the admin key");
+assert.equal((await perks("admin-key", { username: "nobody_here" })).status, 404);
+r = await (await perks("admin-key", { username: "@Toast_Player42" })).json();
+assert.deepEqual(r, { ok: true, discord_id: ID.member, gifted: true }, "the exact username, not a longer one");
+r = await (await call("GET", "/v1/staff/me", "tok-member")).json();
+assert.deepEqual([r.booster, r.gifted, r.perks], [false, true, ["online_saves"]], "the perks, without boosting");
+assert.equal((await call("PUT", "/v1/saves", "tok-member", zip(1))).status, 200, "online copies work");
+assert.deepEqual((await (await perks("admin-key")).json()).grants.map((g) => g.discord_id), [ID.member]);
+await perks("admin-key", { discord_id: ID.member, remove: true });
+r = await (await call("GET", "/v1/staff/me", "tok-member")).json();
+assert.deepEqual([r.gifted, r.perks], [false, []], "taken back");
+
 console.log("ok");

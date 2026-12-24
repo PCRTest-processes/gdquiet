@@ -440,6 +440,7 @@ class AddonsMixin(AppPart):
                         # Boosting the GD Quiet Discord, and the perks that gives (cloudflare/src/staff.js PERKS).
                         status["booster"] = bool(data.get("booster"))
                         status["admin"] = bool(data.get("admin"))   # (an Administrator there: decides Staff applications)
+                        status["gifted"] = bool(data.get("gifted"))  # (the booster perks, given without boosting)
                         status["perks"] = [str(p)[:40] for p in (data.get("perks") or []) if isinstance(p, str)][:10]
                     self._addon_staff = (account, status)
                     if status.get("beta_tester"):
@@ -497,6 +498,23 @@ class AddonsMixin(AppPart):
         with self.cfg_lock:
             hidden = str(self.cfg.get("staff_banner_hidden") or "")
         return hidden != (self.auth.user_id() or "")
+
+    def _gift_banner(self) -> bool:
+        """The "you've got the booster perks" banner: given them without boosting, and not hidden
+        ("Got it") for this account."""
+        if not self._discord_status().get("gifted"):
+            return False
+        with self.cfg_lock:
+            hidden = str(self.cfg.get("gift_banner_hidden") or "")
+        return hidden != (self.auth.user_id() or "")
+
+    def dismiss_gift_banner(self) -> dict[str, Any]:
+        account = self.auth.user_id() or ""
+        if account:
+            with self.cfg_lock:
+                self.cfg["gift_banner_hidden"] = account
+            self._save_cfg()
+        return self.get_state()
 
     def dismiss_staff_banner(self) -> dict[str, Any]:
         account = self.auth.user_id() or ""

@@ -1019,6 +1019,8 @@ class GDQuietWebApp(
             "discord_invite": DISCORD_INVITE,
             "discord_roles": self._discord_roles(),     # (your roles there, for the account card)
             "discord_booster": bool(self._discord_status().get("booster")),   # (boosting it: the badge, the theme)
+            "discord_gifted": bool(self._discord_status().get("gifted")),     # (the perks without boosting: the theme)
+            "gift_banner": self._gift_banner(),
             "discord_perks": list(self._discord_status().get("perks") or []),
             "staff": self._staff_state(),               # (the Staff tab: which parts show)
             "help": self._help_state(),                 # (your questions in its #help forum)

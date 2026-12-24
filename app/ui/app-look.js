@@ -14,7 +14,8 @@ function uiZoom() {
 
 function renderLook(cfg) {
   // (Booster: a thank-you for boosting the GD Quiet Discord; for anyone else it's Dark.)
-  const booster = Boolean(latestState && latestState.discord_booster);
+  // (Boosting, or the booster perks given without boosting.)
+  const booster = Boolean(latestState && (latestState.discord_booster || latestState.discord_gifted));
   const want = ["dark", "light", "system"].includes(cfg.theme) || (cfg.theme === "booster" && booster) ? cfg.theme : "dark";
   const theme = want === "system" ? (lookDark && lookDark.matches ? "light" : "dark") : want;
   const root = document.documentElement;

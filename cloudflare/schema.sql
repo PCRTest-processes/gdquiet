@@ -307,3 +307,8 @@ CREATE TABLE IF NOT EXISTS bug_messages (
   by          TEXT NOT NULL DEFAULT ''    -- the staff member's Discord ID
 );
 CREATE INDEX IF NOT EXISTS bug_messages_report ON bug_messages (report_id, at);
+-- Booster perks given without boosting (src/staff.js): by the developer, through /v1/admin/perks.
+CREATE TABLE IF NOT EXISTS perk_grants (
+  discord_id  TEXT PRIMARY KEY,
+  granted_at  INTEGER NOT NULL
+);

@@ -127,6 +127,8 @@ function applyState(state) {
 
   // Staff banner: the Staff role in the GD Quiet Discord (until "Got it", for that account).
   $("staff-banner").classList.toggle("show", Boolean(state.staff_banner));
+  // The booster perks given without boosting (until "Got it", for that account).
+  $("gift-banner").classList.toggle("show", Boolean(state.gift_banner));
 
   // Update banner
   const uBanner = $("update-banner");

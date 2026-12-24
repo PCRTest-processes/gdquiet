@@ -288,6 +288,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "side_card_extra": "runs",
     # Right-click Settings in the sidebar > Developer settings: adds the Developer tab
     # under Settings (live readout, GD Quiet's log, the settings file).
+    "gift_banner_hidden": "",   # the account the "you've got the booster perks" banner was hidden for
     "dev_role_for": "",   # the account the Developer role was last seen on (Inspect, read as GD Quiet opens)
     # Developer tab: right-click > Inspect on GD Quiet's own page (WebView2's DevTools).
     # Read when GD Quiet opens; only with dev_settings on.

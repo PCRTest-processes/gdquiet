@@ -575,6 +575,9 @@ class WebApi:
     def bug_answer_back(self, ref: str, text: str) -> dict[str, Any]:
         return self._app.bug_answer_back(ref, text)
 
+    def dismiss_gift_banner(self) -> dict[str, Any]:
+        return self._app.dismiss_gift_banner()
+
     def help_solved(self, thread_id: str) -> dict[str, Any]:
         return self._app.help_solved(thread_id)
 

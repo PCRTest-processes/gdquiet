@@ -14,7 +14,13 @@ function renderCommunity(state) {
   $("acct-dc-roles").hidden = !roles.length;
   const rolesText = roles.join(" · ");
   if ($("acct-dc-role-list").textContent !== rolesText) $("acct-dc-role-list").textContent = rolesText;
-  $("acct-boost").hidden = !state.discord_booster;
+  // Boosting: the thank-you. The perks given without boosting: what they are.
+  $("acct-boost").hidden = !(state.discord_booster || state.discord_gifted);
+  const boostText = state.discord_booster ? "" : "You have the booster perks, a gift from the GD Quiet team: copies of your Geometry Dash save online (the Save backup add-on), and the Booster theme (Settings › Look).";
+  const boostEl = $("acct-boost");
+  if (!boostEl.dataset.thanks) boostEl.dataset.thanks = boostEl.textContent;
+  const want = boostText || boostEl.dataset.thanks;
+  if (boostEl.textContent !== want) boostEl.textContent = want;
   renderChecklist(state);
   renderChallenge(state.challenge || null);
   const help = state.help || {};
