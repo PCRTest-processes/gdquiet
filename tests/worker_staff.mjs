@@ -84,8 +84,24 @@ c = await (await vote("tok-staff", { addon: "lights", version: "1.0.3" })).json(
 assert.equal(c.addons.lights.total, 1, "voting again doesn't count twice");
 c = await (await vote("tok-dev", { addon: "lights" })).json();
 assert.equal(c.addons.lights.total, 2);
+assert.deepEqual(c.addons.lights.votes.map((v) => v.staff), ["discord:910000000000000003"], "a voter only gets their own vote back");
+
+// Who voted stays private: everyone gets the counts, a signed-in viewer only their own vote.
+const read = (token) => worker.fetch(new Request("https://x/v1/addons/confidence", { headers: token ? { Authorization: "Bearer " + token } : {} }), env, ctx);
+let pub = await read();
+let text = await pub.text();
+assert.equal(JSON.parse(text).addons.lights.total, 2);
+assert.deepEqual(JSON.parse(text).addons.lights.votes, [], "no one's votes for everyone");
+assert.ok(!text.includes("9100000000000000"), "no Discord ids for everyone");
+assert.match(pub.headers.get("Cache-Control"), /public/);
+pub = await read("tok-staff");
+assert.deepEqual((await pub.json()).addons.lights.votes.map((v) => v.staff), ["discord:910000000000000001"], "your own vote");
+assert.match(pub.headers.get("Cache-Control"), /private/);
+assert.deepEqual((await (await read("tok-bad")).json()).addons.lights.votes, [], "a bad sign-in sees what everyone sees");
+
 c = await (await vote("tok-staff", { addon: "lights", confident: false })).json();
-assert.deepEqual(c.addons.lights.votes.map((v) => v.staff), ["discord:910000000000000003"], "taken back");
+assert.equal(c.addons.lights.total, 1, "taken back");
+assert.deepEqual(c.addons.lights.votes, [], "taken back");
 
 // ---- the role is checked each time (after the few minutes)
 MEMBERS["910000000000000001"] = ["805"];   // Staff taken away

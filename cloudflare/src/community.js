@@ -37,7 +37,9 @@ const DIFF_RANK = ["unrated", "auto", "easy", "normal", "hard", "harder", "insan
 // ---------------------------------------------------------------- beta testing
 
 /** How many testers said each add-on works (and doesn't). */
-export async function testCounts(env) {
+// How many Beta Testers said each add-on works on their PC. Who said it stays private: votes
+// only holds the viewer's own answer (their Discord id), or every answer with all (the admin key).
+export async function testCounts(env, viewer = "", all = false) {
   let results = [];
   try {
     ({ results } = await env.DB.prepare("SELECT addon, tester, version, works FROM addon_tests").all());
@@ -50,7 +52,7 @@ export async function testCounts(env) {
   for (const r of results || []) {
     const t = tests[r.addon] || (tests[r.addon] = { works: 0, broken: 0, needed: TESTS_NEEDED, votes: [] });
     if (r.works) t.works += 1; else t.broken += 1;
-    t.votes.push({ tester: r.tester, works: Boolean(r.works), version: r.version });
+    if (all || (viewer && r.tester === viewer)) t.votes.push({ tester: r.tester, works: Boolean(r.works), version: r.version });
   }
   return tests;
 }
@@ -92,7 +94,7 @@ export async function addonTest(request, env, ctx) {
       allowed_mentions: NO_PINGS,
     }).catch((err) => console.error("beta feedback post:", String(err && err.message || err))));
   }
-  return out({ ok: true, tests: await testCounts(env) });
+  return out({ ok: true, tests: await testCounts(env, user.discord_id) });
 }
 
 // ---------------------------------------------------------------- news

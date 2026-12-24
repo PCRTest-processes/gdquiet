@@ -94,8 +94,13 @@ assert.equal(fb.body.embeds[0].title, "Lights 1.0.2: works on my PC");
 assert.equal(fb.body.embeds[0].description, "Hue works great");
 assert.deepEqual(fb.body.allowed_mentions, { parse: [] });
 await post("/v1/addons/test", "tok-staff", { addon: "lights", version: "1.0.2", works: false });
-const conf = await (await worker.fetch(new Request("https://x/v1/addons/confidence"), env, ctx)).json();
+const confText = await (await worker.fetch(new Request("https://x/v1/addons/confidence"), env, ctx)).text();
+const conf = JSON.parse(confText);
 assert.deepEqual([conf.tests.lights.works, conf.tests.lights.broken, conf.tests.lights.needed], [1, 1, 3]);
+assert.deepEqual(conf.tests.lights.votes, [], "who tested stays private");
+for (const tok of ["tok-tester", "tok-staff"]) assert.ok(!confText.includes(TOKENS[tok]), "no Discord ids for everyone");
+const own = await (await worker.fetch(new Request("https://x/v1/addons/confidence", { headers: { Authorization: "Bearer tok-tester" } }), env, ctx)).json();
+assert.deepEqual(own.tests.lights.votes.map((v) => [v.tester, v.works]), [[TOKENS["tok-tester"], true]], "your own test");
 calls.length = 0;
 await post("/v1/addons/test", "tok-tester", { addon: "lights", version: "1.0.2", works: true });   // the same answer again
 await settle();

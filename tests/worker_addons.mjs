@@ -54,7 +54,11 @@ assert.equal(body.addons.lights.votes[0].version, "1.0.2");
 assert.equal((await post({ addon: "../x", confident: true })).status, 400);
 assert.equal((await post({ addon: "lights", staff: "Bad Name!", confident: true })).status, 400);
 
-// Everyone can read it (cached a minute).
+// Everyone can read it (cached a minute): the counts and the owner's vote, not who else voted.
 r = await call("/v1/addons/confidence");
 assert.match(r.headers.get("Cache-Control"), /max-age=60/);
+body = await r.json();
+assert.deepEqual(body.addons.lights.votes.map((v) => v.staff), ["owner"]);
+assert.equal(body.addons.voice.total, 1);
+assert.deepEqual(body.addons.voice.votes, [], "who voted stays private");
 console.log("ok");

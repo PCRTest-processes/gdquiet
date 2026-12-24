@@ -107,7 +107,7 @@ export async function staffConfidence(request, env, after) {
       "ON CONFLICT(addon, staff) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at")
       .bind(addon, staff, String(body.version || "").slice(0, 20), Math.floor(Date.now() / 1000)).run();
   }
-  return after(env);
+  return after(env, user.discord_id);
 }
 
 /** (For the tests.) */

@@ -1,7 +1,7 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
 import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList } from "./bot.js";
-import { staffMe, staffConfidence } from "./staff.js";
+import { staffMe, staffConfidence, discordUser } from "./staff.js";
 import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply, bugAccount } from "./community.js";
 import { races } from "./races.js";
 
@@ -102,7 +102,7 @@ async function route(request, env, ctx) {
   let c = path.match(/^\/health\/([a-z-]{2,40})$/);
   if (c && (method === "GET" || method === "HEAD")) return componentHealth(c[1], env);
   if (path === "/v1/status" && method === "GET") return publicStatus(env);
-  if (path === "/v1/addons/confidence" && method === "GET") return addonConfidence(env);
+  if (path === "/v1/addons/confidence" && method === "GET") return addonConfidence(env, await confidenceViewer(request, env));
   if (path === "/v1/admin/addons/confidence" && method === "POST") return setAddonConfidence(request, env);
   if (path === "/v1/addons/confidence/staff" && method === "POST") return staffConfidence(request, env, addonConfidence);
   if (path === "/v1/staff/me" && method === "GET") return staffMe(request, env);
@@ -1420,16 +1420,37 @@ export const OWNER_WEIGHT = 3;   // (the owner counts as three staff members)
 const ADDON_ID = /^[a-z][a-z0-9_]{0,39}$/;
 const STAFF_ID = /^[a-z0-9_-]{1,40}$/;
 
-async function addonConfidence(env) {
+// Who's asking for /v1/addons/confidence: the signed-in app user's Discord id (Bearer the app's
+// Supabase sign-in token), or "" for everyone else. Only used to give them back their own votes.
+async function confidenceViewer(request, env) {
+  const auth = request.headers.get("Authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token) return "";
+  try {
+    const user = await discordUser(env, token);
+    return user ? user.discord_id : "";
+  } catch (_) {
+    return "";
+  }
+}
+
+// The counts for every beta add-on. Who gave them stays private: everyone sees the totals and
+// whether the owner gave theirs, the signed-in viewer also sees their own vote and test, and only
+// the admin key (setAddonConfidence) sees every vote.
+async function addonConfidence(env, viewer = "", all = false) {
   const rows = (await env.DB.prepare("SELECT addon, staff, weight, version, updated_at FROM addon_confidence ORDER BY addon, updated_at").all()).results || [];
+  const mine = viewer ? `discord:${viewer}` : "";
   const addons = {};
   for (const r of rows) {
     const a = addons[r.addon] || (addons[r.addon] = { total: 0, votes: [] });
     a.total += Number(r.weight) || 0;
-    a.votes.push({ staff: r.staff, weight: Number(r.weight) || 0, version: r.version, updated_at: r.updated_at });
+    if (all || r.staff === "owner" || (mine && r.staff === mine)) {
+      a.votes.push({ staff: r.staff, weight: Number(r.weight) || 0, version: r.version, updated_at: r.updated_at });
+    }
   }
   // (tests: how many Beta Testers said it works on their PC, for the Tested step: src/community.js)
-  return json({ needed: CONFIDENCE_NEEDED, addons, tests: await testCounts(env) }, 200, { "Cache-Control": "public, max-age=60" });
+  const headers = viewer || all ? { "Cache-Control": "private, no-store" } : { "Cache-Control": "public, max-age=60" };
+  return json({ needed: CONFIDENCE_NEEDED, addons, tests: await testCounts(env, viewer, all) }, 200, headers);
 }
 
 async function setAddonConfidence(request, env) {
@@ -1448,7 +1469,7 @@ async function setAddonConfidence(request, env) {
       "ON CONFLICT(addon, staff) DO UPDATE SET weight = excluded.weight, version = excluded.version, updated_at = excluded.updated_at")
       .bind(addon, staff, weight, version, Math.floor(Date.now() / 1000)).run();
   }
-  return addonConfidence(env);
+  return addonConfidence(env, "", true);
 }
 
 function json(body, status = 200, headers = {}) {
