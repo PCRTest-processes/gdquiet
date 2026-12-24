@@ -205,6 +205,6 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   Developer role gives the perks in `cloudflare/src/staff.js` (`PERKS`, in `/v1/staff/me`). A perk only
   ever adds something: nothing that existed before is taken away from anyone who doesn't support. Right
   now the perks are online save copies (`online_saves`: the Save backup add-on, `src/saves.js`, files
-  in R2 under `saves/`, the newest 10 a player, the Geometry Dash login taken out before sending), the
+  in R2 under `saves/`, the newest 10 a player within 150 MB in all, the Geometry Dash login taken out before sending), the
   Booster theme (Settings > Look; Dark for anyone not boosting), a Booster badge by the name in the
   sidebar, and a Booster mark on `/leaderboard` and `/profile`.

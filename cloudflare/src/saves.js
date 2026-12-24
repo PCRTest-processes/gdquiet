@@ -4,7 +4,8 @@
 //   GET    /v1/saves         { allowed, reason, backups: [{ id, at, size, progress }] }   your copies
 //   PUT    /v1/saves         one backup (a zip, at most MAX_BYTES; X-Save-Progress: its attempts in all,
 //                            which the add-on compares so an emptier save isn't sent by itself);
-//                            the newest KEEP are kept
+//                            the newest KEEP are kept, and at most TOTAL_BYTES in all (the oldest go
+//                            first), so the storage can't fill up however many players boost
 //   GET    /v1/saves/<id>    one of your copies (the zip)
 //   DELETE /v1/saves/<id>
 //
@@ -16,6 +17,7 @@ import { discordUser, staffStatus } from "./staff.js";
 
 export const MAX_BYTES = 40 * 1024 * 1024;
 export const KEEP = 10;
+export const TOTAL_BYTES = 150 * 1024 * 1024;
 const ID = /^[0-9a-f-]{36}$/;
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -58,10 +60,14 @@ export async function saves(id, request, env) {
     const progress = Math.max(0, Math.min(1e12, Math.floor(Number(request.headers.get("X-Save-Progress")) || 0)));
     await env.DB.prepare("INSERT INTO save_backups (id, discord_id, at, size, sha256, progress) VALUES (?, ?, ?, ?, ?, ?)")
       .bind(bid, user.discord_id, now(), body.byteLength, await sha256(body), progress).run();
-    // The newest KEEP stay.
-    for (const old of (await list(env, user.discord_id)).slice(KEEP)) {
-      await env.FILES.delete(key(user.discord_id, old.id));
-      await env.DB.prepare("DELETE FROM save_backups WHERE id = ? AND discord_id = ?").bind(old.id, user.discord_id).run();
+    // The newest KEEP stay, within TOTAL_BYTES (the new one always does).
+    let total = 0;
+    const mine = await list(env, user.discord_id);
+    for (const [i, b] of mine.entries()) {
+      total += b.size;
+      if (i === 0 || (i < KEEP && total <= TOTAL_BYTES)) continue;
+      await env.FILES.delete(key(user.discord_id, b.id));
+      await env.DB.prepare("DELETE FROM save_backups WHERE id = ? AND discord_id = ?").bind(b.id, user.discord_id).run();
     }
     return out({ ok: true, id: bid, backups: await list(env, user.discord_id) });
   }

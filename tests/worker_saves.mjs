@@ -89,6 +89,20 @@ assert.equal((await call("GET", `/v1/saves/${newest}`, "tok-booster")).status, 2
 r = await (await call("DELETE", `/v1/saves/${newest}`, "tok-booster")).json();
 assert.equal(r.backups.length, saves.KEEP - 1);
 assert.equal((await call("GET", "/v1/saves/not-an-id", "tok-booster")).status, 404);
+// At most 150 MB in all: big copies push the oldest out, however few there are.
+MEMBERS[ID.booster].premium_since = "2026-12-01T00:00:00Z";
+staff.forgetStaffCache();
+const big = () => { const b = new Uint8Array(35 * 1024 * 1024); b.set([0x50, 0x4b, 3, 4]); return b; };
+for (let i = 0; i < 5; i++) {
+  r = await (await call("PUT", "/v1/saves", "tok-booster", big())).json();
+  assert.equal(r.ok, true);
+  sqlite.prepare("UPDATE save_backups SET at = ? WHERE id = ?").run(5000 + i, r.id);
+}
+r = await (await call("GET", "/v1/saves", "tok-booster")).json();
+const total = r.backups.reduce((n, b) => n + b.size, 0);
+assert.ok(total <= saves.TOTAL_BYTES, `kept within the cap (${total})`);
+assert.equal(r.backups.filter((b) => b.size > 1000).length, 4, "four 35 MB copies fit, the small old ones went first");
+assert.equal(r2.size, r.backups.length, "and R2 holds only those");
 // ---- the perks given without boosting: by username, only with the admin key, and taken back the same way
 const perks = (key, body) => worker.fetch(new Request("https://x/v1/admin/perks", { method: body ? "POST" : "GET",
   body: body ? JSON.stringify(body) : undefined, headers: { Authorization: `Bearer ${key}` } }), env, ctx);
