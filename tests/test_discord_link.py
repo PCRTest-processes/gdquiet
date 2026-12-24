@@ -92,7 +92,8 @@ class LinkTests(unittest.TestCase):
     def test_what_the_server_is_told_and_when(self) -> None:
         self.answers[L.LINK_URL] = {"ok": True, "member": True, "roles": ["Staff", "GD Quiet User"], "demon_role": ""}
         self.app._link_sync()
-        self.assertEqual(self.posts(L.LINK_URL), [{"demon_role": False, "hardest_demon": "", "dm_addons": False, "dm_races": False, "addons": []}],
+        self.assertEqual(self.posts(L.LINK_URL), [{"demon_role": False, "hardest_demon": "", "dm_addons": False, "dm_races": False, "addons": [], "profile_color": "",
+                                                       "dm_help": False, "dm_challenge": False, "dm_updates": False, "dm_news": False}],
                          "signed in: GD Quiet User, nothing else asked for")
         self.app._link_sync()
         self.assertEqual(len(self.posts(L.LINK_URL)), 1, "nothing changed: not sent again")
@@ -101,7 +102,8 @@ class LinkTests(unittest.TestCase):
             self.app.cfg["discord_dm_addons"] = True
         self.app._link_sync()
         self.assertEqual(self.posts(L.LINK_URL)[-1], {"demon_role": True, "hardest_demon": "extreme_demon", "dm_addons": True,
-                                                       "dm_races": False, "addons": ["lights", "race"]})
+                                                       "dm_races": False, "addons": ["lights", "race"], "profile_color": "",
+                                                       "dm_help": False, "dm_challenge": False, "dm_updates": False, "dm_news": False})
         self.assertEqual(self.app._discord_roles(), ["Staff", "GD Quiet User"])
         with patch.object(self.app.auth, "user_id", return_value=None):
             self.app._link_sync(force=True)

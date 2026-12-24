@@ -1499,6 +1499,16 @@
                   </div>
                 </div>
                 <div class="ov-row">
+                  <span class="ov-label">Style</span>
+                  <div class="seg" id="ov-skin" role="group" aria-label="Overlay style">
+                    <button type="button" data-skin="standard">Standard</button>
+                    <button type="button" data-skin="glass" class="perk">Glass</button>
+                    <button type="button" data-skin="neon" class="perk">Neon</button>
+                    <button type="button" data-skin="minimal" class="perk">Minimal</button>
+                  </div>
+                  <span class="sub-desc ov-perk-note" id="ov-skin-note">Glass, Neon and Minimal are a booster perk.</span>
+                </div>
+                <div class="ov-row">
                   <span class="ov-label">Color</span>
                   <div class="ov-swatches"><button type="button" class="ov-swatch" data-accent="#82d1e0" style="--sw:#82d1e0" title="Teal" aria-label="Teal"></button><button type="button" class="ov-swatch" data-accent="#4fb06d" style="--sw:#4fb06d" title="Green" aria-label="Green"></button><button type="button" class="ov-swatch" data-accent="#d9a441" style="--sw:#d9a441" title="Gold" aria-label="Gold"></button><button type="button" class="ov-swatch" data-accent="#d9625d" style="--sw:#d9625d" title="Red" aria-label="Red"></button><button type="button" class="ov-swatch" data-accent="#a78bfa" style="--sw:#a78bfa" title="Purple" aria-label="Purple"></button><button type="button" class="ov-swatch" data-accent="#f472b6" style="--sw:#f472b6" title="Pink" aria-label="Pink"></button><button type="button" class="ov-swatch" data-accent="#eceff4" style="--sw:#eceff4" title="White" aria-label="White"></button><label class="ov-swatch custom" title="Pick any color"><input type="color" id="ov-accent" aria-label="Overlay color" /></label></div>
                 </div>
@@ -1962,6 +1972,7 @@
               <div class="panel-title">Look</div>
               <div class="panel pad-rows">
                 <div class="setrow langrow"><span class="l">Theme<span class="sub-desc">Match Windows follows Windows' light or dark mode.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-theme" aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Match Windows</option><option value="booster" id="set-theme-booster" hidden>Booster</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="setrow langrow" id="set-accent-row" hidden><span class="l">Accent colour<span class="sub-desc">A booster perk: your own colour for GD Quiet's buttons and highlights.</span></span><div class="val perk-color"><input type="color" id="set-accent" aria-label="Accent colour" /><button type="button" class="btn ghost sm" id="set-accent-reset">Reset</button></div></div>
                 <div class="setrow langrow"><span class="l">Text size<span class="sub-desc">Makes everything in GD Quiet bigger.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-text-size" aria-label="Text size"><option value="100">100%</option><option value="110">110%</option><option value="125">125%</option><option value="150">150%</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
               </div>
             </div>
@@ -2059,6 +2070,7 @@
                   <div><span>Show me on the leaderboard</span><span class="sub-desc">The bot's /leaderboard in the GD Quiet Discord lists you with your demons and levels beaten (from your synced levels). Needs the Discord sign-in.</span></div>
                   <button type="button" class="toggle" data-bool-key="leaderboard_public" aria-label="Show me on the leaderboard"></button>
                 </div>
+                <div class="setrow" id="set-profile-color-row" hidden><span class="l">My /profile card colour<span class="sub-desc">A booster perk: the colour of your card when someone uses /profile in the GD Quiet Discord.</span></span><div class="val perk-color"><input type="color" id="set-profile-color" aria-label="My /profile card colour" /><button type="button" class="btn ghost sm" id="set-profile-color-reset">Reset</button></div></div>
                 <div class="togrow">
                   <div><span>My demon role from my levels</span><span class="sub-desc">In the GD Quiet Discord, you get the role of the hardest demon you've beaten here (Easy Demon to Extreme Demon), and it moves up as you beat harder ones. It's flair from your own levels, not a verified record. Needs the Discord sign-in, and being in the server.</span></div>
                   <button type="button" class="toggle" data-bool-key="discord_demon_role" aria-label="My demon role from my levels"></button>
@@ -2074,6 +2086,22 @@
                 <div class="togrow">
                   <div><span>DM me race results</span><span class="sub-desc">When a Friend race you're in ends, the GD Quiet bot sends you the final standings.</span></div>
                   <button type="button" class="toggle" data-bool-key="discord_dm_races" aria-label="DM me race results"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>DM me answers to my questions</span><span class="sub-desc">When someone answers a question you asked from GD Quiet, the bot sends it to you, even with GD Quiet closed.</span></div>
+                  <button type="button" class="toggle" data-bool-key="discord_dm_help" aria-label="DM me answers to my questions"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>DM me when the weekly challenge ends</span><span class="sub-desc">Your place and your best on it, when you took part.</span></div>
+                  <button type="button" class="toggle" data-bool-key="discord_dm_challenge" aria-label="DM me when the weekly challenge ends"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>DM me new GD Quiet versions</span><span class="sub-desc">What's new in each version, when it comes out.</span></div>
+                  <button type="button" class="toggle" data-bool-key="discord_dm_updates" aria-label="DM me new GD Quiet versions"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>DM me news</span><span class="sub-desc">Posts in the GD Quiet Discord's announcements channel.</span></div>
+                  <button type="button" class="toggle" data-bool-key="discord_dm_news" aria-label="DM me news"></button>
                 </div>
                 <div class="setrow"><span class="l">Discord hotkey toggle cooldown</span><div class="val"><input class="inp" data-num-key="discord_cooldown_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="discord_cooldown_ms" role="status"></span></div>
                 <div class="togrow">
@@ -2347,6 +2375,17 @@
             </div>
           </div>
           <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">History</div>
+              <div class="panel pad">
+                <p class="report-desc">A booster perk: go back to how your levels or settings were. Your levels are kept once a day (the last 14 days) and your settings when they change (the last 10). Going back to levels brings back the ones you don't have any more, and leaves the rest as they are.</p>
+                <div class="report-status" id="hist-status" role="status"></div>
+                <div class="hist-cols" id="hist-cols" hidden>
+                  <div><b class="hist-k">Levels</b><div class="ad-list" id="hist-levels"></div></div>
+                  <div><b class="hist-k">Settings</b><div class="ad-list" id="hist-settings"></div></div>
+                </div>
+              </div>
+            </div>
             <div class="panel-group">
               <div class="panel-title">Configuration file</div>
               <div class="panel pad">

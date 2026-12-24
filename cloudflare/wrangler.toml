@@ -12,7 +12,7 @@ routes = [{ pattern = "gdquiet-api.plugtopower.com", custom_domain = true }]
 # No cron: the Discord bot's status checks are done by a Google Apps Script
 # (gas/status-watcher.js), which calls POST /v1/bot/status-hook when the status page changes.
 [triggers]
-crons = []
+crons = ["*/5 * * * *"]   # every 5 minutes: ended races and challenges, help answers and news to DM (src/notify.js)
 
 # The Discord app (not secret): its id, and the public key Discord's requests are checked with.
 [vars]

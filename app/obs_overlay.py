@@ -37,6 +37,16 @@ strong,b{font-weight:400}
   box-shadow:inset 0 1px 0 rgba(255,255,255,calc(.07 * var(--bga))),0 0 0 1px rgba(255,255,255,calc(.06 * var(--bga)));
   text-shadow:0 1px 2px rgba(0,0,0,calc(.6 - .4 * var(--bga)))}
 .panel::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--edge);transition:background .2s ease}
+/* Supporters' looks (the overlay_styles perk). */
+.panel.skin-glass{background:rgba(255,255,255,calc(.08 * var(--bga)));backdrop-filter:blur(14px);border-radius:14px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,calc(.18 * var(--bga))),0 8px 30px rgba(0,0,0,calc(.25 * var(--bga)))}
+.panel.skin-glass::before{display:none}
+.panel.skin-neon{background:rgba(8,8,14,calc(.85 * var(--bga)));border-radius:8px;
+  box-shadow:0 0 0 1.5px var(--edge),0 0 18px color-mix(in srgb,var(--edge) 55%,transparent),inset 0 0 14px color-mix(in srgb,var(--edge) 25%,transparent)}
+.panel.skin-neon::before{display:none}
+.panel.skin-neon .percent{-webkit-text-fill-color:var(--acc);text-shadow:0 0 12px var(--acc)}
+.panel.skin-minimal{background:transparent;box-shadow:none;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.panel.skin-minimal::before{display:none}
 .panel.is-muted{--edge:var(--red)}
 .panel.is-paused{--edge:var(--amber)}
 .info{min-width:0;padding-bottom:12px}
@@ -136,6 +146,7 @@ function applyStyle(st){
   const bg=Number(st.background);
   panel.style.setProperty('--bga',Number.isFinite(bg)?String(Math.max(0,Math.min(100,bg))/100):'1');
   panel.classList.toggle('compact',st.size==='compact');
+  for(const skin of ['glass','neon','minimal'])panel.classList.toggle('skin-'+skin,st.skin===skin);
   for(const part of ['percent','bar','level','state','threshold','controls']){
     panel.classList.toggle('hide-'+part,st['show_'+part]===false);
   }

@@ -1,7 +1,7 @@
 // The app and the GD Quiet Discord, linked through the player's own Discord sign-in in GD Quiet
 // (the app's Supabase token: src/staff.js).
 //
-//   POST /v1/discord/link        { demon_role, hardest_demon, dm_addons, dm_races, addons }
+//   POST /v1/discord/link        { demon_role, hardest_demon, dm_addons, dm_races, addons, profile_color }
 //        - the "GD Quiet User" role, for everyone signed in to GD Quiet who's in the server
 //        - with demon_role on: the demon flair role of the hardest demon they've beaten, from
 //          their own GD Quiet levels (flair, never a verified record), the other demon roles off
@@ -23,6 +23,7 @@
 import { discord, NO_PINGS } from "./bot.js";
 import { discordUser, staffStatus, guildRoles, forgetMember } from "./staff.js";
 import { rpc, statsOf, DIFF_NAMES } from "./community.js";
+import { saveDmPrefs } from "./notify.js";
 
 export const USER_ROLE = "GD Quiet User";
 // The demon flair roles, by the difficulty GD Quiet keeps for a level.
@@ -125,7 +126,16 @@ export async function link(request, env) {
      ON CONFLICT(discord_id) DO UPDATE SET demon_role = excluded.demon_role, dm_addons = excluded.dm_addons,
        dm_races = excluded.dm_races, addons = excluded.addons, updated_at = excluded.updated_at`)
     .bind(user.discord_id, given, body.dm_addons === true ? 1 : 0, body.dm_races === true ? 1 : 0, JSON.stringify(addons), now()).run();
+  await saveDmPrefs(env, user.discord_id, body);   // (help answers, the challenge's end, new versions, news: notify.js)
   const who = await staffStatus(env, user.discord_id);
+  // The /profile card's colour: a supporter's pick (profile_color perk); "" back to the usual one.
+  const color = String(body.profile_color || "").toLowerCase();
+  if ((who.perks || []).includes("profile_color") && /^#[0-9a-f]{6}$/.test(color)) {
+    await env.DB.prepare("INSERT INTO profile_prefs (discord_id, color) VALUES (?, ?) ON CONFLICT(discord_id) DO UPDATE SET color = excluded.color")
+      .bind(user.discord_id, color).run();
+  } else if (!color) {
+    await env.DB.prepare("DELETE FROM profile_prefs WHERE discord_id = ?").bind(user.discord_id).run();
+  }
   return out({ ok: true, member: member || who.member, roles: who.roles || [], demon_role: given });
 }
 
@@ -143,7 +153,10 @@ export async function unlink(request, env) {
       if (err.status !== 404) throw err;
     }
   }
-  await env.DB.prepare("DELETE FROM discord_links WHERE discord_id = ?").bind(user.discord_id).run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM discord_links WHERE discord_id = ?").bind(user.discord_id),
+    env.DB.prepare("DELETE FROM dm_more WHERE discord_id = ?").bind(user.discord_id),
+  ]);
   return out({ ok: true });
 }
 
@@ -247,8 +260,11 @@ export async function askHelp(request, env) {
     content: `Asked from GD Quiet by <@${user.discord_id}>`,
     embeds: [{ description: question, color: 0x5bc0d8, fields: body.info ? infoFields(body.info) : [], footer: { text: "Answers here show up in GD Quiet" } }],
   }, pickTag(f, "", ["question", "help", "other"]));
-  await env.DB.prepare("INSERT INTO help_threads (thread_id, discord_id, title, created_at) VALUES (?, ?, ?, ?)")
-    .bind(String(thread.id), user.discord_id, title, now()).run();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO help_threads (thread_id, discord_id, title, created_at) VALUES (?, ?, ?, ?)").bind(String(thread.id), user.discord_id, title, now()),
+    // (Its newest message is the question itself: answers after it get a DM, if asked for.)
+    env.DB.prepare("INSERT OR IGNORE INTO help_seen (thread_id, last_message) VALUES (?, ?)").bind(String(thread.id), String(thread.id)),
+  ]);
   await notePost(env, user.discord_id, "help");
   helpCache.delete(user.discord_id);
   return out({ ok: true, id: String(thread.id), url: threadUrl(env, thread.id) });
@@ -395,9 +411,15 @@ export async function onProfileCommand(it, env) {
   } catch (_) { /* (no rank shown) */ }
   const demon = s.hardest.find((p) => String(p.difficulty || "").endsWith("_demon"));
   const hardest = s.hardest[0];
+  // A supporter's own card colour (picked in GD Quiet), while they still have the perk.
+  let color = 0x5bc0d8;
+  const pref = await env.DB.prepare("SELECT color FROM profile_prefs WHERE discord_id = ?").bind(id).first().catch(() => null);
+  if (pref && /^#[0-9a-f]{6}$/.test(pref.color) && ((await staffStatus(env, id).catch(() => ({}))).perks || []).includes("profile_color")) {
+    color = parseInt(pref.color.slice(1), 16);
+  }
   return reply({ type: 4, data: { embeds: [{
     author: { name: `${name}${rank ? ` · ${rank}` : ""}` },
-    title: "GD Quiet card", color: 0x5bc0d8,
+    title: "GD Quiet card", color,
     thumbnail: target.avatar ? { url: `https://cdn.discordapp.com/avatars/${id}/${target.avatar}.png?size=128` } : undefined,
     fields: [
       { name: "Hardest demon", value: demon ? `**${clean(demon.name, 60)}** (${DIFF_NAMES[demon.difficulty]})` : "None yet", inline: false },

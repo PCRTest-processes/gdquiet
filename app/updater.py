@@ -18,9 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.6.2"
+APP_VERSION = "8.6.3"
 PATCH_NOTES = """
-- The GD Quiet team can give someone the booster perks without boosting: they get a banner saying so, a Selected tag by their name, the Booster theme and online save copies
+- More DMs from the GD Quiet bot, even with GD Quiet closed (each off until you turn it on in Settings > Discord & levels): answers to your questions, the weekly challenge's end with your place, new GD Quiet versions, and news
+- Booster perks (and for anyone given them): a history of your levels and settings to go back to (Settings > Backup), your own accent colour (Settings > Look), Glass, Neon and Minimal looks for the OBS overlay, your /profile card's colour, and bigger Friend races
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

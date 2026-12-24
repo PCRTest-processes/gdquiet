@@ -18,7 +18,10 @@ export const STAFF_ROLES = ["Staff", "Developer"];
 // "Supporter" role, say for a server subscription later). Supporters get the perks; nothing anyone had
 // before is ever taken away for not being one.
 export const SUPPORTER_ROLES = ["Supporter", "Server Booster"];
-export const PERKS = ["online_saves"];   // (Save backup add-on: copies of your save online)
+// The perks: online_saves (Save backup's online copies), history (levels and settings history),
+// accent (the app's own accent colour), overlay_styles (the OBS overlay's extra looks), profile_color
+// (the /profile card's colour), big_races (bigger Friend races).
+export const PERKS = ["online_saves", "history", "accent", "overlay_styles", "profile_color", "big_races"];
 const CACHE_MS = 5 * 60_000;
 const ADDON_ID = /^[a-z][a-z0-9_]{0,39}$/;
 const tokenCache = new Map();   // sha256(token) -> { at, user }

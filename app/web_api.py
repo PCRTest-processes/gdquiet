@@ -575,6 +575,12 @@ class WebApi:
     def bug_answer_back(self, ref: str, text: str) -> dict[str, Any]:
         return self._app.bug_answer_back(ref, text)
 
+    def history_list(self) -> dict[str, Any]:
+        return self._app.history_list()
+
+    def history_restore(self, kind: str, snap_id: str) -> dict[str, Any]:
+        return self._app.history_restore(kind, snap_id)
+
     def dismiss_gift_banner(self) -> dict[str, Any]:
         return self._app.dismiss_gift_banner()
 

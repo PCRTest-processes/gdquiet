@@ -166,6 +166,7 @@ from app_addons import AddonsMixin
 from app_community import CommunityMixin, DISCORD_INVITE
 from app_discord_link import DiscordLinkMixin
 from app_staff import StaffMixin
+from app_history import HistoryMixin
 from app_console import ConsoleMixin
 import addons
 import languages
@@ -229,7 +230,7 @@ class GDQuietWebApp(
     DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
     LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
     MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin, ConsoleMixin, CommunityMixin,
-    DiscordLinkMixin, StaffMixin,
+    DiscordLinkMixin, StaffMixin, HistoryMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -1211,6 +1212,12 @@ class GDQuietWebApp(
             return self.get_state()
         if key == "theme" and value not in THEMES:
             return self.get_state()
+        if key in ("accent_color", "profile_color"):
+            # A colour as #rrggbb, or "" for the usual one (supporters' extras: the page shows them).
+            text = str(value or "").strip().lower()
+            if text and not (len(text) == 7 and text[0] == "#" and all(c in "0123456789abcdef" for c in text[1:])):
+                return self.get_state()
+            value = text
         if key in addons.choices and value not in addons.choices[key]:   # (a beta add-on's settings)
             return self.get_state()
         if key == "platformer_mode" and value not in PLATFORMER_MODES:
@@ -1342,7 +1349,8 @@ class GDQuietWebApp(
             self._apply_start_with_windows(bool(value))
         elif key == "leaderboard_public":
             self._apply_leaderboard_setting(bool(value))
-        elif key in ("discord_demon_role", "discord_dm_addons", "discord_dm_races"):
+        elif key in ("discord_demon_role", "discord_dm_addons", "discord_dm_races", "discord_dm_help", "discord_dm_challenge",
+                     "discord_dm_updates", "discord_dm_news", "profile_color"):
             self._apply_link_setting()
         elif key == "challenge_join":
             self._apply_challenge_setting(bool(value))

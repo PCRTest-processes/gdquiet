@@ -12,6 +12,7 @@ const racesMod = await import(new URL("src/races.js", ROOT));
 const challengeMod = await import(new URL("src/challenge.js", ROOT));
 const linkMod = await import(new URL("src/link.js", ROOT));
 const staffMod = await import(new URL("src/staff.js", ROOT));
+const notifyMod = await import(new URL("src/notify.js", ROOT));
 
 const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(readFileSync(new URL("schema.sql", ROOT), "utf8"));
@@ -62,6 +63,7 @@ const messages = new Map();    // message id -> body
 const dms = [];                // { to, body }
 const dmChannels = new Map();
 const threadState = new Map();   // thread id -> its last PATCH (tags, archived)
+const NEWS = [];                 // #announcements, newest first
 let nextId = 700000;
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
@@ -92,8 +94,11 @@ globalThis.fetch = async (url, init = {}) => {
   m = /^\/channels\/(\d+)$/.exec(path);
   if (m && threads.has(m[1])) {
     if (method === "PATCH") { threadState.set(m[1], body); return Response.json({ id: m[1], ...body }); }
-    return Response.json({ id: m[1], applied_tags: ["71"] });
+    return Response.json({ id: m[1], applied_tags: ["71"], last_message_id: threads.get(m[1])[0].id });
   }
+  m = /^\/channels\/(\d+)\/messages\?after=(\d+)&limit=10$/.exec(path);
+  if (m && threads.has(m[1])) return Response.json(threads.get(m[1]).filter((x) => BigInt(x.id) > BigInt(m[2])));
+  if (path === "/channels/650009/messages?limit=5") return Response.json(NEWS);
   m = /^\/channels\/(\d+)\/threads$/.exec(path);
   if (m && method === "POST") {
     const id = String(nextId++);
@@ -331,6 +336,79 @@ assert.equal((await call("POST", "/v1/admin/status", "eyJstaff.sign.in", { compo
 await call("POST", "/v1/admin/status", "eyJstaff.sign.in", { component: "windows-app", status: "working" });
 MEMBERS[ID.staff] = MEMBERS[ID.staff].filter((r) => r !== "802" && r !== "898");
 staffMod.forgetStaffCache();
+
+// ---- 8d. supporters' extras: a /profile card colour, bigger Friend races (Developer counts as a supporter here)
+MEMBERS[ID.friend].push("802");
+staffMod.forgetStaffCache();
+await call("POST", "/v1/discord/link", "tok-friend", { profile_color: "#FF8800" });
+res = await interact({ type: 2, guild_id: "555555", member: memberOf(ID.member), data: { name: "profile", options: [{ name: "user", value: ID.friend }],
+  resolved: { users: { [ID.friend]: { id: ID.friend, global_name: "Bo" } }, members: { [ID.friend]: { roles: ["802"] } } } } });
+assert.equal(res.data.embeds[0].color, 0xff8800, "their own colour");
+await call("POST", "/v1/discord/link", "tok-stranger", { profile_color: "#123456" });
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM profile_prefs WHERE discord_id = ?").get(ID.stranger).n, 0, "not a supporter: not kept");
+await call("POST", "/v1/discord/link", "tok-friend", { profile_color: "" });
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM profile_prefs WHERE discord_id = ?").get(ID.friend).n, 0, "back to the usual one");
+// Bigger races: a supporter's race holds 20, and they can be in 10 at once.
+r = await (await call("POST", "/v1/races", "tok-friend", { level: "Big race", level_id: "1", hours: 24 })).json();
+const bigCode = r.races.find((x) => x.level === "Big race").code;
+for (let i = 0; i < 12; i++) sqlite.prepare("INSERT INTO race_members (code, discord_id, name, joined_at) VALUES (?, ?, 'x', ?)").run(bigCode, String(990000 + i), now() + 10 + i);
+r = await call("POST", "/v1/races/join", "tok-member", { code: bigCode });
+assert.equal(r.status, 200, "past 10 players: still room in a supporter's race");
+for (let i = 0; i < 4; i++) await call("POST", "/v1/races", "tok-friend", { level: "More " + i, level_id: "1", hours: 24 });
+r = await (await call("POST", "/v1/races", "tok-friend", { level: "Sixth", level_id: "1", hours: 24 })).json();
+assert.ok(!r.error, "a sixth race at once, for a supporter");
+MEMBERS[ID.friend] = MEMBERS[ID.friend].filter((x) => x !== "802");
+staffMod.forgetStaffCache();
+
+// ---- 8e. more DMs, for those who asked: help answers, the challenge's end, new versions, news
+await call("POST", "/v1/discord/link", "tok-stranger", { dm_help: true, dm_challenge: true, dm_updates: true, dm_news: true });
+assert.deepEqual({ ...sqlite.prepare("SELECT help, challenge, updates, news FROM dm_more WHERE discord_id = ?").get(ID.stranger) },
+                 { help: 1, challenge: 1, updates: 1, news: 1 });
+// A help answer: someone else writes in the thread; the next look DMs the player once.
+sqlite.prepare("DELETE FROM bot_posts").run();   // (a new day: they asked 3 questions above)
+r = await (await call("POST", "/v1/help", "tok-stranger", { title: "DM me the answer", text: "Testing the DM for answers" })).json();
+const tid = r.id;
+assert.equal(sqlite.prepare("SELECT last_message FROM help_seen WHERE thread_id = ?").get(tid).last_message, tid);
+dms.length = 0;
+await notifyMod.checkHelpAnswers(env);
+assert.equal(dms.length, 0, "nothing new yet");
+threads.get(tid).unshift({ id: String(BigInt(tid) + 5n), author: { id: ID.staff, global_name: "Kit" }, content: "Try turning it off and on", timestamp: "x" });
+await notifyMod.checkHelpAnswers(env);
+assert.equal(dms.length, 1);
+assert.equal(dms[0].to, ID.stranger);
+assert.match(dms[0].body.content, /^Kit answered your question "DM me the answer" in the GD Quiet Discord:\nTry turning it off and on/);
+await notifyMod.checkHelpAnswers(env);
+assert.equal(dms.length, 1, "told once");
+threads.get(tid).unshift({ id: String(BigInt(tid) + 9n), author: { id: ID.stranger }, content: "Thanks", timestamp: "x" });
+await notifyMod.checkHelpAnswers(env);
+assert.equal(dms.length, 1, "their own answer isn't news to them");
+// News: the first look only remembers; a new post is DMed.
+env.ANNOUNCEMENTS_CHANNEL_ID = "650009";
+NEWS.push({ id: "900", content: "Old news" });
+dms.length = 0;
+await notifyMod.checkNews(env);
+assert.equal(dms.length, 0, "the first look only remembers");
+NEWS.unshift({ id: "901", content: "**8.6.3 is out!**" });
+await notifyMod.checkNews(env);
+assert.deepEqual(dms.map((d) => d.to), [ID.stranger]);
+assert.match(dms[0].body.content, /^News from the GD Quiet Discord:\n\*\*8\.6\.3 is out!\*\*/);
+// A new GD Quiet version.
+dms.length = 0;
+await bot.announceReleases(env, [{ tag_name: "v8.9.1", prerelease: false, published_at: new Date().toISOString(), body: "### What's New\n\nThings" }]);
+assert.deepEqual(dms.map((d) => d.to), [ID.stranger]);
+assert.match(dms[0].body.embeds[0].title, /GD Quiet 8\.9\.1 is out/);
+// The weekly challenge ends: their place.
+sqlite.prepare("INSERT INTO challenges (level, level_id, starts_at, ends_at, channel_id) VALUES ('Nine Circles', '4284013', ?, ?, '')").run(now() - 100, now() + 100);
+const cid = sqlite.prepare("SELECT id FROM challenges ORDER BY id DESC LIMIT 1").get().id;
+sqlite.prepare("INSERT INTO challenge_entries (challenge_id, discord_id, name, best, attempts, updated_at) VALUES (?, ?, 'Bo', 80, 50, 1), (?, ?, 'Sam', 42.5, 30, 2)")
+  .run(cid, ID.friend, cid, ID.stranger);
+sqlite.prepare("UPDATE challenges SET ends_at = ? WHERE id = ?").run(now() - 5, cid);
+dms.length = 0;
+const ran = await notifyMod.everyFewMinutes(env);
+assert.equal(ran.challenges, 1, "the timer wraps it up");
+assert.deepEqual(dms.map((d) => d.to), [ID.stranger], "only the one who asked");
+assert.match(dms[0].body.content, /you came \*\*2\*\* of 2 \(you got 42\.5% in 30 attempts\)/);
+delete env.ANNOUNCEMENTS_CHANNEL_ID;
 
 // ---- 9. signed out of GD Quiet: the roles GD Quiet gave are taken back, no more DMs
 MEMBERS[ID.member].push("812");

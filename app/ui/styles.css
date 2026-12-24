@@ -1996,3 +1996,11 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .ss-parts{display:flex;flex-wrap:wrap;gap:6px 14px}
 .ss-parts:empty{display:none}
 :root[data-theme="light"] .banner.gift{background:#fbeefa;border-color:#e7b6e1}
+.perk-color{display:flex;align-items:center;gap:8px}
+.perk-color input[type=color]{width:42px;height:28px;padding:2px;border:1px solid var(--line2);border-radius:3px;background:var(--control);cursor:pointer}
+.hist-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px}
+.hist-cols[hidden]{display:none}
+.hist-k{display:block;font-size:12px;margin-bottom:4px;color:var(--muted)}
+#ov-skin button.perk:disabled{opacity:.45;cursor:not-allowed}
+.ov-perk-note{margin-left:8px}
+.ov-perk-note[hidden]{display:none}

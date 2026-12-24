@@ -42,6 +42,7 @@ function renderLook(cfg) {
     if (typeof sideLevelFit === "function") sideLevelFit();
   }
   $("set-theme-booster").hidden = !booster;
+  lookAccent(cfg);
   const themeSel = $("set-theme");
   if (document.activeElement !== themeSel) themeSel.value = want;
   const sizeSel = $("set-text-size");
@@ -250,7 +251,36 @@ function troubleSay(text, bad) {
   el.classList.toggle("bad", Boolean(bad));
 }
 
+// A supporter's own accent colour (the accent perk): GD Quiet's buttons and highlights in it.
+function lookPerk(name) {
+  return Boolean(latestState && (latestState.discord_perks || []).includes(name));
+}
+
+function lookAccent(cfg) {
+  const allowed = lookPerk("accent");
+  $("set-accent-row").hidden = !allowed;
+  const hex = /^#[0-9a-f]{6}$/i.test(String(cfg.accent_color || "")) ? String(cfg.accent_color).toLowerCase() : "";
+  const want = allowed && hex ? hex : "";
+  const root = document.documentElement;
+  if (root.dataset.accent !== want) {
+    root.dataset.accent = want;
+    if (!want) {
+      ["--accent", "--accent-hover", "--accent-soft", "--accent-ink"].forEach((v) => root.style.removeProperty(v));
+    } else {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(want.slice(i, i + 2), 16));
+      const mix = (c, t, f) => Math.round(c + (t - c) * f);
+      root.style.setProperty("--accent", want);
+      root.style.setProperty("--accent-hover", `rgb(${mix(r, 255, 0.15)},${mix(g, 255, 0.15)},${mix(b, 255, 0.15)})`);
+      root.style.setProperty("--accent-soft", `rgba(${r},${g},${b},.14)`);
+      root.style.setProperty("--accent-ink", `rgb(${mix(r, 255, 0.45)},${mix(g, 255, 0.45)},${mix(b, 255, 0.45)})`);
+    }
+  }
+  if (document.activeElement !== $("set-accent")) $("set-accent").value = hex || "#2d7e8f";
+}
+
 function lookBind() {
+  $("set-accent").addEventListener("change", async () => { await mutate((a) => a.set_setting("accent_color", $("set-accent").value)); flashSaved(); });
+  $("set-accent-reset").addEventListener("click", async () => { await mutate((a) => a.set_setting("accent_color", "")); flashSaved(); });
   $("set-theme").addEventListener("change", async () => {
     await mutate((a) => a.set_setting("theme", $("set-theme").value));
     flashSaved();

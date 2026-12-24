@@ -201,6 +201,13 @@ function renderOverlay(state) {
   const st = state.overlay_style || {};
   const obs = state.obs || {};
   document.querySelectorAll("#ov-size button").forEach((b) => b.classList.toggle("on", b.dataset.size === (st.size || "full")));
+  // The overlay's looks: Glass, Neon and Minimal for supporters (the overlay_styles perk).
+  const skins = Boolean((state.discord_perks || []).includes("overlay_styles"));
+  document.querySelectorAll("#ov-skin button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.skin === (skins ? st.skin || "standard" : "standard"));
+    b.disabled = b.classList.contains("perk") && !skins;
+  });
+  $("ov-skin-note").hidden = skins;
   const accent = String(st.accent || "#82d1e0").toLowerCase();
   let matched = false;
   document.querySelectorAll(".ov-swatch[data-accent]").forEach((b) => {
@@ -240,6 +247,10 @@ function ovSave(change) {
 }
 
 function ovBind() {
+  $("ov-skin").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-skin]");
+    if (b && !b.disabled) ovSave({ skin: b.dataset.skin });
+  });
   $("ov-size").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-size]");
     if (b) ovSave({ size: b.dataset.size });

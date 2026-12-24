@@ -18,11 +18,22 @@
 // Tables: races, race_members, race_posts (schema.sql). Old ones are removed when a new race starts.
 
 import { discord, NO_PINGS } from "./bot.js";
-import { discordUser } from "./staff.js";
+import { discordUser, staffStatus } from "./staff.js";
 import { dmUser } from "./link.js";
 
 export const MAX_ACTIVE = 5;        // races a player can be in at once
 export const MAX_MEMBERS = 10;
+// Supporters (the big_races perk, src/staff.js): twice as many races, and twice as many players in a race they start.
+export const BIG_ACTIVE = 10;
+export const BIG_MEMBERS = 20;
+
+async function big(env, discordId) {
+  try {
+    return ((await staffStatus(env, discordId)).perks || []).includes("big_races");
+  } catch (_) {
+    return false;
+  }
+}
 const HOURS = [1, 3, 24, 72, 168];
 const KEEP_S = 3 * 86400;
 const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";   // (no 0/O, 1/I/L)
@@ -78,7 +89,8 @@ export async function createRace(env, discordId, name, level, levelId, hours) {
   levelId = /^\d{1,12}$/.test(String(levelId || "")) ? String(levelId) : "";
   if (!level) return { error: "Pick a level to race on." };
   if (!HOURS.includes(hours)) return { error: "Pick how long the race lasts." };
-  if ((await activeCount(env, discordId)) >= MAX_ACTIVE) return { error: `You can be in ${MAX_ACTIVE} races at once. Leave one first.` };
+  const most = (await big(env, discordId)) ? BIG_ACTIVE : MAX_ACTIVE;
+  if ((await activeCount(env, discordId)) >= most) return { error: `You can be in ${most} races at once. Leave one first.` };
   const t = now(), code = newCode(), old = t - KEEP_S;
   await env.DB.batch([
     env.DB.prepare("DELETE FROM race_members WHERE code IN (SELECT code FROM races WHERE ends_at < ?)").bind(old),
@@ -108,13 +120,17 @@ export async function joinRace(env, discordId, name, code) {
   if (!race || race.ends_at <= now()) return "There's no race with that code (or it's over).";
   const already = await env.DB.prepare("SELECT 1 AS yes FROM race_members WHERE code = ? AND discord_id = ?").bind(code, user.discord_id).first();
   if (already) return "";
-  if ((await activeCount(env, user.discord_id)) >= MAX_ACTIVE) return `You can be in ${MAX_ACTIVE} races at once. Leave one first.`;
+  const most = (await big(env, user.discord_id)) ? BIG_ACTIVE : MAX_ACTIVE;
+  if ((await activeCount(env, user.discord_id)) >= most) return `You can be in ${most} races at once. Leave one first.`;
+  // A race started by a supporter holds twice as many (its first player is the one who started it).
+  const first = await env.DB.prepare("SELECT discord_id FROM race_members WHERE code = ? ORDER BY joined_at, rowid LIMIT 1").bind(code).first();
+  const room = first && (await big(env, first.discord_id)) ? BIG_MEMBERS : MAX_MEMBERS;
   // (Counted as it's added: two people joining at once can't both take the last place.)
   const done = await env.DB.prepare(
     `INSERT OR IGNORE INTO race_members (code, discord_id, name, joined_at)
      SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM race_members WHERE code = ?) < ?`)
-    .bind(code, user.discord_id, name, now(), code, MAX_MEMBERS).run();
-  return done.meta.changes ? "" : `That race is full (${MAX_MEMBERS} players).`;
+    .bind(code, user.discord_id, name, now(), code, room).run();
+  return done.meta.changes ? "" : `That race is full (${room} players).`;
 }
 
 async function leave(env, user, body) {

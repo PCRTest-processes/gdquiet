@@ -312,3 +312,40 @@ CREATE TABLE IF NOT EXISTS perk_grants (
   discord_id  TEXT PRIMARY KEY,
   granted_at  INTEGER NOT NULL
 );
+-- Booster history (src/history.js): snapshots of a player's levels and settings, the files in R2
+-- (history/<discord id>/<kind>/<id>.json).
+CREATE TABLE IF NOT EXISTS history_snapshots (
+  id          TEXT PRIMARY KEY,
+  discord_id  TEXT NOT NULL,
+  kind        TEXT NOT NULL,      -- levels | settings
+  at          INTEGER NOT NULL,
+  size        INTEGER NOT NULL,
+  sha256      TEXT NOT NULL,
+  app_version TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS history_snapshots_who ON history_snapshots (discord_id, kind, at);
+-- The colour a supporter picked for their /profile card (src/link.js).
+CREATE TABLE IF NOT EXISTS profile_prefs (
+  discord_id  TEXT PRIMARY KEY,
+  color       TEXT NOT NULL DEFAULT ''
+);
+-- More DMs a player asked for in GD Quiet (src/notify.js): an answer to their help question, the
+-- weekly challenge's end, new GD Quiet versions, news from #announcements.
+CREATE TABLE IF NOT EXISTS dm_more (
+  discord_id  TEXT PRIMARY KEY,
+  help        INTEGER NOT NULL DEFAULT 0,
+  challenge   INTEGER NOT NULL DEFAULT 0,
+  updates     INTEGER NOT NULL DEFAULT 0,
+  news        INTEGER NOT NULL DEFAULT 0,
+  updated_at  INTEGER NOT NULL
+);
+-- The newest message each help thread had at the last look (src/notify.js), for "someone answered" DMs.
+CREATE TABLE IF NOT EXISTS help_seen (
+  thread_id    TEXT PRIMARY KEY,
+  last_message TEXT NOT NULL
+);
+-- Small things the bot remembers between runs (the newest #announcements post DMed, ...).
+CREATE TABLE IF NOT EXISTS bot_state (
+  key    TEXT PRIMARY KEY,
+  value  TEXT NOT NULL
+);

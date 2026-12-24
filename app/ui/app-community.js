@@ -22,6 +22,11 @@ function renderCommunity(state) {
   const want = boostText || boostEl.dataset.thanks;
   if (boostEl.textContent !== want) boostEl.textContent = want;
   renderChecklist(state);
+  // A supporter's /profile card colour (the profile_color perk).
+  const cardOk = (state.discord_perks || []).includes("profile_color");
+  $("set-profile-color-row").hidden = !cardOk;
+  const card = /^#[0-9a-f]{6}$/i.test(String((state.cfg || {}).profile_color || "")) ? state.cfg.profile_color : "#5bc0d8";
+  if (document.activeElement !== $("set-profile-color")) $("set-profile-color").value = card;
   renderChallenge(state.challenge || null);
   const help = state.help || {};
   const signedIn = Boolean(help.signed_in);
@@ -48,7 +53,8 @@ function renderChecklist(state) {
     { done: roles.includes("GD Quiet User"), text: "The GD Quiet User role", note: member && !roles.includes("GD Quiet User") ? "Given within a minute or two" : "" },
     { done: Boolean(cfg.discord_demon_role), text: "My demon role from my levels", key: "discord_demon_role" },
     { done: Boolean(cfg.challenge_join), text: "Weekly challenge", key: "challenge_join" },
-    { done: Boolean(cfg.discord_dm_addons || cfg.discord_dm_races), text: "DMs from the bot", key: "discord_dm_addons" },
+    { done: Boolean(cfg.discord_dm_addons || cfg.discord_dm_races || cfg.discord_dm_help || cfg.discord_dm_challenge || cfg.discord_dm_updates || cfg.discord_dm_news),
+      text: "DMs from the bot", key: "discord_dm_updates" },
     { done: Boolean(cfg.share_completions), text: "Share completions", key: "share_completions" },
   ];
   const sig = JSON.stringify(items.map((i) => [i.done, i.text, i.note, Boolean(i.act), signedIn, member]));
@@ -413,7 +419,40 @@ async function communityPage() {
   } catch (_) { /* (shown at the next refresh) */ }
 }
 
+// ---- History (Backup page): a supporter's levels and settings to go back to ----
+
+async function historyLoad() {
+  if (!api() || !api().history_list) return;
+  let data;
+  try { data = await api().history_list(); } catch (_) { return; }
+  $("hist-status").textContent = data.message || (data.allowed ? "" : "Boost the GD Quiet Discord to keep a history of your levels and settings.");
+  $("hist-cols").hidden = !data.allowed && !(data.levels || []).length && !(data.settings || []).length;
+  for (const kind of ["levels", "settings"]) {
+    $(`hist-${kind}`).replaceChildren(...((data[kind] || []).length ? data[kind].map((it) => {
+      const when = new Date(it.at * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      const row = addonRow(when, it.app_version ? `GD Quiet ${it.app_version}` : "", "Go back", { histKind: kind, histId: it.id });
+      return row;
+    }) : [addonRow("Nothing kept yet", "The first one comes within a day.")]));
+  }
+}
+
 function communityBind() {
+  $("set-profile-color").addEventListener("change", async () => { await mutate((a) => a.set_setting("profile_color", $("set-profile-color").value)); flashSaved(); });
+  $("set-profile-color-reset").addEventListener("click", async () => { await mutate((a) => a.set_setting("profile_color", "")); flashSaved(); });
+  $("hist-cols").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-hist-id]");
+    if (!btn || !api()) return;
+    if (btn.dataset.sure !== "1") {   // (asked twice: the first click only asks)
+      btn.dataset.sure = "1";
+      btn.textContent = "Sure? Click again";
+      setTimeout(() => { btn.dataset.sure = ""; btn.textContent = "Go back"; }, 4000);
+      return;
+    }
+    btn.disabled = true;
+    const res = await api().history_restore(btn.dataset.histKind, btn.dataset.histId);
+    $("hist-status").textContent = res.message;
+    btn.disabled = false;
+  });
   $("help-send").addEventListener("click", helpSend);
   $("suggest-send").addEventListener("click", suggestSend);
 }

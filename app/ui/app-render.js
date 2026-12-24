@@ -50,7 +50,7 @@ function showPage(page) {
   navRender();
   if (page === "addons") adLoop();
   if (page === "owner") ownerLoad(false);
-  if (page === "backup") { snapSig = ""; if (latestState) renderSnapshots(latestState); }
+  if (page === "backup") { snapSig = ""; if (latestState) renderSnapshots(latestState); historyLoad(); }
   if (page === "dev") {
     if (latestState) renderDev(latestState);
     devLoop();

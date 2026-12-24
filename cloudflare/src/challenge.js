@@ -16,6 +16,7 @@
 
 import { discord, NO_PINGS } from "./bot.js";
 import { discordUser, guildRoles } from "./staff.js";
+import { dmChallengeEnd } from "./notify.js";
 
 export const DAYS = 7;
 const SHOW_ENDED_S = 2 * 86400;   // the app still shows the results this long after
@@ -118,6 +119,7 @@ async function finishEnded(env) {
     done += 1;
     try {
       await editPost(env, c, true);
+      await dmChallengeEnd(env, c, await standings(env, c.id, 100)).catch((err) => console.error("challenge DMs:", String(err)));
       const top = (await standings(env, c.id, 3)).filter((r) => r.best > 0);
       if (top.length && c.channel_id && env.DISCORD_BOT_TOKEN) {
         await discord(env, "POST", `/channels/${c.channel_id}/messages`, {

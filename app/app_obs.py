@@ -197,9 +197,17 @@ class ObsMixin(AppPart):
             "attempts": self._overlay_attempts() if overlay_info else None,
             "difficulty": self._overlay_difficulty() if overlay_info else "",
             "alert": dict(self._alert),
-            "style": clean_overlay_style(self.cfg.get("overlay_style")),
+            "style": self._overlay_style_shown(),
             "bpm": self.heart.live_bpm if self._heart_on() and self.cfg.get("heart_overlay", True) else None,
         }
+
+    def _overlay_style_shown(self) -> dict[str, Any]:
+        """The overlay's look: the glass, neon and minimal looks for supporters (the overlay_styles
+        perk); for anyone else the standard one."""
+        style = clean_overlay_style(self.cfg.get("overlay_style"))
+        if style.get("skin") != "standard" and "overlay_styles" not in (self._discord_status().get("perks") or []):
+            style["skin"] = "standard"
+        return style
 
     def _overlay_attempts(self) -> int | None:
         with self.cfg_lock:

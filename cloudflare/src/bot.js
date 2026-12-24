@@ -31,6 +31,7 @@ import { onBugButton, onBugForm, onStatsCommand } from "./community.js";
 import { onProfileCommand, dmAddonUpdate } from "./link.js";
 import { onRaceCommand, onRaceButton, finishRaces } from "./races.js";
 import { onChallengeCommand, finishChallenges } from "./challenge.js";
+import { dmUpdate } from "./notify.js";
 
 const API = "https://discord.com/api/v10";
 const MANAGE_GUILD = 0x20n;
@@ -682,7 +683,8 @@ export async function announceReleases(env, list) {
       .bind(now(), JSON.stringify(tags)).run();
     if (!claim || !claim.meta || !(claim.meta.changes > 0)) continue;
     const embed = stable ? releaseEmbed(r) : tags.length > 1 ? addonsTogetherEmbed(tags.map((t) => byTag.get(t))) : addonEmbed(r);
-    // Players who asked GD Quiet for a DM when an add-on they have gets a new version (link.js).
+    // Players who asked GD Quiet for a DM: a new GD Quiet version (notify.js), an add-on they have (link.js).
+    if (stable) await dmUpdate(env, releaseEmbed(r)).catch((err) => console.error("update DMs:", String(err)));
     if (!stable) {
       for (const t of tags) {
         await dmAddonUpdate(env, ADDON_TAG.exec(t)[4], addonEmbed(byTag.get(t))).catch((err) => console.error("add-on DMs:", String(err)));

@@ -149,6 +149,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "discord_demon_role": False,
     "discord_dm_addons": False,
     "discord_dm_races": False,
+    # More DMs from the bot, for news even with GD Quiet closed (cloudflare/src/notify.js).
+    "discord_dm_help": False,
+    "discord_dm_challenge": False,
+    "discord_dm_updates": False,
+    "discord_dm_news": False,
     "challenge_join": False,
     "help_seen": {},          # your questions in the #help forum (thread id: answers already told)
     "notify_help": True,      # someone answered a question you asked from GD Quiet
@@ -288,7 +293,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "side_card_extra": "runs",
     # Right-click Settings in the sidebar > Developer settings: adds the Developer tab
     # under Settings (live readout, GD Quiet's log, the settings file).
-    "gift_banner_hidden": "",   # the account the "you've got the booster perks" banner was hidden for
+    "gift_banner_hidden": "",
+    # Supporters' extras (boosting the GD Quiet Discord, or given the perks): the app's own accent
+    # colour, the /profile card's colour ("" the usual ones), and what history has been sent.
+    "accent_color": "",
+    "profile_color": "",
+    "history_sent": {},   # the account the "you've got the booster perks" banner was hidden for
     "dev_role_for": "",   # the account the Developer role was last seen on (Inspect, read as GD Quiet opens)
     # Developer tab: right-click > Inspect on GD Quiet's own page (WebView2's DevTools).
     # Read when GD Quiet opens; only with dev_settings on.
@@ -561,6 +571,7 @@ MAX_STAGES = 4
 
 OVERLAY_STYLE_DEFAULTS: dict[str, Any] = {
     "size": "full",            # "full" or "compact"
+    "skin": "standard",        # standard, or a supporter's glass, neon or minimal
     "accent": "#82d1e0",
     "background": 100,         # panel opacity, 0-100
     "show_percent": True,
@@ -575,6 +586,9 @@ OVERLAY_STYLE_DEFAULTS: dict[str, Any] = {
 }
 
 
+OVERLAY_SKINS = ("standard", "glass", "neon", "minimal")
+
+
 def clean_overlay_style(raw: Any) -> dict[str, Any]:
     """The OBS overlay's look with every key present and sensible."""
     style = dict(OVERLAY_STYLE_DEFAULTS)
@@ -587,6 +601,9 @@ def clean_overlay_style(raw: Any) -> dict[str, Any]:
                 style[key] = value
         elif key == "size":
             if value in ("full", "compact"):
+                style[key] = value
+        elif key == "skin":
+            if value in OVERLAY_SKINS:
                 style[key] = value
         elif key == "accent":
             text = str(value or "").strip()

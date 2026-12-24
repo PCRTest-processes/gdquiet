@@ -123,7 +123,9 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
     `gas/status-watcher.js` (pasted into script.google.com, runs every minute): it
     fingerprints the status page's public `summary.json` and `v2/components.json` and
     calls `POST /v1/bot/status-hook` (Bearer `STATUS_HOOK_SECRET`) when they change. The
-    Worker has no cron. The status message shows the status page's parts merged with
+    Worker's own cron (every 5 minutes, `src/notify.js`) only wraps up ended races and challenges
+    and sends the DMs players asked for (help answers, the weekly challenge's end, new versions,
+    news; table `dm_more`): the status checks stay with the Apps Script. The status message shows the status page's parts merged with
     the `/admin` flags (the worse of the two wins).
   - releases channel: each new GD Quiet version (pings the releases role); add-on
     releases channel: each new add-on version (pings the add-on role). Both come from
@@ -205,6 +207,12 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   Developer role gives the perks in `cloudflare/src/staff.js` (`PERKS`, in `/v1/staff/me`). A perk only
   ever adds something: nothing that existed before is taken away from anyone who doesn't support. Right
   now the perks are online save copies (`online_saves`: the Save backup add-on, `src/saves.js`, files
-  in R2 under `saves/`, the newest 10 a player within 150 MB in all, the Geometry Dash login taken out before sending), the
-  Booster theme (Settings > Look; Dark for anyone not boosting), a Booster badge by the name in the
-  sidebar, and a Booster mark on `/leaderboard` and `/profile`.
+  in R2 under `saves/`, the newest 10 a player within 150 MB in all, the Geometry Dash login taken out before sending),
+  `history` (levels once a day, the last 14, and settings when they change, the last 10: `src/history.js`,
+  R2 under `history/`; going back to levels only brings back missing ones), `accent` (the app's own
+  accent colour), `overlay_styles` (the OBS overlay's Glass, Neon and Minimal looks), `profile_color`
+  (the `/profile` card's colour, table `profile_prefs`), `big_races` (Friend races of 20, and 10 at once),
+  the Booster theme (Settings > Look; Dark for anyone not boosting), a Booster badge by the name in the
+  sidebar, and a Booster mark on `/leaderboard` and `/profile`. Perks can also be given without
+  boosting (`POST /v1/admin/perks` with the admin key; table `perk_grants`): those members get a banner
+  and a Selected tag. Never write a member's name into the repo, a commit or notes.

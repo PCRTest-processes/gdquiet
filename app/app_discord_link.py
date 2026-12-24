@@ -123,7 +123,7 @@ class DiscordLinkMixin(AppPart):
     # ---- the loop (the community loop calls this every minute) ----
 
     def _discord_link_tick(self) -> None:
-        for step in (self._link_sync, self._help_check, self._challenge_check):
+        for step in (self._link_sync, self._help_check, self._challenge_check, self._history_tick):
             if self._closing:
                 return
             try:
@@ -139,9 +139,14 @@ class DiscordLinkMixin(AppPart):
             profiles = dict(self.cfg.get("level_profiles") or {})
             dm_addons = bool(self.cfg.get("discord_dm_addons", False))
             dm_races = bool(self.cfg.get("discord_dm_races", False))
+            color = str(self.cfg.get("profile_color") or "")
+            more = {f"dm_{k}": bool(self.cfg.get(f"discord_dm_{k}", False)) for k in ("help", "challenge", "updates", "news")}
+        # (The /profile card's colour: a supporter's perk; GD Quiet's helper checks it too.)
+        if "profile_color" not in (self._discord_status().get("perks") or []):
+            color = ""
         return {"demon_role": demon, "hardest_demon": hardest_demon(profiles) if demon else "",
                 "dm_addons": dm_addons, "dm_races": dm_races,
-                "addons": sorted(self._installed_addons()) if dm_addons else []}
+                "addons": sorted(self._installed_addons()) if dm_addons else [], "profile_color": color, **more}
 
     def _link_sync(self, force: bool = False) -> None:
         """What the server should know: sent when it changes (or every few hours)."""
