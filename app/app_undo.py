@@ -34,8 +34,7 @@ class UndoMixin(AppPart):
     def undo_last(self, undo_id: Any) -> dict[str, Any]:
         undo = self._undo
         if not undo or str(undo["id"]) != str(undo_id) or time.monotonic() - undo["at"] > UNDO_S:
-            self._footer_message = "Too late to undo that."
-            return self.get_state()
+            return self._refused("Too late to undo that.")
         self._undo = None
         with self.cfg_lock:
             done = bool(undo["restore"]())

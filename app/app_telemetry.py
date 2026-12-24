@@ -22,7 +22,7 @@ import psutil
 import online_api
 from app_helpers import AppPart, fit_report_for_json
 from config import app_data_dir
-from diagnostics import build_report, had_hard_crash, log, scrub_paths, take_pending_crashes
+from diagnostics import build_report, had_hard_crash, log, put_back_pending_crashes, scrub_paths, take_pending_crashes
 from screen_reader import ScreenReading
 from updater import APP_VERSION
 from window_audio import list_output_devices
@@ -376,7 +376,8 @@ class TelemetryMixin(AppPart):
         if not on or not online_api.allowed():
             return 0
         sent = 0
-        for crash in take_pending_crashes():
+        waiting = take_pending_crashes()
+        for i, crash in enumerate(waiting):
             if self._crash_sends >= self.CRASH_SENDS_MAX:
                 break   # (the rest are dropped: one bug in a loop shouldn't send dozens)
             self._crash_sends += 1
@@ -386,8 +387,18 @@ class TelemetryMixin(AppPart):
                                       "report": self._crash_report_text(crash)},
                                      f"GDQuiet/{APP_VERSION}", timeout_s=10.0)
                 sent += 1
-            except Exception as exc:
+            except urllib.error.HTTPError as exc:
                 log().debug("Couldn't send a crash report: %s", exc)
+                if exc.code == 429 or exc.code >= 500:   # (busy: later. Refused: it would be again)
+                    self._crash_sends -= 1
+                    put_back_pending_crashes(waiting[i:])
+                    break
+            except Exception as exc:
+                # Offline, or the helper can't be reached: kept for the next check.
+                log().debug("Couldn't send a crash report (tried again later): %s", exc)
+                self._crash_sends -= 1
+                put_back_pending_crashes(waiting[i:])
+                break
         if sent:
             log().info("Sent %d crash report%s", sent, "" if sent == 1 else "s")
         return sent

@@ -390,7 +390,13 @@ class AddonsMixin(AppPart):
                 # (A plain request, not online_api.get_json: a failure there turns the helper off for
                 # an hour for everything, and this is only the confidence shown on the Add-ons tab.)
                 try:
-                    req = urllib.request.Request(CONFIDENCE_URL, headers={"User-Agent": "GDQuiet-Addons"})
+                    headers = {"User-Agent": "GDQuiet-Addons"}
+                    if self.auth.user_id() and online_api.allowed():
+                        # (Signed in: with your own earlier vote and test, which nobody else gets.)
+                        token = self.auth.access_token()
+                        if token:
+                            headers["Authorization"] = f"Bearer {token}"
+                    req = urllib.request.Request(CONFIDENCE_URL, headers=headers)
                     with urllib.request.urlopen(req, timeout=10) as resp:
                         data = json.loads(resp.read().decode("utf-8"))
                     if isinstance(data, dict) and isinstance(data.get("addons"), dict):

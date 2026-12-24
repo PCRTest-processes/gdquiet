@@ -64,6 +64,7 @@ def register_app_name(aumid: str = APP_USER_MODEL_ID) -> bool:
 
 NOTIFY_KINDS = ("update", "best", "goal", "problem")
 NOTIFY_GAP_S = 6.0          # one of each kind at most this often (a quick run of bests is one)
+NOTIFY_EACH = ("news", "bug")   # each is its own message, told once: never skipped for the one before
 NOTIFY_LOG_FILE = "notifications.json"   # Settings > Windows notifications > Recent notifications
 NOTIFY_LOG_KEEP = 50
 def translate(text: str, lang: str, *args: Any) -> str:
@@ -133,7 +134,7 @@ class NotifyMixin(AppPart):
         last = getattr(self, "_notified_at", None)
         if last is None:
             last = self._notified_at = {}
-        if not force and now - last.get(kind, -1e9) < NOTIFY_GAP_S:
+        if not force and kind not in NOTIFY_EACH and now - last.get(kind, -1e9) < NOTIFY_GAP_S:
             return False   # (one of a quick run of the same kind: not worth a row either)
         icon = getattr(self, "tray_icon", None)
         if icon is None:

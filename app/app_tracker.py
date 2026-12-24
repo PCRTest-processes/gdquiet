@@ -129,7 +129,16 @@ class TrackerMixin(AppPart):
                 refresh = sheets_sync.sign_in(webbrowser.open, cancel)
                 self._set_secret("google_refresh_enc", refresh)
                 self._tracker_google = None
-                self._tracker_status = "Connected to Google. Now make a sheet or connect one you have."
+                with self.cfg_lock:
+                    # A sheet from before you disconnected is still set: on again with it.
+                    again = bool(self.cfg.get("tracker_sheet_id"))
+                    if again:
+                        self.cfg["tracker_enabled"] = True
+                if again:
+                    self._save_cfg()
+                    self._tracker_synced_sig = ""
+                self._tracker_status = ("Connected to Google. GD Quiet keeps your sheet updated again." if again else
+                                        "Connected to Google. Now make a sheet or connect one you have.")
                 log().info("Tracker: connected to Google")
             except sheets_sync.SheetsError as exc:
                 self._tracker_status = str(exc)

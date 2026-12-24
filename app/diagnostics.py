@@ -102,6 +102,13 @@ def take_pending_crashes() -> list[str]:
     return taken
 
 
+def put_back_pending_crashes(crashes: list[str]) -> None:
+    """Crashes that couldn't be sent (offline): kept, oldest first, for the next try."""
+    with _pending_lock:
+        _pending_crashes[:0] = crashes
+        del _pending_crashes[PENDING_CRASHES_MAX:]
+
+
 def had_hard_crash() -> bool:
     """GD Quiet crashed (not just closed) the last time it ran."""
     return _last_hard_crash

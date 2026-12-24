@@ -22,6 +22,7 @@ from screen_reader import split_level_id
 
 PRESENCE_TICK_S = 3.0
 PRESENCE_RETRY_S = 30.0
+PRESENCE_RESEND_S = 60.0   # sent again this often: Discord forgets it when it restarts
 
 
 class PresenceMixin(AppPart):
@@ -61,7 +62,7 @@ class PresenceMixin(AppPart):
         now = time.monotonic() if now is None else now
         wanted = self._presence_wanted()
         with self._presence_lock:
-            if wanted == self._presence_shown:
+            if wanted == self._presence_shown and (wanted is None or now - self._presence_sent_at < PRESENCE_RESEND_S):
                 return
             if wanted is not None and now - self._presence_sent_at < presence.MIN_UPDATE_S:
                 return   # (Discord's limit: the next tick sends it)

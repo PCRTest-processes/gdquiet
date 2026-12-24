@@ -143,6 +143,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # show up on its /leaderboard (both off until turned on; app_community.py).
     "share_completions": False,
     "leaderboard_public": False,
+    "leaderboard_to_save": False,   # changed on this PC and not saved with the account yet
     "addons_beta_auto_for": "",   # the account Beta Tester (GD Quiet Discord) turned beta add-ons on for, once
     # Settings > Look: "dark", "light" or "system" (follow Windows), and the text size in %.
     "theme": "dark",

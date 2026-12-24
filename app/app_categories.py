@@ -101,16 +101,13 @@ class LevelCategoriesMixin(AppPart):
         self._clear_input_error()
         name = clean_category(name)
         if not name:
-            self._footer_message = "Type a name for the category."
-            return self.get_state()
+            return self._refused("Type a name for the category.")
         with self.cfg_lock:
             current = categories_of(self.cfg)
             if any(_same(c, name) for c in current):
-                self._footer_message = f"There's already a category called {name}."
-                return self.get_state()
+                return self._refused(f"There's already a category called {name}.")
             if len(current) >= MAX_CATEGORIES:
-                self._footer_message = f"That's the most categories there can be ({MAX_CATEGORIES})."
-                return self.get_state()
+                return self._refused(f"That's the most categories there can be ({MAX_CATEGORIES}).")
             self.cfg["level_categories"] = [*current, name]
         self._save_cfg()
         log().info("Level category added: %s", name)
@@ -145,12 +142,10 @@ class LevelCategoriesMixin(AppPart):
             if not old:
                 return self.get_state()
             if not new:
-                self._footer_message = "Type a name for the category."
-                return self.get_state()
+                return self._refused("Type a name for the category.")
             current = categories_of(self.cfg)
             if any(_same(c, new) and not _same(c, old) for c in current):
-                self._footer_message = f"There's already a category called {new}."
-                return self.get_state()
+                return self._refused(f"There's already a category called {new}.")
             self.cfg["level_categories"] = [new if _same(c, old) else c for c in current]
             table = {k: v for k, v in (self.cfg.get("level_category_settings") or {}).items() if not _same(k, old)}
             settings = category_settings(self.cfg, old)
@@ -236,8 +231,7 @@ class LevelCategoriesMixin(AppPart):
                 if not found:
                     current = categories_of(self.cfg)
                     if len(current) >= MAX_CATEGORIES:
-                        self._footer_message = f"That's the most categories there can be ({MAX_CATEGORIES})."
-                        return self.get_state()
+                        return self._refused(f"That's the most categories there can be ({MAX_CATEGORIES}).")
                     self.cfg["level_categories"] = [*current, name]
                     found = name
                     created = name
@@ -336,8 +330,7 @@ class LevelCategoriesMixin(AppPart):
                     except ValueError:
                         value = float("nan")
                     if not 0.0 <= value <= 100.0:   # also NaN
-                        self._footer_message = "That needs to be a number."
-                        return self.get_state()
+                        return self._refused("That needs to be a number.")
                     settings["mute_at_percent"] = round(value, 3)
             elif which == "apps":
                 if isinstance(apps, list):

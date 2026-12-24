@@ -32,7 +32,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 
 try:
@@ -101,6 +101,7 @@ def _form_post(url: str, fields: dict[str, str]) -> dict[str, Any]:
 class _Callback(BaseHTTPRequestHandler):
     result: dict[str, str] = {}
     state = ""
+    timeout = 20   # a spare connection the browser never uses (see auth._CallbackHandler)
 
     def do_GET(self) -> None:  # noqa: N802 (http.server API)
         query = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(self.path).query))
@@ -108,7 +109,6 @@ class _Callback(BaseHTTPRequestHandler):
             self.send_response(404)
             self.end_headers()
             return
-        type(self).result = query
         # Only what this page can tell: the code still has to be traded in. It said
         # "connected" before, even with the Sheets box unticked or a stale tab.
         if "code" not in query:
@@ -124,6 +124,7 @@ class _Callback(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
         self.wfile.write(f"<!doctype html><meta charset=utf-8><title>GD Quiet</title><body style='font-family:system-ui;background:#1a1b1e;color:#eceff4;padding:40px'>{body}".encode())
+        type(self).result = query
 
     def log_message(self, format: str, *args: Any) -> None:   # no request logging
         pass
@@ -137,7 +138,7 @@ def sign_in(open_browser: Callable[[str], Any], cancel: threading.Event) -> str:
     verifier, challenge = make_pkce_pair()
     state = secrets.token_urlsafe(16)
     handler = type("Callback", (_Callback,), {"result": {}, "state": state})
-    server = HTTPServer(("127.0.0.1", 0), handler)   # any free port: Google allows it for installed apps
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)   # any free port: Google allows it for installed apps
     server.timeout = 0.5
     redirect = f"http://127.0.0.1:{server.server_address[1]}"
     try:
@@ -422,6 +423,14 @@ def _fmt(n: float) -> int | float:
     return int(n) if float(n).is_integer() else round(float(n), 2)
 
 
+def _as_text(name: str) -> str:
+    """A level's name, as Google Sheets keeps it exactly. It reads what's written as if you typed
+    it: "007" became 7, "May 5" a date and "=1+1" a formula, so the level wasn't found at the next
+    sync and was added again. An apostrophe in front (not shown in the cell) says it's text."""
+    plain = re.match(r"[^\W\d_]", name) and not re.search(r"\d", name) and name.casefold() not in ("true", "false")
+    return name if plain else "'" + name
+
+
 def _norm(name: Any) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(name or "").casefold())
 
@@ -505,7 +514,7 @@ def plan_sync(header: list[Any], rows: list[list[Any]], levels: list[dict[str, A
             row = next_row
             next_row += 1
             index[_norm(name)] = row
-            put(row, "name", name)
+            put(row, "name", _as_text(name))
             if "best" in cols and opts.get("best", True) and best is not None:
                 put(row, "best", _fmt(best))
             if "startpos" in cols and opts.get("startpos", True):

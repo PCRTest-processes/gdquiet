@@ -22,7 +22,7 @@ function applyState(state) {
   const test = state.test || {};
   const obs = state.obs || {};
   const audioMode = cfg.audio_mode === "duck" ? "duck" : "mute";
-  const threshold = Math.round(Number(cfg.mute_at_percent ?? 50));
+  const threshold = shortPct(cfg.mute_at_percent ?? 50);
   const nApps = (cfg.selected_apps || []).length;
 
   // Sidebar
@@ -41,7 +41,7 @@ function applyState(state) {
   const ownLevel = state.level_label || {};
   $("watcher-thresh").textContent = ownLevel.own_pct_only && typeof ownLevel.level_pct !== "number"
     ? "No % for this level"
-    : `${audioMode === "duck" ? "Ducks at" : "Mutes past"} ${Math.round(ownLevel.own_pct_only ? ownLevel.level_pct : threshold)}%`;
+    : `${audioMode === "duck" ? "Ducks at" : "Mutes past"} ${shortPct(ownLevel.own_pct_only ? ownLevel.level_pct : threshold)}%`;
 
   renderOvLevel(state);
 
@@ -190,7 +190,7 @@ function applyState(state) {
   const lvl = state.level_label || {};
   const levelOnly = Boolean(lvl.own_pct_only);
   const levelName = levelOnly ? lvl.active_level || "" : "";
-  const levelPct = levelOnly && typeof lvl.level_pct === "number" ? Math.round(lvl.level_pct) : null;
+  const levelPct = levelOnly && typeof lvl.level_pct === "number" ? shortPct(lvl.level_pct) : null;
   const shownPct = levelOnly ? levelPct ?? threshold : threshold;
   $("ov-threshold-desc").textContent = !levelOnly
     ? audioMode === "duck"
@@ -218,10 +218,10 @@ function applyState(state) {
     $("ov-here-kbd").textContent = hhk && hhk.label ? hhk.label : "Not set";
   }
   $("ov-here-status").textContent = state.mute_here_hotkey_status || "Inactive";
-  $("ov-here-status").classList.toggle("ok", (state.mute_here_hotkey_status || "").toLowerCase().includes("active"));
+  $("ov-here-status").classList.toggle("ok", /\bactive\b/i.test(state.mute_here_hotkey_status || ""));
   const hkStatusEl = $("ov-hk-status");
   hkStatusEl.textContent = state.watch_hotkey_status || "Inactive";
-  hkStatusEl.classList.toggle("ok", (state.watch_hotkey_status || "").toLowerCase().includes("active"));
+  hkStatusEl.classList.toggle("ok", /\bactive\b/i.test(state.watch_hotkey_status || ""));
 
   $("ov-setup-apps").textContent = `${nApps} selected`;
   const dhk = cfg.deafen_hotkey;

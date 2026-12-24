@@ -478,8 +478,14 @@ async function mixerLoop() {
 let stageSig = "";
 let stageSaveTimer = null;
 
-function stageThreshold() {
-  return Number((latestState && latestState.cfg && latestState.cfg.mute_at_percent) ?? 50);
+function stageThreshold() {   // where the picture shows muting: your mute %, or the highest level's own
+  const c = (latestState && latestState.cfg) || {};
+  return c.level_label_enabled && !c.level_overall_mute ? stageLimit() : Number(c.mute_at_percent ?? 50);
+}
+
+function stageLimit() {   // the highest mute % in use (a level's own can be past yours)
+  const m = (latestState && latestState.mixer) || {};
+  return Number(m.stage_limit ?? (latestState && latestState.cfg && latestState.cfg.mute_at_percent) ?? 50);
 }
 
 function stageRead() {
@@ -522,25 +528,26 @@ function stageTrack(stages, threshold) {
 function renderStages(state, force) {
   const stages = ((state.mixer && state.mixer.stages) || []).map((st) => ({ at: Number(st.at), volume: Number(st.volume) }));
   const threshold = stageThreshold();
+  const limit = stageLimit();
   const box = $("stage-rows");
   const editing = box.contains(document.activeElement);
   const shown = editing ? stageRead() : stages;
   $("stage-track").innerHTML = stageTrack(shown, threshold);
   $("stage-add-btn").disabled = stages.length >= 4;
   $("stage-empty").hidden = stages.length > 0;
-  const sig = JSON.stringify([stages, threshold]);
+  const sig = JSON.stringify([stages, threshold, limit]);
   if (!force && (editing || sig === stageSig)) return;
   stageSig = sig;
   box.innerHTML = stages
     .map((st, i) => {
-      const late = st.at >= threshold;
+      const late = st.at >= limit;
       return `<div class="stage-row${late ? " late" : ""}">
           <span class="n">${i + 1}</span>
           <span>At</span>
           <span class="val"><input class="inp" data-stage-at value="${st.at}" inputmode="decimal" aria-label="Step ${i + 1} starts at" /><span class="unit">%</span></span>
           <span>turn apps down to</span>
           <span class="val"><input class="inp" data-stage-vol value="${st.volume}" inputmode="decimal" aria-label="Step ${i + 1} volume" /><span class="unit">%</span></span>
-          ${late ? `<span class="stage-warn">After your mute % (${threshold}%), so it won't be used</span>` : ""}
+          ${late ? `<span class="stage-warn">After your mute % (${limit}%), so it won't be used</span>` : ""}
           <button type="button" class="stage-del" data-stage-del="${i}">Remove</button>
         </div>`;
     })
@@ -576,7 +583,7 @@ function stageBind() {
   $("stage-add-btn").addEventListener("click", () => {
     const stages = ((latestState && latestState.mixer && latestState.mixer.stages) || []).map((st) => ({ ...st }));
     if (stages.length >= 4) return;
-    const threshold = stageThreshold();
+    const threshold = stageLimit();
     const last = stages.length ? stages[stages.length - 1] : null;
     const at = last ? Math.min(threshold - 1, Number(last.at) + 10) : Math.max(0, threshold - 20);
     const volume = last ? Math.max(0, Number(last.volume) - 20) : 60;

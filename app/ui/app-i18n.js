@@ -52,7 +52,9 @@ function i18nBuild(data) {
       const blank = (lit.match(/[A-Za-z]/g) || []).length < 3 ? "([-+]?[\\d.,:]+)" : "(.+?)";
       const src = parts.map((p, i) => (i % 2 ? blank : p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("");
       const order = parts.filter((p, i) => i % 2).map((p) => Number(p.slice(1, -1)));
-      pats.push({ re: new RegExp("^" + src + "$"), lit: lit.length, order, out: v, head: parts[0] });
+      // Which blanks aren't introduced by ":" or a quote (those take any text, like a reason).
+      const open = order.map((_n, i) => !/[:"“(]\s*$/.test(parts[i * 2]));
+      pats.push({ re: new RegExp("^" + src + "$"), lit: lit.length, order, open, out: v, head: parts[0] });
     } else if (/<\d+\/?>/.test(k)) {
       rich.set(k, v);
     } else {
@@ -76,10 +78,15 @@ function i18nLookup(english) {
     const m = p.re.exec(key);
     if (!m) continue;
     const vals = {};
+    let half = false;
     p.order.forEach((n, i) => {
       const v = m[i + 1];
       vals[n] = t.text.get(v) !== undefined ? t.text.get(v) : v;
+      if (vals[n] === v && p.open[i] && /[.:!?;]\s+\S+\s+\S/.test(v)) half = true;
     });
+    // A blank for a name or a number that swallowed the rest of a longer message
+    // ("Copied {0}" on "Copied 7: send it to your friends."): not this pattern.
+    if (half) continue;
     return p.out.replace(/\{(\d+)\}/g, (_x, n) => (vals[n] !== undefined ? vals[n] : ""));
   }
   return null;

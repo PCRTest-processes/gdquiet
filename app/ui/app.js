@@ -14,6 +14,11 @@ let activeSlider = null;
 
 const $ = (id) => document.getElementById(id);
 
+// A % as it's saved, without needless digits: 62.5, 63, 33.333.
+function shortPct(value) {
+  return Number(Number(value).toFixed(3));
+}
+
 function setSliderFill(el, value) {
   if (!el || activeSlider === el) return;
   const pct = Math.max(0, Math.min(100, Number(value) || 0));
@@ -74,7 +79,9 @@ async function prefsLoad() {
 
 let savedHideTimer = null;
 
+let mutateRefused = false;   // the change just sent wasn't taken (the bar at the bottom says why)
 function flashSaved() {
+  if (mutateRefused) return;
   document.querySelectorAll(".saved").forEach((el) => el.classList.add("show"));
   clearTimeout(savedHideTimer);
   savedHideTimer = setTimeout(() => {
@@ -154,9 +161,15 @@ async function mutate(fn) {
   if (!api()) return null;
   mutationEpoch += 1;
   const myEpoch = mutationEpoch;
+  const refusals = (latestState && latestState.refusals) || 0;
+  mutateRefused = false;
   activeMutations += 1;
   try {
     const st = await fn(api());
+    if (st && st.refusals > refusals) {
+      mutateRefused = true;
+      setTimeout(() => { mutateRefused = false; }, 0);   // (only for what comes right after this)
+    }
     if (st && myEpoch === mutationEpoch) {
       applyState(st);
     }
@@ -206,4 +219,29 @@ function tileMeta(procName, displayName, iconDataUrl) {
   }
   const letter = escapeHtml((displayName || procName || "?").charAt(0).toUpperCase());
   return { cls: "", svg: `<span>${letter}</span>` };
+}
+
+// Every on/off switch says whether it's on to a screen reader, not only by its color: kept
+// here for all of them (add-ons' too), whichever script turns one on or draws it.
+function switchSays(el) {
+  const on = String(el.classList.contains("on"));
+  if (el.getAttribute("role") !== "switch") el.setAttribute("role", "switch");
+  if (el.getAttribute("aria-checked") !== on) el.setAttribute("aria-checked", on);
+}
+
+function switchesWatch() {
+  document.querySelectorAll("button.toggle").forEach(switchSays);
+  new MutationObserver((changes) => {
+    for (const c of changes) {
+      if (c.type === "attributes") {
+        if (c.target.matches("button.toggle")) switchSays(c.target);
+        continue;
+      }
+      c.addedNodes.forEach((n) => {
+        if (n.nodeType !== 1) return;
+        if (n.matches("button.toggle")) switchSays(n);
+        n.querySelectorAll("button.toggle").forEach(switchSays);
+      });
+    }
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
 }

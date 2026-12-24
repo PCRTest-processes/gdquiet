@@ -199,6 +199,8 @@ class CommunityMixin(AppPart):
     def _apply_leaderboard_setting(self, on: bool) -> None:
         """Show me on the leaderboard: kept with the Discord account, where the bot reads it.
         Signed out (or offline), it's brought in line later (_sync_leaderboard)."""
+        # Changed here by you: the account follows it, even if that has to wait (_sync_leaderboard).
+        self._set_cfg_quietly("leaderboard_to_save", True)
         if not self.auth.user_id():
             if on:
                 self._footer_message = "Sign in with Discord (Settings) to show up on the leaderboard."
@@ -208,17 +210,31 @@ class CommunityMixin(AppPart):
     _leaderboard_failed_at = float("-inf")   # (never: see _community_last)
 
     def _sync_leaderboard(self, tell: bool = False) -> None:
-        """The account says what the setting says (after signing in, switching accounts, or a
-        save that failed): asked each minute by the community loop, cheap when they match."""
+        """The account and this PC's setting say the same: asked each minute by the community
+        loop, cheap when they match. The switch changed on this PC goes to the account (also after
+        signing in, or a save that failed). Otherwise the account's own answer counts: a second PC,
+        where the switch was never touched, took you off the leaderboard when you signed in."""
         if not self.auth.user_id() or not online_api.allowed():
             return
         with self.cfg_lock:
             want = bool(self.cfg.get("leaderboard_public", False))
-        if bool(self.auth.account_data("gdquiet_leaderboard")) == want:
+            changed_here = bool(self.cfg.get("leaderboard_to_save", False))
+        saved = self.auth.account_data("gdquiet_leaderboard")
+        if bool(saved) == want:
+            if changed_here:
+                self._set_cfg_quietly("leaderboard_to_save", False)
+            return
+        if saved is not None and not changed_here and not tell:
+            self._set_cfg_quietly("leaderboard_public", bool(saved))
+            log().info("Leaderboard: %s, as the account has it", "shown" if saved else "hidden")
             return
         if not tell and time.monotonic() - self._leaderboard_failed_at < 600:
             return   # (failed a moment ago: not every minute)
         if self.auth.save_account_data("gdquiet_leaderboard", want):
+            with self.cfg_lock:
+                same = bool(self.cfg.get("leaderboard_public", False)) == want
+            if same:   # (not switched again meanwhile)
+                self._set_cfg_quietly("leaderboard_to_save", False)
             log().info("Leaderboard: %s", "shown" if want else "hidden")
         else:
             self._leaderboard_failed_at = time.monotonic()

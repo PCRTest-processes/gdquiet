@@ -214,7 +214,7 @@ function adRowHtml(a) {
               : ""}
             <span class="app-exe" data-no-i18n>${escapeHtml(ver ? `v${ver}` : "")}</span>
           </div>
-          <div class="app-win ad-desc">${escapeHtml(bits.join(" · "))}</div>
+          <div class="app-win ad-desc">${bits.map((b) => `<span>${escapeHtml(b)}</span>`).join(" · ")}</div>
         </div>
       </div>
       <div><span class="pill ${cls}"><span class="dot"></span>${txt}</span></div>
@@ -233,7 +233,6 @@ function adRender(d) {
   addonText("ad-busy", d.busy || d.message || "");
   $("ad-restart").hidden = !d.restart;
   $("ad-beta-toggle").classList.toggle("on", Boolean(d.beta_on));
-  $("ad-beta-toggle").setAttribute("aria-pressed", String(Boolean(d.beta_on)));
   addonText("ad-beta-desc", d.beta_on
     ? "On: add-ons still being tried show in the list, marked Beta. They may have bugs or stop working."
     : `Add-ons still being tried. They may have bugs or stop working, and they're marked Beta.${d.beta_hidden ? ` (${d.beta_hidden} hidden)` : ""}`);
@@ -433,6 +432,13 @@ function adSteps(a, who) {
   return box;
 }
 
+// "Version 1.0.2 · 12 KB", each part an element of its own (translated one by one).
+function adParts(parts) {
+  const line = adEl("span", "sub-desc");
+  parts.filter(Boolean).forEach((p, i) => { if (i) line.append(" · "); line.append(adEl("span", "", p)); });
+  return line;
+}
+
 function adInfo(id, mode, refresh) {
   const a = (adData && adData.addons || []).find((x) => x.id === id);
   if (!a) { adInfoClose(); return; }
@@ -445,7 +451,7 @@ function adInfo(id, mode, refresh) {
   const parts = [];
   const section = (title, ...kids) => { const s = adEl("div", "ad-info-sec"); s.append(adEl("b", "ad-info-k", title), ...kids); return s; };
   const ver = a.installed ? `Version ${a.installed} on this PC` + (a.latest && a.latest !== a.installed ? `, ${a.latest} out` : "") : a.latest ? `Version ${a.latest}` : "";
-  const about = section("About", adEl("p", "", a.description || ""), adEl("span", "sub-desc", [ver, a.size ? adSize(a.size) : ""].filter(Boolean).join(" · ")));
+  const about = section("About", adEl("p", "", a.description || ""), adParts([ver, a.size ? adSize(a.size) : ""]));
   const needs = adEl("ul", "ad-info-list");
   needs.replaceChildren(...(a.requires && a.requires.length ? a.requires : ["Nothing extra"]).map((r) => adEl("li", "", r)));
   const needsSec = section("It needs", needs);
@@ -456,7 +462,18 @@ function adInfo(id, mode, refresh) {
   const stepsSec = a.beta ? section("How far it is", adSteps(a, { owner: adData.owner, staff: adData.staff, beta_tester: adData.beta_tester })) : null;
   if (mode === "steps") parts.push(stepsSec, betaSec, about, needsSec, notesSec);
   else parts.push(about, betaSec, needsSec, stepsSec, notesSec);
+  // Drawn again every few seconds: a note being typed stays, with the cursor where it was.
+  const typed = refresh ? body.querySelector("[data-ad-test-note]") : null;
+  const note = typed ? { text: typed.value, focus: document.activeElement === typed, from: typed.selectionStart, to: typed.selectionEnd } : null;
   body.replaceChildren(...parts.filter(Boolean));
+  const field = note ? body.querySelector("[data-ad-test-note]") : null;
+  if (field) {
+    field.value = note.text;
+    if (note.focus) {
+      field.focus({ preventScroll: true });
+      try { field.setSelectionRange(note.from, note.to); } catch (_) {}
+    }
+  }
   if (a.reason) body.prepend(adEl("p", "ad-info-warn", `Not in use: ${a.reason}`));
   const act = a.status === "available" ? "Install" : a.status === "update" ? "Update" : a.status === "removing" ? "Keep it" : "Remove";
   addonText("ad-info-act", act);

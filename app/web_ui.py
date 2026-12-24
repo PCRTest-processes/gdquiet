@@ -1048,6 +1048,7 @@ class GDQuietWebApp(
             "updating": self._updating,
             "checking_updates": self._checking_updates,
             "footer_message": self._footer_message,
+            "refusals": self._refusals,
             "recording_test": self._recording_test,
             "recording": self._recording_state(),
             "mixer": self._mixer_state(cfg_copy),
@@ -1083,7 +1084,16 @@ class GDQuietWebApp(
 
     # Messages for a value that couldn't be used. Each input handler clears the last
     # one first: it stayed on screen after a correct value, as if that was refused.
-    INPUT_ERRORS = ("That needs to be a number.", "Unmute at needs to be above the mute %")
+    INPUT_ERRORS = ("That needs to be a number.", "Unmute at needs to be above the mute %",
+                    "Unmute again at only works above", "Muting at 100% does nothing while")
+
+    _refusals = 0
+
+    def _refused(self, message: str) -> dict[str, Any]:
+        """Nothing was changed, and why. The page reads the count, so it doesn't say "Saved"."""
+        self._footer_message = message
+        self._refusals += 1
+        return self.get_state()
 
     def _clear_input_error(self) -> None:
         if self._footer_message.startswith(self.INPUT_ERRORS):
@@ -1127,15 +1137,13 @@ class GDQuietWebApp(
         self._clear_input_error()
         clamped = _finite_pct(pct)
         if clamped is None:
-            self._footer_message = "That needs to be a number."
-            return self.get_state()
+            return self._refused("That needs to be a number.")
         with self.cfg_lock:
             if self._own_level_pct_only():
                 # Each level has its own %: this is the % of the level being played.
                 problem = self._set_active_level_pct(clamped)
                 if problem:
-                    self._footer_message = problem
-                    return self.get_state()
+                    return self._refused(problem)
             else:
                 self.cfg["mute_at_percent"] = clamped
                 self._sync_active_level_threshold(clamped)
@@ -1155,7 +1163,7 @@ class GDQuietWebApp(
                        "level_category_settings", "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc",
                        "discord_deafen_mode", "startpos_done", "page_prefs",
                        "setup_profiles", "setup_profile_active", "custom_sounds", "remote_token",
-                       "beta_updates", "addons_wanted", "addons_moved", "addons_beta")
+                       "beta_updates", "addons_wanted", "addons_moved", "addons_beta", "leaderboard_to_save")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
         self._clear_input_error()
@@ -1181,11 +1189,9 @@ class GDQuietWebApp(
             try:
                 parsed = float(value)
             except (TypeError, ValueError):
-                self._footer_message = "That needs to be a number."
-                return self.get_state()
+                return self._refused("That needs to be a number.")
             if parsed != parsed or parsed in (float("inf"), float("-inf")):
-                self._footer_message = "That needs to be a number."
-                return self.get_state()
+                return self._refused("That needs to be a number.")
         if key == "memory_gd_version" and value not in GD_VERSIONS:
             return self.get_state()
         if key == "language" and value not in UI_LANGUAGES:
@@ -1242,8 +1248,7 @@ class GDQuietWebApp(
             with self.cfg_lock:
                 accepted = bool(self.cfg.get("memory_reading_accepted", False))
             if not accepted:
-                self._footer_message = "Read the warning on the Game memory page and accept it first."
-                return self.get_state()
+                return self._refused("Read the warning on the Game memory page and accept it first.")
         if key in _NUMERIC_BOUNDS:
             min_v, max_v, is_int = _NUMERIC_BOUNDS[key]
             parsed = float(value)

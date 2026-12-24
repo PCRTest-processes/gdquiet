@@ -50,14 +50,12 @@ class SoundsMixin(AppPart):
     def _set_custom_sound(self, kind: str, src: Path) -> dict[str, Any]:
         problem = wav_problem(src)
         if problem:
-            self._footer_message = problem
-            return self.get_state()
+            return self._refused(problem)
         try:
             sound_dir().mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, sound_dir() / f"{kind}.wav")
         except OSError as exc:
-            self._footer_message = f"Couldn't keep that sound: {exc.strerror or exc}"
-            return self.get_state()
+            return self._refused(f"Couldn't keep that sound: {exc.strerror or exc}")
         with self.cfg_lock:
             names = dict(self.cfg.get("custom_sounds") or {})
             names[kind] = src.name[:80]

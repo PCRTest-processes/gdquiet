@@ -188,6 +188,7 @@ function bindEvents() {
     const pct = $("lvl-add-threshold").value.trim();
     const levelId = $("lvl-add-id").value.trim();
     await mutate((a) => a.add_level(name, pct === "" ? null : pct, levelId === "" ? null : levelId));
+    if (mutateRefused) return;   // (what you typed stays, to correct it)
     $("lvl-add-name").value = "";
     $("lvl-add-id").value = "";
     $("lvl-add-threshold").value = "";

@@ -2,6 +2,8 @@
 
 // The last language used, right away (before the app answers).
 i18nStart();
+// (And every switch says to a screen reader whether it's on.)
+switchesWatch();
 
 window.addEventListener("pywebviewready", async () => {
   // Folded and hidden categories and the rest, as you left them (before anything is drawn).

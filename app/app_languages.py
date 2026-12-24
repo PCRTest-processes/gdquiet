@@ -59,6 +59,11 @@ class LanguagesMixin(AppPart):
         finally:
             with self._lang_lock:
                 self._lang_busy = ""
+            # Another language was picked while this one downloaded: that one now.
+            with self.cfg_lock:
+                now = str(self.cfg.get("language") or "")
+            if now != code:
+                self._want_language(now, force=True)
 
     def _language_state(self, cfg: dict[str, Any]) -> dict[str, Any]:
         """For Settings > Language: the languages there are, and how the one picked is doing."""

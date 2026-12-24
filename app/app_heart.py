@@ -422,6 +422,8 @@ class HeartMixin(AppPart):
                 self._set_secret("heart_online_key_enc", "")
                 self._save_cfg()
                 self._footer_message = "This PC can't update that online copy. Click Save online again to make a new one."
+            elif exc.code == 429:
+                self._footer_message = "Saved online too many times in a short while. Wait a minute, then try again."
             else:
                 self._footer_message = f"Couldn't save online (error {exc.code})."
             return self.get_heart()
