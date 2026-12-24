@@ -176,7 +176,34 @@ class ConsoleTests(unittest.TestCase):
     def test_only_for_the_developer(self) -> None:
         self.assertFalse(self.run_cmd("help")["ok"])
         self.sign_in("someoneelse")
-        self.assertIn("only for", self.run_cmd("version")["out"])
+        self.assertIn("Developer role", self.run_cmd("version")["out"])
+
+    def test_the_developer_role_too_but_full_access_only_with_the_key(self) -> None:
+        self.sign_in("someoneelse")
+        with patch.object(self.app, "_discord_status", return_value={"member": True, "developer": True, "staff": True, "perks": ["history"]}):
+            self.assertTrue(self.run_cmd("version")["ok"])
+            self.assertIn("admin key file", self.run_cmd("py 1 + 1")["out"], "py stays on the developer's own PC")
+            staff = self.run_cmd("staff")["out"]
+            self.assertIn('"developer": true', staff)
+            perks = self.run_cmd("perks")["out"]
+            self.assertIn("✓ history", perks)
+            self.assertIn("  accent", perks, "not had: no tick")
+
+    def test_the_staff_tab_commands(self) -> None:
+        self.sign_in("couskody")
+        with self.app.cfg_lock:
+            self.app.cfg["deck_token"] = "secret-token"
+        found = self.run_cmd("find deck")["out"]
+        self.assertIn('"deck_token": "(hidden)"', found)
+        self.assertNotIn("secret-token", found)
+        self.assertIn("No settings", self.run_cmd("find zzzznothing")["out"])
+        self.assertIn("Type what to look for", self.run_cmd("find")["out"])
+        self.assertIn(self.run_cmd("notifications")["out"][:2], ('No', '[\n'))
+        with patch("online_api.get_json", return_value={"ok": True, "latest": "v8.6.3"}):
+            self.assertIn('"latest": "v8.6.3"', self.run_cmd("server")["out"])
+            self.assertIn("3 answers", self.run_cmd("ping 3")["out"])
+        for name in ("staff", "perks", "server", "ping", "challenge", "history", "find", "notifications"):
+            self.assertIn(name, self.run_cmd("help")["out"])
 
     def test_commands(self) -> None:
         self.sign_in("couskody")

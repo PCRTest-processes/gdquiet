@@ -18,10 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.6.3"
+APP_VERSION = "8.6.4"
 PATCH_NOTES = """
-- More DMs from the GD Quiet bot, even with GD Quiet closed (each off until you turn it on in Settings > Discord & levels): answers to your questions, the weekly challenge's end with your place, new GD Quiet versions, and news
-- Booster perks (and for anyone given them): a history of your levels and settings to go back to (Settings > Backup), your own accent colour (Settings > Look), Glass, Neon and Minimal looks for the OBS overlay, your /profile card's colour, and bigger Friend races
+- Staff tab: the console has its own Console tab (for the Developer role), with quick buttons, Tab to finish a command, Copy output, and new commands: staff, perks, server, ping, challenge, history, find and notifications
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

@@ -181,12 +181,44 @@ async function ownConsoleRun() {
   }
 }
 
+// Tab: finishes a command's name (the names from help, asked once).
+let ownConsoleNames = null;
+async function ownConsoleComplete(input) {
+  if (ownConsoleNames === null && api() && api().owner_console) {
+    try {
+      const res = await api().owner_console("help");
+      ownConsoleNames = String(res.out || "").split("\n").map((l) => l.trim().split(/\s+/)[0]).filter(Boolean);
+    } catch (_) { ownConsoleNames = []; }
+  }
+  const typed = input.value.trim().toLowerCase();
+  if (!typed || typed.includes(" ")) return;
+  const hits = (ownConsoleNames || []).filter((n) => n.startsWith(typed));
+  if (hits.length === 1) input.value = hits[0] + " ";
+  else if (hits.length > 1) ownConsoleAdd(hits.join("  "), "hint");
+}
+
 function ownConsoleBind() {
   const input = $("own-console-in");
   $("own-console-run").addEventListener("click", ownConsoleRun);
+  $("own-console-clear").addEventListener("click", () => { $("own-console-out").textContent = ""; input.focus(); });
+  $("own-console-copy").addEventListener("click", async () => {
+    const btn = $("own-console-copy");
+    const ok = await copyText($("own-console-out").innerText || "");
+    btn.textContent = ok ? "Copied" : "Couldn't copy";
+    setTimeout(() => { btn.textContent = "Copy output"; }, 1500);
+  });
+  $("con-quick").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-con]");
+    if (!b) return;
+    input.value = b.dataset.con;
+    ownConsoleRun();
+  });
   input.addEventListener("input", () => { input.rows = Math.min(8, input.value.split("\n").length); });
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Tab" && !e.shiftKey) {
+      e.preventDefault();
+      ownConsoleComplete(input);
+    } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       ownConsoleRun();
     } else if (e.key === "l" && e.ctrlKey) {

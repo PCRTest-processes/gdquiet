@@ -14,8 +14,9 @@ function renderStaff(state) {
   $("nav-staffapps").hidden = !s.staff;
   $("nav-stafftests").hidden = !s.staff;
   $("nav-staffstatus").hidden = !s.status;
+  $("nav-staffconsole").hidden = !s.developer;
   const page = navCurrent();
-  if ((!any && page.startsWith("staff")) || (!s.status && page === "staffstatus")) showPage("overview");
+  if ((!any && page.startsWith("staff")) || (!s.status && page === "staffstatus") || (!s.developer && page === "staffconsole")) showPage("overview");
   if (!any) return;
   const role = s.owner ? "Creator" : { developer: "Developer", staff: "Staff" }[state.discord_rank] || (s.developer ? "Developer" : "Staff");
   if ($("staff-role").textContent !== role) $("staff-role").textContent = role;
@@ -24,6 +25,7 @@ function renderStaff(state) {
   $("staff-li-dev").hidden = !s.developer;
   $("staff-li-owner").hidden = !s.owner;
   $("staff-li-status").hidden = !s.status;
+  $("staff-li-console").hidden = !s.developer;
 }
 
 function sbWhen(at) {

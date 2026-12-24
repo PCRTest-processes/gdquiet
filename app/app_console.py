@@ -1,7 +1,7 @@
-"""Settings > Creator tools > Console: commands for GD Quiet's developer, to look inside the
-running app and debug it.
+"""Staff > Console: commands to look inside the running app and debug it.
 
-Only for the developer's Discord account (Creator tools' own check, app_owner._is_owner).
+For the Developer role in the GD Quiet Discord and the developer's own account (the Staff tab's
+check, app_staff._staff_access "developer"); everything it shows is this PC's own GD Quiet.
 `py` (full access: Python run inside GD Quiet, with the app in reach) also needs the
 helper's admin key file on this PC (%USERPROFILE%\\.gdquiet-admin-key), so it only ever
 works on the developer's own PC, whatever account is signed in elsewhere. Settings that
@@ -80,6 +80,14 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "api": ("api <method> [json args]", "full access: call any of the page's methods, like the page does (needs the admin key file)"),
     "reload": ("reload", "reload GD Quiet's page (the app keeps running)"),
     "restart": ("restart", "close and open GD Quiet again (through the launcher; needs the admin key file)"),
+    "staff": ("staff", "you in the GD Quiet Discord: roles, Staff tab parts, booster, perks"),
+    "perks": ("perks", "the supporter perks, and which you have"),
+    "server": ("server", "GD Quiet's online helper: is it up, how fast, the newest version it knows"),
+    "ping": ("ping [times]", "how long GD Quiet's helper takes to answer (5 tries)"),
+    "challenge": ("challenge", "the weekly challenge as GD Quiet sees it, and your numbers on it"),
+    "history": ("history", "the levels and settings history snapshots: what was sent, what's kept"),
+    "find": ("find <text>", "settings whose name or value has that text (secrets hidden)"),
+    "notifications": ("notifications [count]", "the latest notifications, shown or held back, and why"),
     "clear": ("clear", "empty this console (Ctrl+L)"),
 }
 # Commands that can run anything: only on the developer's own PC (the admin key file).
@@ -97,8 +105,8 @@ class ConsoleMixin(AppPart):
 
     def owner_console(self, line: Any) -> dict[str, Any]:
         """One console command: {"ok", "out"} (the page shows "out")."""
-        if not self._is_owner():
-            return {"ok": False, "out": "The console is only for GD Quiet's developer (signed in with that Discord account)."}
+        if not self._staff_access()["developer"]:
+            return {"ok": False, "out": "The console is for the Developer role in the GD Quiet Discord."}
         text = str(line or "").strip()
         if not text:
             return {"ok": True, "out": ""}
@@ -187,14 +195,68 @@ class ConsoleMixin(AppPart):
             if name == "unmute":
                 self.force_restore_all()
                 return "Unmuted everything."
-            self._apply_mute_state(True, force_reapply=True, why="The console (Creator tools)")
+            self._apply_mute_state(True, force_reapply=True, why="The console (Staff)")
             return "Muted (until the next reading decides otherwise)."
         if name == "py":
             return self._console_py(rest)
         more = self._console_more(name, rest)
+        if more is None:
+            more = self._console_staff(name, rest)
         if more is not None:
             return more
         return f"Unknown command: {name}. Type help for the list."
+
+    def _console_staff(self, name: str, rest: str) -> str | None:
+        """The Staff tab's own commands: the GD Quiet Discord, perks, the online helper."""
+        if name == "staff":
+            status = self._discord_status()
+            return _json({"signed_in": bool(self.auth.user_id()), "in_the_server": status.get("member"),
+                          "roles": status.get("roles") or [], "staff_tab": self._staff_access(),
+                          "booster": bool(status.get("booster")), "gifted": bool(status.get("gifted")),
+                          "admin": bool(status.get("admin")), "perks": status.get("perks") or []})
+        if name == "perks":
+            have = set(self._discord_status().get("perks") or [])
+            what = {"online_saves": "Save backup's online copies (10, within 150 MB)", "history": "levels and settings history (Settings > Backup)",
+                    "accent": "your own accent colour (Settings > Look)", "overlay_styles": "the OBS overlay's Glass, Neon and Minimal looks",
+                    "profile_color": "the /profile card's colour", "big_races": "Friend races of 20, and 10 at once"}
+            return "\n".join(f"{'✓' if k in have else ' '} {k.ljust(15)} {v}" for k, v in what.items())
+        if name in ("server", "ping"):
+            import online_api
+
+            times = []
+            tries = 1 if name == "server" else max(1, min(20, int(rest) if rest.isdigit() else 5))
+            health: dict[str, Any] = {}
+            for _ in range(tries):
+                started = time.perf_counter()
+                try:
+                    health = online_api.get_json(f"{online_api.API_BASE}/health", f"GDQuiet/{APP_VERSION}") or {}
+                except Exception as exc:
+                    return f"GD Quiet's helper didn't answer: {exc}"
+                times.append((time.perf_counter() - started) * 1000)
+            if name == "ping":
+                return f"{len(times)} answers: fastest {min(times):.0f} ms, slowest {max(times):.0f} ms, average {sum(times) / len(times):.0f} ms"
+            return _json({"answered_in_ms": round(times[0]), "online_helper_on": online_api.allowed(), **health})
+        if name == "challenge":
+            return _json({"challenge": self._challenge, "shown": self._challenge_state()})
+        if name == "history":
+            with self.cfg_lock:
+                sent = dict(self.cfg.get("history_sent") or {})
+            return _json({"perk": self._history_on(), "sent": sent, "kept": self.history_list()})
+        if name == "find":
+            text = rest.lower()
+            if not text:
+                return "Type what to look for, like: find obs"
+            from app_dev import dev_settings_text
+
+            with self.cfg_lock:
+                shown = json.loads(dev_settings_text(dict(self.cfg)))
+            hits = {k: v for k, v in shown.items() if text in k.lower() or text in json.dumps(v, default=str).lower()}
+            return _json(hits) if hits else f"No settings with {rest!r} in them."
+        if name == "notifications":
+            count = max(1, min(50, int(rest) if rest.isdigit() else 10))
+            rows = (self.get_notifications().get("rows") or [])[:count]
+            return _json(rows) if rows else "No notifications yet."
+        return None
 
     @staticmethod
     def _console_full_access() -> bool:

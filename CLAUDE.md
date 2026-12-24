@@ -200,8 +200,10 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   sees the Status page (the status page's incidents and flags: the `/v1/admin/instatus*` and
   `/v1/admin/status` endpoints take that sign-in, never a role's name, which anyone who manages roles
   could make); the creator's account sees Creator tools as well. A higher role shows the lower ones'
-  parts. Right-click Inspect is read at start, so it's kept for the account the Developer role was last
-  seen on (`dev_role_for`). `/challenge queue` lines up the next challenges (table `challenge_queue`):
+  parts. The Developer role (and the creator's account) also sees Staff > Console (`app/app_console.py`:
+  commands to look inside the running app, with quick buttons; `py`, `js`, `api` and `restart` still
+  need the admin key file, so they only work on the developer's own PC). Right-click Inspect is read
+  at start, so it's kept for the account the Developer role was last seen on (`dev_role_for`). `/challenge queue` lines up the next challenges (table `challenge_queue`):
   one starts by itself when the running one ends, by a guarded insert so it's only ever one.
 - Supporters: boosting the GD Quiet Discord (Discord's `premium_since`), a "Supporter" role, or the
   Developer role gives the perks in `cloudflare/src/staff.js` (`PERKS`, in `/v1/staff/me`). A perk only

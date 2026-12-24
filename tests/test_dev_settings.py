@@ -212,13 +212,13 @@ class StaffPageTests(unittest.TestCase):
 
     def test_the_staff_tab_holds_bugs_developer_and_creator_tools(self) -> None:
         nav = self.html[self.html.index("<nav>"):self.html.index("</nav>")]
-        for page in ("staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "owner"):
+        for page in ("staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "staffconsole", "owner"):
             self.assertRegex(nav, rf'<button[^>]*data-page="{page}"[^>]*data-parent="staff"[^>]*\bhidden\b')
         self.assertRegex(nav, r'<button[^>]*data-page="staff"[^>]*\bhidden\b')
         for view in ("view-staff", "view-staffbugs", "view-staffapps", "view-stafftests", "view-staffstatus", "view-dev", "view-owner"):
             self.assertIn(f'id="{view}"', self.html)
         nav_js = (UI / "app-nav.js").read_text(encoding="utf-8")
-        self.assertIn('staff: ["staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "owner"]', nav_js)
+        self.assertIn('staff: ["staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "staffconsole", "owner"]', nav_js)
         self.assertIn('settings: ["recording", "backup", "report"]', nav_js)
 
     def test_no_right_click_switch_any_more(self) -> None:
