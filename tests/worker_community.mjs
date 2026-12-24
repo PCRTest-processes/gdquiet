@@ -179,4 +179,23 @@ it = await cmd("leaderboard", ID.member);
 assert.equal(it.data.embeds[0].description, `**1.** <@${ID.member}> · 2 demons · 3 levels beaten`);
 assert.deepEqual(it.data.allowed_mentions, { parse: [] });
 
+// ---- a level's name is only text, and a new version of an add-on is tested again
+calls.length = 0;
+await post("/v1/share/completion", "tok-member", { level: "[free skins](https://evil.example)", difficulty: "easy" });
+const posted = calls.find((c) => c.path === "/channels/700003/messages").body.embeds[0].description;
+assert.ok(!/\[free skins\]\(/.test(posted) && !posted.includes("https://evil"), posted);
+assert.ok(posted.includes("free skins"));
+
+const lightsFor = async (tok) => (await (await worker.fetch(new Request("https://x/v1/addons/confidence", tok ? { headers: { Authorization: `Bearer ${tok}` } } : {}), env, ctx)).json()).tests.lights;
+await post("/v1/addons/test", "tok-tester", { addon: "lights", version: "1.0.2", works: true });
+const release = (tag) => ({ tag_name: tag, name: tag, prerelease: true, draft: false, published_at: "2026-12-24T00:00:00Z", body: "", assets: [] });
+sqlite.prepare("INSERT OR REPLACE INTO release_cache (id, at, pushed, body) VALUES (1, ?, 1, ?)").run(Math.floor(Date.now() / 1000), JSON.stringify([release("v1.0.2-lights")]));
+assert.equal((await lightsFor("tok-tester")).works, 1);
+assert.equal((await lightsFor("tok-tester")).votes[0].works, true);
+sqlite.prepare("UPDATE release_cache SET body = ?").run(JSON.stringify([release("v1.0.3-lights"), release("v1.0.2-lights")]));
+let t2 = await lightsFor("tok-tester");
+assert.deepEqual([t2.works, t2.broken, t2.votes], [0, 0, []], "votes for the old version don't count for the new one");
+r = await (await post("/v1/addons/test", "tok-tester", { addon: "lights", version: "1.0.3", works: true })).json();
+assert.equal(r.tests.lights.works, 1);
+
 console.log("ok");

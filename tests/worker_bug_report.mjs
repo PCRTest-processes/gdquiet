@@ -200,4 +200,11 @@ const statuses = [];
 for (let i = 0; i < 6; i++) statuses.push((await call(req("POST", "/v1/bug", { body: { summary: `bug ${i}` }, ip: "8.8.8.8" }))).status);
 assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429]);
 
+// Automatic crash reports have a limit of their own: they don't use up the one for reports players write.
+const crashes = [];
+for (let i = 0; i < 6; i++) crashes.push((await call(req("POST", "/v1/report", { body: { kind: "crash", app_version: "8.5.8", report: `Traceback ${i}` }, ip: "9.9.9.9" }))).status);
+assert.deepEqual(crashes, [200, 200, 200, 200, 200, 429]);
+assert.equal((await call(req("POST", "/v1/bug", { body: { summary: "after five crashes" }, ip: "9.9.9.9" }))).status, 200);
+assert.equal((await call(req("POST", "/v1/report", { body: { kind: "lag", app_version: "8.5.8", report: "slow" }, ip: "9.9.9.9" }))).status, 200);
+
 console.log("ok");

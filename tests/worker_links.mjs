@@ -48,4 +48,10 @@ assert.deepEqual(await links({ DB, OLD_DOWNLOAD_PREFIX: OLD }, "&links=2"),
 // Without the secret (or a bad one): links as stored.
 assert.deepEqual(await links({ DB, OLD_DOWNLOAD_PREFIX: "https://evil.example/" }, ""),
   [`${NEW}v7.5.1/GDQuiet-App.zip`, `${OLD}v7.5.0/GDQuiet-App.zip`]);
+// A round of add-on releases after it: the app's newest versions are still in the list.
+const many = [...Array(40).keys()].map((i) => ({ ...release(`v1.0.${i % 10}-addon${i}`, NEW), prerelease: true, created_at: "2026-12-20T00:00:00Z" }));
+sqlite.prepare("UPDATE release_cache SET body = ?").run(JSON.stringify([...many, release("v7.5.1", NEW), release("v7.5.0", NEW)]));
+const got = await links({ DB }, "");
+assert.equal(got.length, 32);
+assert.deepEqual(got.slice(-2), [`${NEW}v7.5.1/GDQuiet-App.zip`, `${NEW}v7.5.0/GDQuiet-App.zip`]);
 console.log("ok");

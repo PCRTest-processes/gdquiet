@@ -39,7 +39,9 @@ const DIFF_RANK = ["unrated", "auto", "easy", "normal", "hard", "harder", "insan
 /** How many testers said each add-on works (and doesn't). */
 // How many Beta Testers said each add-on works on their PC. Who said it stays private: votes
 // only holds the viewer's own answer (their Discord id), or every answer with all (the admin key).
-export async function testCounts(env, viewer = "", all = false) {
+// versions: add-on -> its newest version. An answer about an older one doesn't count for it (nor
+// does the viewer's own: they're asked again). An add-on not in there: every answer counts.
+export async function testCounts(env, viewer = "", all = false, versions = {}) {
   let results = [];
   try {
     ({ results } = await env.DB.prepare("SELECT addon, tester, version, works FROM addon_tests").all());
@@ -51,13 +53,15 @@ export async function testCounts(env, viewer = "", all = false) {
   const tests = {};
   for (const r of results || []) {
     const t = tests[r.addon] || (tests[r.addon] = { works: 0, broken: 0, needed: TESTS_NEEDED, votes: [] });
-    if (r.works) t.works += 1; else t.broken += 1;
+    const old = Boolean(versions[r.addon]) && r.version !== versions[r.addon];
+    if (!old) { if (r.works) t.works += 1; else t.broken += 1; }
+    if (old && !all) continue;
     if (all || (viewer && r.tester === viewer)) t.votes.push({ tester: r.tester, works: Boolean(r.works), version: r.version });
   }
   return tests;
 }
 
-export async function addonTest(request, env, ctx) {
+export async function addonTest(request, env, ctx, versions = {}) {
   const user = await discordUser(env, bearer(request));
   if (!user) return out({ error: "not signed in" }, 401);
   const who = await staffStatus(env, user.discord_id);
@@ -94,7 +98,7 @@ export async function addonTest(request, env, ctx) {
       allowed_mentions: NO_PINGS,
     }).catch((err) => console.error("beta feedback post:", String(err && err.message || err))));
   }
-  return out({ ok: true, tests: await testCounts(env, user.discord_id) });
+  return out({ ok: true, tests: await testCounts(env, user.discord_id, false, versions) });
 }
 
 // ---------------------------------------------------------------- news
@@ -141,6 +145,10 @@ export function forgetNews() { newsCache = { at: 0, items: [] }; }
 
 export const SHARES_PER_DAY = 20;
 
+/** A player's own text (a level's name), as plain text in a Discord message: "[text](link)" or a
+ *  bare address in it is shown as typed, never as something to click. */
+export const plainInDiscord = (s) => String(s).replace(/([\\*_~`|<>[\]()#])/g, "\\$1").replace(/:\/\//g, ":\\/\\/");
+
 export async function shareCompletion(request, env) {
   const user = await discordUser(env, bearer(request));
   if (!user) return out({ error: "not signed in" }, 401);
@@ -163,7 +171,7 @@ export async function shareCompletion(request, env) {
   const stars = Math.max(0, Math.floor(Number(body.stars) || 0));
   await discord(env, "POST", `/channels/${env.COMPLETIONS_CHANNEL_ID}/messages`, {
     embeds: [{
-      description: `<@${user.discord_id}> beat **${level}**${diff ? ` (${diff})` : ""}${attempts ? ` after ${attempts.toLocaleString("en-US")} attempts` : ""}!`,
+      description: `<@${user.discord_id}> beat **${plainInDiscord(level)}**${diff ? ` (${diff})` : ""}${attempts ? ` after ${attempts.toLocaleString("en-US")} attempts` : ""}!`,
       color: String(body.difficulty || "").endsWith("_demon") ? 0xed4245 : 0x5bc0d8,
       fields: [
         ...(levelId ? [{ name: "Level ID", value: levelId, inline: true }] : []),

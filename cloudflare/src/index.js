@@ -106,7 +106,7 @@ async function route(request, env, ctx) {
   if (path === "/v1/admin/addons/confidence" && method === "POST") return setAddonConfidence(request, env);
   if (path === "/v1/addons/confidence/staff" && method === "POST") return staffConfidence(request, env, addonConfidence);
   if (path === "/v1/staff/me" && method === "GET") return staffMe(request, env);
-  if (path === "/v1/addons/test" && method === "POST") return addonTest(request, env, ctx);
+  if (path === "/v1/addons/test" && method === "POST") return addonTest(request, env, ctx, await addonVersions(env));
   if (path === "/v1/news" && method === "GET") return news(env);
   if (path === "/v1/share/completion" && method === "POST") return shareCompletion(request, env);
   c = path.match(/^\/v1\/races(?:\/(join|leave|sync))?$/);
@@ -182,6 +182,13 @@ async function fetchGithubReleases(env) {
   if (!data.some((r) => r && r.tag_name === "installer")) {
     try {
       const one = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/installer`, { headers });
+      if (one.ok) data.push(await one.json());
+    } catch (_) { /* the list without it */ }
+  }
+  // The same for GD Quiet itself, after 100 add-on releases (those are pre-releases: "latest" is the app).
+  if (!data.some((r) => r && !r.prerelease && VERSION_TAG.test(String(r.tag_name || "")))) {
+    try {
+      const one = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers });
       if (one.ok) data.push(await one.json());
     } catch (_) { /* the list without it */ }
   }
@@ -436,6 +443,9 @@ function linksFor(releases, env, newLinks) {
   }));
 }
 
+const APP_TAG = /^v\d+(\.\d+)*(-(beta|rc)[0-9A-Za-z.]*)?$/;   // (an add-on's is v1.0.0-lights)
+const APP_RELEASES_KEPT = 10;   // the app versions every release list has, however many add-ons came after
+
 async function releasesResponse(url, env, ctx, latestOnly) {
   const cache = caches.default;
   // The query matters (per_page, lite): keep it, in a fixed order, in the cache key.
@@ -452,7 +462,12 @@ async function releasesResponse(url, env, ctx, latestOnly) {
     body = latestStable(releases);
     if (!body) return json({ error: "no release" }, 404);
   } else {
-    body = releases.slice(0, perPage);   // GitHub's order: newest first
+    body = releases.slice(0, perPage);   // newest first
+    // Add-ons release into the same list: a round of them pushed every app version out of
+    // the newest 30, and GD Quiet (which looks for its update there) found none. The app's
+    // newest versions are always in it.
+    const apps = releases.filter((r) => APP_TAG.test(String(r.tag_name || ""))).slice(0, APP_RELEASES_KEPT);
+    body = body.concat(apps.filter((r) => !body.includes(r)));
     if (lite) body = body.map(liteRelease);
   }
   // Public data: web pages may read it too (plugtopower.com/gdquiet shows the version from it).
@@ -548,7 +563,10 @@ async function report(request, env, ctx) {
   const ip = request.headers.get("CF-Connecting-IP") || "";
   const sender = await sha256Hex(`${env.REPORT_SALT || "gdquiet"}|${ip}`);
   const now = Math.floor(Date.now() / 1000);
-  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE sender = ? AND created_at > ?")
+  // Crash reports go by themselves, so they have a limit of their own: five of them used up the
+  // one for the reports a player writes.
+  const recent = await env.DB.prepare(`SELECT COUNT(*) AS n FROM reports WHERE sender = ? AND created_at > ?
+     AND kind ${kind === "crash" ? "=" : "!="} 'crash'`)
     .bind(sender, now - 3600).first();
   if (recent && recent.n >= REPORTS_PER_HOUR) return json({ error: "too many reports, try again later" }, 429);
 
@@ -708,11 +726,11 @@ async function bugReport(request, env, ctx) {
   const hasDiagnostics = Boolean(diagnostics.trim());
   const files = Math.max(0, Math.min(BUG_FILES_MAX, Math.floor(Number(data.files) || 0)));
 
-  // The same limit as /v1/report (it counts both): a salted hash of the address, only to stop floods.
+  // The same limit as /v1/report (it counts both, but not the automatic crash reports): a salted hash of the address, only to stop floods.
   const ip = request.headers.get("CF-Connecting-IP") || "";
   const sender = await sha256Hex(`${env.REPORT_SALT || "gdquiet"}|${ip}`);
   const now = Math.floor(Date.now() / 1000);
-  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE sender = ? AND created_at > ?")
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE sender = ? AND created_at > ? AND kind != 'crash'")
     .bind(sender, now - 3600).first();
   if (recent && recent.n >= REPORTS_PER_HOUR) return json({ error: "too many reports, try again later" }, 429);
 
@@ -1434,6 +1452,16 @@ async function confidenceViewer(request, env) {
   }
 }
 
+// Each add-on's newest version, from the release list kept here (nothing is asked for it).
+async function addonVersions(env) {
+  try {
+    const cached = await loadReleaseCache(env);
+    return Object.fromEntries(addonsList((cached && cached.releases) || []).map((a) => [a.id, a.version]));
+  } catch (_) {
+    return {};
+  }
+}
+
 // The counts for every beta add-on. Who gave them stays private: everyone sees the totals and
 // whether the owner gave theirs, the signed-in viewer also sees their own vote and test, and only
 // the admin key (setAddonConfidence) sees every vote.
@@ -1450,7 +1478,7 @@ async function addonConfidence(env, viewer = "", all = false) {
   }
   // (tests: how many Beta Testers said it works on their PC, for the Tested step: src/community.js)
   const headers = viewer || all ? { "Cache-Control": "private, no-store" } : { "Cache-Control": "public, max-age=60" };
-  return json({ needed: CONFIDENCE_NEEDED, addons, tests: await testCounts(env, viewer, all) }, 200, headers);
+  return json({ needed: CONFIDENCE_NEEDED, addons, tests: await testCounts(env, viewer, all, await addonVersions(env)) }, 200, headers);
 }
 
 async function setAddonConfidence(request, env) {
