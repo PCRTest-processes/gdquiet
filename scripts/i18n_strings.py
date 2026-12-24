@@ -197,7 +197,8 @@ def js_strings() -> set[str]:
 
 # ---- the app's messages ----
 
-PY_FILES = ["web_ui.py", "rules.py", "goals.py", "backup.py", "app_*.py", "screen_reader.py", "profiles.py",
+PY_FILES = ["memory_reader.py", "window_audio.py", "sheets_sync.py", "gd_save.py", "discord_hotkey.py", "demon_lists.py",
+            "settings_cloud.py", "web_ui.py", "rules.py", "goals.py", "backup.py", "app_*.py", "screen_reader.py", "profiles.py",
             "heart_rate.py", "level_sync.py", "auth.py", "obs_clips.py", "perf_monitor.py", "updater.py"]
 
 
