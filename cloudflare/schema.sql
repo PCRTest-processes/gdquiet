@@ -159,6 +159,21 @@ CREATE TABLE IF NOT EXISTS bot_incident_msgs (
   message_id  TEXT NOT NULL,
   PRIMARY KEY (guild_id, message_id)
 );
+-- The status alert roles by severity (Instatus's impact), made by the bot in each server:
+-- an incident pings the one for how bad it is (src/bot.js SEVERITY_ROLES).
+CREATE TABLE IF NOT EXISTS bot_status_roles (
+  guild_id TEXT NOT NULL,
+  impact   TEXT NOT NULL,
+  role_id  TEXT NOT NULL,
+  PRIMARY KEY (guild_id, impact)
+);
+-- The worst severity an open incident has pinged for, so an update that makes it worse pings once more.
+CREATE TABLE IF NOT EXISTS bot_incident_pings (
+  guild_id    TEXT NOT NULL,
+  incident_id TEXT NOT NULL,
+  impact      TEXT NOT NULL,
+  PRIMARY KEY (guild_id, incident_id)
+);
 -- Releases already announced (each GD Quiet and add-on version is posted once).
 CREATE TABLE IF NOT EXISTS bot_announced (
   tag          TEXT PRIMARY KEY,

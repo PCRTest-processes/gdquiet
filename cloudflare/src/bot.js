@@ -103,6 +103,8 @@ export async function interactions(request, env, ctx) {
         .catch((err) => console.error("bot previous status:", String(err && err.message || err))));
       return reply({ type: 5, data: { flags: EPHEMERAL } });
     }
+    if (it.type === 3 && cid === "status:roles") return reply(await alertRolesMenu(env, it));
+    if (it.type === 3 && cid === "status:roles:set") return reply(await setAlertRoles(env, it));
     if (it.type === 3 && cid.startsWith("bug:")) return await onBugButton(it, env);
     if (it.type === 5 && cid.startsWith("bugform:")) return await onBugForm(it, env, ctx);
     if (it.type === 3 && cid.startsWith("race:")) return await onRaceButton(it, env, ctx);
@@ -182,6 +184,7 @@ async function setup(it, env, ctx) {
   for (const [col, , what] of PING_ROLES) {
     if (roles[col]) lines.push(`Pinged for ${what}: <@&${roles[col]}>`);
   }
+  if (statusChannel) lines.push("Alert roles by severity (Outage, Partial Outage, Slowdown and Maintenance Alerts) are made by the bot; members pick theirs with the status message's Alert roles button.");
   if (!env.DISCORD_BOT_TOKEN) lines.push("Posting starts once the bot's token is added to the server (DISCORD_BOT_TOKEN).");
   return lines.join("\n");
 }
@@ -307,6 +310,7 @@ export function buildStatusEmbed(flags, incidents, components = [], changedAt = 
 // (A function: STATUS_PAGE comes from index.js, which is still loading when this file is.)
 export const statusButtons = () => [{ type: 1, components: [
   { type: 2, style: 2, label: "Previous status", custom_id: "status:history", emoji: { name: "🕘" } },
+  { type: 2, style: 2, label: "Alert roles", custom_id: "status:roles", emoji: { name: "🔔" } },
   { type: 2, style: 5, label: "Open the status page", url: STATUS_PAGE },
 ] }];
 
@@ -554,21 +558,108 @@ function updateEmbed(i, message) {
   return { color, description: `${dot} **${label}**${message ? `\n${clean(message, 1800)}` : ""}`, url: i.url || STATUS_PAGE };
 }
 
+// ---------------------------------------------------------------- alert roles by severity
+
+/** A role for each of Instatus's impacts, made by the bot in each server with a status channel.
+ *  An incident pings the Status Alerts role (everything, from /setup) and the one for how bad it is. */
+export const SEVERITY_ROLES = [
+  { impact: "MAJOROUTAGE", name: "Outage Alerts", color: 0xed4245, label: "Outages", about: "Something is down" },
+  { impact: "PARTIALOUTAGE", name: "Partial Outage Alerts", color: 0xe67e22, label: "Partial outages", about: "Something is partly down" },
+  { impact: "DEGRADEDPERFORMANCE", name: "Slowdown Alerts", color: 0xf0b232, label: "Slowdowns", about: "Something is slower or partly broken" },
+  { impact: "UNDERMAINTENANCE", name: "Maintenance Alerts", color: 0x5865f2, label: "Maintenance", about: "Planned maintenance" },
+];
+const SEVERITY_RANK = { DEGRADEDPERFORMANCE: 1, PARTIALOUTAGE: 2, MAJOROUTAGE: 3 };
+
+/** The impact an incident pings for (maintenance is its own kind; an unknown impact pings no severity role). */
+export const incidentImpact = (i) => (i.status === "MAINTENANCE" ? "UNDERMAINTENANCE" : SEVERITY_ROLES.some((r) => r.impact === i.impact) ? i.impact : "");
+
+/** This server's severity roles ({impact: role id}), made the first time they're needed: a role of
+ *  the same name already in the server is used rather than a second one made. */
+export async function severityRoles(env, g) {
+  const { results } = await env.DB.prepare("SELECT impact, role_id FROM bot_status_roles WHERE guild_id = ?").bind(g.guild_id).all();
+  const have = Object.fromEntries((results || []).map((r) => [r.impact, String(r.role_id)]));
+  const missing = SEVERITY_ROLES.filter((r) => !have[r.impact]);
+  if (!missing.length || !env.DISCORD_BOT_TOKEN) return have;
+  const existing = (await discord(env, "GET", `/guilds/${g.guild_id}/roles`)) || [];
+  for (const r of missing) {
+    let role = existing.find((x) => x && x.name === r.name);
+    if (!role) role = await discord(env, "POST", `/guilds/${g.guild_id}/roles`, { name: r.name, color: r.color, mentionable: true, permissions: "0" });
+    if (!role || !role.id) continue;
+    have[r.impact] = String(role.id);
+    await env.DB.prepare("INSERT OR REPLACE INTO bot_status_roles (guild_id, impact, role_id) VALUES (?, ?, ?)").bind(g.guild_id, r.impact, String(role.id)).run();
+  }
+  return have;
+}
+
+/** Who a new incident pings: Status Alerts (not for maintenance) and its severity's role. */
+async function newIncidentPings(env, g, i) {
+  const roles = [];
+  if (g.status_role && i.status !== "MAINTENANCE") roles.push(String(g.status_role));
+  const impact = incidentImpact(i);
+  if (impact) {
+    const sev = await severityRoles(env, g).catch((err) => { console.error("bot severity roles:", String(err && err.message || err)); return {}; });
+    if (sev[impact] && !roles.includes(sev[impact])) roles.push(sev[impact]);
+  }
+  return { roles, impact };
+}
+
+/** The "Alert roles" button: pick which status alerts to get (only the clicker sees it). */
+async function alertRolesMenu(env, it) {
+  const g = await env.DB.prepare("SELECT * FROM bot_guilds WHERE guild_id = ?").bind(String(it.guild_id || "")).first();
+  if (!g) return { type: 4, data: { content: "Status alerts aren't set up in this server.", flags: EPHEMERAL } };
+  const sev = await severityRoles(env, g);
+  const mine = new Set(((it.member && it.member.roles) || []).map(String));
+  const options = [];
+  if (g.status_role) options.push({ label: "Every problem", description: "Each new incident, whatever it is", value: String(g.status_role) });
+  for (const r of SEVERITY_ROLES) if (sev[r.impact]) options.push({ label: r.label, description: r.about, value: sev[r.impact] });
+  if (!options.length) return { type: 4, data: { content: "There are no alert roles here yet.", flags: EPHEMERAL } };
+  for (const o of options) o.default = mine.has(o.value);
+  return { type: 4, data: { flags: EPHEMERAL, content: "Which problems should ping you? Pick any (or none), then click away.",
+    components: [{ type: 1, components: [{ type: 3, custom_id: "status:roles:set", placeholder: "No status alerts", min_values: 0,
+      max_values: options.length, options }] }] } };
+}
+
+/** The picks from the alert roles menu: roles given and taken back to match. */
+async function setAlertRoles(env, it) {
+  const g = await env.DB.prepare("SELECT * FROM bot_guilds WHERE guild_id = ?").bind(String(it.guild_id || "")).first();
+  const user = it.member && it.member.user && String(it.member.user.id);
+  if (!g || !user) return { type: 7, data: { content: "Status alerts aren't set up in this server.", components: [] } };
+  const sev = await severityRoles(env, g);
+  const managed = [String(g.status_role || ""), ...SEVERITY_ROLES.map((r) => sev[r.impact] || "")].filter(Boolean);
+  const want = new Set(((it.data && it.data.values) || []).map(String).filter((v) => managed.includes(v)));
+  const mine = new Set(((it.member && it.member.roles) || []).map(String));
+  try {
+    for (const role of managed) {
+      if (want.has(role) && !mine.has(role)) await discord(env, "PUT", `/guilds/${g.guild_id}/members/${user}/roles/${role}`);
+      if (!want.has(role) && mine.has(role)) await discord(env, "DELETE", `/guilds/${g.guild_id}/members/${user}/roles/${role}`);
+    }
+  } catch (err) {
+    console.error("bot alert roles:", String(err && err.message || err));
+    return { type: 7, data: { content: "Couldn't change your roles just now. Try again in a minute.", components: [] } };
+  }
+  const names = [...want].map((r) => `<@&${r}>`);
+  return { type: 7, data: { content: names.length ? `Saved. You'll be pinged for: ${names.join(", ")}` : "Saved. You won't be pinged for status alerts.",
+                            components: [], allowed_mentions: NO_PINGS } };
+}
+
 /** One incident in one server: posted the first time, then edited, with a reply for a new status;
  *  once it's resolved, its message and every reply under it are deleted (the status message, with
  *  its "Previous status" button, is what stays). */
 async function postIncident(env, g, i, message, row) {
   if (!row) {
     if (i.status === "RESOLVED") return;   // (resolved before it was ever posted: nothing to say)
-    // A new problem pings the status role (if one was picked); its updates and maintenance don't.
-    const ping = g.status_role && i.status !== "MAINTENANCE" ? g.status_role : "";
+    // A new problem pings Status Alerts (if one was picked) and the role for how bad it is;
+    // maintenance pings only Maintenance Alerts. Its updates don't, unless one makes it worse.
+    const { roles, impact } = await newIncidentPings(env, g, i);
     const msg = await discord(env, "POST", `/channels/${g.status_channel}/messages`, {
-      content: ping ? `<@&${ping}>` : undefined,
+      content: roles.length ? roles.map((r) => `<@&${r}>`).join(" ") : undefined,
       embeds: [incidentEmbed(i, message)],
-      allowed_mentions: ping ? { roles: [ping] } : NO_PINGS,
+      allowed_mentions: roles.length ? { roles } : NO_PINGS,
     });
     await env.DB.prepare("INSERT OR REPLACE INTO bot_incidents (guild_id, incident_id, message_id, status, updated_at) VALUES (?, ?, ?, ?, ?)")
       .bind(g.guild_id, i.id, msg.id, i.status, now()).run();
+    await env.DB.prepare("INSERT OR REPLACE INTO bot_incident_pings (guild_id, incident_id, impact) VALUES (?, ?, ?)")
+      .bind(g.guild_id, i.id, impact).run();
     return;
   }
   if (row.status === "RESOLVED") {
@@ -579,16 +670,27 @@ async function postIncident(env, g, i, message, row) {
     await clearIncident(env, g, row);
     return;
   }
-  if (row.status === i.status && !message) return;
+  // Worse than anything it pinged for so far (partly down, now down): that severity's role hears it.
+  const pinged = await env.DB.prepare("SELECT impact FROM bot_incident_pings WHERE guild_id = ? AND incident_id = ?").bind(g.guild_id, i.id).first();
+  const impact = incidentImpact(i);
+  const worse = SEVERITY_RANK[impact] && SEVERITY_RANK[impact] > (SEVERITY_RANK[pinged && pinged.impact] || 0);
+  if (row.status === i.status && !message && !worse) return;
   try {
     await discord(env, "PATCH", `/channels/${g.status_channel}/messages/${row.message_id}`, { embeds: [incidentEmbed(i, message || "")] });
   } catch (err) {
     if (err.status !== 404) throw err;   // (deleted in Discord: the reply still says it)
   }
+  let escalate = "";
+  if (worse) {
+    const sev = await severityRoles(env, g).catch(() => ({}));
+    escalate = sev[impact] || "";
+    await env.DB.prepare("INSERT OR REPLACE INTO bot_incident_pings (guild_id, incident_id, impact) VALUES (?, ?, ?)").bind(g.guild_id, i.id, impact).run();
+  }
   const sent = await discord(env, "POST", `/channels/${g.status_channel}/messages`, {
+    content: escalate ? `<@&${escalate}>` : undefined,
     embeds: [updateEmbed(i, message)],
     message_reference: { message_id: row.message_id, fail_if_not_exists: false },
-    allowed_mentions: NO_PINGS,
+    allowed_mentions: escalate ? { roles: [escalate] } : NO_PINGS,
   });
   if (sent && sent.id) {
     await env.DB.prepare("INSERT OR IGNORE INTO bot_incident_msgs (guild_id, incident_id, message_id) VALUES (?, ?, ?)")
@@ -610,6 +712,7 @@ async function clearIncident(env, g, row) {
     }
   }
   await env.DB.prepare("DELETE FROM bot_incident_msgs WHERE guild_id = ? AND incident_id = ?").bind(g.guild_id, row.incident_id).run();
+  await env.DB.prepare("DELETE FROM bot_incident_pings WHERE guild_id = ? AND incident_id = ?").bind(g.guild_id, row.incident_id).run();
   await env.DB.prepare("UPDATE bot_incidents SET status = 'RESOLVED', updated_at = ? WHERE guild_id = ? AND incident_id = ?")
     .bind(now(), g.guild_id, row.incident_id).run();
 }
@@ -690,6 +793,7 @@ export async function syncStatus(env) {
         }
         await env.DB.prepare("UPDATE bot_guilds SET live_message = ?, live_hash = ? WHERE guild_id = ?").bind(id, hash, g.guild_id).run();
       }
+      await severityRoles(env, g).catch((err) => console.error("bot severity roles:", String(err && err.message || err)));
       if (!sum.ok) continue;   // (the status page didn't answer: incidents are left as they are)
       const { results } = await env.DB.prepare("SELECT * FROM bot_incidents WHERE guild_id = ? AND status != 'RESOLVED'").bind(g.guild_id).all();
       const rows = new Map((results || []).map((r) => [r.incident_id, r]));

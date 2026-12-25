@@ -43,6 +43,8 @@ const webhookEdits = [];
 const snowflakeAt = (ms) => String((BigInt(ms) - 1420070400000n) << 22n);
 let members = [];
 const removedRoles = [];
+const givenRoles = [];
+const guildRoles = [{ id: "900", name: bot.NEW_ROLE }, { id: "901", name: "Updates" }, { id: "902", name: "Maintenance Alerts" }];
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
   if (url === `${STATUS_PAGE}/summary.json`) return Response.json(summary);
@@ -56,7 +58,10 @@ globalThis.fetch = async (url, init = {}) => {
     const body = init.body ? JSON.parse(init.body) : undefined;
     assert.equal(init.headers.Authorization, "Bot token-1");
     calls.push({ method: init.method, path, body });
-    if (path === "/guilds/555555/roles") return Response.json([{ id: "900", name: bot.NEW_ROLE }, { id: "901", name: "Updates" }]);
+    if (path === "/guilds/555555/roles" && init.method === "POST") { const role = { id: String(nextId++), name: body.name, color: body.color, mentionable: body.mentionable }; guildRoles.push(role); return Response.json(role); }
+    if (path === "/guilds/555555/roles") return Response.json(guildRoles);
+    const give = /^\/guilds\/555555\/members\/(\d+)\/roles\/(\d+)$/.exec(path);
+    if (give && init.method === "PUT") { givenRoles.push([give[1], give[2]]); return new Response(null, { status: 204 }); }
     if (path.startsWith("/guilds/555555/members?")) return Response.json(members);
     const rm = /^\/guilds\/555555\/members\/(\d+)\/roles\/(\d+)$/.exec(path);
     if (rm && init.method === "DELETE") { removedRoles.push([rm[1], rm[2]]); return new Response(null, { status: 204 }); }
@@ -106,9 +111,9 @@ assert.match(field(embed, "Open incidents"), /\[Screen reading mutes early\]\(ht
 assert.equal(field(embed, "Open incidents").includes("Old"), false, "resolved ones aren't listed");
 assert.match(field(embed, "In the app"), /🟡 Screen reading/);
 assert.match(field(embed, "Online"), /🟢 Download link/);
-assert.deepEqual(out.data.components[0].components.map((b) => b.label), ["Previous status", "Open the status page"]);
+assert.deepEqual(out.data.components[0].components.map((b) => b.label), ["Previous status", "Alert roles", "Open the status page"]);
 assert.equal(out.data.components[0].components[0].custom_id, "status:history");
-assert.equal(out.data.components[0].components[1].url, STATUS_PAGE, "a button to the status page");
+assert.equal(out.data.components[0].components[2].url, STATUS_PAGE, "a button to the status page");
 
 // A part set on the status page itself (not through /admin) shows too, the worse one winning.
 components.components[1].status = "PARTIALOUTAGE";
@@ -185,17 +190,29 @@ await settle();
 // ---- with the token: the status message, then the incidents
 env.DISCORD_BOT_TOKEN = "token-1";
 await bot.syncStatus(env);
-assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["POST /channels/111111/messages", "POST /channels/111111/messages",
-                                                         "GET /channels/111111/messages?limit=50"], "then a look for old posts to tidy");
+assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["POST /channels/111111/messages",
+  "GET /guilds/555555/roles", "POST /guilds/555555/roles", "POST /guilds/555555/roles", "POST /guilds/555555/roles",
+  "POST /channels/111111/messages", "GET /channels/111111/messages?limit=50"],
+  "the status message, the alert roles made (one already there by name is used), the incident, a look for old posts");
+// The bot made the severity roles: mentionable, coloured, one reused by name.
+const sevRows = Object.fromEntries(sqlite.prepare("SELECT impact, role_id FROM bot_status_roles WHERE guild_id = '555555'").all().map((r) => [r.impact, r.role_id]));
+assert.deepEqual(Object.keys(sevRows).sort(), ["DEGRADEDPERFORMANCE", "MAJOROUTAGE", "PARTIALOUTAGE", "UNDERMAINTENANCE"]);
+assert.equal(sevRows.UNDERMAINTENANCE, "902", "an existing Maintenance Alerts role is used, not a second one");
+const madeRoles = calls.filter((c) => c.method === "POST" && c.path === "/guilds/555555/roles").map((c) => c.body);
+assert.deepEqual(madeRoles.map((b) => b.name), ["Outage Alerts", "Partial Outage Alerts", "Slowdown Alerts"]);
+assert.ok(madeRoles.every((b) => b.mentionable === true && b.permissions === "0" && typeof b.color === "number"));
 const live = sqlite.prepare("SELECT live_message FROM bot_guilds").get().live_message;
 assert.equal(messages.get(live).embeds[0].title, "🟡 Some things have problems");
 assert.match(messages.get(live).embeds[0].description, /Last change <t:\d+:R>/);
-assert.deepEqual(messages.get(live).components[0].components.map((b) => b.style), [2, 5], "Previous status, and the status page");
+assert.deepEqual(messages.get(live).components[0].components.map((b) => b.style), [2, 2, 5], "Previous status, Alert roles, and the status page");
 assert.equal(messages.get(live).allowed_mentions.parse.length, 0, "never pings");
 const incMsg = sqlite.prepare("SELECT * FROM bot_incidents WHERE incident_id = 'inc1'").get();
 assert.equal(messages.get(incMsg.message_id).embeds[0].title, "Screen reading mutes early");
-assert.equal(messages.get(incMsg.message_id).content, "<@&444444>", "a new incident pings the status role");
-assert.deepEqual(messages.get(incMsg.message_id).allowed_mentions, { roles: ["444444"] });
+assert.equal(messages.get(incMsg.message_id).content, `<@&444444> <@&${sevRows.DEGRADEDPERFORMANCE}>`, "a new incident pings Status Alerts and its severity's role");
+assert.deepEqual(messages.get(incMsg.message_id).allowed_mentions, { roles: ["444444", sevRows.DEGRADEDPERFORMANCE] });
+calls.length = 0;
+await bot.syncStatus(env);
+assert.equal(calls.filter((c) => c.path.startsWith("/guilds/555555/roles")).length, 0, "the roles are only made once");
 
 calls.length = 0;
 await bot.syncStatus(env);
@@ -254,7 +271,7 @@ let posted = calls.find((c) => c.method === "POST" && c.body.embeds && c.body.em
 assert.ok(posted, JSON.stringify(calls));
 assert.equal(posted.body.embeds[0].description, "Updating fails for some players.");
 assert.deepEqual(posted.body.embeds[0].fields.map((f) => f.value), ["Investigating", "Partly down"]);
-assert.equal(posted.body.content, "<@&444444>");
+assert.equal(posted.body.content, `<@&444444> <@&${sevRows.PARTIALOUTAGE}>`, "partly down: Status Alerts and Partial Outage Alerts");
 // ...its update: the message edited and a reply with the update's text...
 const inc2 = sqlite.prepare("SELECT message_id FROM bot_incidents WHERE incident_id = 'inc2x'").get().message_id;
 calls.length = 0;
@@ -262,6 +279,17 @@ r = await admin("/v1/admin/instatus/incident/inc2x/update", { message: "Found it
 await settle();
 const updReply = calls.find((c) => c.body && c.body.message_reference);
 assert.deepEqual(updReply.body.allowed_mentions, { parse: [] }, "updates don't ping");
+// ...an update that makes it worse (partly down, now down) pings Outage Alerts, once.
+calls.length = 0;
+r = await admin("/v1/admin/instatus/incident/inc2x/update", { message: "It's down for everyone now.", status: "IDENTIFIED", statuses: [{ id: "c1", status: "MAJOROUTAGE" }] });
+await settle();
+const worseReply = calls.find((c) => c.body && c.body.message_reference);
+assert.equal(worseReply.body.content, `<@&${sevRows.MAJOROUTAGE}>`, "worse: the outage role hears it");
+assert.deepEqual(worseReply.body.allowed_mentions, { roles: [sevRows.MAJOROUTAGE] });
+calls.length = 0;
+r = await admin("/v1/admin/instatus/incident/inc2x/update", { message: "Still down.", status: "IDENTIFIED", statuses: [{ id: "c1", status: "MAJOROUTAGE" }] });
+await settle();
+assert.equal(calls.find((c) => c.body && c.body.message_reference).body.content, undefined, "the same again: no second ping");
 assert.match(updReply.body.embeds[0].description, /Cause found\*\*\nFound it\./);
 assert.equal(messages.get(inc2).embeds[0].title, "Updates fail", "edited with its name kept");
 const inc2Reply = sqlite.prepare("SELECT message_id FROM bot_incident_msgs WHERE incident_id = 'inc2x'").get().message_id;
@@ -369,6 +397,25 @@ await settle();
 assert.equal(pastAsked, 1, "kept a minute (many clicks, one ask)");
 globalThis.fetch = realFetch2;
 assert.equal(bot.took(40 * 60), "40m");
+
+// ---- "Alert roles": pick which status alerts ping you (only you see it)
+assert.ok(messages.get(live).components[0].components.some((b) => b.custom_id === "status:roles"), "a button on the status message");
+out = await (await signed({ type: 3, guild_id: "555555", member: { user: { id: "77" }, roles: ["444444"] }, data: { custom_id: "status:roles", component_type: 2 } })).json();
+assert.equal(out.data.flags, 64);
+const menu = out.data.components[0].components[0];
+assert.equal(menu.type, 3);
+assert.deepEqual(menu.options.map((o) => [o.label, o.value, o.default]), [
+  ["Every problem", "444444", true], ["Outages", sevRows.MAJOROUTAGE, false], ["Partial outages", sevRows.PARTIALOUTAGE, false],
+  ["Slowdowns", sevRows.DEGRADEDPERFORMANCE, false], ["Maintenance", sevRows.UNDERMAINTENANCE, false]]);
+assert.equal(menu.min_values, 0);
+removedRoles.length = 0;
+out = await (await signed({ type: 3, guild_id: "555555", member: { user: { id: "77" }, roles: ["444444"] },
+  data: { custom_id: "status:roles:set", component_type: 3, values: [sevRows.MAJOROUTAGE, sevRows.UNDERMAINTENANCE, "999999"] } })).json();
+assert.equal(out.type, 7);
+assert.deepEqual(givenRoles.filter(([u]) => u === "77").map(([, r]) => r).sort(), [sevRows.MAJOROUTAGE, sevRows.UNDERMAINTENANCE].sort(), "the picked ones given");
+assert.deepEqual(removedRoles.filter(([u]) => u === "77").map(([, r]) => r), ["444444"], "the unpicked one taken back; a role it doesn't manage is ignored");
+assert.match(out.data.content, /^Saved\. You'll be pinged for:/);
+removedRoles.length = 0;
 assert.equal(bot.instatusSeconds("2026-12-25 22:15:00.000"), Date.UTC(2026, 11, 25, 22, 15) / 1000);
 
 // ---- new releases: each once, a stable pings the role, an add-on doesn't, old ones never
