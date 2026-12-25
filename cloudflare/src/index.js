@@ -1391,6 +1391,24 @@ async function instatusPage(env) {
 // Instatus's example times look like "2020-09-12 05:38:47.998" (UTC).
 const instatusTime = () => new Date().toISOString().replace("T", " ").replace("Z", "");
 
+/** The status page's latest resolved incidents (for the Discord status message's "Previous status"
+ *  button): [{ id, name, started, resolved, impact, message }], newest first. Kept a minute. */
+let pastCache = { at: 0, list: null };
+export async function pastIncidents(env) {
+  if (pastCache.list && Date.now() - pastCache.at < 60_000) return pastCache.list;
+  if (!env.INSTATUS_KEY) return [];
+  const page = await instatusPage(env);
+  const all = await instatusCall(env, "GET", `/v1/${page}/incidents?per_page=20`);
+  const list = (Array.isArray(all) ? all : []).filter((i) => i && i.status === "RESOLVED").map((i) => {
+    const updates = Array.isArray(i.updates) ? i.updates : [];
+    const last = updates.find((u) => u && u.status === "RESOLVED") || updates[0] || {};
+    return { id: String(i.id || ""), name: String(i.name || ""), started: i.started || i.createdAt || null,
+             resolved: i.resolved || null, impact: String(i.impact || ""), message: String(last.message || "") };
+  });
+  pastCache = { at: Date.now(), list };
+  return list;
+}
+
 async function instatusOverview(request, env) {
   if (!(await isStatusAdmin(request, env))) return json({ error: "unauthorized" }, 401);
   if (!env.INSTATUS_KEY) return json({ configured: false });

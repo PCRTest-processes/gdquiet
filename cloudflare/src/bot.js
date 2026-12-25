@@ -14,8 +14,11 @@
 //
 // What it posts, in each server that ran /setup:
 //   - status channel: one "GD Quiet status" message, edited in place whenever a part's flag or
-//     an incident changes; and a message per incident (edited as it changes, with a reply for
-//     each new status, so people get notified)
+//     an incident changes (its "Previous status" button shows the clicker the latest resolved
+//     incidents, only to them); and a message per open incident (edited as it changes, with a
+//     reply for each new status, so people get notified). Once an incident is resolved its
+//     message and replies are deleted, and anything else the bot left there is tidied away: the
+//     status message is the only thing that stays.
 //   - releases channel: each new GD Quiet version, once; add-on versions too, unless an add-ons
 //     channel was picked (then they go there)
 //
@@ -25,7 +28,7 @@
 // right away after /v1/admin/instatus/incident (index.js calls incidentPosted) or a flag.
 // New releases come from the release workflow's push (index.js calls announceReleases).
 
-import { COMPONENTS, STATUS_PAGE, readFlags, loadReleaseCache, whatsNew, newestFirst } from "./index.js";
+import { COMPONENTS, STATUS_PAGE, readFlags, loadReleaseCache, whatsNew, newestFirst, pastIncidents } from "./index.js";
 import { onButton, onForm } from "./applications.js";
 import { onBugButton, onBugForm, onStatsCommand } from "./community.js";
 import { onProfileCommand, dmAddonUpdate } from "./link.js";
@@ -94,6 +97,7 @@ export async function interactions(request, env, ctx) {
   }
   try {
     const cid = String((it.data && it.data.custom_id) || "");
+    if (it.type === 3 && cid === "status:history") return reply(await historyReply(env));
     if (it.type === 3 && cid.startsWith("bug:")) return await onBugButton(it, env);
     if (it.type === 5 && cid.startsWith("bugform:")) return await onBugForm(it, env, ctx);
     if (it.type === 3 && cid.startsWith("race:")) return await onRaceButton(it, env, ctx);
@@ -296,7 +300,56 @@ export function buildStatusEmbed(flags, incidents, components = [], changedAt = 
 
 /** A button under the status message: the status page (a link: nothing comes back to the bot). */
 // (A function: STATUS_PAGE comes from index.js, which is still loading when this file is.)
-export const statusButtons = () => [{ type: 1, components: [{ type: 2, style: 5, label: "Open the status page", url: STATUS_PAGE }] }];
+export const statusButtons = () => [{ type: 1, components: [
+  { type: 2, style: 2, label: "Previous status", custom_id: "status:history", emoji: { name: "🕘" } },
+  { type: 2, style: 5, label: "Open the status page", url: STATUS_PAGE },
+] }];
+
+/** How long something took, in words ("2h 15m", "40m", "3 days"). */
+export function took(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h${s % 3600 >= 60 ? ` ${Math.round((s % 3600) / 60)}m` : ""}`;
+  const d = Math.round(s / 86400);
+  return `${d} day${d === 1 ? "" : "s"}`;
+}
+
+/** A time from Instatus (an ISO string, "2026-12-25 21:40:00.000" in UTC, or milliseconds) in seconds. */
+export function instatusSeconds(v) {
+  if (typeof v === "number" && Number.isFinite(v)) return Math.floor(v > 1e12 ? v / 1000 : v);
+  const t = String(v || "");
+  if (!t) return 0;
+  const ms = Date.parse(/T/.test(t) ? t : t.replace(" ", "T") + (/[Zz]|[+-]\d\d:?\d\d$/.test(t) ? "" : "Z"));
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
+}
+
+/** The "Previous status" button: the latest resolved incidents, shown only to whoever clicked. */
+export async function historyReply(env) {
+  let list = [];
+  try {
+    list = await pastIncidents(env);
+  } catch (err) {
+    console.error("bot previous status:", String(err && err.message || err));
+    return { type: 4, data: { content: "Couldn't get the previous incidents just now. They're on the status page.", flags: EPHEMERAL,
+                              components: [{ type: 1, components: [{ type: 2, style: 5, label: "Open the status page", url: `${STATUS_PAGE}/history` }] }] } };
+  }
+  const lines = list.slice(0, 8).map((i) => {
+    const from = instatusSeconds(i.started), to = instatusSeconds(i.resolved);
+    const when = [from ? `<t:${from}:d>` : "", to ? `fixed <t:${to}:R>` : "", from && to && to >= from ? `lasted ${took(to - from)}` : ""].filter(Boolean).join(" · ");
+    const said = clean(i.message, 160);
+    return `🟢 **${clean(i.name, 120)}**${when ? `\n-# ${when}` : ""}${said ? `\n-# ${said.length >= 160 ? said.slice(0, 157).replace(/\s+\S*$/, "") + "…" : said}` : ""}`;
+  });
+  const embed = {
+    author: { name: "GD Quiet status" },
+    title: "Previous incidents",
+    url: `${STATUS_PAGE}/history`,
+    color: COLORS.working,
+    description: lines.length ? lines.join("\n\n").slice(0, 4000) : "No incidents yet. Everything has been working.",
+    footer: { text: "Only you can see this · the full history is on the status page" },
+  };
+  return { type: 4, data: { embeds: [embed], flags: EPHEMERAL,
+                            components: [{ type: 1, components: [{ type: 2, style: 5, label: "Full history", url: `${STATUS_PAGE}/history` }] }] } };
+}
 
 async function statusEmbed(env) {
   const [flags, page] = await Promise.all([readFlags(env), pageNow()]);
@@ -484,7 +537,9 @@ function updateEmbed(i, message) {
   return { color, description: `${dot} **${label}**${message ? `\n${clean(message, 1800)}` : ""}`, url: i.url || STATUS_PAGE };
 }
 
-/** One incident in one server: posted the first time, then edited, with a reply for a new status. */
+/** One incident in one server: posted the first time, then edited, with a reply for a new status;
+ *  once it's resolved, its message and every reply under it are deleted (the status message, with
+ *  its "Previous status" button, is what stays). */
 async function postIncident(env, g, i, message, row) {
   if (!row) {
     if (i.status === "RESOLVED") return;   // (resolved before it was ever posted: nothing to say)
@@ -499,19 +554,71 @@ async function postIncident(env, g, i, message, row) {
       .bind(g.guild_id, i.id, msg.id, i.status, now()).run();
     return;
   }
+  if (row.status === "RESOLVED") return;   // (already cleared away)
+  if (i.status === "RESOLVED") {
+    await clearIncident(env, g, row);
+    return;
+  }
   if (row.status === i.status && !message) return;
   try {
     await discord(env, "PATCH", `/channels/${g.status_channel}/messages/${row.message_id}`, { embeds: [incidentEmbed(i, message || "")] });
   } catch (err) {
     if (err.status !== 404) throw err;   // (deleted in Discord: the reply still says it)
   }
-  await discord(env, "POST", `/channels/${g.status_channel}/messages`, {
+  const sent = await discord(env, "POST", `/channels/${g.status_channel}/messages`, {
     embeds: [updateEmbed(i, message)],
     message_reference: { message_id: row.message_id, fail_if_not_exists: false },
     allowed_mentions: NO_PINGS,
   });
+  if (sent && sent.id) {
+    await env.DB.prepare("INSERT OR IGNORE INTO bot_incident_msgs (guild_id, incident_id, message_id) VALUES (?, ?, ?)")
+      .bind(g.guild_id, i.id, String(sent.id)).run();
+  }
   await env.DB.prepare("UPDATE bot_incidents SET status = ?, updated_at = ? WHERE guild_id = ? AND incident_id = ?")
     .bind(i.status, now(), g.guild_id, i.id).run();
+}
+
+/** A resolved incident's message and its replies, deleted (already gone in Discord is fine). */
+async function clearIncident(env, g, row) {
+  const { results } = await env.DB.prepare("SELECT message_id FROM bot_incident_msgs WHERE guild_id = ? AND incident_id = ?")
+    .bind(g.guild_id, row.incident_id).all();
+  for (const id of [...(results || []).map((r) => r.message_id), row.message_id]) {
+    try {
+      await discord(env, "DELETE", `/channels/${g.status_channel}/messages/${id}`);
+    } catch (err) {
+      if (err.status !== 404) throw err;
+    }
+  }
+  await env.DB.prepare("DELETE FROM bot_incident_msgs WHERE guild_id = ? AND incident_id = ?").bind(g.guild_id, row.incident_id).run();
+  await env.DB.prepare("UPDATE bot_incidents SET status = 'RESOLVED', updated_at = ? WHERE guild_id = ? AND incident_id = ?")
+    .bind(now(), g.guild_id, row.incident_id).run();
+}
+
+const TIDY_MAX = 15;   // (deleted per check, so a channel full of old posts is cleared over a few checks)
+const TIDY_EVERY_MS = 3600_000;   // (looked at after anything changed there, otherwise at most hourly)
+const tidiedAt = new Map();
+
+/** Anything the bot posted in the status channel that isn't the status message or an open
+ *  incident (old incidents from before they were cleared away): deleted. Others' messages stay. */
+async function tidyStatusChannel(env, g, liveId) {
+  const me = String(env.DISCORD_APPLICATION_ID || "");
+  if (!me) return 0;
+  const { results: open } = await env.DB.prepare("SELECT message_id FROM bot_incidents WHERE guild_id = ? AND status != 'RESOLVED'").bind(g.guild_id).all();
+  const { results: replies } = await env.DB.prepare("SELECT message_id FROM bot_incident_msgs WHERE guild_id = ?").bind(g.guild_id).all();
+  const keep = new Set([String(liveId || ""), ...(open || []).map((r) => String(r.message_id)), ...(replies || []).map((r) => String(r.message_id))]);
+  const recent = (await discord(env, "GET", `/channels/${g.status_channel}/messages?limit=50`)) || [];
+  let gone = 0;
+  for (const m of recent) {
+    if (gone >= TIDY_MAX) { tidiedAt.delete(g.guild_id); break; }   // (more left: again next time)
+    if (!m || !m.author || String(m.author.id) !== me || keep.has(String(m.id))) continue;
+    try {
+      await discord(env, "DELETE", `/channels/${g.status_channel}/messages/${m.id}`);
+      gone += 1;
+    } catch (err) {
+      if (err.status !== 404) throw err;
+    }
+  }
+  return gone;
 }
 
 /** The status message (edited in place) and the incidents, in every server set up. Run by the
@@ -521,10 +628,12 @@ export async function syncStatus(env) {
   const list = (await guilds(env)).filter((g) => g.status_channel);
   if (!list.length) return { posted: false };
   const [flags, sum] = await Promise.all([readFlags(env), pageNow(true)]);
-  const hash = await hashOf(buildStatusEmbed(flags, sum.incidents, sum.components));   // (without the time it changed)
+  // (Without the time it changed; with its buttons, so a new button reaches the message already up.)
+  const hash = await hashOf([buildStatusEmbed(flags, sum.incidents, sum.components), statusButtons()]);
   const open = new Map(sum.incidents.map((i) => [i.id, i]));
   for (const g of list) {
     try {
+      let changed = false;   // (an incident cleared, or a new status message: a look for leftovers)
       if (g.live_hash !== hash || !g.live_message) {
         const stamped = { ...buildStatusEmbed(flags, sum.incidents, sum.components, now()), timestamp: new Date().toISOString() };
         let id = g.live_message;
@@ -536,7 +645,10 @@ export async function syncStatus(env) {
             id = null;   // deleted: a new one
           }
         }
-        if (!id) id = (await discord(env, "POST", `/channels/${g.status_channel}/messages`, { embeds: [stamped], components: statusButtons(), allowed_mentions: NO_PINGS })).id;
+        if (!id) {
+          id = (await discord(env, "POST", `/channels/${g.status_channel}/messages`, { embeds: [stamped], components: statusButtons(), allowed_mentions: NO_PINGS })).id;
+          changed = true;
+        }
         await env.DB.prepare("UPDATE bot_guilds SET live_message = ?, live_hash = ? WHERE guild_id = ?").bind(id, hash, g.guild_id).run();
       }
       if (!sum.ok) continue;   // (the status page didn't answer: incidents are left as they are)
@@ -549,13 +661,12 @@ export async function syncStatus(env) {
       }
       for (const row of rows.values()) {
         if (open.has(row.incident_id) || now() - row.updated_at < RECENT_S) continue;
-        const gone = { id: row.incident_id, name: "", status: "RESOLVED", url: STATUS_PAGE };
-        // (Its name comes from the message already posted: only the status and a reply change.)
-        const msg = await discord(env, "GET", `/channels/${g.status_channel}/messages/${row.message_id}`).catch(() => null);
-        const old = msg && msg.embeds && msg.embeds[0];
-        gone.name = (old && old.title) || "Incident";
-        gone.url = (old && old.url) || STATUS_PAGE;
-        await postIncident(env, g, gone, "", row);
+        await clearIncident(env, g, row);   // (gone from the status page: resolved there)
+        changed = true;
+      }
+      if (changed || Date.now() - (tidiedAt.get(g.guild_id) || 0) >= TIDY_EVERY_MS) {
+        tidiedAt.set(g.guild_id, Date.now());
+        await tidyStatusChannel(env, g, (await env.DB.prepare("SELECT live_message FROM bot_guilds WHERE guild_id = ?").bind(g.guild_id).first() || {}).live_message);
       }
     } catch (err) {
       console.error("bot status sync failed for a server:", String(err && err.message || err));
@@ -633,12 +744,12 @@ export async function incidentPosted(env, incident) {
     try {
       const row = await env.DB.prepare("SELECT * FROM bot_incidents WHERE guild_id = ? AND incident_id = ?").bind(g.guild_id, incident.id).first();
       let i = { url: STATUS_PAGE, impact: "", ...incident };
-      if (!i.name && row) {
+      if (!i.name && row && i.status !== "RESOLVED") {   // (a resolved one is deleted: no name needed)
         const msg = await discord(env, "GET", `/channels/${g.status_channel}/messages/${row.message_id}`).catch(() => null);
         const old = msg && msg.embeds && msg.embeds[0];
         i = { ...i, name: (old && old.title) || "Incident", url: (old && old.url) || STATUS_PAGE };
       }
-      if (!i.name) continue;
+      if (!i.name && !(row && i.status === "RESOLVED")) continue;
       await postIncident(env, g, i, incident.message || "", row);
     } catch (err) {
       console.error("bot incident post failed for a server:", String(err && err.message || err));

@@ -25,7 +25,7 @@ function stmt(sql, args = []) {
 // The app's key pair: Discord signs with the private one, the Worker checks with the public one.
 const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
 const pub = Buffer.from(await crypto.subtle.exportKey("raw", keys.publicKey)).toString("hex");
-const env = { DB: { prepare: (sql) => stmt(sql) }, DISCORD_PUBLIC_KEY: pub, ADMIN_KEY: "admin" };
+const env = { DB: { prepare: (sql) => stmt(sql) }, DISCORD_PUBLIC_KEY: pub, ADMIN_KEY: "admin", DISCORD_APPLICATION_ID: "999" };
 const waits = [];
 const ctx = { waitUntil: (p) => waits.push(p) };
 const settle = async () => { while (waits.length) await waits.shift(); };
@@ -36,6 +36,8 @@ let components = { components: [{ name: "Download Link", status: "OPERATIONAL" }
 const calls = [];
 let nextId = 100;
 const messages = new Map();
+const where = new Map();   // message id -> [channel, author id]
+const deleted = [];
 let members = [];
 const removedRoles = [];
 globalThis.fetch = async (url, init = {}) => {
@@ -52,8 +54,13 @@ globalThis.fetch = async (url, init = {}) => {
     const rm = /^\/guilds\/555555\/members\/(\d+)\/roles\/(\d+)$/.exec(path);
     if (rm && init.method === "DELETE") { removedRoles.push([rm[1], rm[2]]); return new Response(null, { status: 204 }); }
     if (/^\/channels\/\d+\/messages\/\d+\/crosspost$/.test(path)) return Response.json({});
+    const list = /^\/channels\/(\d+)\/messages\?limit=\d+$/.exec(path);
+    if (list && init.method === "GET") {
+      return Response.json([...where].filter(([id, [ch]]) => ch === list[1] && messages.has(id)).reverse().map(([id, [, author]]) => ({ id, author: { id: author } })));
+    }
     const m = /^\/channels\/(\d+)\/messages(?:\/(\d+))?$/.exec(path);
-    if (m && init.method === "POST") { const id = String(nextId++); messages.set(id, body); return Response.json({ id }); }
+    if (m && init.method === "DELETE") { if (!messages.delete(m[2])) return new Response("{}", { status: 404 }); deleted.push(m[2]); return new Response(null, { status: 204 }); }
+    if (m && init.method === "POST") { const id = String(nextId++); messages.set(id, body); where.set(id, [m[1], "999"]); return Response.json({ id }); }
     if (m && init.method === "PATCH") { if (!messages.has(m[2])) return new Response("{}", { status: 404 }); messages.set(m[2], body); return Response.json({ id: m[2] }); }
     if (m && init.method === "GET") return messages.has(m[2]) ? Response.json(messages.get(m[2])) : new Response("{}", { status: 404 });
   }
@@ -91,7 +98,9 @@ assert.match(field(embed, "Open incidents"), /\[Screen reading mutes early\]\(ht
 assert.equal(field(embed, "Open incidents").includes("Old"), false, "resolved ones aren't listed");
 assert.match(field(embed, "In the app"), /🟡 Screen reading/);
 assert.match(field(embed, "Online"), /🟢 Download link/);
-assert.equal(out.data.components[0].components[0].url, STATUS_PAGE, "a button to the status page");
+assert.deepEqual(out.data.components[0].components.map((b) => b.label), ["Previous status", "Open the status page"]);
+assert.equal(out.data.components[0].components[0].custom_id, "status:history");
+assert.equal(out.data.components[0].components[1].url, STATUS_PAGE, "a button to the status page");
 
 // A part set on the status page itself (not through /admin) shows too, the worse one winning.
 components.components[1].status = "PARTIALOUTAGE";
@@ -168,11 +177,12 @@ await settle();
 // ---- with the token: the status message, then the incidents
 env.DISCORD_BOT_TOKEN = "token-1";
 await bot.syncStatus(env);
-assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["POST /channels/111111/messages", "POST /channels/111111/messages"]);
+assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["POST /channels/111111/messages", "POST /channels/111111/messages",
+                                                         "GET /channels/111111/messages?limit=50"], "then a look for old posts to tidy");
 const live = sqlite.prepare("SELECT live_message FROM bot_guilds").get().live_message;
 assert.equal(messages.get(live).embeds[0].title, "🟡 Some things have problems");
 assert.match(messages.get(live).embeds[0].description, /Last change <t:\d+:R>/);
-assert.equal(messages.get(live).components[0].components[0].style, 5);
+assert.deepEqual(messages.get(live).components[0].components.map((b) => b.style), [2, 5], "Previous status, and the status page");
 assert.equal(messages.get(live).allowed_mentions.parse.length, 0, "never pings");
 const incMsg = sqlite.prepare("SELECT * FROM bot_incidents WHERE incident_id = 'inc1'").get();
 assert.equal(messages.get(incMsg.message_id).embeds[0].title, "Screen reading mutes early");
@@ -198,6 +208,8 @@ assert.ok(paths.includes(`PATCH /channels/111111/messages/${incMsg.message_id}`)
 const replyCall = calls.find((c) => c.method === "POST" && c.body.message_reference);
 assert.equal(replyCall.body.message_reference.message_id, incMsg.message_id);
 assert.match(replyCall.body.embeds[0].description, /Fix released, watching/);
+const incReplies = sqlite.prepare("SELECT message_id FROM bot_incident_msgs WHERE incident_id = 'inc1'").all().map((r) => r.message_id);
+assert.equal(incReplies.length, 1, "its reply is kept track of (to be deleted with it)");
 
 // ---- the status page changed (gas/status-watcher.js): only with the hook's secret
 const hook = (auth) => worker.fetch(new Request("https://x/v1/bot/status-hook", { method: "POST", body: "{}", headers: auth ? { Authorization: auth } : {} }), env, ctx);
@@ -235,26 +247,79 @@ assert.ok(posted, JSON.stringify(calls));
 assert.equal(posted.body.embeds[0].description, "Updating fails for some players.");
 assert.deepEqual(posted.body.embeds[0].fields.map((f) => f.value), ["Investigating", "Partly down"]);
 assert.equal(posted.body.content, "<@&444444>");
-// ...and its update: the message edited and a reply with the update's text.
+// ...its update: the message edited and a reply with the update's text...
+const inc2 = sqlite.prepare("SELECT message_id FROM bot_incidents WHERE incident_id = 'inc2x'").get().message_id;
+calls.length = 0;
+r = await admin("/v1/admin/instatus/incident/inc2x/update", { message: "Found it.", status: "IDENTIFIED", statuses: [{ id: "c1", status: "PARTIALOUTAGE" }] });
+await settle();
+const updReply = calls.find((c) => c.body && c.body.message_reference);
+assert.deepEqual(updReply.body.allowed_mentions, { parse: [] }, "updates don't ping");
+assert.match(updReply.body.embeds[0].description, /Cause found\*\*\nFound it\./);
+assert.equal(messages.get(inc2).embeds[0].title, "Updates fail", "edited with its name kept");
+const inc2Reply = sqlite.prepare("SELECT message_id FROM bot_incident_msgs WHERE incident_id = 'inc2x'").get().message_id;
+// ...and resolved: its message and its reply are deleted, nothing new is posted.
 calls.length = 0;
 r = await admin("/v1/admin/instatus/incident/inc2x/update", { message: "Fixed in 8.5.3.", status: "RESOLVED", statuses: [{ id: "c1", status: "OPERATIONAL" }] });
 assert.equal(r.status, 200, await r.clone().text());
 await settle();
-const resolvedReply = calls.find((c) => c.body && c.body.message_reference);
-assert.deepEqual(resolvedReply.body.allowed_mentions, { parse: [] }, "updates don't ping");
-assert.match(resolvedReply.body.embeds[0].description, /Resolved\*\*\nFixed in 8\.5\.3\./);
+assert.equal(calls.filter((c) => c.method === "POST" && c.path.startsWith("/channels/")).length, 0, "no Resolved reply");
+assert.ok(!messages.has(inc2) && !messages.has(inc2Reply), "the incident's message and reply are gone");
 assert.equal(sqlite.prepare("SELECT status FROM bot_incidents WHERE incident_id = 'inc2x'").get().status, "RESOLVED");
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM bot_incident_msgs WHERE incident_id = 'inc2x'").get().n, 0);
+calls.length = 0;
+r = await admin("/v1/admin/instatus/incident/inc2x/update", { message: "Still fine.", status: "RESOLVED", statuses: [] });
+await settle();
+assert.equal(calls.filter((c) => c.path.startsWith("/channels/")).length, 0, "resolved again: nothing to do");
 globalThis.fetch = realFetch;
 
-// An incident gone from the status page (resolved there): its message says Resolved.
+// An incident gone from the status page (resolved there): its message and replies are deleted, and
+// whatever else the bot left in the channel (an old incident from before) is tidied away; other
+// people's messages and the status message stay.
+const leftover = String(nextId++); messages.set(leftover, { embeds: [{ title: "Old incident" }] }); where.set(leftover, ["111111", "999"]);
+const staffMsg = String(nextId++); messages.set(staffMsg, { content: "Hi" }); where.set(staffMsg, ["111111", "12345"]);
 summary = { activeIncidents: [] };
 sqlite.prepare("UPDATE bot_incidents SET updated_at = updated_at - 1000").run();
 calls.length = 0;
 await bot.syncStatus(env);
-const goneReply = calls.find((c) => c.body && c.body.message_reference);
-assert.equal(goneReply.body.message_reference.message_id, incMsg.message_id);
-assert.match(goneReply.body.embeds[0].description, /Resolved/);
-assert.equal(messages.get(incMsg.message_id).embeds[0].title, "Screen reading mutes early", "keeps its name");
+assert.equal(calls.filter((c) => c.method === "POST" && c.path.startsWith("/channels/111111")).length, 0, "no Resolved reply");
+assert.ok(!messages.has(incMsg.message_id) && !messages.has(incReplies[0]), "the incident and its reply are gone");
+assert.ok(!messages.has(leftover), "an old bot post is tidied away");
+assert.ok(messages.has(staffMsg), "someone else's message stays");
+assert.ok(messages.has(live), "the status message stays");
+assert.deepEqual([...where].filter(([id, [ch, a]]) => ch === "111111" && a === "999" && messages.has(id)).map(([id]) => id), [live], "the status message is the only one left");
+
+// ---- "Previous status": the latest resolved incidents, only to whoever clicked
+const realFetch2 = globalThis.fetch;
+let pastAsked = 0;
+globalThis.fetch = async (url, init) => {
+  if (String(url).startsWith("https://api.instatus.com/")) {
+    if (String(url).endsWith("/v2/pages")) return Response.json([{ id: "page1" }]);
+    if (String(url).includes("/incidents?per_page=20")) {
+      pastAsked += 1;
+      return Response.json([
+        { id: "a", name: "Heart rate tab can freeze", status: "RESOLVED", started: "2026-12-25T20:00:00.000Z", resolved: "2026-12-25T22:15:00.000Z",
+          updates: [{ status: "RESOLVED", message: "Fixed in GD Quiet 8.6.8." }, { status: "IDENTIFIED", message: "Found it." }] },
+        { id: "b", name: "Still open", status: "INVESTIGATING", started: "2026-12-25T23:00:00.000Z", updates: [] },
+        { id: "c", name: "Updates fail", status: "RESOLVED", started: "2026-12-20 10:00:00.000", resolved: "2026-12-21 10:00:00.000", updates: [] },
+      ]);
+    }
+  }
+  return realFetch2(url, init);
+};
+out = await (await signed({ type: 3, guild_id: "555555", member: { user: { id: "42" } }, data: { custom_id: "status:history", component_type: 2 } })).json();
+assert.equal(out.type, 4);
+assert.equal(out.data.flags, 64, "only the person who clicked sees it");
+const past = out.data.embeds[0];
+assert.equal(past.title, "Previous incidents");
+assert.match(past.description, /^🟢 \*\*Heart rate tab can freeze\*\*\n-# <t:\d+:d> · fixed <t:\d+:R> · lasted 2h 15m\n-# Fixed in GD Quiet 8\.6\.8\./);
+assert.match(past.description, /\*\*Updates fail\*\*\n-# <t:\d+:d> · fixed <t:\d+:R> · lasted 1 day/);
+assert.equal(past.description.includes("Still open"), false, "open ones aren't previous");
+assert.equal(out.data.components[0].components[0].url, `${STATUS_PAGE}/history`);
+await signed({ type: 3, guild_id: "555555", member: { user: { id: "43" } }, data: { custom_id: "status:history", component_type: 2 } });
+assert.equal(pastAsked, 1, "kept a minute (many clicks, one ask)");
+globalThis.fetch = realFetch2;
+assert.equal(bot.took(40 * 60), "40m");
+assert.equal(bot.instatusSeconds("2026-12-25 22:15:00.000"), Date.UTC(2026, 11, 25, 22, 15) / 1000);
 
 // ---- new releases: each once, a stable pings the role, an add-on doesn't, old ones never
 calls.length = 0;

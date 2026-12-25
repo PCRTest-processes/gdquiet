@@ -151,6 +151,14 @@ CREATE TABLE IF NOT EXISTS bot_incidents (
   updated_at  INTEGER NOT NULL,
   PRIMARY KEY (guild_id, incident_id)
 );
+-- The update replies under each incident's message: deleted with it once the incident is resolved,
+-- so the status message is the only thing that stays in the status channel.
+CREATE TABLE IF NOT EXISTS bot_incident_msgs (
+  guild_id    TEXT NOT NULL,
+  incident_id TEXT NOT NULL,
+  message_id  TEXT NOT NULL,
+  PRIMARY KEY (guild_id, message_id)
+);
 -- Releases already announced (each GD Quiet and add-on version is posted once).
 CREATE TABLE IF NOT EXISTS bot_announced (
   tag          TEXT PRIMARY KEY,

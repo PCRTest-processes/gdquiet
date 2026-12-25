@@ -116,8 +116,12 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   `releases_channel`, `addons_channel`, `applications_channel`, `releases_role`,
   `status_role`, `addons_role`.
 - It posts on its own, so there's nothing extra to do:
-  - status channel: one status message edited in place, and a message per incident
-    with a reply for each update. A new incident pings the status role. Incidents
+  - status channel: one status message edited in place (the only thing that stays there),
+    and a message per open incident with a reply for each update. A new incident pings the
+    status role. Once an incident is resolved its message and replies are deleted (table
+    `bot_incident_msgs`), and other old bot posts there are tidied away; the status message's
+    "Previous status" button shows the clicker (only them) the latest resolved incidents, from
+    Instatus. Incidents
     posted through `/v1/admin/instatus/incident` (the status page rules above) go out
     right away. Anything set on Instatus directly is caught by a Google Apps Script,
     `gas/status-watcher.js` (pasted into script.google.com, runs every minute): it
