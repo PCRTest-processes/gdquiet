@@ -7,7 +7,8 @@ let svbPreviewSig = "";
 function svbWhen(at) {
   if (!at) return "?";
   const d = new Date(at * 1000);
-  return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const loc = typeof i18nLocale === "function" ? i18nLocale() : undefined;
+  return d.toLocaleString(loc || [], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 function svbSize(n) {
@@ -168,6 +169,7 @@ async function svbInsLoad(fresh) {
 
 const svbSpin = { rx: -18, ry: 30, vx: 0, vy: 0.18, drag: null, raf: 0, count: -1 };
 let svbAll = false;   // (the backups list: the newest SVB_SHORT, or all of them)
+let svbSel = "";      // (the backup picked on the timeline: kept picked when the page redraws)
 const SVB_SHORT = 5;
 
 function svbAgo(at) {
@@ -260,7 +262,7 @@ function svbHero(d) {
     if (b.at < start) continue;
     const dot = document.createElement("button");
     dot.type = "button";
-    dot.className = `svb-dot ${b.reason}`;
+    dot.className = `svb-dot ${b.reason}${b.name === svbSel ? " sel" : ""}`;
     dot.style.left = `${Math.min(99, Math.max(1, ((b.at - start) / span) * 100))}%`;
     dot.title = `${svbWhen(b.at)} · ${SVB_REASONS[b.reason] || b.reason}`;
     dot.dataset.svbName = b.name;
@@ -279,10 +281,11 @@ function svbRender(d) {
   addonText("svb-game", !d.save_found ? "No Geometry Dash save file on this PC yet." : d.game_running ? "Geometry Dash is open: backing up happens when it closes." : "");
   if (!document.querySelector("[data-svb-sure='1']")) {
     const all = d.backups || [];
-    const shown = svbAll || document.querySelector(".svb-dot.sel") ? all : all.slice(0, SVB_SHORT);
+    const shown = svbAll || svbSel ? all : all.slice(0, SVB_SHORT);
     const rows = shown.map((b) => {
       const row = addonRow(svbWhen(b.at), `${SVB_REASONS[b.reason] || b.reason} · ${svbSize(b.size)}`, b.reason === "damaged" ? "" : "Restore", { svbRestore: b.name });
       row.classList.add("svb-row", `svb-r-${b.reason}`);
+      if (b.name === svbSel) row.classList.add("svb-sel");
       return row;
     });
     if (all.length > SVB_SHORT) {
@@ -290,7 +293,11 @@ function svbRender(d) {
       more.type = "button";
       more.className = "link-btn svb-more";
       more.textContent = svbAll ? "Show fewer" : `Show all ${all.length}`;
-      more.addEventListener("click", () => { svbAll = !svbAll; svbRender(svbData); });
+      more.addEventListener("click", () => {
+        svbAll = !svbAll;
+        if (!svbAll) svbSel = "";   // (showing fewer lets go of the one picked on the timeline)
+        svbRender(svbData);
+      });
       rows.push(more);
     }
     $("svb-list").replaceChildren(...rows);
@@ -374,12 +381,14 @@ GDQ_ADDONS.savebackup = {
     $("svb-timeline").addEventListener("click", (e) => {
       const dot = e.target.closest(".svb-dot");
       if (!dot) return;
-      document.querySelectorAll(".svb-dot.sel, .svb-list .ad-row.svb-sel").forEach((x) => x.classList.remove("sel", "svb-sel"));
-      dot.classList.add("sel");
-      if (!svbAll) { svbAll = true; svbRender(svbData); }   // (it may be further down than the newest few)
-      const btn = document.querySelector(`[data-svb-restore="${CSS.escape(dot.dataset.svbName)}"]`);
+      // Click the picked one again to let go of it.
+      svbSel = svbSel === dot.dataset.svbName ? "" : dot.dataset.svbName;
+      svbAll = svbAll || Boolean(svbSel);   // (it may be further down than the newest few)
+      svbRender(svbData);
+      if (!svbSel) return;
+      const btn = document.querySelector(`[data-svb-restore="${CSS.escape(svbSel)}"]`);
       const row = btn && btn.closest(".ad-row");
-      if (row) { row.classList.add("svb-sel"); row.scrollIntoView({ block: "center", behavior: "smooth" }); }
+      if (row) row.scrollIntoView({ block: "center", behavior: "smooth" });
     });
     $("svb-open").addEventListener("click", async () => svbRender(await addonCall("savebackup", "open_folder")));
     $("svb-preview").addEventListener("click", async () => svbRender(await addonCall("savebackup", "merge_preview")));

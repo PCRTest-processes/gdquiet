@@ -13,6 +13,7 @@ the Google client GD Quiet's release build has (sheets_sync.client_settings)."""
 from __future__ import annotations
 
 import base64
+import calendar
 import hashlib
 import json
 import os
@@ -133,6 +134,22 @@ def revoke(refresh_token: str) -> None:
         pass   # (already gone: fine)
 
 
+def _refused(exc: urllib.error.HTTPError) -> str:
+    """What a "no" from Google Drive (403 or 429) means, from the reason in its answer: the Drive full,
+    too many requests for now, or GD Quiet no longer allowed in."""
+    reason = ""
+    try:
+        err = json.loads(exc.read().decode("utf-8") or "{}").get("error") or {}
+        reason = str(((err.get("errors") or [{}])[0] or {}).get("reason") or err.get("status") or "")
+    except Exception:
+        pass
+    if reason in ("storageQuotaExceeded", "quotaExceeded"):
+        return "Your Google Drive is full: there's no room for the copy."
+    if exc.code == 429 or "ratelimit" in reason.lower() or reason == "RESOURCE_EXHAUSTED":
+        return "Google Drive is busy right now: the next backup is copied there as usual."
+    return "Google Drive refused the copy: disconnect it and connect it again."
+
+
 class Drive:
     """The player's Drive, through the files GD Quiet made there."""
 
@@ -167,8 +184,8 @@ class Drive:
         except urllib.error.HTTPError as exc:
             if exc.code == 401:
                 self._token = ""
-            if exc.code == 403:
-                raise DriveError("Your Google Drive is full, or Google refused: there's no room for the copy.") from exc
+            if exc.code in (403, 429):
+                raise DriveError(_refused(exc)) from exc
             raise DriveError(f"Google Drive said {exc.code}.") from exc
 
     def folder(self) -> str:
@@ -194,7 +211,7 @@ class Drive:
         out = []
         for f in found.get("files") or []:
             try:
-                at = time.mktime(time.strptime(str(f.get("createdTime") or "")[:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone
+                at = float(calendar.timegm(time.strptime(str(f.get("createdTime") or "")[:19], "%Y-%m-%dT%H:%M:%S")))
             except ValueError:
                 at = 0.0
             out.append({"id": str(f.get("id") or ""), "name": str(f.get("name") or ""), "size": int(f.get("size") or 0), "at": at})

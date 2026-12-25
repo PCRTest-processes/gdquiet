@@ -627,6 +627,35 @@ class DriveTests(unittest.TestCase):
         self.assertEqual((seen["code_challenge_method"], seen["access_type"]), ("S256", "offline"))
         self.assertTrue(seen["redirect_uri"].startswith("http://127.0.0.1:"))
 
+    def test_copy_times_are_google_s_utc_times_summer_and_winter(self) -> None:
+        import calendar
+
+        self.g.files["folder9"] = {"folder": True, "name": svb_drive.FOLDER}
+        self.g.files["s1"] = {"name": "summer.zip", "parents": ["folder9"], "data": b"PK", "created": "2026-07-01T12:00:00.000Z"}
+        self.g.files["w1"] = {"name": "winter.zip", "parents": ["folder9"], "data": b"PK", "created": "2026-01-15T12:00:00.000Z"}
+        at = {c["name"]: c["at"] for c in svb_drive.Drive("refresh-1").copies()}
+        self.assertEqual(at["summer.zip"], calendar.timegm((2026, 7, 1, 12, 0, 0)))
+        self.assertEqual(at["winter.zip"], calendar.timegm((2026, 1, 15, 12, 0, 0)))
+
+    def test_a_no_from_google_says_what_it_was(self) -> None:
+        import io
+        import urllib.error
+
+        def refused(code: int, reason: str):
+            body = json.dumps({"error": {"code": code, "errors": [{"reason": reason}]}}).encode()
+            return urllib.error.HTTPError("https://www.googleapis.com/x", code, "no", {}, io.BytesIO(body))
+
+        cases = [(403, "storageQuotaExceeded", "full"), (403, "userRateLimitExceeded", "busy"), (429, "", "busy"),
+                 (403, "insufficientPermissions", "connect it again")]
+        for code, reason, says in cases:
+            with self.subTest(reason=reason or code):
+                d = svb_drive.Drive("refresh-1")
+                d._token, d._token_until = "a", float("inf")
+                with patch.object(svb_drive.urllib.request, "urlopen", side_effect=refused(code, reason)):
+                    with self.assertRaises(svb_drive.DriveError) as ctx:
+                        d.call("GET", svb_drive.FILES)
+                self.assertIn(says, str(ctx.exception))
+
     def test_the_folder_uploads_and_only_the_newest_ten(self) -> None:
         d = svb_drive.Drive("refresh-1")
         for i in range(svb_drive.KEEP + 2):
