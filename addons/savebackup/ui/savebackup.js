@@ -17,6 +17,122 @@ function svbSize(n) {
 const SVB_REASONS = { auto: "After playing", manual: "Backed up by hand", "before-restore": "Before a restore", "before-merge": "Before filling in", online: "Online copy", drive: "From Google Drive", damaged: "Damaged" };
 const SVB_KEYS = { best: "Best %", attempts: "Attempts", practice: "Practice best %" };
 
+// ---- What's in your save (a supporter perk) ----
+
+const SVB_PARTS = {
+  GLM_01: "Official levels", GLM_03: "Saved online levels", GLM_10: "Daily and weekly levels", GLM_16: "Gauntlet levels",
+  MDLM_001: "Songs and sounds list", GS_value: "Your stats", GS_completed: "Levels completed", valueKeeper: "Unlocked icons and colours",
+  unlockValueKeeper: "Unlocks", customObjectDict: "Your saved custom objects", reportedAchievements: "Achievements",
+  KBM_001: "Keybinds", KBM_002: "Keybinds", LLM_01: "Your own levels", LLM_02: "Your own levels (info)", LLM_03: "Your own lists",
+};
+const SVB_COLORS = ["#82d1e0", "#f0c870", "#ff9cf3", "#7fdc9c", "#a78bfa", "#f59e8b"];
+
+function svbPartName(key) {
+  if (SVB_PARTS[key]) return SVB_PARTS[key];
+  if (/^GS_/.test(key)) return "Other progress";
+  if (/^GJA_/.test(key)) return "Your Geometry Dash account";
+  return "Other";
+}
+
+function svbInsFile(title, info) {
+  const card = document.createElement("div");
+  card.className = "svb-ins-file";
+  const head = document.createElement("div");
+  head.className = "svb-ins-head";
+  const t = document.createElement("b");
+  t.textContent = title;
+  const size = document.createElement("span");
+  size.textContent = info && info.file ? svbSize(info.file) : "";
+  head.append(t, size);
+  card.append(head);
+  if (!info || info.error) {
+    const none = document.createElement("span");
+    none.className = "sub-desc";
+    none.textContent = info && info.error ? `Couldn't read it: ${info.error}` : "Not on this PC.";
+    card.append(none);
+    return card;
+  }
+  // The parts, the same names put together, the biggest few and "everything else".
+  const merged = new Map();
+  for (const p of info.parts || []) merged.set(svbPartName(p.key), (merged.get(svbPartName(p.key)) || 0) + p.bytes);
+  let rows = [...merged.entries()].sort((a, b) => b[1] - a[1]);
+  if (rows.length > 6) rows = [...rows.slice(0, 5), ["Everything else", rows.slice(5).reduce((n, r) => n + r[1], 0)]];
+  const total = Math.max(1, info.total || rows.reduce((n, r) => n + r[1], 0));
+  const bar = document.createElement("div");
+  bar.className = "svb-ins-bar";
+  const legend = document.createElement("div");
+  legend.className = "svb-ins-legend";
+  rows.forEach(([name, bytes], i) => {
+    const pct = (bytes * 100) / total;
+    const seg = document.createElement("span");
+    seg.style.width = `${Math.max(pct, 0.6)}%`;
+    seg.style.background = SVB_COLORS[i % SVB_COLORS.length];
+    seg.title = `${name}: ${svbSize(bytes)} (${pct.toFixed(1)}%)`;
+    bar.append(seg);
+    const row = document.createElement("div");
+    row.innerHTML = '<i></i><span class="n"></span><span class="v"></span>';
+    row.querySelector("i").style.background = SVB_COLORS[i % SVB_COLORS.length];
+    row.querySelector(".n").textContent = name;
+    row.querySelector(".v").textContent = `${svbSize(bytes)} · ${pct < 1 ? pct.toFixed(1) : Math.round(pct)}%`;
+    legend.append(row);
+  });
+  card.append(bar, legend);
+  // The biggest levels.
+  if ((info.levels || []).length) {
+    const k = document.createElement("span");
+    k.className = "svb-ins-k";
+    k.textContent = `Biggest levels (of ${info.level_count})`;
+    const list = document.createElement("ol");
+    list.className = "svb-ins-levels";
+    for (const lv of info.levels.slice(0, 6)) {
+      const li = document.createElement("li");
+      const name = document.createElement("b");
+      name.textContent = lv.name || `Level ${lv.id}`;
+      name.dataset.noI18n = "";
+      const where = document.createElement("span");
+      where.textContent = `${svbPartName(lv.list)} · ${svbSize(lv.bytes)}`;
+      li.append(name, where);
+      list.append(li);
+    }
+    card.append(k, list);
+  }
+  return card;
+}
+
+let svbInsSig = "";
+function svbInsRender(d) {
+  const ins = (d && d.allowed !== undefined) ? d : null;
+  if (!ins) return;
+  svbInsUnknown = ins.allowed === null;
+  // Still finding out (the perk check is running, or couldn't reach GD Quiet's helper): no boost
+  // note for someone who may well have the perk; asked again with the page's refresh.
+  $("svb-ins-lock").hidden = ins.allowed !== false;
+  $("svb-ins").classList.toggle("locked", ins.allowed === false);
+  const sig = JSON.stringify(ins);
+  if (sig === svbInsSig) return;
+  svbInsSig = sig;
+  if (svbInsUnknown) {
+    const wait = document.createElement("span");
+    wait.className = "sub-desc";
+    wait.textContent = "Checking your Discord perks…";
+    $("svb-ins-body").replaceChildren(wait);
+    return;
+  }
+  if (!ins.allowed) {
+    // A blurred look at what it would show, behind the note.
+    const fake = { file: 6300000, total: 6600000, level_count: 400,
+                   parts: [{ key: "GLM_10", bytes: 4000000 }, { key: "GLM_03", bytes: 2000000 }, { key: "MDLM_001", bytes: 400000 }, { key: "GS_value", bytes: 200000 }], levels: [] };
+    $("svb-ins-body").replaceChildren(svbInsFile("Your progress", fake));
+    return;
+  }
+  $("svb-ins-body").replaceChildren(svbInsFile("Your progress", ins.progress), svbInsFile("Your own levels", ins.levels));
+}
+
+let svbInsUnknown = false;
+async function svbInsLoad(fresh) {
+  try { svbInsRender(await addonCall("savebackup", "insights", !!fresh)); } catch (_) { /* (shown next time) */ }
+}
+
 // ---- the top: the 3D vault (drag to spin it), how protected the save is, the timeline ----
 
 const svbSpin = { rx: -18, ry: 30, vx: 0, vy: 0.18, drag: null, raf: 0, count: -1 };
@@ -196,6 +312,7 @@ GDQ_ADDONS.savebackup = {
     if (!$("view-savebackup")) return;
     $("svb-now").addEventListener("click", async () => svbRender(await addonCall("savebackup", "backup_now")));
     $("svb-hero-now").addEventListener("click", async () => svbRender(await addonCall("savebackup", "backup_now")));
+    $("svb-ins-refresh").addEventListener("click", () => { svbInsSig = ""; svbInsLoad(true); });
     svbBindCube();
     $("svb-timeline").addEventListener("click", (e) => {
       const dot = e.target.closest(".svb-dot");
@@ -257,8 +374,12 @@ GDQ_ADDONS.savebackup = {
   page(page) {
     if (page !== "savebackup") return;
     svbSpinStart();
+    svbInsLoad();
     addonCall("savebackup", "online_refresh").then(svbRender).catch(() => {});
     addonCall("savebackup", "drive_refresh").then(svbRender).catch(() => {});
-    addonLoop("savebackup", async () => svbRender(await addonCall("savebackup", "state")), 3000);
+    addonLoop("savebackup", async () => {
+      svbRender(await addonCall("savebackup", "state"));
+      if (svbInsUnknown) svbInsLoad();   // (until the perk check has an answer)
+    }, 3000);
   },
 };

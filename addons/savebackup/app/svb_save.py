@@ -308,3 +308,41 @@ def without_login(raw: bytes) -> bytes:
     if any(k.startswith("GJA_") and k.encode() not in KEEP_LOGIN for k in top):
         raise SaveError("The login couldn't be taken out")
     return encode(new_xml)
+
+
+# ---- what a save is made of (Save backup's "What's in your save", a supporter perk) ----
+
+LEVEL_LIST_KEYS = (b"LLM_01",)   # (CCLocalLevels.dat: your own levels)
+
+
+def _level_name(xml: bytes, inner: tuple[int, int]) -> str:
+    for k, _kk, s, e in _entries(xml, *inner):
+        if k == b"k2":
+            m = re.fullmatch(rb"<s>(.*)</s>", xml[s:e], re.S)
+            return (m.group(1).decode("utf-8", "replace") if m else "")[:80]
+    return ""
+
+
+def breakdown(xml: bytes, top: int = 10) -> dict[str, Any]:
+    """How much of a save each part takes ({"total", "parts": [{"key", "bytes"}], "levels": the biggest
+    levels [{"id", "name", "bytes", "list"}]}), as written in its XML (GD gzips it on disk, so the file
+    itself is smaller, in about the same proportions)."""
+    start, end = _root(xml)
+    parts: list[dict[str, Any]] = []
+    levels: list[dict[str, Any]] = []
+    for key, k0, vstart, vend in _entries(xml, start, end):
+        name = key.decode("utf-8", "replace")[:40]
+        parts.append({"key": name, "bytes": vend - k0})
+        if key in LEVEL_LISTS or key in LEVEL_LIST_KEYS:
+            span = _inside(xml, vstart, vend)
+            if not span:
+                continue
+            for lkey, lk0, ls, le in _entries(xml, *span):
+                inner = _inside(xml, ls, le)
+                if not inner:
+                    continue
+                levels.append({"id": _level_id(xml, inner) or lkey.decode("utf-8", "replace")[:20],
+                               "name": _level_name(xml, inner), "bytes": le - lk0, "list": name})
+    parts.sort(key=lambda p: p["bytes"], reverse=True)
+    levels.sort(key=lambda lv: lv["bytes"], reverse=True)
+    return {"total": end - start, "parts": parts, "levels": levels[:top], "level_count": len(levels)}

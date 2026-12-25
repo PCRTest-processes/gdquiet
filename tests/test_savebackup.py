@@ -110,6 +110,18 @@ class FormatTests(unittest.TestCase):
         self.assertIn(b"<k>GJA_003</k><i>12345</i>", xml)
         self.assertEqual(svb_save.levels(xml), svb_save.levels(save_xml()), "the levels are all still there")
 
+    def test_what_a_save_is_made_of(self) -> None:
+        b = svb_save.breakdown(save_xml())
+        keys = [p["key"] for p in b["parts"]]
+        self.assertEqual(keys[0], "GLM_03", "the biggest part first")
+        self.assertEqual(sorted(keys), sorted(["valueKeeper", "GJA_001", "GJA_002", "GJA_003", "GJA_005", "GLM_01", "GLM_03", "GLM_10", "GS_value"]))
+        self.assertLessEqual(sum(p["bytes"] for p in b["parts"]), b["total"])
+        self.assertEqual(b["level_count"], 6)
+        sizes = [lv["bytes"] for lv in b["levels"]]
+        self.assertEqual(sizes, sorted(sizes, reverse=True), "the biggest level first")
+        self.assertEqual((b["levels"][0]["name"], b["levels"][0]["list"]), ("Sonic Wave", "GLM_03"), "(the most numbers kept)")
+        self.assertEqual({lv["list"] for lv in b["levels"]}, {"GLM_01", "GLM_03", "GLM_10"})
+
     def test_not_a_save_file(self) -> None:
         with self.assertRaises(svb_save.SaveError):
             svb_save.decode(b"hello")
@@ -177,6 +189,36 @@ class AddonTests(unittest.TestCase):
         self.addCleanup(p.stop)
         (self.gd / "CCGameManager.dat").write_bytes(svb_save.encode(save_xml()))
         (self.gd / "CCLocalLevels.dat").write_bytes(b"my own levels")
+
+    def test_whats_in_your_save_is_a_supporter_perk(self) -> None:
+        signed_in = patch.object(self.app.auth, "user_id", return_value="acct")
+        with patch.object(self.app.auth, "user_id", return_value=""):
+            self.assertEqual(self.part.insights(), {"allowed": False}, "signed out: no perks")
+        with signed_in, patch.object(self.app, "_discord_status", return_value={"member": True, "perks": []}):
+            self.assertEqual(self.part.insights(), {"allowed": False})
+        # Not known yet (the check still running, or offline): no boost note for someone who may have it.
+        with signed_in, patch.object(self.app, "_discord_status", return_value={}):
+            self.assertEqual(self.part.insights(), {"allowed": None})
+        with signed_in, patch.object(self.app, "_discord_status", return_value={"member": True, "perks": ["save_insights"]}):
+            got = self.part.insights()
+        self.assertTrue(got["allowed"])
+        self.assertEqual(got["progress"]["level_count"], 6)
+        self.assertEqual(got["progress"]["file"], (self.gd / "CCGameManager.dat").stat().st_size)
+        self.assertIn("error", got["levels"], "a file that isn't a save: said, not a crash")
+
+    def test_looking_again_reads_the_save_again(self) -> None:
+        ok = {"member": True, "perks": ["save_insights"]}
+        with patch.object(self.app.auth, "user_id", return_value="acct"), patch.object(self.app, "_discord_status", return_value=ok):
+            (self.gd / "CCLocalLevels.dat").write_bytes(svb_save.encode(save_xml()))
+            first = self.part.insights()
+            with patch.object(svb_save, "breakdown", side_effect=AssertionError("read again")):
+                self.assertIs(self.part.insights(), first, "kept while the files don't change")
+                self.assertIn("read again", self.part.insights(fresh=True)["progress"]["error"], "Look again reads it")
+            # A failed read isn't kept: once the file reads, it shows.
+            (self.gd / "CCLocalLevels.dat").write_bytes(b"half written")
+            self.assertIn("error", self.part.insights(fresh=True)["levels"])
+            with patch.object(svb_save, "decode", side_effect=lambda raw: save_xml()):
+                self.assertEqual(self.part.insights()["levels"]["level_count"], 6, "the error wasn't kept")
 
     def test_a_beta_add_on_with_a_translated_page(self) -> None:
         sys.path.insert(0, str(ROOT / "scripts"))

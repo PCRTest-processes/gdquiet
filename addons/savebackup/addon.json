@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.2.0",
+ "version": "1.3.0",
  "entry": "svb_backup",
  "tab": {
   "page": "savebackup",
@@ -29,6 +29,6 @@
   "savebackup.js"
  ],
  "notes": [
-  "A new look: a 3D save vault you can spin (drag it, or double-click), lights for where your save has copies, how fresh your backup is, your save's stats, and a timeline of your backups to click through"
+  "What's in your save (a booster perk): what fills up your save and your own levels, and the biggest levels in each"
  ]
 }

@@ -149,7 +149,7 @@ def without_login_zip(files: dict[str, bytes], where: str, reason: str) -> bytes
 class SaveBackup:
     PAGE_METHODS = ("state", "backup_now", "restore", "restore_spare", "merge_preview", "merge_apply", "online_refresh", "online_get",
                     "online_bring_back", "offer_dismiss", "open_folder",
-                    "drive_connect", "drive_cancel", "drive_disconnect", "drive_refresh", "drive_get")
+                    "drive_connect", "drive_cancel", "drive_disconnect", "drive_refresh", "drive_get", "insights")
 
     def __init__(self, app: Any) -> None:
         self.app = app
@@ -165,6 +165,7 @@ class SaveBackup:
         self.preview: list[dict[str, Any]] = []
         self._spare: tuple[float, dict[str, Any]] | None = None   # (its time, what it says: read again when it changes)
         self._save_info: tuple[float, dict[str, Any]] | None = None   # (the same, for the save itself: the page's stats)
+        self._insights: tuple[tuple[float, ...], dict[str, Any]] | None = None   # (What's in your save, by the files' times)
         self.drive: dict[str, Any] = {"copies": [], "message": ""}
         self._drive: svb_drive.Drive | None = None
         self._drive_signing: threading.Event | None = None
@@ -349,6 +350,49 @@ class SaveBackup:
                 levels = 0
             self._save_info = (st.st_mtime, {"at": st.st_mtime, "size": st.st_size, "levels": levels})
         return self._save_info[1]
+
+    def _insights_allowed(self) -> bool | None:
+        """What's in your save: a supporter perk (boosting, given it, or the team: GD Quiet's helper says).
+        None while that isn't known yet (the check still running, or it couldn't reach the helper), so
+        nobody who has the perk is shown the boost note meanwhile."""
+        try:
+            if not self.app.auth.user_id():
+                return False   # (signed out: no perks to have)
+            status = self.app._discord_status()
+        except Exception:
+            return None
+        if "perks" not in status:   # (every answer from the helper has it; {} is "not known")
+            return None
+        return "save_insights" in (status.get("perks") or [])
+
+    def insights(self, fresh: bool = False) -> dict[str, Any]:
+        """What takes the space in your progress and your own levels (worked out here, from the files;
+        again only when they change, or asked to look again)."""
+        allowed = self._insights_allowed()
+        if not allowed:
+            return {"allowed": allowed}
+        if fresh:
+            self._insights = None
+        paths = [save_dir() / n for n in FILES]
+        try:
+            stamp = tuple(p.stat().st_mtime if p.is_file() else 0.0 for p in paths)
+        except OSError:
+            stamp = (0.0, 0.0)
+        if self._insights is None or self._insights[0] != stamp:
+            out: dict[str, Any] = {"allowed": True}
+            for key, path in zip(("progress", "levels"), paths):
+                try:
+                    raw = path.read_bytes()
+                    out[key] = {"file": len(raw), **svb_save.breakdown(svb_save.decode(raw))}
+                except FileNotFoundError:
+                    out[key] = None
+                except Exception as exc:
+                    out[key] = {"error": str(exc)}
+            # (A read that failed, say mid-write by the game, isn't kept: tried again next time.)
+            failed = any(isinstance(v, dict) and "error" in v for v in out.values())
+            self._insights = None if failed else (stamp, out)
+            return out
+        return self._insights[1]
 
     def restore_spare(self) -> dict[str, Any]:
         """Geometry Dash's spare copy back as your progress (your own levels stay as they are)."""

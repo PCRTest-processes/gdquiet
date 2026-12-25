@@ -25,8 +25,8 @@ export const STAFF_ROLES = ["Staff", "Developer"];
 const idSet = (text) => new Set(String(text || "").split(",").map((x) => x.trim()).filter((x) => /^\d{1,25}$/.test(x)));
 // The perks: online_saves (Save backup's online copies), history (levels and settings history),
 // accent (the app's own accent colour), overlay_styles (the OBS overlay's extra looks), profile_color
-// (the /profile card's colour), big_races (bigger Friend races).
-export const PERKS = ["online_saves", "history", "accent", "overlay_styles", "profile_color", "big_races"];
+// (the /profile card's colour), big_races (bigger Friend races), save_insights (Save backup's "What's in your save").
+export const PERKS = ["online_saves", "history", "accent", "overlay_styles", "profile_color", "big_races", "save_insights"];
 const CACHE_MS = 5 * 60_000;
 const ADDON_ID = /^[a-z][a-z0-9_]{0,39}$/;
 const tokenCache = new Map();   // sha256(token) -> { at, user }

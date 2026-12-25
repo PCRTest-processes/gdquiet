@@ -218,7 +218,8 @@ class ConsoleMixin(AppPart):
             have = set(self._discord_status().get("perks") or [])
             what = {"online_saves": "Save backup's online copies (10, within 150 MB)", "history": "levels and settings history (Settings > Backup)",
                     "accent": "your own accent colour (Settings > Look)", "overlay_styles": "the OBS overlay's Glass, Neon and Minimal looks",
-                    "profile_color": "the /profile card's colour", "big_races": "Friend races of 20, and 10 at once"}
+                    "profile_color": "the /profile card's colour", "big_races": "Friend races of 20, and 10 at once",
+                    "save_insights": "Save backup's What's in your save"}
             return "\n".join(f"{'✓' if k in have else ' '} {k.ljust(15)} {v}" for k, v in what.items())
         if name in ("server", "ping"):
             import online_api
