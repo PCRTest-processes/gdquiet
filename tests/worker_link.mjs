@@ -29,6 +29,7 @@ const pub = Buffer.from(await crypto.subtle.exportKey("raw", keys.publicKey)).to
 const env = {
   DB: { prepare: (sql) => stmt(sql), batch: async (list) => { const out = []; for (const s of list) out.push(await s.run()); return out; } },
   DISCORD_PUBLIC_KEY: pub, DISCORD_BOT_TOKEN: "bot", DISCORD_GUILD_ID: "555555", DISCORD_APPLICATION_ID: "424242",
+  TEAM_ROLE_IDS: "801, 802, 803", ADMIN_KEY: "admin-key",   // (Staff, Developer, Beta Tester: by ID)
   SUPABASE_URL: "https://proj.supabase.co", SUPABASE_KEY: "sb_publishable_x", BOT_DATA_SECRET: "botsecret",
 };
 const waits = [];
@@ -164,6 +165,19 @@ assert.equal(r.staff, true);
 assert.deepEqual([r.perks, r.gifted, r.booster], [staffMod.PERKS, false, false], "the team gets the perks, without being marked gifted");
 r = await (await call("GET", "/v1/staff/me", "tok-member")).json();
 assert.deepEqual(r.perks, [], "a member (GD Quiet User, a demon role) doesn't");
+// A role that's only *called* Beta Tester (made by someone who can manage roles) gives nothing.
+ROLES.push({ id: "877", name: "Beta Tester", position: 1 });
+MEMBERS[ID.member].push("877");
+staffMod.forgetStaffCache();
+r = await (await call("GET", "/v1/staff/me", "tok-member")).json();
+assert.deepEqual(r.perks, [], "not by a role's name: by its ID");
+MEMBERS[ID.member] = MEMBERS[ID.member].filter((x) => x !== "877");
+ROLES.pop();
+staffMod.forgetStaffCache();
+r = await (await call("GET", "/v1/admin/roles", "admin-key")).json();
+assert.equal(r.roles[0].name, "Admins", "the server's roles, top first, with their IDs");
+assert.ok(r.roles.some((x) => x.id === "803" && x.name === "Beta Tester"));
+assert.equal((await call("GET", "/v1/admin/roles", "tok-staff")).status, 401);
 
 // ---- 3. DMs: a new version of an add-on, to those who have it and asked
 sqlite.prepare("INSERT INTO bot_guilds (guild_id, releases_channel, addons_channel, updated_at) VALUES ('555555', '650001', '650002', 0)").run();

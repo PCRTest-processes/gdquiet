@@ -1,7 +1,7 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
 import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList } from "./bot.js";
-import { staffMe, staffConfidence, discordUser, staffStatus, adminPerks } from "./staff.js";
+import { staffMe, staffConfidence, discordUser, staffStatus, adminPerks, adminRoles } from "./staff.js";
 import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply, bugAnswerBack, bugAccount, staffBugs, staffBugAnswer } from "./community.js";
 import { races } from "./races.js";
 import { link, unlink, askHelp, helpList, helpReply, helpSolved, suggestTags, suggest } from "./link.js";
@@ -38,6 +38,7 @@ import { staffApplications, staffDecide } from "./applications.js";
 //                              page's open incidents (read from its public summary)
 //   GET/POST /v1/admin/status  read / set those flags (Bearer ADMIN_KEY)
 //   GET/POST /v1/admin/perks   the booster perks given without boosting, by username (Bearer ADMIN_KEY: src/staff.js)
+//   GET  /v1/admin/roles       the GD Quiet server's roles and their IDs (Bearer ADMIN_KEY), for TEAM_ROLE_IDS
 //   GET  /v1/addons/confidence the staff's confidence in each beta add-on (the Add-ons tab's
 //                              "Staff confidence" step: CONFIDENCE_NEEDED to pass it)
 //   POST /v1/admin/addons/confidence  the owner's confidence (Bearer ADMIN_KEY; counts as OWNER_WEIGHT staff)
@@ -153,6 +154,7 @@ async function route(request, env, ctx) {
   if (c && ["GET", "PUT", "DELETE"].includes(method)) return saves(c[1] || "", request, env);
   if (path === "/v1/admin/status" && method === "GET") return adminStatus(request, env);
   if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env, ctx);
+  if (path === "/v1/admin/roles" && method === "GET") return (await isAdmin(request, env)) ? adminRoles(env) : json({ error: "unauthorized" }, 401);
   if (path === "/v1/admin/perks" && (method === "GET" || method === "POST")) {
     return (await isAdmin(request, env)) ? adminPerks(request, env) : json({ error: "unauthorized" }, 401);
   }

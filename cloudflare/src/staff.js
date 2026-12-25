@@ -17,10 +17,12 @@ export const STAFF_ROLES = ["Staff", "Developer"];
 // (perk_grants, by the developer through /v1/admin/perks), or a role given for it some other way (a
 // "Supporter" role, say for a server subscription later). Supporters get the perks; nothing anyone had
 // before is ever taken away for not being one.
-export const SUPPORTER_ROLES = ["Supporter", "Server Booster"];
-// The team (every role above Member on GD Quiet's badge) gets the perks too, as a thank-you. Not
-// "gifted": no "you've got the perks" banner or Selected tag for them, those stay for perk_grants.
-export const TEAM_ROLES = ["Developer", "Staff", "Beta Tester"];
+// Roles that give the perks are known by their IDs, never their names (anyone who can manage roles
+// could make a role with the same name): TEAM_ROLE_IDS, the team's roles (Developer, Staff and Beta
+// Tester, as a thank-you; not "gifted": no "you've got the perks" banner or Selected tag, those stay for
+// perk_grants), and SUPPORTER_ROLE_IDS, any role given for supporting (a server subscription, say).
+// Both in wrangler.toml [vars], comma-separated; GET /v1/admin/roles lists the server's role IDs.
+const idSet = (text) => new Set(String(text || "").split(",").map((x) => x.trim()).filter((x) => /^\d{1,25}$/.test(x)));
 // The perks: online_saves (Save backup's online copies), history (levels and settings history),
 // accent (the app's own accent colour), overlay_styles (the OBS overlay's extra looks), profile_color
 // (the /profile card's colour), big_races (bigger Friend races).
@@ -108,7 +110,8 @@ export async function staffStatus(env, discordId) {
       let admin = roles.some((r) => mine.has(r.id) && (BigInt(r.permissions || "0") & 0x8n));
       if (!admin) admin = (await guildOwner(env)) === discordId;
       const gifted = Boolean(env.DB && await env.DB.prepare("SELECT 1 AS yes FROM perk_grants WHERE discord_id = ?").bind(discordId).first().catch(() => null));
-      const supporter = booster || gifted || SUPPORTER_ROLES.some((n) => have.has(n)) || TEAM_ROLES.some((n) => have.has(n));
+      const byRole = [...idSet(env.TEAM_ROLE_IDS), ...idSet(env.SUPPORTER_ROLE_IDS)].some((id) => mine.has(id));
+      const supporter = booster || gifted || byRole;
       result = { staff: STAFF_ROLES.some((n) => have.has(n)), developer: have.has("Developer"), beta_tester: have.has("Beta Tester"), member: true,
                  admin, booster, gifted, perks: supporter ? PERKS.slice() : [], roles: held.map((r) => String(r.name).slice(0, 60)).slice(0, 25) };
     } catch (err) {
@@ -178,6 +181,13 @@ export async function adminPerks(request, env) {
   }
   forgetMember(id);
   return out2({ ok: true, discord_id: id, gifted: body.remove !== true });
+}
+
+/** GET /v1/admin/roles (Bearer ADMIN_KEY, checked by index.js): the server's roles and their IDs,
+ *  top first, for TEAM_ROLE_IDS and SUPPORTER_ROLE_IDS. */
+export async function adminRoles(env) {
+  const roles = (await guildRoles(env)).slice().sort((a, b) => (b.position || 0) - (a.position || 0));
+  return out({ roles: roles.map((r) => ({ id: String(r.id), name: String(r.name), position: r.position || 0, managed: Boolean(r.managed) })) });
 }
 
 /** After the bot changed someone's roles: asked again next time. */
