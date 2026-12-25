@@ -117,6 +117,41 @@ class FormatTests(unittest.TestCase):
             svb_save.levels(b"<html></html>")
 
 
+# This PC's own Geometry Dash save, if it has one (the developer's PC, before each release): read from
+# a copy, never written. (Path.home: the tests' own LOCALAPPDATA points elsewhere.)
+REAL_SAVE = Path.home() / "AppData" / "Local" / "GeometryDash" / "CCGameManager.dat"
+
+
+@unittest.skipUnless(REAL_SAVE.is_file(), "no Geometry Dash save on this PC")
+class RealSaveTests(unittest.TestCase):
+    def test_a_real_save_reads_fills_in_and_checks_right(self) -> None:
+        import shutil
+        import sys as _sys
+
+        _sys.path.insert(0, str(ROOT / "app"))
+        import gd_save
+
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        copy = folder / "copy.dat"
+        shutil.copyfile(REAL_SAVE, copy)
+        raw = copy.read_bytes()
+        xml = svb_save.decode(raw)
+        mine = svb_save.levels(xml)
+        theirs = gd_save.parse(xml)   # (GD Quiet's own reader, written separately: the two must agree)
+        self.assertEqual(sorted(mine), sorted(map(str, theirs)))
+        for lid, lv in theirs.items():
+            self.assertEqual((mine[str(lid)]["best"], mine[str(lid)]["attempts"], mine[str(lid)]["practice"]), (lv.best, lv.attempts, lv.practice_best))
+        self.assertEqual(svb_save.decode(svb_save.encode(xml)), xml)
+        want = {lid: {"k18": row["attempts"] + 1, **({"k19": row["best"] + 1} if row["best"] < 98 else {})} for lid, row in list(mine.items())[:15]}
+        data, changes = svb_save.merged(raw, want)
+        after = svb_save.levels(svb_save.decode(data))
+        self.assertTrue(all(after[c["id"]][c["key"]] == c["new"] for c in changes))
+        self.assertTrue(all(after[k] == v for k, v in mine.items() if k not in want))
+        self.assertEqual(svb_save.levels(svb_save.decode(svb_save.without_login(raw))), mine)
+        self.assertEqual(REAL_SAVE.read_bytes()[:64], raw[:64], "the real one was only read")
+
+
 class AddonTests(unittest.TestCase):
     def setUp(self) -> None:
         self.gd = Path(tempfile.mkdtemp()) / "GeometryDash"
