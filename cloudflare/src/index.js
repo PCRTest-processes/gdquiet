@@ -1,6 +1,6 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
-import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList } from "./bot.js";
+import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList, instatusSeconds } from "./bot.js";
 import { staffMe, staffConfidence, discordUser, staffStatus, adminPerks, adminRoles } from "./staff.js";
 import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply, bugAnswerBack, bugAccount, staffBugs, staffBugAnswer } from "./community.js";
 import { races } from "./races.js";
@@ -1399,14 +1399,25 @@ export async function pastIncidents(env) {
   if (!env.INSTATUS_KEY) return [];
   const page = await instatusPage(env);
   const all = await instatusCall(env, "GET", `/v1/${page}/incidents?per_page=20`);
+  const when = (v) => instatusSeconds(v);
   const list = (Array.isArray(all) ? all : []).filter((i) => i && i.status === "RESOLVED").map((i) => {
     const updates = Array.isArray(i.updates) ? i.updates : [];
     const last = updates.find((u) => u && u.status === "RESOLVED") || updates[0] || {};
     return { id: String(i.id || ""), name: String(i.name || ""), started: i.started || i.createdAt || null,
              resolved: i.resolved || null, impact: String(i.impact || ""), message: String(last.message || "") };
   });
+  // Newest first, whatever order Instatus answers in.
+  list.sort((a, b) => (when(b.resolved) || when(b.started)) - (when(a.resolved) || when(a.started)));
   pastCache = { at: Date.now(), list };
   return list;
+}
+
+/** An incident's name from the status page (a reopened one whose Discord message was deleted). */
+export async function incidentName(env, id) {
+  if (!env.INSTATUS_KEY || !id) return "";
+  const page = await instatusPage(env);
+  const i = await instatusCall(env, "GET", `/v1/${page}/incidents/${encodeURIComponent(String(id))}`);
+  return String((i && i.name) || "");
 }
 
 async function instatusOverview(request, env) {
