@@ -272,6 +272,10 @@ function svbRender(d) {
   if (!d) return;
   svbData = d;
   svbHero(d);
+  // (Clean up: the game open means it would save over the file, so the buttons wait and the note stands out.)
+  $("svb-clean-gd").classList.toggle("on", !!d.game_running);
+  $("svb-clean-go").disabled = !!d.game_running;
+  $("svb-clean-undo").disabled = !!d.game_running;
   addonText("svb-game", !d.save_found ? "No Geometry Dash save file on this PC yet." : d.game_running ? "Geometry Dash is open: backing up happens when it closes." : "");
   if (!document.querySelector("[data-svb-sure='1']")) {
     const all = d.backups || [];
