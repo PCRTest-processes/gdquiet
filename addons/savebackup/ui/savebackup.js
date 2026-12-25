@@ -17,14 +17,133 @@ function svbSize(n) {
 const SVB_REASONS = { auto: "After playing", manual: "Backed up by hand", "before-restore": "Before a restore", "before-merge": "Before filling in", online: "Online copy", drive: "From Google Drive", damaged: "Damaged" };
 const SVB_KEYS = { best: "Best %", attempts: "Attempts", practice: "Practice best %" };
 
+// ---- the top: the 3D vault (drag to spin it), how protected the save is, the timeline ----
+
+const svbSpin = { rx: -18, ry: 30, vx: 0, vy: 0.18, drag: null, raf: 0, count: -1 };
+let svbAll = false;   // (the backups list: the newest SVB_SHORT, or all of them)
+const SVB_SHORT = 5;
+
+function svbAgo(at) {
+  const s = Math.max(0, Date.now() / 1000 - at);
+  if (s < 90) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} minutes ago`;
+  if (s < 86400 * 2) return `${Math.round(s / 3600)} hour${Math.round(s / 3600) === 1 ? "" : "s"} ago`;
+  return `${Math.round(s / 86400)} days ago`;
+}
+
+function svbFrame() {
+  svbSpin.raf = 0;
+  if (!$("view-savebackup") || !$("view-savebackup").classList.contains("on")) return;   // (only while the tab shows)
+  const still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!svbSpin.drag) {
+    // Let go: it slows down to its own gentle turn.
+    svbSpin.vy += ((still ? 0 : 0.18) - svbSpin.vy) * 0.04;
+    svbSpin.vx += (0 - svbSpin.vx) * 0.06;
+    svbSpin.ry += svbSpin.vy;
+    svbSpin.rx = Math.max(-70, Math.min(70, svbSpin.rx + svbSpin.vx + (-18 - svbSpin.rx) * 0.01));
+  }
+  const cube = $("svb-cube");
+  cube.style.setProperty("--rx", `${svbSpin.rx}deg`);
+  cube.style.setProperty("--ry", `${svbSpin.ry}deg`);
+  svbSpin.raf = requestAnimationFrame(svbFrame);
+}
+
+function svbSpinStart() {
+  if (!svbSpin.raf) svbSpin.raf = requestAnimationFrame(svbFrame);
+}
+
+function svbBindCube() {
+  const stage = $("svb-stage");
+  stage.addEventListener("pointerdown", (e) => {
+    stage.setPointerCapture(e.pointerId);
+    svbSpin.drag = { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  stage.addEventListener("pointermove", (e) => {
+    const d = svbSpin.drag;
+    if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y, dt = Math.max(8, performance.now() - d.t);
+    svbSpin.ry += dx * 0.6;
+    svbSpin.rx = Math.max(-70, Math.min(70, svbSpin.rx - dy * 0.6));
+    svbSpin.vy = (dx * 0.6) / dt * 16;   // (its speed when let go: a flick keeps it spinning)
+    svbSpin.vx = (-dy * 0.6) / dt * 16;
+    svbSpin.drag = { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  const up = () => { svbSpin.drag = null; };
+  stage.addEventListener("pointerup", up);
+  stage.addEventListener("pointercancel", up);
+  // Double-click: a spin, for fun.
+  stage.addEventListener("dblclick", () => { svbSpin.vy = 24; });
+}
+
+function svbHero(d) {
+  const backups = (d.backups || []).filter((b) => b.reason !== "damaged" && b.at);
+  const newest = backups.length ? Math.max(...backups.map((b) => b.at)) : 0;
+  const hero = $("svb-hero");
+  const age = newest ? Date.now() / 1000 - newest : Infinity;
+  hero.classList.toggle("ok", age < 86400);
+  hero.classList.toggle("old", age >= 86400 && Number.isFinite(age));
+  hero.classList.toggle("none", !Number.isFinite(age));
+  addonText("svb-hero-big", !d.save_found ? "No Geometry Dash save on this PC yet"
+    : newest ? `Backed up ${svbAgo(newest)}` : "Not backed up yet");
+  addonText("svb-hero-k", !newest ? "Your Geometry Dash save" : age < 86400 ? "Your Geometry Dash save is protected" : "Time for a fresh backup");
+  const dr = d.drive || {}, on = d.online || {};
+  const places = { pc: backups.length > 0, drive: Boolean(dr.connected && (dr.copies || []).length),
+                   online: Boolean(on.allowed && d.online_on && (on.backups || []).length) };
+  for (const [k, lit] of Object.entries(places)) {
+    $(`svb-place-${k}`).classList.toggle("on", lit);
+    $(`svb-moon-${k}`).classList.toggle("on", lit);
+  }
+  addonText("svb-stat-count", String(backups.length));
+  addonText("svb-stat-levels", d.save && d.save.levels ? d.save.levels.toLocaleString() : "—");
+  addonText("svb-stat-size", d.save && d.save.size ? svbSize(d.save.size) : "—");
+  // A new backup: the vault lights up.
+  if (svbSpin.count >= 0 && backups.length > svbSpin.count) {
+    const cube = $("svb-cube");
+    cube.classList.remove("pulse");
+    void cube.offsetWidth;
+    cube.classList.add("pulse");
+    svbSpin.vy = 14;
+  }
+  svbSpin.count = backups.length;
+  // The timeline: the last 14 days, a dot for each backup (click one to find it in the list).
+  const span = 14 * 86400, start = Date.now() / 1000 - span;
+  const line = $("svb-timeline");
+  line.querySelectorAll(".svb-dot").forEach((x) => x.remove());
+  for (const b of backups) {
+    if (b.at < start) continue;
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = `svb-dot ${b.reason}`;
+    dot.style.left = `${Math.min(99, Math.max(1, ((b.at - start) / span) * 100))}%`;
+    dot.title = `${svbWhen(b.at)} · ${SVB_REASONS[b.reason] || b.reason}`;
+    dot.dataset.svbName = b.name;
+    line.appendChild(dot);
+  }
+}
+
 function svbRender(d) {
   if (!d) return;
   svbData = d;
+  svbHero(d);
   addonText("svb-game", !d.save_found ? "No Geometry Dash save file on this PC yet." : d.game_running ? "Geometry Dash is open: backing up happens when it closes." : "");
-  if (!document.querySelector("[data-svb-sure='1']")) $("svb-list").replaceChildren(...(d.backups || []).map((b) => {
-    const row = addonRow(svbWhen(b.at), `${SVB_REASONS[b.reason] || b.reason} · ${svbSize(b.size)}`, b.reason === "damaged" ? "" : "Restore", { svbRestore: b.name });
-    return row;
-  }));
+  if (!document.querySelector("[data-svb-sure='1']")) {
+    const all = d.backups || [];
+    const shown = svbAll || document.querySelector(".svb-dot.sel") ? all : all.slice(0, SVB_SHORT);
+    const rows = shown.map((b) => {
+      const row = addonRow(svbWhen(b.at), `${SVB_REASONS[b.reason] || b.reason} · ${svbSize(b.size)}`, b.reason === "damaged" ? "" : "Restore", { svbRestore: b.name });
+      row.classList.add("svb-row", `svb-r-${b.reason}`);
+      return row;
+    });
+    if (all.length > SVB_SHORT) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "link-btn svb-more";
+      more.textContent = svbAll ? "Show fewer" : `Show all ${all.length}`;
+      more.addEventListener("click", () => { svbAll = !svbAll; svbRender(svbData); });
+      rows.push(more);
+    }
+    $("svb-list").replaceChildren(...rows);
+  }
   if (!(d.backups || []).length) $("svb-list").replaceChildren(addonRow("No backups yet", "One is made when Geometry Dash closes, or with Back up now."));
   // Geometry Dash's own spare copy (CCGameManager2.dat).
   const spare = d.spare || {};
@@ -76,6 +195,18 @@ GDQ_ADDONS.savebackup = {
   bind() {
     if (!$("view-savebackup")) return;
     $("svb-now").addEventListener("click", async () => svbRender(await addonCall("savebackup", "backup_now")));
+    $("svb-hero-now").addEventListener("click", async () => svbRender(await addonCall("savebackup", "backup_now")));
+    svbBindCube();
+    $("svb-timeline").addEventListener("click", (e) => {
+      const dot = e.target.closest(".svb-dot");
+      if (!dot) return;
+      document.querySelectorAll(".svb-dot.sel, .svb-list .ad-row.svb-sel").forEach((x) => x.classList.remove("sel", "svb-sel"));
+      dot.classList.add("sel");
+      if (!svbAll) { svbAll = true; svbRender(svbData); }   // (it may be further down than the newest few)
+      const btn = document.querySelector(`[data-svb-restore="${CSS.escape(dot.dataset.svbName)}"]`);
+      const row = btn && btn.closest(".ad-row");
+      if (row) { row.classList.add("svb-sel"); row.scrollIntoView({ block: "center", behavior: "smooth" }); }
+    });
     $("svb-open").addEventListener("click", async () => svbRender(await addonCall("savebackup", "open_folder")));
     $("svb-preview").addEventListener("click", async () => svbRender(await addonCall("savebackup", "merge_preview")));
     $("svb-offer-yes").addEventListener("click", async () => svbRender(await addonCall("savebackup", "online_bring_back")));
@@ -125,6 +256,7 @@ GDQ_ADDONS.savebackup = {
   },
   page(page) {
     if (page !== "savebackup") return;
+    svbSpinStart();
     addonCall("savebackup", "online_refresh").then(svbRender).catch(() => {});
     addonCall("savebackup", "drive_refresh").then(svbRender).catch(() => {});
     addonLoop("savebackup", async () => svbRender(await addonCall("savebackup", "state")), 3000);

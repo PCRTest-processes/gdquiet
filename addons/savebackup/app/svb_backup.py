@@ -164,6 +164,7 @@ class SaveBackup:
         self.online: dict[str, Any] = {"allowed": None, "reason": "", "backups": []}
         self.preview: list[dict[str, Any]] = []
         self._spare: tuple[float, dict[str, Any]] | None = None   # (its time, what it says: read again when it changes)
+        self._save_info: tuple[float, dict[str, Any]] | None = None   # (the same, for the save itself: the page's stats)
         self.drive: dict[str, Any] = {"copies": [], "message": ""}
         self._drive: svb_drive.Drive | None = None
         self._drive_signing: threading.Event | None = None
@@ -333,6 +334,21 @@ class SaveBackup:
                 info = {"at": at, "levels": 0, "ok": False}
             self._spare = (at, info)
         return self._spare[1]
+
+    def save_info(self) -> dict[str, Any]:
+        """The save as it is now: when it was written, its size and how many levels it has ({} none)."""
+        path = save_dir() / FILES[0]
+        try:
+            st = path.stat()
+        except OSError:
+            return {}
+        if self._save_info is None or self._save_info[0] != st.st_mtime:
+            try:
+                levels = len(svb_save.levels(svb_save.decode(path.read_bytes())))
+            except Exception:
+                levels = 0
+            self._save_info = (st.st_mtime, {"at": st.st_mtime, "size": st.st_size, "levels": levels})
+        return self._save_info[1]
 
     def restore_spare(self) -> dict[str, Any]:
         """Geometry Dash's spare copy back as your progress (your own levels stay as they are)."""
@@ -623,7 +639,7 @@ class SaveBackup:
         c = cfg(self.app, "svb_auto", "svb_online", "svb_drive")
         return {"message": self.message, "folder": str(backup_dir()), "game_running": self._game,
                 "save_found": (save_dir() / FILES[0]).is_file(), "backups": self.backups()[:KEEP],
-                "preview": self.preview, "online": self.online, "signed_in": bool(self.app.auth.user_id()), "spare": self.spare(),
+                "preview": self.preview, "online": self.online, "signed_in": bool(self.app.auth.user_id()), "spare": self.spare(), "save": self.save_info(),
                 "auto": bool(c["svb_auto"]), "online_on": bool(c["svb_online"]), "offer": self._offer(),
                 "drive": {"connected": bool(self.app._secret("svb_drive_refresh_enc")), "signing_in": self._drive_signing is not None,
                           "available": bool(svb_drive.client_settings()[0]), **self.drive}}

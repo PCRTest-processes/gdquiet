@@ -5,6 +5,40 @@
         </div>
         <div class="page-narrow">
           <div class="stack">
+            <div class="svb-hero" id="svb-hero">
+              <div class="svb-stage" id="svb-stage" title="Drag it to spin it">
+                <div class="svb-orbit" id="svb-orbit">
+                  <span class="svb-moon" id="svb-moon-pc" title="This PC"></span>
+                  <span class="svb-moon" id="svb-moon-drive" title="Google Drive"></span>
+                  <span class="svb-moon" id="svb-moon-online" title="Online"></span>
+                </div>
+                <div class="svb-cube" id="svb-cube">
+                    <div class="svb-face f-front"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M24 5l15 6v11c0 10-6.5 17-15 21C15.5 39 9 32 9 22V11z"/><path d="M17 24l5 5 9-10"/></svg></div>
+                    <div class="svb-face f-back"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7h24l6 6v28H9z"/><path d="M16 7v10h14V7M16 41V28h16v13"/></svg></div>
+                    <div class="svb-face f-right"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 36h21a8 8 0 0 0 1-16 11 11 0 0 0-21-3 9 9 0 0 0-1 19z"/><path d="M24 22v10M20 28l4 4 4-4"/></svg></div>
+                    <div class="svb-face f-left"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="16"/><path d="M24 15v9l6 4"/></svg></div>
+                    <div class="svb-face f-top"><span class="svb-grid"></span></div>
+                    <div class="svb-face f-bottom"><span class="svb-grid"></span></div>
+                </div>
+                <div class="svb-floor"></div>
+              </div>
+              <div class="svb-hero-info">
+                <span class="svb-hero-k" id="svb-hero-k">Your Geometry Dash save</span>
+                <b class="svb-hero-big" id="svb-hero-big" data-no-i18n></b>
+                <div class="svb-places">
+                  <span class="svb-place" id="svb-place-pc">This PC</span>
+                  <span class="svb-place" id="svb-place-drive">Google Drive</span>
+                  <span class="svb-place" id="svb-place-online">Online</span>
+                </div>
+                <div class="svb-stats">
+                  <div><b id="svb-stat-count" data-no-i18n>0</b><span>backups here</span></div>
+                  <div><b id="svb-stat-levels" data-no-i18n>0</b><span>levels in your save</span></div>
+                  <div><b id="svb-stat-size" data-no-i18n>0 KB</b><span>your save's size</span></div>
+                </div>
+                <div class="row-btns"><button type="button" class="btn primary sm" id="svb-hero-now">Back up now</button></div>
+              </div>
+              <div class="svb-timeline" id="svb-timeline" aria-label="Your backups over the last 14 days"><div class="svb-track"></div><span class="svb-tl-k">14 days ago</span><span class="svb-tl-k now">Now</span></div>
+            </div>
             <div class="panel-group" id="svb-offer" hidden>
               <div class="panel-title">Get your save back?</div>
               <div class="panel pad-rows">

@@ -1,4 +1,5 @@
 {
+ "14 days ago": "Há 14 dias",
  "A thank-you for boosting the GD Quiet Discord: each backup is also kept on GD Quiet's server (the newest 10), so a new PC can get your save back. Your Geometry Dash login is taken out first: after restoring one, log in again in the game. Only you can see them, signed in with Discord.": "Um agradecimento por impulsionar o Discord do GD Quiet: cada cópia também fica no servidor do GD Quiet (as 10 mais novas), para recuperar seu save num PC novo. Antes, seu login do Geometry Dash é retirado: depois de restaurar uma, entre de novo no jogo. Só você pode vê-las, conectado com o Discord.",
  "Back up by itself": "Fazer cópia sozinho",
  "Back up now": "Fazer cópia agora",
@@ -7,6 +8,7 @@
  "Connect Google Drive": "Conectar o Google Drive",
  "Copy each backup to my Google Drive": "Copiar cada cópia para o meu Google Drive",
  "Disconnect": "Desconectar",
+ "Drag it to spin it": "Arraste para girar",
  "Fill in what Geometry Dash forgot": "Completar o que o Geometry Dash esqueceu",
  "Fill in what's ticked": "Completar o que está marcado",
  "Filled-in numbers aren't proof for Pointercrate or AREDL: records need a video.": "Os números completados não servem de prova para o Pointercrate nem para o AREDL: os recordes precisam de um vídeo.",
@@ -15,8 +17,12 @@
  "Geometry Dash's save, kept safe": "O save do Geometry Dash, em segurança",
  "Get it back": "Recuperar",
  "Get your save back?": "Recuperar seu save?",
+ "Google Drive": "Google Drive",
  "Keep a copy online": "Guardar uma cópia online",
+ "No Geometry Dash save on this PC yet": "Ainda não há um save do Geometry Dash neste PC",
+ "Not backed up yet": "Ainda sem cópia",
  "Not now": "Agora não",
+ "Online": "Online",
  "Online copies": "Cópias online",
  "Open the folder": "Abrir a pasta",
  "Restoring needs Geometry Dash closed, and backs up the files there now first, so it can be undone.": "Para restaurar, o Geometry Dash precisa estar fechado, e antes os arquivos atuais são copiados, então dá para desfazer.",
@@ -26,6 +32,13 @@
  "Sometimes the game closes without saving. With game memory on, GD Quiet reads the game's own best %, attempts and practice best while you play, so it can fill in what the save is missing (never its own guesses from the screen). It only ever raises a number, never marks a level beaten (that would change your stars), and only changes levels already in the save. Tick what to fill in: GD Quiet backs the save up first and checks every change before writing it.": "Às vezes o jogo fecha sem salvar. Com a memória do jogo ligada, o GD Quiet lê o melhor %, as tentativas e o melhor no treino do próprio jogo enquanto você joga, então pode completar o que falta no save (nunca as próprias estimativas pela tela). Ele só aumenta números, nunca marca um nível como passado (isso mudaria suas estrelas) e só muda níveis que já estão no save. Marque o que completar: o GD Quiet copia o save antes e confere cada mudança antes de gravar.",
  "This PC has no backups yet, and you have copies online. Put your newest one back as this PC's Geometry Dash save? Close Geometry Dash first. The save here now is backed up before it's replaced, and you'll log in to your Geometry Dash account again in the game.": "Este PC ainda não tem cópias, e você tem cópias online. Colocar a mais nova como o save do Geometry Dash deste PC? Feche o Geometry Dash antes. O save daqui é copiado antes de ser substituído, e você vai entrar de novo na sua conta do Geometry Dash no jogo.",
  "Tick all": "Marcar tudo",
+ "Time for a fresh backup": "Hora de uma cópia nova",
  "When Geometry Dash closes and its save changed, a copy of your progress and your own levels is kept here. The newest 25 are kept.": "Quando o Geometry Dash fecha e o save mudou, uma cópia do seu progresso e dos seus próprios níveis fica aqui. As 25 mais novas são mantidas.",
- "Your Google Drive": "Seu Google Drive"
+ "Your Geometry Dash save": "Seu save do Geometry Dash",
+ "Your Geometry Dash save is protected": "Seu save do Geometry Dash está protegido",
+ "Your Google Drive": "Seu Google Drive",
+ "Your backups over the last 14 days": "Suas cópias dos últimos 14 dias",
+ "backups here": "cópias aqui",
+ "levels in your save": "níveis no seu save",
+ "your save's size": "tamanho do seu save"
 }

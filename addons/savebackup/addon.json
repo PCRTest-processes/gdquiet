@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.1.1",
+ "version": "1.2.0",
  "entry": "svb_backup",
  "tab": {
   "page": "savebackup",
@@ -29,6 +29,6 @@
   "savebackup.js"
  ],
  "notes": [
-  "Says that filled-in numbers aren't proof for Pointercrate or AREDL: records need a video"
+  "A new look: a 3D save vault you can spin (drag it, or double-click), lights for where your save has copies, how fresh your backup is, your save's stats, and a timeline of your backups to click through"
  ]
 }
