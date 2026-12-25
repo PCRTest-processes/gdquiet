@@ -346,3 +346,82 @@ def breakdown(xml: bytes, top: int = 10) -> dict[str, Any]:
     parts.sort(key=lambda p: p["bytes"], reverse=True)
     levels.sort(key=lambda lv: lv["bytes"], reverse=True)
     return {"total": end - start, "parts": parts, "levels": levels[:top], "level_count": len(levels)}
+
+
+# ---- cleaning up (Save backup's clean-up, with "What's in your save") ----
+#
+# A level you've played online is kept in your save with the whole level inside it (its k4, the level
+# itself). Geometry Dash already keeps most saved levels without it, and downloads a level again when
+# you open it, so taking it out frees the space and loses no progress: everything else about the
+# level (attempts, best %, coins, its name) stays. Your own levels (CCLocalLevels.dat) and official
+# levels are never touched.
+
+CLEAN_LISTS = (b"GLM_03", b"GLM_10")   # (saved online levels; daily and weekly levels)
+LEVEL_DATA = b"k4"
+
+
+def _level_data(xml: bytes, lists: set[str] | None = None) -> Iterator[tuple[bytes, str, int, int]]:
+    """Every (list, level id, start of its k4, end of its k4) in the lists that can be cleaned up."""
+    for key, _k, vstart, vend in _entries(xml, *_root(xml)):
+        if key not in CLEAN_LISTS or (lists is not None and key.decode() not in lists):
+            continue
+        span = _inside(xml, vstart, vend)
+        if not span:
+            continue
+        for _lkey, _lk, ls, le in _entries(xml, *span):
+            inner = _inside(xml, ls, le)
+            if not inner:
+                continue
+            for k, kk, _s, e in _entries(xml, *inner):
+                if k == LEVEL_DATA:
+                    yield key, _level_id(xml, inner), kk, e
+
+
+def cleanable(xml: bytes) -> dict[str, dict[str, int]]:
+    """What a clean-up would free, by list: {"GLM_03": {"levels", "bytes"}, "GLM_10": {...}}."""
+    out = {k.decode(): {"levels": 0, "bytes": 0} for k in CLEAN_LISTS}
+    for key, _lid, s, e in _level_data(xml):
+        out[key.decode()]["levels"] += 1
+        out[key.decode()]["bytes"] += e - s
+    return out
+
+
+def check_clean(old_xml: bytes, new_xml: bytes, lists: set[str]) -> None:
+    """The new XML must be the old one with only the levels' k4 gone from these lists: every list, every
+    level, every other value the same (read with a different reader), and the same progress."""
+    try:
+        old = _tree(ET.fromstring(old_xml).find("dict"))
+        new = _tree(ET.fromstring(new_xml).find("dict"))
+    except ET.ParseError as exc:
+        raise SaveError("The cleaned-up save file doesn't read back right") from exc
+    if set(old) != set(new):
+        raise SaveError("The cleaned-up save file has different parts from the original")
+    for top, value in old.items():
+        if top not in lists:
+            if new[top] != value:
+                raise SaveError("Something other than the levels' data would change")
+            continue
+        if not isinstance(value, dict) or set(value) != set(new[top]):
+            raise SaveError("The list of levels would change")
+        for slot, level in value.items():
+            want = {k: v for k, v in level.items() if k != LEVEL_DATA.decode()} if isinstance(level, dict) else level
+            if new[top][slot] != want:
+                raise SaveError("A level would change in a way that wasn't asked for")
+    if levels(old_xml) != levels(new_xml):
+        raise SaveError("Your progress would change")
+
+
+def cleaned(raw: bytes, lists: set[str]) -> tuple[bytes, dict[str, int]]:
+    """The save file with the levels' data taken out of these lists ("GLM_03", "GLM_10"), checked:
+    (new file bytes, {"levels", "bytes"} taken out). Raises SaveError if unsure."""
+    lists = {k for k in lists if k.encode() in CLEAN_LISTS}
+    xml = decode(raw)
+    cut = [(s, e, b"") for _key, _lid, s, e in _level_data(xml, lists)]
+    if not cut:
+        return raw, {"levels": 0, "bytes": 0}
+    new_xml = apply_edits(xml, cut)
+    check_clean(xml, new_xml, lists)
+    data = encode(new_xml)
+    if decode(data) != new_xml:
+        raise SaveError("The cleaned-up save file doesn't encode back the same")
+    return data, {"levels": len(cut), "bytes": len(xml) - len(new_xml)}

@@ -14,7 +14,7 @@ function svbSize(n) {
   return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 
-const SVB_REASONS = { auto: "After playing", manual: "Backed up by hand", "before-restore": "Before a restore", "before-merge": "Before filling in", online: "Online copy", drive: "From Google Drive", damaged: "Damaged" };
+const SVB_REASONS = { auto: "After playing", manual: "Backed up by hand", "before-restore": "Before a restore", "before-merge": "Before filling in", "before-clean": "Before a clean-up", online: "Online copy", drive: "From Google Drive", damaged: "Damaged" };
 const SVB_KEYS = { best: "Best %", attempts: "Attempts", practice: "Practice best %" };
 
 // ---- What's in your save (a supporter perk) ----
@@ -108,6 +108,7 @@ function svbInsRender(d) {
   // note for someone who may well have the perk; asked again with the page's refresh.
   $("svb-ins-lock").hidden = ins.allowed !== false;
   $("svb-ins").classList.toggle("locked", ins.allowed === false);
+  $("svb-clean").hidden = ins.allowed !== true;
   const sig = JSON.stringify(ins);
   if (sig === svbInsSig) return;
   svbInsSig = sig;
@@ -126,6 +127,36 @@ function svbInsRender(d) {
     return;
   }
   $("svb-ins-body").replaceChildren(svbInsFile("Your progress", ins.progress), svbInsFile("Your own levels", ins.levels));
+  svbCleanRender(ins);
+}
+
+// ---- cleaning up: the levels' data out of the save (svb_save.cleaned), backed up first, undoable ----
+const SVB_CLEAN = [["GLM_03", "Saved online levels"], ["GLM_10", "Daily and weekly levels"]];
+function svbCleanRender(ins) {
+  const can = (ins.progress && ins.progress.cleanable) || {};
+  const ticked = new Set([...document.querySelectorAll("[data-svb-clean]:checked")].map((b) => b.dataset.svbClean));
+  let any = false;
+  $("svb-clean-opts").replaceChildren(...SVB_CLEAN.map(([key, label]) => {
+    const c = can[key] || { levels: 0, bytes: 0 };
+    const row = document.createElement("label");
+    row.className = "svb-clean-opt";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.dataset.svbClean = key;
+    box.disabled = !c.levels;
+    box.checked = !!c.levels && ticked.has(key);
+    const name = document.createElement("span");
+    name.textContent = label;
+    const size = document.createElement("span");
+    size.className = "svb-clean-size";
+    size.textContent = c.levels ? `${c.levels} level${c.levels === 1 ? "" : "s"}, about ${svbSize(c.bytes)}` : "Nothing to clean up";
+    if (c.levels) any = true;
+    row.append(box, name, size);
+    return row;
+  }));
+  $("svb-clean-go").hidden = !any;
+  $("svb-clean-undo").hidden = !ins.undo;
+  addonText("svb-clean-msg", ins.message || "");
 }
 
 let svbInsUnknown = false;
@@ -313,6 +344,28 @@ GDQ_ADDONS.savebackup = {
     $("svb-now").addEventListener("click", async () => svbRender(await addonCall("savebackup", "backup_now")));
     $("svb-hero-now").addEventListener("click", async () => svbRender(await addonCall("savebackup", "backup_now")));
     $("svb-ins-refresh").addEventListener("click", () => { svbInsSig = ""; svbInsLoad(true); });
+    // (Asked twice, like a restore: the first click only asks "Sure?" for a few seconds.)
+    const svbSure = (btn, label) => {
+      if (btn.dataset.svbSure === "1") return true;
+      btn.dataset.svbSure = "1";
+      btn.textContent = "Sure? Click again";
+      setTimeout(() => { btn.dataset.svbSure = ""; btn.textContent = label; }, 4000);
+      return false;
+    };
+    $("svb-clean-go").addEventListener("click", async (e) => {
+      const picked = [...document.querySelectorAll("[data-svb-clean]:checked")].map((b) => b.dataset.svbClean);
+      if (!picked.length) { addonText("svb-clean-msg", "Pick what to clean up first."); return; }
+      if (!svbSure(e.currentTarget, "Clean up")) return;
+      e.currentTarget.dataset.svbSure = "";
+      e.currentTarget.textContent = "Clean up";
+      svbInsRender(await addonCall("savebackup", "clean", picked));
+    });
+    $("svb-clean-undo").addEventListener("click", async (e) => {
+      if (!svbSure(e.currentTarget, "Undo the clean-up")) return;
+      e.currentTarget.dataset.svbSure = "";
+      e.currentTarget.textContent = "Undo the clean-up";
+      svbInsRender(await addonCall("savebackup", "clean_undo"));
+    });
     svbBindCube();
     $("svb-timeline").addEventListener("click", (e) => {
       const dot = e.target.closest(".svb-dot");

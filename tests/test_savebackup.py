@@ -53,6 +53,15 @@ def save_xml() -> bytes:
             "<k>GS_value</k><d><k>1</k><s>4521</s></d></dict></plist>").encode()
 
 
+def save_with_level_data() -> bytes:
+    """The save with whole levels inside (k4): an online one, a daily, and an official one (never cleaned)."""
+    def data(name: bytes, n: int) -> bytes:
+        return b"<k>k2</k><s>" + name + b"</s><k>k4</k><s>" + b"H4sI" + b"A" * n + b"</s>"
+    return (save_xml().replace(b"<k>k2</k><s>Bloodbath</s>", data(b"Bloodbath", 5000))
+            .replace(b"<k>k2</k><s>Some Daily</s>", data(b"Some Daily", 9000))
+            .replace(b"<k>k2</k><s>Stereo Madness</s>", data(b"Stereo Madness", 100)))
+
+
 class FormatTests(unittest.TestCase):
     def test_reads_the_levels(self) -> None:
         got = svb_save.levels(save_xml())
@@ -122,6 +131,35 @@ class FormatTests(unittest.TestCase):
         self.assertEqual((b["levels"][0]["name"], b["levels"][0]["list"]), ("Sonic Wave", "GLM_03"), "(the most numbers kept)")
         self.assertEqual({lv["list"] for lv in b["levels"]}, {"GLM_01", "GLM_03", "GLM_10"})
 
+    def test_cleaning_up_takes_out_only_the_levels_data(self) -> None:
+        xml = save_with_level_data()
+        self.assertEqual({k: v["levels"] for k, v in svb_save.cleanable(xml).items()}, {"GLM_03": 1, "GLM_10": 1}, "official levels: never")
+        raw = svb_save.encode(xml)
+        data, freed = svb_save.cleaned(raw, {"GLM_03"})
+        after = svb_save.decode(data)
+        self.assertEqual(freed["levels"], 1)
+        self.assertGreater(freed["bytes"], 5000)
+        self.assertNotIn(b"<s>Bloodbath</s><k>k4</k>", after)
+        self.assertIn(b"<s>Some Daily</s><k>k4</k>", after, "only the lists picked")
+        self.assertIn(b"<s>Stereo Madness</s><k>k4</k>", after)
+        self.assertEqual(svb_save.levels(after), svb_save.levels(xml), "every level's progress the same")
+        self.assertEqual(svb_save.cleaned(raw, {"GLM_01", "LLM_01"}), (raw, {"levels": 0, "bytes": 0}), "only lists that can be")
+        both, freed = svb_save.cleaned(raw, {"GLM_03", "GLM_10"})
+        self.assertEqual(freed["levels"], 2)
+        self.assertEqual(svb_save.cleanable(svb_save.decode(both)), {"GLM_03": {"levels": 0, "bytes": 0}, "GLM_10": {"levels": 0, "bytes": 0}})
+
+    def test_a_clean_up_that_changes_anything_else_is_refused(self) -> None:
+        xml = save_with_level_data()
+        good = xml.replace(b"<k>k4</k><s>H4sI" + b"A" * 5000 + b"</s>", b"")
+        svb_save.check_clean(xml, good, {"GLM_03"})
+        for bad in (good.replace(b"<i>4128</i>", b"<i>4129</i>"),             # progress
+                    good.replace(b"<k>k2</k><s>Clubstep</s>", b""),             # another value
+                    good.replace(b"<k>GS_value</k><d><k>1</k><s>4521</s></d>", b"<k>GS_value</k><d><k>1</k><s>1</s></d>")):
+            with self.assertRaises(svb_save.SaveError):
+                svb_save.check_clean(xml, bad, {"GLM_03"})
+        with self.assertRaises(svb_save.SaveError):
+            svb_save.check_clean(xml, good, {"GLM_10"})   # (taken out of a list that wasn't picked)
+
     def test_not_a_save_file(self) -> None:
         with self.assertRaises(svb_save.SaveError):
             svb_save.decode(b"hello")
@@ -161,6 +199,8 @@ class RealSaveTests(unittest.TestCase):
         self.assertTrue(all(after[c["id"]][c["key"]] == c["new"] for c in changes))
         self.assertTrue(all(after[k] == v for k, v in mine.items() if k not in want))
         self.assertEqual(svb_save.levels(svb_save.decode(svb_save.without_login(raw))), mine)
+        lean, _freed = svb_save.cleaned(raw, {"GLM_03", "GLM_10"})   # (checked inside: only the levels' data goes)
+        self.assertEqual(svb_save.levels(svb_save.decode(lean)), mine)
         self.assertEqual(REAL_SAVE.read_bytes()[:64], raw[:64], "the real one was only read")
 
 
@@ -206,13 +246,49 @@ class AddonTests(unittest.TestCase):
         self.assertEqual(got["progress"]["file"], (self.gd / "CCGameManager.dat").stat().st_size)
         self.assertIn("error", got["levels"], "a file that isn't a save: said, not a crash")
 
+    def test_cleaning_up_the_save_and_undoing_it(self) -> None:
+        gm = self.gd / "CCGameManager.dat"
+        gm.write_bytes(svb_save.encode(save_with_level_data()))
+        original = gm.read_bytes()
+        with patch.object(self.app.auth, "user_id", return_value="acct"), \
+                patch.object(self.app, "_discord_status", return_value={"member": True, "perks": []}):
+            self.assertEqual(self.part.clean(["GLM_03"]), {"allowed": False})
+            self.assertEqual(gm.read_bytes(), original, "a booster perk")
+        with patch.object(self.app.auth, "user_id", return_value="acct"), \
+                patch.object(self.app, "_discord_status", return_value={"member": True, "perks": ["save_insights"]}):
+            st = self.part.insights()
+            self.assertEqual(st["progress"]["cleanable"]["GLM_10"]["levels"], 1)
+            self.assertFalse(st["undo"])
+            self.assertIn("Pick what", self.part.clean([])["message"])
+            self.running = True
+            self.assertIn("Close Geometry Dash first", self.part.clean(["GLM_03", "GLM_10"])["message"])
+            self.assertEqual(gm.read_bytes(), original)
+            self.running = False
+            st = self.part.clean(["GLM_03", "GLM_10"])
+            self.assertIn("Cleaned up", st["message"])
+            self.assertLess(len(gm.read_bytes()), len(original))
+            self.assertEqual(svb_save.levels(svb_save.decode(gm.read_bytes())), svb_save.levels(save_with_level_data()))
+            self.assertEqual(st["progress"]["cleanable"]["GLM_03"]["levels"], 0)
+            self.assertTrue(st["undo"])
+            self.assertEqual([b["reason"] for b in self.part.backups()], ["before-clean"])
+            # The save from before is kept apart, so 25 newer backups can't push it out.
+            for _ in range(svb_backup.KEEP + 1):
+                self.part._backup("manual")
+            self.assertNotIn("before-clean", [b["reason"] for b in self.part.backups()])
+            self.assertIn("Nothing to clean up", self.part.clean(["GLM_03"])["message"])
+            st = self.part.clean_undo()
+            self.assertIn("is back", st["message"])
+            self.assertEqual(gm.read_bytes(), original)
+            self.assertFalse(st["undo"])
+            self.assertIn("no clean-up to undo", self.part.clean_undo()["message"])
+
     def test_looking_again_reads_the_save_again(self) -> None:
         ok = {"member": True, "perks": ["save_insights"]}
         with patch.object(self.app.auth, "user_id", return_value="acct"), patch.object(self.app, "_discord_status", return_value=ok):
             (self.gd / "CCLocalLevels.dat").write_bytes(svb_save.encode(save_xml()))
             first = self.part.insights()
             with patch.object(svb_save, "breakdown", side_effect=AssertionError("read again")):
-                self.assertIs(self.part.insights(), first, "kept while the files don't change")
+                self.assertEqual(self.part.insights(), first, "kept while the files don't change (not read again)")
                 self.assertIn("read again", self.part.insights(fresh=True)["progress"]["error"], "Look again reads it")
             # A failed read isn't kept: once the file reads, it shows.
             (self.gd / "CCLocalLevels.dat").write_bytes(b"half written")

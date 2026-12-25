@@ -32,6 +32,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import threading
 import time
 import urllib.error
@@ -50,6 +51,7 @@ import svb_save
 FILES = ("CCGameManager.dat", "CCLocalLevels.dat")
 SPARE = "CCGameManager2.dat"   # (Geometry Dash's own spare copy of your progress)
 KEEP = 25
+KEEP_CLEAN = 3
 MAX_FILE = 300 * 1024 * 1024
 CHECK_GAME_S = 5.0
 AFTER_CLOSE_S = 8.0          # Geometry Dash finishes writing its save as it closes
@@ -67,6 +69,15 @@ def backup_dir() -> Path:
     from config import app_data_dir
 
     return app_data_dir() / "save_backups"
+
+
+def kept_dir() -> Path:
+    """Saves from before a clean-up (the newest KEEP_CLEAN), apart from the backups."""
+    return backup_dir() / "before-clean"
+
+
+def svb_size(n: int) -> str:
+    return f"{n / 1048576:.1f} MB" if n >= 1048576 else f"{max(1, round(n / 1024))} KB"
 
 
 def sha256(data: bytes) -> str:
@@ -149,7 +160,8 @@ def without_login_zip(files: dict[str, bytes], where: str, reason: str) -> bytes
 class SaveBackup:
     PAGE_METHODS = ("state", "backup_now", "restore", "restore_spare", "merge_preview", "merge_apply", "online_refresh", "online_get",
                     "online_bring_back", "offer_dismiss", "open_folder",
-                    "drive_connect", "drive_cancel", "drive_disconnect", "drive_refresh", "drive_get", "insights")
+                    "drive_connect", "drive_cancel", "drive_disconnect", "drive_refresh", "drive_get", "insights",
+                    "clean", "clean_undo")
 
     def __init__(self, app: Any) -> None:
         self.app = app
@@ -166,6 +178,7 @@ class SaveBackup:
         self._spare: tuple[float, dict[str, Any]] | None = None   # (its time, what it says: read again when it changes)
         self._save_info: tuple[float, dict[str, Any]] | None = None   # (the same, for the save itself: the page's stats)
         self._insights: tuple[tuple[float, ...], dict[str, Any]] | None = None   # (What's in your save, by the files' times)
+        self.clean_message = ""
         self.drive: dict[str, Any] = {"copies": [], "message": ""}
         self._drive: svb_drive.Drive | None = None
         self._drive_signing: threading.Event | None = None
@@ -383,7 +396,10 @@ class SaveBackup:
             for key, path in zip(("progress", "levels"), paths):
                 try:
                     raw = path.read_bytes()
-                    out[key] = {"file": len(raw), **svb_save.breakdown(svb_save.decode(raw))}
+                    xml = svb_save.decode(raw)
+                    out[key] = {"file": len(raw), **svb_save.breakdown(xml)}
+                    if key == "progress":
+                        out[key]["cleanable"] = svb_save.cleanable(xml)
                 except FileNotFoundError:
                     out[key] = None
                 except Exception as exc:
@@ -391,8 +407,73 @@ class SaveBackup:
             # (A read that failed, say mid-write by the game, isn't kept: tried again next time.)
             failed = any(isinstance(v, dict) and "error" in v for v in out.values())
             self._insights = None if failed else (stamp, out)
-            return out
-        return self._insights[1]
+            return self._with_undo(out)
+        return self._with_undo(self._insights[1])
+
+    def _with_undo(self, out: dict[str, Any]) -> dict[str, Any]:
+        return {**out, "undo": self._kept_clean() is not None, "message": self.clean_message}
+
+    # ---- cleaning up (with What's in your save: the same perk) ----
+
+    def _kept_clean(self) -> Path | None:
+        """The newest save from before a clean-up (kept apart from the 25 backups, so newer ones never
+        push it out: it has the levels' data that was taken out)."""
+        found = sorted(kept_dir().glob("*.zip"), reverse=True) if kept_dir().is_dir() else []
+        return found[0] if found else None
+
+    def clean(self, lists: Any) -> dict[str, Any]:
+        """Take the levels' data out of the lists picked ("GLM_03" saved online levels, "GLM_10" daily
+        and weekly): Geometry Dash downloads a level again when it's opened. Backed up first."""
+        picked = {str(x) for x in lists} if isinstance(lists, list) else set()
+        if self._insights_allowed() is not True:
+            self.clean_message = "Cleaning up is a booster perk."
+        elif not picked:
+            self.clean_message = "Pick what to clean up first."
+        elif game_running():
+            self.clean_message = "Close Geometry Dash first: it would save over the cleaned-up file when it closes."
+        else:
+            try:
+                raw = (save_dir() / FILES[0]).read_bytes()
+                data, freed = svb_save.cleaned(raw, picked)
+                if not freed["levels"]:
+                    self.clean_message = "Nothing to clean up there."
+                else:
+                    name = self._backup("before-clean")
+                    if not name:
+                        raise svb_save.SaveError("the save couldn't be backed up first")
+                    kept_dir().mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(backup_dir() / name, kept_dir() / name)
+                    for old in sorted(kept_dir().glob("*.zip"), reverse=True)[KEEP_CLEAN:]:
+                        old.unlink(missing_ok=True)
+                    self._replace({FILES[0]: data})
+                    self.clean_message = (f"Cleaned up {svb_size(len(raw) - len(data))} ({freed['levels']} level"
+                                          f"{'s' if freed['levels'] != 1 else ''}). Geometry Dash downloads a level again when you open it.")
+                    log().info("Save backup: cleaned up %d levels' data", freed["levels"])
+            except Exception as exc:
+                self.clean_message = f"Nothing was changed: {exc}"
+        self._insights = None
+        return self.insights()
+
+    def clean_undo(self) -> dict[str, Any]:
+        """The save from before the last clean-up, back."""
+        path = self._kept_clean()
+        if path is None:
+            self.clean_message = "There's no clean-up to undo."
+        elif game_running():
+            self.clean_message = "Close Geometry Dash first: it would save over the files when it closes."
+        else:
+            try:
+                files, _manifest = read_zip(path)
+                svb_save.decode(files[FILES[0]])
+                self._backup("before-restore", must_read=False)
+                self._replace({FILES[0]: files[FILES[0]]})
+                path.unlink(missing_ok=True)
+                self.clean_message = "The save from before the clean-up is back."
+                log().info("Save backup: undid the clean-up (%s)", path.name)
+            except Exception as exc:
+                self.clean_message = f"Nothing was changed: {exc}"
+        self._insights = None
+        return self.insights()
 
     def restore_spare(self) -> dict[str, Any]:
         """Geometry Dash's spare copy back as your progress (your own levels stay as they are)."""

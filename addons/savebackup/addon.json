@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.3.0",
+ "version": "1.4.0",
  "entry": "svb_backup",
  "tab": {
   "page": "savebackup",
@@ -29,6 +29,6 @@
   "savebackup.js"
  ],
  "notes": [
-  "What's in your save (a booster perk): what fills up your save and your own levels, and the biggest levels in each"
+  "Clean up (with What's in your save, a booster perk): takes the levels' data out of saved online and daily levels, which Geometry Dash downloads again when you open them. Your progress stays, the save from before is kept, and you can undo it."
  ]
 }
