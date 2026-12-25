@@ -2,7 +2,7 @@
 
 Standalone Windows app (`GDQuiet.exe`) that reads your level percentage directly from Geometry Dash's window or screen (no Geode mod required), mutes or ducks **only the open windows you select**, and optionally **auto-deafens Discord** using your Discord Toggle Deafen hotkey.
 
-**[Download](https://plugtopower.com/gdquiet)** · **[Join the Discord](https://discord.gg/ZbeF56aUQJ)** (updates, status, help, suggestions and beta testing) · **[Status](https://gd-quiet-status.instatus.com)**
+**[Website](https://plugtopower.com/gdquiet)** · **[Download](https://plugtopower.com/gdquiet)** · **[Docs: how everything works](https://plugtopower.com/gdquiet/docs/)** · **[Help and FAQ](https://plugtopower.com/gdquiet/help)** · **[Join the Discord](https://discord.gg/ZbeF56aUQJ)** (updates, status, help, suggestions and beta testing) · **[Status](https://gd-quiet-status.instatus.com)**
 
 ## Features
 
@@ -54,6 +54,8 @@ Standalone Windows app (`GDQuiet.exe`) that reads your level percentage directly
 - **Setup Wizard & Self-Updating Launcher:** One installer, `GDQuiet-Setup.exe`, that never changes (like Steam's): every time you open GD Quiet it checks for updates, installs them, then starts. Plus quick `%` position presets (**Top Center**, **Top Left**, **Top Right**, **Bottom Center**) and region box picker.
 
 ## Usage
+
+Every tab and setting is explained in the **[GD Quiet docs](https://plugtopower.com/gdquiet/docs/)**.
 
 1. Get it from **[plugtopower.com/gdquiet](https://plugtopower.com/gdquiet)**, or download and run **[`GDQuiet-Setup.exe`](https://gdquiet-api.plugtopower.com/dl/installer/GDQuiet-Setup.exe)** to walk through the Setup Wizard (accept terms, choose install folder/shortcuts, then launch GD Quiet). You only need it once: GD Quiet updates itself every time you open it (or click **Install update** inside the app). If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway**.
 2. In Geometry Dash **Graphics** settings, use **Windowed** or **Borderless** mode and make sure **Show Percentage** is enabled.
