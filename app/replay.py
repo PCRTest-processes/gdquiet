@@ -78,14 +78,64 @@ def _streak(days: list[str]) -> tuple[int, str, str]:
     return best, start, end
 
 
+def level_stats(profile: dict[str, Any], use_game: bool = True) -> dict[str, float]:
+    """A level's best % and attempts as the Levels tab shows them (LevelsMixin._level_stats_for_display):
+    Geometry Dash's own numbers when GD Quiet has read them (from game memory or the save file, so
+    they count play without GD Quiet open too), else GD Quiet's own count. With Settings > Best % and
+    attempts on "Counted by GD Quiet" (`use_game` False), only GD Quiet's."""
+    # (Exactly the Levels tab's rule, odd values included: the two must never disagree.)
+    gd_best = profile.get("gd_best") if use_game and isinstance(profile.get("gd_best"), (int, float)) else None
+    gd_attempts = profile.get("gd_attempts") if use_game and isinstance(profile.get("gd_attempts"), int) else None
+    return {"best": float(gd_best if gd_best is not None else (_num(profile.get("best_percent")) or 0.0)),
+            "attempts": int(gd_attempts if gd_attempts is not None else (_num(profile.get("attempts")) or 0))}
+
+
+def _merged_levels(profiles: dict[str, dict[str, Any]], startpos: dict[str, str], use_game: bool,
+                   run_rows: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every level with the Levels tab's numbers (all time: Geometry Dash doesn't say when an attempt
+    was), and what GD Quiet saw of it this year (`run_rows`: the beat day, days played). A start position
+    copy's attempts count for its level; one with no level of its own stays, marked as a copy."""
+    rows: dict[str, dict[str, Any]] = {}
+    for key, prof in (profiles or {}).items():
+        if not isinstance(prof, dict):
+            continue
+        st = level_stats(prof, use_game)
+        if st["attempts"] <= 0 and st["best"] <= 0:
+            continue
+        diff = str(prof.get("difficulty") or "")
+        run = run_rows.get(key) or {}
+        rows[key] = {"key": key, "name": str(prof.get("name") or key)[:80], "level_id": str(prof.get("level_id") or ""),
+                     "difficulty": diff, "difficulty_name": DIFFICULTY_NAMES.get(diff, ""),
+                     "runs": st["attempts"], "best": round(st["best"], 2), "beaten": st["best"] >= COMPLETE,
+                     # (A day only when GD Quiet saw it beaten for the first time this year.)
+                     "beat_day": str(run.get("beat_day") or "") if st["best"] >= COMPLETE and run.get("first_beaten") else "", "days": int(run.get("days") or 0),
+                     "copy": key in startpos}
+        rows[key]["ever"] = rows[key]["beaten"]
+    # Levels GD Quiet saw this year that aren't saved any more: what it saw.
+    for key, run in run_rows.items():
+        if key not in rows:
+            rows[key] = {k: run[k] for k in ("key", "name", "level_id", "difficulty", "difficulty_name", "runs", "days", "copy")}
+            rows[key].update(best=run["best"] or 0.0, beaten=bool(run["ever"]), ever=bool(run["ever"]),
+                             beat_day=run["beat_day"] if run["first_beaten"] else "")
+    for key in list(rows):
+        parent = startpos.get(key)
+        if parent and parent in rows and parent not in startpos:
+            rows[parent]["runs"] += rows.pop(key)["runs"]
+    return list(rows.values())
+
+
 def build_replay(year: int, run_levels: dict[str, dict[str, Any]], profiles: dict[str, dict[str, Any]],
                  goals: list[dict[str, Any]] | None = None, heart: dict[str, Any] | None = None,
-                 startpos: dict[str, str] | None = None) -> dict[str, Any]:
+                 startpos: dict[str, str] | None = None, use_game: bool = True) -> dict[str, Any]:
     """The year's numbers. `run_levels`: RunStats.export() ({key: {name, runs, days}});
     `profiles`: the saved levels ({key: profile}); `heart`: HeartRateStore.replay_summary() or None;
     `startpos`: start position copies ({copy key: its level's key, or "" when it has none}). A copy's
     runs count for its level; its own "best from 0" is from a start position, so it's never a best,
-    a beaten level or a close call."""
+    a beaten level or a close call. `use_game`: Settings > Best % and attempts (see level_stats).
+
+    Two kinds of number: each level's attempts, best and beaten are the Levels tab's (all time, and
+    counting play with GD Quiet closed); when you played (days, months, the clock, sittings, deaths,
+    new bests) is from the runs GD Quiet saw this year, the only ones with a time."""
     ystr = f"{year}-"
     startpos = startpos or {}
     extra_runs: dict[str, int] = {}   # (a level's start position copies' runs, added to it)
@@ -147,14 +197,17 @@ def build_replay(year: int, run_levels: dict[str, dict[str, Any]], profiles: dic
             if len(r) >= 3 and t0 <= r[2] < t1:
                 timed.append((float(r[2]), float(r[0]), float(r[1]), key))
 
-    if not levels:
-        return {"year": year, "empty": True}
     by_key = {lv["key"]: lv for lv in levels}
     for k, n in extra_runs.items():
         if k in by_key:
             by_key[k]["runs"] += n
     total_runs = sum(lv["runs"] for lv in levels)
-    played = sorted(levels, key=lambda lv: (-lv["runs"], lv["name"].casefold()))
+    # The Levels tab's numbers for every level (all time).
+    merged = _merged_levels(profiles, startpos, use_game, by_key)
+    if not levels and not merged:
+        return {"year": year, "empty": True}
+    real = [lv for lv in merged if not lv["copy"]]
+    played = sorted(real or merged, key=lambda lv: (-lv["runs"], lv["name"].casefold()))
 
     # Time: the timed runs, put into sittings.
     timed.sort()
@@ -211,15 +264,15 @@ def build_replay(year: int, run_levels: dict[str, dict[str, Any]], profiles: dic
     for d, n in day_runs.items():
         months[int(d[5:7]) - 1] += n
 
-    beaten = [lv for lv in levels if lv["first_beaten"]]
+    beaten = [lv for lv in real if lv["beaten"]]
     demons = [lv for lv in beaten if is_demon(lv["difficulty"])]
     hardest = max(demons, key=lambda lv: (difficulty_rank(lv["difficulty"]), lv["runs"]), default=None)
-    unbeaten = [lv for lv in levels if not lv["ever"] and not lv["copy"]]
+    unbeaten = [lv for lv in real if not lv["beaten"]]
     grind = max(unbeaten, key=lambda lv: (lv["runs"], lv["best"] or 0), default=None)
     close = max((lv for lv in unbeaten if (lv["best"] or 0) >= 50), key=lambda lv: (lv["best"] or 0, lv["runs"]), default=None)
     leap = max((lv for lv in levels if lv["leap"] > 0), key=lambda lv: lv["leap"], default=None)
     spread: dict[str, int] = {}
-    for lv in levels:
+    for lv in real:
         if lv["difficulty"]:
             spread[lv["difficulty"]] = spread.get(lv["difficulty"], 0) + 1
     goals_done = []
@@ -232,9 +285,11 @@ def build_replay(year: int, run_levels: dict[str, dict[str, Any]], profiles: dic
     return {
         "year": year,
         "empty": False,
-        "runs": total_runs,
-        "levels_played": len(levels),
-        "new_levels": sum(1 for lv in levels if lv["new"]),
+        "runs": total_runs,                                  # (this year, the runs GD Quiet saw)
+        "attempts": sum(lv["runs"] for lv in merged),        # (all time, as the Levels tab counts them)
+        "levels_played": len(real),
+        "levels_this_year": sum(1 for lv in levels if not lv["copy"]),   # (played with GD Quiet open)
+        "new_levels": sum(1 for lv in levels if lv["new"] and not lv["copy"]),
         "seconds": int(seconds),
         "sittings": sittings,
         "longest_sitting": int(longest),
@@ -253,7 +308,7 @@ def build_replay(year: int, run_levels: dict[str, dict[str, Any]], profiles: dic
         "names": [lv["name"] for lv in played if not lv["copy"]][:24],
         "most_played": {k: played[0][k] for k in ("name", "runs", "best", "beaten", "ever", "difficulty", "difficulty_name", "level_id", "days")},
         "beaten": [{k: lv[k] for k in ("name", "difficulty", "difficulty_name", "beat_day", "runs")}
-                   for lv in sorted(beaten, key=lambda lv: lv["beat_day"])],
+                   for lv in sorted(beaten, key=lambda lv: (-difficulty_rank(lv["difficulty"]), lv["name"].casefold()))],
         "demons_beaten": len(demons),
         "hardest_demon": {k: hardest[k] for k in ("name", "difficulty", "difficulty_name", "runs", "beat_day")} if hardest else None,
         "grind": {k: grind[k] for k in ("name", "runs", "best", "difficulty", "difficulty_name")} if grind else None,

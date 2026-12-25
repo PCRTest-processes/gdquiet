@@ -886,27 +886,36 @@ function hr3dDraw(now) {
     }
   }
 
-  // The points: lit by a light up and to the left, the far side dimmer, a few twinkling.
-  const L = [-0.45, 0.6, -0.66];
-  // (On the light card points are painted over each other, so the far ones go first.)
-  const order = paper ? HR3D.pts.map((p) => [view(p[0] * s, p[1] * s, p[2] * s), p]).sort((a, b) => b[0][2] - a[0][2]) : HR3D.pts.map((p) => [null, p]);
-  for (const [v, p] of order) {
-    const [sx, sy, depth, f] = v || view(p[0] * s, p[1] * s, p[2] * s);
+  // The points: lit by a light up and to the left, the far side dimmer, a few twinkling. Drawn in
+  // brightness groups, one colour and one fill each (1,500 fills a frame, one a point, was most of
+  // the tab's time); on the light card the far side's groups go first, so the near ones cover them.
+  const L = [-0.45, 0.6, -0.66], GROUPS = 18;
+  const groups = [[], []].map(() => Array.from({ length: GROUPS }, () => []));   // [far side, near side][brightness]
+  for (const p of HR3D.pts) {
+    const [sx, sy, depth, f] = view(p[0] * s, p[1] * s, p[2] * s);
     const nx = p[3] * cosY + p[5] * sinY, nz1 = -p[3] * sinY + p[5] * cosY;
     const ny = p[4] * cosX - nz1 * sinX, nz = p[4] * sinX + nz1 * cosX;
     const lit = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
-    const facing = nz < 0 ? 1 : 0.35;   // (toward you, or the far side seen through it)
+    const near = nz < 0;   // (toward you, or the far side seen through it)
     const tw = 0.85 + 0.15 * Math.sin(t * 3 + p[6] * 40);
-    const b = (0.18 + 0.82 * lit) * facing * tw;
-    const light = HR3D.live ? 38 + 42 * b : 30 + 40 * b;
-    ctx.fillStyle = paper
-      ? `hsla(220,12%,${Math.round(40 + 60 * Math.min(1, (0.1 + 0.9 * lit) * tw))}%,${nz < 0 ? 1 : 0.22})`
-      : `hsla(${hue},${sat}%,${light}%,${0.25 + 0.75 * b})`;
+    const b = (0.18 + 0.82 * lit) * (near ? 1 : 0.35) * tw;
+    const level = paper ? Math.min(1, (0.1 + 0.9 * lit) * tw) : b;
     const r = (0.7 + 1.5 * b) * dpr * f * (depth < 0 ? 1.1 : 0.9);
-    ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, Math.PI * 2);
-    ctx.fill();
+    groups[near ? 1 : 0][Math.min(GROUPS - 1, Math.floor(level * GROUPS))].push(sx, sy, r);
   }
+  groups.forEach((side, near) => side.forEach((list, g) => {
+    if (!list.length) return;
+    const level = (g + 0.5) / GROUPS;
+    ctx.fillStyle = paper
+      ? `hsla(220,12%,${Math.round(40 + 60 * level)}%,${near ? 1 : 0.22})`
+      : `hsla(${hue},${sat}%,${HR3D.live ? 38 + 42 * level : 30 + 40 * level}%,${0.25 + 0.75 * level})`;
+    ctx.beginPath();
+    for (let i = 0; i < list.length; i += 3) {
+      ctx.moveTo(list[i] + list[i + 2], list[i + 1]);
+      ctx.arc(list[i], list[i + 1], list[i + 2], 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }));
   ctx.globalCompositeOperation = "source-over";
 
   // The heart monitor line along the bottom: a spike on each beat, scrolling left.

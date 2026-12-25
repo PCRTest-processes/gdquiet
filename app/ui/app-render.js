@@ -344,6 +344,7 @@ function renderSideAccount(u) {
 }
 
 let levelsSignature = "";
+let levelsPreloading = false;   // (app-preload.js draws the list before the window shows)
 // Difficulty faces from the player's own Geometry Dash ({} until found).
 let diffIcons = {};
 let diffIconsWait = 5000;
@@ -690,11 +691,9 @@ function renderDemonLists(state) {
 
 function renderLevels(allLevels) {
   const list = $("lvl-list");
-  // Not on the Levels tab: drawn when it's opened (showPage), not on every refresh behind it.
-  if (!$("view-levels").classList.contains("on")) {
-    levelsSignature = "";
-    return;
-  }
+  // Not on the Levels tab: drawn when it's opened (showPage), not on every refresh behind it. What
+  // was drawn last is kept: opening the tab only draws again if something changed (the signature).
+  if (!$("view-levels").classList.contains("on") && !levelsPreloading) return;
   const query = ($("lvl-search").value || "").trim().toLowerCase();
   const sortSel = $("lvl-sort");
   const how = (latestState && latestState.cfg && latestState.cfg.levels_sort) || "name";

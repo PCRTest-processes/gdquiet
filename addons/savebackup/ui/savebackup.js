@@ -437,6 +437,13 @@ GDQ_ADDONS.savebackup = {
       if (btn) svbRender(await addonCall("savebackup", "online_get", btn.dataset.svbGet));
     });
   },
+  // GD Quiet draws each tab before its window shows (app-preload.js, 8.7.1 and later): the page with
+  // what's here (no online calls: those wait for it to be opened), ready the first time it's opened.
+  async preload() {
+    if (!$("view-savebackup")) return;
+    svbRender(await addonCall("savebackup", "state"));
+    await svbInsLoad();
+  },
   page(page) {
     if (page !== "savebackup") return;
     svbSpinStart();

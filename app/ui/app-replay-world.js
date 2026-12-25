@@ -47,7 +47,7 @@ const rpMod = (a, n) => ((a % n) + n) % n;
 // ---- the scene behind the slides ----
 const RPW = { w: 0, h: 0, dpr: 1, low: null, cur: null, want: null, t: 0, run: 0, runNow: 0,
   scroll: { back: 0, far: 0, near: 0, trees: 0, ground: 0 }, stars: [], back: null, far: null, near: null, trees: [], glints: [],
-  shoot: null, nextShoot: 4, slowFor: 0, lite: false };
+  shoot: null, nextShoot: 4, slowFor: 0, lite: false, frame: 0, layers: {}, moon: null, vignette: null };
 
 function rpWorldInit() {
   if (RPW.far) return;
@@ -136,8 +136,11 @@ function rpWorldDraw(now, dt) {
   s.trees += (12 + RPW.runNow * 0.42) * dt;
   s.ground += RPW.runNow * dt;
 
-  // Sky, its glow and the aurora: drawn small and stretched up (soft, and quick to draw).
+  // Sky, its glow and the aurora: drawn small and stretched up (soft, and quick to draw); only every
+  // other frame (it moves slowly), the last one stretched up in between.
+  RPW.frame += 1;
   const low = RPW.low, lc = low.getContext("2d"), lw = low.width, lh = low.height;
+  if (RPW.frame % 2 === 1 || dt === 0) {
   const sky = lc.createLinearGradient(0, 0, 0, lh);
   sky.addColorStop(0, rpRgb(C.top));
   sky.addColorStop(0.62, rpRgb(rpMix(C.top, C.bottom, 0.55)));
@@ -160,7 +163,7 @@ function rpWorldDraw(now, dt) {
   if (!RPW.lite) {
     // Aurora: curtains of light, brightest along their lower edge, folding as they move.
     for (let r = 0; r < 2; r++) {
-      const col = r ? C.aur2 : C.aur1;
+      lc.fillStyle = rpRgb(r ? C.aur2 : C.aur1);
       for (let x = 0; x < lw; x += 1) {
         const u = x / lw;
         const base = lh * (0.1 + r * 0.07) + Math.sin(u * 5.2 + t * 0.18 + r * 1.7) * lh * 0.06 + Math.sin(u * 13 - t * 0.33 + r) * lh * 0.018;
@@ -168,13 +171,15 @@ function rpWorldDraw(now, dt) {
         const fold = Math.pow(Math.sin(u * 17 + t * 0.5 + r * 4) * 0.5 + 0.5, 2);
         const a = (0.12 + fold * 0.32) * (0.55 + 0.45 * Math.sin(u * 2.2 + t * 0.12 + r));
         for (let k = 0; k < 4; k++) {
-          lc.fillStyle = rpRgb(col, a * (0.12 + k * 0.22));
+          lc.globalAlpha = a * (0.12 + k * 0.22);
           lc.fillRect(x, base + (len * k) / 4, 1, len / 4 + 0.5);
         }
       }
     }
+    lc.globalAlpha = 1;
   }
   lc.globalCompositeOperation = "source-over";
+  }
 
   const ctx = cv.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -183,13 +188,13 @@ function rpWorldDraw(now, dt) {
   ctx.drawImage(low, 0, 0, w, h);
 
   // Stars, twinkling, and now and then a shooting star.
+  const tint = rpRgb(rpMix(C.aur1, [255, 255, 255], 0.5));
   for (const st of RPW.stars) {
-    const a = 0.35 + 0.65 * Math.pow(Math.sin(t * st.sp + st.ph) * 0.5 + 0.5, 3);
-    ctx.fillStyle = st.tint ? rpRgb(rpMix(C.aur1, [255, 255, 255], 0.5), a) : `rgba(255,255,255,${a})`;
-    ctx.beginPath();
-    ctx.arc(st.x * w, st.y * h, st.r, 0, 6.283);
-    ctx.fill();
+    ctx.globalAlpha = 0.35 + 0.65 * Math.pow(Math.sin(t * st.sp + st.ph) * 0.5 + 0.5, 3);
+    ctx.fillStyle = st.tint ? tint : "#fff";
+    ctx.fillRect(st.x * w - st.r, st.y * h - st.r, st.r * 2, st.r * 2);
   }
+  ctx.globalAlpha = 1;
   if (dt > 0 && t > RPW.nextShoot && !RPW.shoot) {
     const r = Math.random;
     RPW.shoot = { x: w * (0.3 + r() * 0.6), y: h * (0.04 + r() * 0.2), vx: -(520 + r() * 380), vy: 170 + r() * 140, age: 0 };
@@ -215,57 +220,73 @@ function rpWorldDraw(now, dt) {
     if (sh.age > 0.9) RPW.shoot = null;
   }
 
-  // The moon.
+  // The moon: drawn once into its own little canvas (its glow is a costly blur), again only when
+  // its colour or size changes.
   const mr = Math.max(13, Math.min(30, Math.min(w, h) * 0.034)), mx = w * 0.82, my = h * 0.16;
-  const moon = ctx.createRadialGradient(mx - mr * 0.35, my - mr * 0.35, mr * 0.1, mx, my, mr);
-  moon.addColorStop(0, "#ffffff");
-  moon.addColorStop(1, rpRgb(rpMix(C.aur1, [255, 255, 255], 0.86)));
-  ctx.save();
-  ctx.shadowColor = rpRgb(rpMix(C.aur1, [255, 255, 255], 0.7), 0.9);
-  ctx.shadowBlur = mr * 1.2;
-  ctx.fillStyle = moon;
-  ctx.beginPath();
-  ctx.arc(mx, my, mr, 0, 6.283);
-  ctx.fill();
-  ctx.restore();
-  ctx.fillStyle = rpRgb(rpMix([200, 205, 220], C.far, 0.4), 0.22);
-  for (const [cx, cy, cr] of [[-0.3, -0.1, 0.22], [0.25, 0.3, 0.16], [0.18, -0.38, 0.11], [-0.12, 0.42, 0.09]]) {
-    ctx.beginPath();
-    ctx.arc(mx + cx * mr, my + cy * mr, cr * mr, 0, 6.283);
-    ctx.fill();
+  const moonCol = rpMix(C.aur1, [255, 255, 255], 0.86).map((v) => Math.round(v / 3) * 3);
+  const moonSig = `${mr}:${dpr}:${moonCol}`;
+  if (!RPW.moon || RPW.moon.sig !== moonSig) {
+    const m = RPW.moon && RPW.moon.cv ? RPW.moon.cv : document.createElement("canvas");
+    const size = Math.ceil(mr * 5);
+    m.width = m.height = Math.ceil(size * dpr);
+    const mc = m.getContext("2d");
+    mc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    mc.clearRect(0, 0, size, size);
+    const c = size / 2;
+    const g = mc.createRadialGradient(c - mr * 0.35, c - mr * 0.35, mr * 0.1, c, c, mr);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(1, rpRgb(moonCol));
+    mc.shadowColor = rpRgb(rpMix(C.aur1, [255, 255, 255], 0.7), 0.9);
+    mc.shadowBlur = mr * 1.2;
+    mc.fillStyle = g;
+    mc.beginPath();
+    mc.arc(c, c, mr, 0, 6.283);
+    mc.fill();
+    mc.shadowBlur = 0;
+    mc.fillStyle = rpRgb(rpMix([200, 205, 220], C.far, 0.4), 0.22);
+    for (const [cx, cy, cr] of [[-0.3, -0.1, 0.22], [0.25, 0.3, 0.16], [0.18, -0.38, 0.11], [-0.12, 0.42, 0.09]]) {
+      mc.beginPath();
+      mc.arc(c + cx * mr, c + cy * mr, cr * mr, 0, 6.283);
+      mc.fill();
+    }
+    RPW.moon = { cv: m, sig: moonSig, size };
   }
+  ctx.drawImage(RPW.moon.cv, mx - RPW.moon.size / 2, my - RPW.moon.size / 2, RPW.moon.size, RPW.moon.size);
 
   // Three mountain ranges, far to near: snow on the peaks (a band along the edge that fades out
   // lower down), and haze between them.
-  const range = (r, period, base, amp, col, snow, scroll, snowTo) => {
-    const pts = [];
-    for (let x = -6; x <= w + 12; x += 4) pts.push([x, base - rpRidgeAt(r, (x + scroll) / period) * amp]);
-    const g = ctx.createLinearGradient(0, base - amp, 0, base);
-    g.addColorStop(0, rpRgb(rpMix(col, snow, 0.16)));
-    g.addColorStop(0.5, rpRgb(col));
-    g.addColorStop(1, rpRgb(col));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(-6, h);
-    for (const [x, y] of pts) ctx.lineTo(x, y);
-    ctx.lineTo(w + 12, h);
-    ctx.closePath();
-    ctx.fill();
-    // The snow: from the edge down a little way (rougher on some slopes than others).
-    const sg = ctx.createLinearGradient(0, base - amp, 0, base - amp * (1 - snowTo));
-    sg.addColorStop(0, rpRgb(snow, 0.95));
-    sg.addColorStop(0.7, rpRgb(snow, 0.75));
-    sg.addColorStop(1, rpRgb(snow, 0));
-    ctx.fillStyle = sg;
-    ctx.beginPath();
-    pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    for (let k = pts.length - 1; k >= 0; k--) {
-      const [x, y] = pts[k];
-      const depth = amp * (0.08 + 0.07 * Math.sin((x + scroll) * 0.045) + 0.04 * Math.sin((x + scroll) * 0.13));
-      ctx.lineTo(x, y + depth);
-    }
-    ctx.closePath();
-    ctx.fill();
+  const range = (key, r, period, base, amp, col, snow, scroll, snowTo) => {
+    rpStrip(ctx, key, period, base - amp - 2, h, 0, scroll, [col, snow], (c, width) => {
+      const pts = [];
+      for (let x = 0; x <= width + 4; x += 4) pts.push([x, base - rpRidgeAt(r, x / period) * amp]);
+      const g = c.createLinearGradient(0, base - amp, 0, base);
+      g.addColorStop(0, rpRgb(rpMix(col, snow, 0.16)));
+      g.addColorStop(0.5, rpRgb(col));
+      g.addColorStop(1, rpRgb(col));
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(0, h);
+      for (const [x, y] of pts) c.lineTo(x, y);
+      c.lineTo(width + 4, h);
+      c.closePath();
+      c.fill();
+      // The snow: from the edge down a little way (rougher on some slopes than others).
+      const sg = c.createLinearGradient(0, base - amp, 0, base - amp * (1 - snowTo));
+      sg.addColorStop(0, rpRgb(snow, 0.95));
+      sg.addColorStop(0.7, rpRgb(snow, 0.75));
+      sg.addColorStop(1, rpRgb(snow, 0));
+      c.fillStyle = sg;
+      c.beginPath();
+      pts.forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y)));
+      // (Whole waves in each time round, so the roughness meets itself where the strip starts again.)
+      const n1 = Math.max(1, Math.round((period * 0.045) / 6.283)), n2 = Math.max(1, Math.round((period * 0.13) / 6.283));
+      for (let k = pts.length - 1; k >= 0; k--) {
+        const [x, y] = pts[k];
+        c.lineTo(x, y + amp * (0.08 + 0.07 * Math.sin((6.283 * n1 * x) / period) + 0.04 * Math.sin((6.283 * n2 * x) / period)));
+      }
+      c.closePath();
+      c.fill();
+    });
   };
   const hazeBand = (y0, y1, a) => {
     const hz = ctx.createLinearGradient(0, y0, 0, y1);
@@ -274,22 +295,27 @@ function rpWorldDraw(now, dt) {
     ctx.fillStyle = hz;
     ctx.fillRect(0, y0, w, y1 - y0);
   };
-  range(RPW.back, w * 2.3, h * 0.8, h * 0.24, rpMix(C.far, C.bottom, 0.45), rpMix(C.bottom, C.ground, 0.45), s.back, 0.55);
+  range("back", RPW.back, w * 2.3, h * 0.8, h * 0.24, rpMix(C.far, C.bottom, 0.45), rpMix(C.bottom, C.ground, 0.45), s.back, 0.55);
   hazeBand(h * 0.55, h * 0.84, 0.45);
-  range(RPW.far, w * 1.7, h * 0.86, h * 0.3, rpMix(C.far, C.top, 0.2), rpMix(C.far, C.ground, 0.62), s.far, 0.5);
+  range("far", RPW.far, w * 1.7, h * 0.86, h * 0.3, rpMix(C.far, C.top, 0.2), rpMix(C.far, C.ground, 0.62), s.far, 0.5);
   hazeBand(h * 0.66, h * RP_GROUND, 0.5);
-  range(RPW.near, w * 1.25, h * 0.95, h * 0.14, C.near, rpMix(C.near, C.ground, 0.42), s.near, 1);
+  range("near", RPW.near, w * 1.25, h * 0.95, h * 0.14, C.near, rpMix(C.near, C.ground, 0.42), s.near, 1);
 
-  // Pine trees, snow on their branches.
+  // Pine trees, snow on their branches: the ones further back (smaller, paler, a bit slower) first.
   const gy = h * RP_GROUND;
-  const tp = w * 1.35;
-  const snowOnTrees = rpRgb(rpMix(C.trees, C.ground, 0.62), 0.92);
-  for (const tr of RPW.trees) {
-    const back = tr.back;
-    const x0 = rpMod(tr.u * tp - s.trees * (back ? 0.8 : 1), tp) - 60;
-    for (let x = x0; x < w + 60; x += tp) {
-      rpPine(ctx, x, gy + 3, tr.hgt * h * (back ? 0.78 : 1), rpRgb(back ? rpMix(C.trees, C.near, 0.45) : C.trees), snowOnTrees);
-    }
+  const tp = w * 1.35, M = 70;
+  const snowOnTrees = rpMix(C.trees, C.ground, 0.62);
+  for (const back of [true, false]) {
+    const col = back ? rpMix(C.trees, C.near, 0.45) : C.trees;
+    rpStrip(ctx, back ? "trees-back" : "trees", tp, gy - h * 0.13, gy + 4, M, s.trees * (back ? 0.8 : 1), [col, snowOnTrees], (c, width) => {
+      for (const tr of RPW.trees) {
+        if (tr.back !== back) continue;
+        for (let k = -1; k <= 2; k++) {
+          const x = M + tr.u * tp + k * tp;
+          if (x > -M && x < width + M) rpPine(c, x, gy + 3, tr.hgt * h * (back ? 0.78 : 1), rpRgb(col), rpRgb(snowOnTrees, 0.92));
+        }
+      }
+    });
   }
 
   // The ground: snow, a soft bright edge, glints.
@@ -323,11 +349,47 @@ function rpWorldDraw(now, dt) {
     ctx.fillRect(x - 0.6, y - 2.2, 1.2, 4.4);
     ctx.fillRect(x - 2.2, y - 0.6, 4.4, 1.2);
   }
-  const vig = ctx.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.35, w / 2, h * 0.45, Math.max(w, h) * 0.78);
-  vig.addColorStop(0, "rgba(0,0,0,0)");
-  vig.addColorStop(1, "rgba(0,0,0,.42)");
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, w, h);
+  // The corners darker (drawn once for this size).
+  const vigSig = `${w}x${h}`;
+  if (!RPW.vignette || RPW.vignette.sig !== vigSig) {
+    const v = document.createElement("canvas");
+    v.width = Math.max(1, Math.round(w / 2));
+    v.height = Math.max(1, Math.round(h / 2));
+    const vc = v.getContext("2d");
+    const g = vc.createRadialGradient(v.width / 2, v.height * 0.45, Math.min(v.width, v.height) * 0.35, v.width / 2, v.height * 0.45, Math.max(v.width, v.height) * 0.78);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, "rgba(0,0,0,.42)");
+    vc.fillStyle = g;
+    vc.fillRect(0, 0, v.width, v.height);
+    RPW.vignette = { cv: v, sig: vigSig };
+  }
+  ctx.drawImage(RPW.vignette.cv, 0, 0, w, h);
+}
+
+// A layer that scrolls (a mountain range, a row of trees): drawn once into a strip as wide as one
+// time round (`period`) plus the stage, then each frame only copied from where its scroll has got
+// to. Drawn again when the stage's size changes, or its colours do (while one slide's blend into the
+// next's: they're rounded, so that settles soon after). `margin`: room at the strip's left for things
+// that hang over the start (a tree). Mountains at 1x and trees at most 1.5x, to keep the strips small.
+function rpStrip(ctx, key, period, y0, y1, margin, scroll, colors, draw) {
+  const { w, dpr } = RPW;
+  const k = Math.min(dpr, key.startsWith("trees") ? 1.5 : 1);   // (mountains are soft: 1x is plenty)
+  const width = margin + period + w + 8;
+  const sig = `${Math.round(period)}:${Math.round(y0)}:${Math.round(y1)}:${w}:${k}:` + colors.map((c) => c.map((v) => Math.round(v / 3)).join(",")).join(";");
+  let L = RPW.layers[key];
+  if (!L || L.sig !== sig) {
+    L = L || { cv: document.createElement("canvas") };
+    L.cv.width = Math.ceil(width * k);
+    L.cv.height = Math.max(1, Math.ceil((y1 - y0) * k));
+    const c = L.cv.getContext("2d");
+    c.setTransform(k, 0, 0, k, 0, -y0 * k);
+    c.clearRect(0, y0, width, y1 - y0);
+    draw(c, width);
+    L.sig = sig;
+    RPW.layers[key] = L;
+  }
+  const sx = (margin + rpMod(scroll, period)) * k;
+  ctx.drawImage(L.cv, sx, 0, w * k, L.cv.height, 0, y0, w, y1 - y0);
 }
 
 // One pine tree standing at (x, base): tiers of branches, a rim of snow on each.

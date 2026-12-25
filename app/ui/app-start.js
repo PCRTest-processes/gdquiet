@@ -34,7 +34,7 @@ window.addEventListener("pywebviewready", async () => {
   setupsBind();
   ownerBind();
   snapshotsBind();
-  addonsLoad();   // (a beta add-on's tab, when there is one)
+  const addonsReady = addonsLoad();   // (the add-ons' tabs)
   try {
     if (api()) {
       const first = await api().get_state(wantPreview(), true);
@@ -43,6 +43,14 @@ window.addEventListener("pywebviewready", async () => {
       applyState(first);
     }
   } catch (_) {}
+  // Every tab's data fetched and drawn (and the faces, the 3D heart, the Replay's slides) before the
+  // window says it's ready, so nothing waits the first time it's opened. The launcher's bar waits
+  // for that: a little longer to open, at most 8 seconds.
+  try {
+    await preloadAll(addonsReady);
+  } catch (err) {
+    console.error("Preload:", err);   // (never in the way of starting: the tabs fetch their own when opened)
+  }
   // Shown and filled in: the window takes its real title, which is what the
   // launcher waits for before its progress bar finishes.
   try {
@@ -50,5 +58,4 @@ window.addEventListener("pywebviewready", async () => {
   } catch (_) {}
   pollLoop();
   liveLoop();
-  loadDifficultyIcons();
 });

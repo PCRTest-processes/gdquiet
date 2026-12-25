@@ -2,8 +2,9 @@
 // add-ons there are (like Apps to mute lists apps): install, update and remove them. Each
 // installed one gets a sub-tab under Add-ons: its page, styles and scripts are put on the
 // page here when GD Quiet starts. Its script registers itself in GDQ_ADDONS:
-//   GDQ_ADDONS[name] = { bind(), render(state), page(page), levelBits(level), levelSig() }
-// (all optional. levelBits: extra details for a row of the Levels tab, as HTML; levelSig:
+//   GDQ_ADDONS[name] = { bind(), render(state), page(page), preload(), levelBits(level), levelSig() }
+// (all optional. preload: fetch and draw its page before the window shows (app-preload.js), so it's
+// ready the first time it's opened; levelBits: extra details for a row of the Levels tab, as HTML; levelSig:
 // text that changes when those should be drawn again) and talks to its part of the app with
 // addonCall(id, method, ...args). addonRow, addonText and addonLoop are for its page.
 
@@ -166,6 +167,18 @@ function addonsLevelSig() {
       return "";
     }
   }).join("|");
+}
+
+// Before the window shows (app-preload.js): each add-on with a preload hook gets its page ready.
+// (Add-ons from before there was one simply don't have it.)
+async function addonsPreload() {
+  await Promise.allSettled(Object.entries(GDQ_ADDONS).map(async ([id, hooks]) => {
+    try {
+      if (hooks.preload) await hooks.preload();
+    } catch (err) {
+      console.error(`Add-on ${id}:`, err);
+    }
+  }));
 }
 
 function addonsPage(page) {

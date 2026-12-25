@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.4.4",
+ "version": "1.4.5",
  "entry": "svb_backup",
  "tab": {
   "page": "savebackup",
@@ -29,9 +29,7 @@
   "savebackup.js"
  ],
  "notes": [
-  "Google Drive copies show the right time in summer time too",
-  "When Google Drive won't take a copy, it says why: your Drive is full, it's busy for a moment, or it needs connecting again",
-  "A backup picked on the timeline stays picked",
-  "Backup dates follow the language picked in Settings"
+  "The tab uses the whole width: the vault across the top, then What's in your save on the left and your backups down the right",
+  "Ready the moment you open it: GD Quiet 8.7.1 and later get it ready while starting up"
  ]
 }

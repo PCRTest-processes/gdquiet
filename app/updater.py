@@ -18,11 +18,12 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.7.0"
+APP_VERSION = "8.7.1"
 PATCH_NOTES = """
-- GD Replay: your year in Geometry Dash, a new tab until the first week of January (marked Limited). Your attempts, the days you played, your most played and top levels, levels and demons beaten, your closest calls, your nemesis, new bests, goals reached and more, one animated slide after another
-- A winter scene behind it all, with snow, an aurora and mountains, its colours changing with each slide, and a little cube level that runs along the ground at the start
-- Click or use the arrow keys to move through it, hold or press Space to pause, and "Watch again" at the end. The Overview shows a banner until you've watched it
+- GD Replay uses the same numbers as the Levels tab: Geometry Dash's own attempts and best, so play with GD Quiet closed counts too. The calendar, clock and time played still come from what GD Quiet saw this year
+- Much less lag: the whole app was redrawing itself all the time (a shimmer on the sidebar's Limited tag), and the Heart rate tab's 3D heart and GD Replay's scene now draw far less
+- Every tab is ready the moment you open it: GD Quiet gets them ready while it starts, so it can take a moment longer to open
+- Tracker's menus show their whole text, Settings boxes line up with the switches, the OBS look's notes are easier to read, and switches that are off are lighter in the light theme
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

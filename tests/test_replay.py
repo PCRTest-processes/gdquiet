@@ -83,8 +83,10 @@ class BuildTests(unittest.TestCase):
 
     def test_beaten_demons_and_close_calls(self) -> None:
         s = self.year()
-        self.assertEqual([b["name"] for b in s["beaten"]], ["Deadlocked"])
-        self.assertEqual(s["beaten"][0]["beat_day"], "2026-03-04")
+        # (Every level beaten, as the Levels tab knows it: Back On Track was beaten last year. The hardest first.)
+        self.assertEqual([b["name"] for b in s["beaten"]], ["Deadlocked", "Back On Track"])
+        self.assertEqual(s["beaten"][0]["beat_day"], "2026-03-04")   # (the day GD Quiet saw it, this year)
+        self.assertEqual(s["beaten"][1]["beat_day"], "")
         self.assertEqual(s["demons_beaten"], 1)
         self.assertEqual(s["hardest_demon"]["name"], "Deadlocked")
         self.assertEqual(s["closest"]["name"], "Electrodynamix")
@@ -138,7 +140,7 @@ class CopyAndEarlierYearTests(unittest.TestCase):
         s = replay.build_replay(2026, runs, {}, startpos={"a": "", "b": "a"})
         self.assertFalse(s["empty"])
         self.assertEqual(s["runs"], 9)
-        self.assertEqual(s["levels_played"], 2)
+        self.assertEqual(s["levels_played"], 0)   # (copies aren't levels of their own)
         self.assertEqual(s["last_run"]["name"], "Sonic Wave Startpos 2")
 
     def test_a_level_beaten_in_an_earlier_year_is_never_unbeaten(self) -> None:
@@ -147,10 +149,58 @@ class CopyAndEarlierYearTests(unittest.TestCase):
         s = replay.build_replay(2026, runs, {"bb": {"name": "Bloodbath", "difficulty": "extreme_demon"}})
         self.assertIsNone(s["closest"])
         self.assertIsNone(s["grind"])
-        self.assertFalse(s["most_played"]["beaten"])   # (not this year...)
-        self.assertTrue(s["most_played"]["ever"])      # (...but before)
+        self.assertTrue(s["most_played"]["ever"])
         self.assertTrue(s["top"][0]["ever"])
-        self.assertEqual(s["beaten"], [])              # ("levels beaten" is this year's first beats)
+        self.assertEqual([b["name"] for b in s["beaten"]], ["Bloodbath"])   # (beaten, last year: no day)
+        self.assertEqual(s["beaten"][0]["beat_day"], "")
+
+
+class LevelsTabNumbersTests(unittest.TestCase):
+    """The levels' numbers are the Levels tab's: Geometry Dash's own (all time, play with GD Quiet
+    closed too) when read, else GD Quiet's count; Settings > Best % and attempts picks."""
+
+    PROFILES = {
+        "dl": {"name": "Deadlocked", "level_id": "3001", "difficulty": "easy_demon", "gd_attempts": 5200, "gd_best": 100.0, "attempts": 900, "best_percent": 100.0},
+        "bb": {"name": "Bloodbath", "level_id": "10565740", "difficulty": "extreme_demon", "gd_attempts": 8100, "gd_best": 87.0, "attempts": 400, "best_percent": 40.0},
+        "ed": {"name": "Electrodynamix", "level_id": "13", "difficulty": "insane", "gd_attempts": 610, "gd_best": 96.0},
+        "cs": {"name": "Clubstep", "level_id": "14", "difficulty": "hard_demon", "gd_attempts": 2300, "gd_best": 100.0},
+        "bb-sp": {"name": "Bloodbath Startpos", "level_id": "999", "gd_attempts": 700, "gd_best": 100.0},
+        "none": {"name": "Never played", "level_id": "77", "gd_attempts": 0, "gd_best": 0.0},
+    }
+
+    def test_with_no_runs_at_all_it_uses_the_levels_tab(self) -> None:
+        s = replay.build_replay(2026, {}, self.PROFILES, startpos={"bb-sp": "bb"})
+        self.assertFalse(s["empty"])
+        self.assertEqual(s["attempts"], 5200 + 8100 + 610 + 2300 + 700)
+        self.assertEqual(s["runs"], 0)
+        self.assertEqual(s["levels_played"], 4)   # (the copy counts for Bloodbath; the unplayed one isn't there)
+        self.assertEqual(s["most_played"]["name"], "Bloodbath")
+        self.assertEqual(s["most_played"]["runs"], 8100 + 700)
+        self.assertEqual([b["name"] for b in s["beaten"]], ["Clubstep", "Deadlocked"])   # (the hardest first; never the copy)
+        self.assertEqual(s["demons_beaten"], 2)
+        self.assertEqual(s["hardest_demon"]["name"], "Clubstep")
+        self.assertEqual(s["closest"]["name"], "Electrodynamix")
+        self.assertEqual(s["grind"]["name"], "Bloodbath")
+        self.assertEqual(s["days_played"], 0)
+        self.assertIsNone(s["peak_hour"])
+
+    def test_counted_by_gd_quiet_uses_its_own_counts(self) -> None:
+        s = replay.build_replay(2026, {}, self.PROFILES, use_game=False)
+        self.assertEqual(s["attempts"], 900 + 400)
+        self.assertEqual(s["levels_played"], 2)
+        self.assertEqual(s["most_played"]["name"], "Deadlocked")
+        self.assertEqual(s["closest"], None)   # (Bloodbath at 40% isn't close)
+
+    def test_the_same_numbers_as_the_levels_tab(self) -> None:
+        from app_levels import LevelsMixin
+
+        samples = list(self.PROFILES.values()) + [{"attempts": 5, "best_percent": 12.5}, {"gd_attempts": True, "attempts": 3}, {}]
+        for prof in samples:
+            for use_game in (True, False):
+                with self.subTest(prof=prof, use_game=use_game):
+                    tab = LevelsMixin._level_stats_for_display(prof, use_game)
+                    ours = replay.level_stats(prof, use_game)
+                    self.assertEqual((ours["best"], ours["attempts"]), (tab["best"], tab["attempts"]))
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js isn't installed")

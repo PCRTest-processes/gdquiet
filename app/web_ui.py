@@ -956,7 +956,14 @@ class GDQuietWebApp(
         )
 
         levels = self._levels_state(cfg_copy)
-        lsig = hashlib.blake2b(json.dumps(levels, sort_keys=True, default=str).encode("utf-8"), digest_size=8).hexdigest()
+        # (The list is the same object until a level changes: its signature is only worked out again
+        # then. Hashing all of it 4 times a second took most of get_state's time with a few hundred levels.)
+        memo = getattr(self, "_levels_sig_memo", None)
+        if memo is not None and memo[0] is levels:
+            lsig = memo[1]
+        else:
+            lsig = hashlib.blake2b(json.dumps(levels, sort_keys=True, default=str).encode("utf-8"), digest_size=8).hexdigest()
+            self._levels_sig_memo = (levels, lsig)
         state = {
             "app_version": APP_VERSION,
             "is_beta_build": self._is_beta_build,

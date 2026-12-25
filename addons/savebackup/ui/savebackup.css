@@ -127,3 +127,14 @@
 .svb-clean-size{margin-left:auto;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
 .svb-clean-actions{display:flex;gap:8px}
 .svb-clean-gd.on{color:#f5b84a !important;font-weight:600}
+
+/* The whole width, like the other tabs: the vault across the top, then (with room for two columns)
+   What's in your save on the left and the rest down the right. */
+#view-savebackup .page-narrow{max-width:none}
+@media (min-width:1040px){
+  #view-savebackup .page-narrow > .stack{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px 18px;align-items:start}
+  #view-savebackup .page-narrow > .stack > .svb-hero,#view-savebackup .page-narrow > .stack > #svb-offer{grid-column:1 / -1}
+  #view-savebackup #svb-g-ins{grid-column:1;grid-row:span 4}
+  #view-savebackup .svb-g:not(#svb-g-ins){grid-column:2}
+  #view-savebackup .svb-ins-body{grid-template-columns:minmax(0,1fr)}   /* (the two files one under the other: room for the levels' names) */
+}

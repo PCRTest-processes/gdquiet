@@ -37,6 +37,7 @@ class ReplayMixin(AppPart):
             profiles = {k: dict(p) for k, p in (self.cfg.get("level_profiles") or {}).items() if isinstance(p, dict)}
             goal_list = [dict(g) for g in (self.cfg.get("goals") or []) if isinstance(g, dict)]
             heart_ok = bool(self.cfg.get("heart_rate_accepted", False))
+            use_game = bool(self.cfg.get("memory_read_stats", True))   # (Settings > Best % and attempts, as the Levels tab)
         for g in goal_list:
             try:
                 g["text"] = goals_mod.describe(g)
@@ -61,7 +62,7 @@ class ReplayMixin(AppPart):
         except Exception as exc:
             log().info("Replay: start position copies not found: %s", exc)
         try:
-            stats = replay.build_replay(year, self.run_stats.export(), profiles, goal_list, heart, startpos)
+            stats = replay.build_replay(year, self.run_stats.export(), profiles, goal_list, heart, startpos, use_game)
         except Exception as exc:
             log().exception("Replay: couldn't work out the year: %s", exc)
             stats = {"year": year, "empty": True}

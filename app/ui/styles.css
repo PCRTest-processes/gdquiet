@@ -359,7 +359,11 @@ h1{font-size:16.5px;font-weight:600;margin:0;letter-spacing:-.01em}
 .cols-even{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
 .setrow{display:grid;grid-template-columns:minmax(0,1fr) 108px 48px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .setrow .l{font-size:12.5px;color:var(--ink);line-height:1.35}
-.setrow:has(.apply-state){grid-template-columns:minmax(0,1fr) 108px 78px}
+/* (A setting with a box or a menu: lined up at the right edge like the switches, its "Saved" or
+   "press Enter" note just left of it.) */
+.setrow:has(> .apply-state){grid-template-columns:minmax(0,1fr) 78px 108px}
+.setrow:has(> .apply-state) > .apply-state{grid-column:2;grid-row:1;text-align:right}
+.setrow:has(> .apply-state) > .val{grid-column:3;grid-row:1}
 .val{display:flex;align-items:center;gap:4px;justify-content:flex-end}
 .inp{width:100%;height:27px;border-radius:2px;background:var(--sunken);border:1px solid var(--line2);box-shadow:inset 0 1px 2px rgba(0,0,0,.22);font-size:12px;padding:0 7px;font-variant-numeric:tabular-nums;text-align:right}
 .inp:focus{outline:none;border-color:var(--accent-ink)}
@@ -813,6 +817,7 @@ ol.steps code{font-family:var(--mono);font-size:11.5px;color:var(--accent-ink);b
 /* Settings: OBS auto-clips */
 .clip-opts.off{opacity:.5}
 .clip-row.setrow{grid-template-columns:minmax(0,1fr) 150px 48px}
+.clip-row.setrow:has(> .apply-state){grid-template-columns:minmax(0,1fr) 78px 150px}
 .clip-pass{text-align:left}
 .clip-test{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0 12px;font-size:12.5px;color:var(--ink);line-height:1.35}
 .clip-test-text .sub-desc{display:block;font-size:11px;color:var(--faint);margin-top:2px}
@@ -1593,6 +1598,7 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 
 /* Discord deafen > How GD Quiet deafens you: the Discord app's setup steps. */
 .seg button.on{background:var(--accent);color:#fff}
+.seg button.on small{color:rgba(255,255,255,.78)}
 .dapp{border-top:1px solid var(--line);padding:12px 14px 14px}
 .dapp-steps{list-style:none;counter-reset:dapp;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
 .dapp-steps li{counter-increment:dapp;display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 10px;align-items:start}
@@ -1699,6 +1705,8 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 :root[data-theme="light"] .btn.danger{background:#fbe9e8;border-color:#e6b4b1;color:#a5302b}
 :root[data-theme="light"] .btn.danger:hover{background:#f7dcda}
 :root[data-theme="light"] .toggle.on{border-color:#256674}
+:root[data-theme="light"] .toggle:not(.on){background:#dde1e7;border-color:#c2c7d0;box-shadow:inset 0 1px 2px rgba(0,0,0,.08)}
+:root[data-theme="light"] .toggle:not(.on)::after{background:#fff;box-shadow:0 0 0 1px #b8bec9,0 1px 2px rgba(0,0,0,.18)}
 :root[data-theme="light"] input[type=range]::-webkit-slider-thumb{background:#fff;border-color:#9aa1ad}
 :root[data-theme="light"] .main-scroll,:root[data-theme="light"] .mix-console{scrollbar-color:#bfc5ce transparent}
 :root[data-theme="light"] .banner.update{background:#e6f3f6;border-color:#a9d3dc}
@@ -2137,7 +2145,7 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .hist-cols[hidden]{display:none}
 .hist-k{display:block;font-size:12px;margin-bottom:4px;color:var(--muted)}
 #ov-skin button.perk:disabled{opacity:.45;cursor:not-allowed}
-.ov-perk-note{margin-left:8px}
+.ov-perk-note{margin-left:8px;font-size:11px;line-height:1.35;color:var(--faint);max-width:240px}
 .ov-perk-note[hidden]{display:none}
 .con-quick{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
 .con-quick .btn{font-family:var(--mono);font-size:11.5px}
@@ -2399,14 +2407,16 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 /* The tab in the sidebar, marked Limited (it's only there those weeks) */
 .nav-replay svg{color:#9be7ff;opacity:1!important}
 .nav-replay.on svg{animation:rp-spin 9s linear infinite}
+/* (Still: a moving background here repainted the whole page every frame, on every tab.) */
 .limited-tag{margin-left:auto;padding:1px 5px;border-radius:2px;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;line-height:1.5;color:#0b1030;
-  background:linear-gradient(90deg,#9be7ff,#ffffff,#c4b5fd,#9be7ff);background-size:300% 100%;animation:rp-shine 5s linear infinite}
+  background:linear-gradient(90deg,#9be7ff,#e9f6ff 55%,#c4b5fd)}
 /* The Overview's banner, until it's been watched */
 .rp-banner{position:relative;display:flex;align-items:center;gap:14px;width:100%;margin:0 0 14px;padding:14px 18px;border-radius:4px;text-align:left;overflow:hidden;color:#fff;
   background:radial-gradient(60% 140% at 85% 0%,rgba(196,181,253,.35),transparent 70%),linear-gradient(120deg,#0b1030,#1b1450 55%,#0d3b66);border:1px solid rgba(155,231,255,.28);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.12);transition:transform .15s ease,box-shadow .15s ease}
 .rp-banner:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 8px 24px rgba(27,20,80,.45)}
-.rp-banner-snow{position:absolute;inset:0;pointer-events:none;opacity:.85;
+.rp-banner-snow{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.rp-banner-snow::before{content:"";position:absolute;left:0;right:0;top:-90px;bottom:0;opacity:.85;will-change:transform;
   background-image:radial-gradient(1.6px 1.6px at 10% 20%,#fff,transparent),radial-gradient(1.2px 1.2px at 30% 70%,#fff,transparent),radial-gradient(2px 2px at 55% 35%,#fff,transparent),
     radial-gradient(1.4px 1.4px at 75% 80%,#fff,transparent),radial-gradient(1.8px 1.8px at 90% 15%,#fff,transparent),radial-gradient(1.2px 1.2px at 42% 92%,#fff,transparent);
   background-size:180px 90px;animation:rp-banner-snow 7s linear infinite}
@@ -2414,7 +2424,7 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .rp-banner-txt b{font-size:15px;font-weight:700;letter-spacing:.01em}
 .rp-banner-txt span{font-size:12px;color:rgba(255,255,255,.75)}
 .rp-banner-go{position:relative;flex:none;padding:6px 14px;border-radius:999px;background:#fff;color:#141032;font-size:12px;font-weight:700}
-@keyframes rp-banner-snow{from{background-position:0 0}to{background-position:-60px 90px}}
+@keyframes rp-banner-snow{from{transform:translateY(0)}to{transform:translateY(90px)}}
 
 /* The page: the whole of the workspace, edge to edge */
 /* (A column: any banner showing at the top takes its height, the Replay fills the rest.) */
@@ -2734,7 +2744,7 @@ main:has(#view-replay.on) > .banner.show + .banner.show{margin-top:8px}
 @media (prefers-reduced-motion:reduce){
   .rp-stage *,.rp-stage *::before,.rp-stage *::after,.rp-slide::before,.rp-slide::after{animation-duration:.01ms!important;animation-iteration-count:1!important;animation-delay:0s!important}
   .rp-slide{transition:none}
-  .rp-banner-snow,.limited-tag,.nav-replay.on svg{animation:none}
+  .rp-banner-snow::before,.nav-replay.on svg{animation:none}
 }
 
 @keyframes rp-progress{from{width:0}to{width:100%}}

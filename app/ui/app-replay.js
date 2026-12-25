@@ -38,12 +38,32 @@ function replayState(state) {
   }
 }
 
+// Before the window shows (app-preload.js): the Replay fetched and its slides made, so opening it is instant.
+async function replayPreload() {
+  if (!latestState || !latestState.replay_year || !api() || !api().get_replay) return;
+  RP.data = await api().get_replay();
+  RP.loaded = Date.now();
+  const d = RP.data;
+  if (!d || !d.available) return;
+  const sig = d.year + ":" + JSON.stringify(d.stats);
+  if (RP.built !== sig) {
+    RP.built = sig;
+    rpBuild(d.stats || { year: d.year, empty: true });
+    RP.started = false;
+  }
+}
+
 async function replayOpen() {
-  if (!RP.data || Date.now() - RP.loaded > 60_000) {
+  if (!RP.data) {
     try {
       if (api() && api().get_replay) RP.data = await api().get_replay();
       RP.loaded = Date.now();
     } catch (_) {}
+  } else if (Date.now() - RP.loaded > 60_000 && api() && api().get_replay) {
+    // Opened at once with what's there; the newer numbers are fetched meanwhile and used the next
+    // time it's opened (never mid-watch: that would start it again).
+    RP.loaded = Date.now();
+    api().get_replay().then((fresh) => { if (fresh) RP.data = fresh; }).catch(() => {});
   }
   const d = RP.data;
   if (!d || !d.available) return;
@@ -55,6 +75,8 @@ async function replayOpen() {
     RP.built = sig;
     rpBuild(d.stats || { year: d.year, empty: true });
     rpGo(0);
+  } else if (!RP.started) {
+    rpGo(0);   // (made ahead by the preload: started the first time it's opened)
   }
   rpResize();
   rpSnowStart();
@@ -141,7 +163,7 @@ function rpSlideList(s) {
     return list;
   }
   add("intro", 8600, "night", (el) => rpIntro(el, s));
-  add("runs", 7000, "ice", (el) => {
+  if (s.attempts || s.runs) add("runs", 7000, "ice", (el) => {
     const rain = rpEl("div", "rp-cuberain");
     for (let i = 0; i < 26; i++) {
       const c = rpEl("i");
@@ -150,12 +172,13 @@ function rpSlideList(s) {
       c.style.animationDuration = `${2.6 + (i % 5) * 0.4}s`;
       rain.appendChild(c);
     }
-    el.append(rain, rpLine("p", "rp-kicker", "This year you hit play", 0.2), rpCount(s.runs, "rp-huge", 0.55),
+    // (All your attempts, as the Levels tab counts them; the time is only from what GD Quiet saw this year.)
+    el.append(rain, rpLine("p", "rp-kicker", "You've hit play", 0.2), rpCount(s.attempts || s.runs, "rp-huge", 0.55),
       rpLine("p", "rp-big", "attempts", 0.9),
-      rpLine("p", "rp-sub", s.seconds ? `About ${rpHours(s.seconds)} in levels, over ${rpN(s.sittings)} sittings.` : "", 1.6),
+      rpLine("p", "rp-sub", s.seconds ? `About ${rpHours(s.seconds)} in levels this year with GD Quiet open, over ${rpN(s.sittings)} sittings.` : "", 1.6),
       rpLine("p", "rp-sub dim", s.longest_sitting > 1800 ? `Your longest sitting: ${rpHours(s.longest_sitting)} straight.` : "", 2.3));
   });
-  add("days", 7200, "aurora", (el) => rpCalendar(el, s));
+  if (s.days_played) add("days", 7200, "aurora", (el) => rpCalendar(el, s));
   if (s.months.filter((m) => m > 0).length >= 2) add("months", 6400, "sunset", (el) => rpMonths(el, s));
   if (s.peak_hour !== null && s.peak_hour !== undefined) add("clock", 7000, "dusk", (el) => rpClock(el, s));
   add("levels", 6600, "mint", (el) => rpLevels(el, s));
@@ -288,7 +311,7 @@ function rpLevels(el, s) {
   const t = rpLine("h2", "rp-title", "", 0.3);
   t.append(rpCount(s.levels_played, "rp-inline", 0.3), document.createTextNode(s.levels_played === 1 ? " level played" : " levels played"));
   el.appendChild(t);
-  if (s.new_levels) el.append(rpLine("p", "rp-sub", `${rpN(s.new_levels)} of them new to you this year.`, 0.8));
+  if (s.levels_this_year) el.append(rpLine("p", "rp-sub", `${rpN(s.levels_this_year)} of them played this year with GD Quiet open.`, 0.8));
   const wall = rpLine("div", "rp-wall", "", 1.0);
   (s.names && s.names.length ? s.names : s.top.map((x) => x.name)).slice(0, 18).forEach((name, i) => {
     const tile = rpEl("div", "rp-tile");
@@ -350,7 +373,7 @@ function rpTop(el, s) {
 function rpBeaten(el, s) {
   el.append(rpLine("p", "rp-kicker", "Levels beaten", 0.1));
   const t = rpLine("h2", "rp-title", "", 0.25);
-  t.append(document.createTextNode("You beat "), rpCount(s.beaten.length, "rp-inline", 0.25), document.createTextNode(s.beaten.length === 1 ? " level" : " levels"));
+  t.append(document.createTextNode("You've beaten "), rpCount(s.beaten.length, "rp-inline", 0.25), document.createTextNode(s.beaten.length === 1 ? " level" : " levels"));
   el.appendChild(t);
   if (s.demons_beaten) el.append(rpLine("p", "rp-big gold", s.demons_beaten === 1 ? "including 1 demon" : `including ${s.demons_beaten} demons`, 0.9));
   const names = rpEl("div", "rp-cascade");
@@ -373,7 +396,7 @@ function rpDemon(el, s) {
   const face = rpLine("div", "rp-demon-face", "", 0.6);
   face.appendChild(rpFace(d.difficulty, 120));
   el.append(face, rpLine("h2", "rp-name fire", d.name, 1.2), rpLine("p", "rp-big", d.difficulty_name, 1.8),
-    rpLine("p", "rp-sub", `Beaten on ${rpDay(d.beat_day)}, after ${rpN(d.runs)} attempts.`, 2.4));
+    rpLine("p", "rp-sub", d.beat_day ? `Beaten on ${rpDay(d.beat_day)}, after ${rpN(d.runs)} attempts.` : `Beaten after ${rpN(d.runs)} attempts.`, 2.4));
 }
 
 function rpClose(el, s) {
@@ -494,7 +517,7 @@ function rpOutro(el, s) {
   const card = rpLine("div", "rp-card", "", 0.7);
   const cell = (label, value, cls = "") => { const c = rpEl("div", `rp-card-cell ${cls}`); c.append(rpEl("b", "", value), rpEl("span", "", label)); return c; };
   card.append(
-    cell("attempts", rpN(s.runs), "big"),
+    cell("attempts", rpN(s.attempts || s.runs), "big"),
     cell("in levels", s.seconds ? rpHours(s.seconds) : "-"),
     cell("levels played", rpN(s.levels_played)),
     cell("levels beaten", rpN(s.beaten.length)),
@@ -534,6 +557,7 @@ function rpBuild(stats) {
 
 function rpGo(i) {
   if (!RP.slides.length) return;
+  RP.started = true;
   RP.i = Math.max(0, Math.min(RP.slides.length - 1, i));
   RP.start = performance.now();
   RP.held = 0;
