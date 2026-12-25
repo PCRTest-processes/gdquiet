@@ -289,6 +289,10 @@ class SaveBackup:
         self._game = running
         if not cfg(self.app, "svb_auto")["svb_auto"]:
             return
+        if running:
+            # (GD Quiet started with the game already open: no backup at start, the one after it
+            # closes is it, and that one waits for the game to finish writing its save.)
+            self._started = True
         due = (not self._started and not running) or (self._closed_at is not None and now - self._closed_at >= AFTER_CLOSE_S)
         if due and not running:
             self._started, self._closed_at = True, None

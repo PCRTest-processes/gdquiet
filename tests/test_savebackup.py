@@ -445,6 +445,7 @@ class AddonTests(unittest.TestCase):
             self.running = False
             clock[0] += 6
             self.part.tick()                     # just closed: waits for the game to finish saving
+            self.assertEqual(self.part.backups(), [], "not straight away, even when GD Quiet started with the game open")
             clock[0] += 9
             self.part.tick()
             self.assertEqual([b["reason"] for b in self.part.backups()], ["auto"])
