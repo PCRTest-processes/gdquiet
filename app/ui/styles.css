@@ -978,6 +978,47 @@ textarea.inp.txt{height:auto;min-height:56px;padding:6px 7px;line-height:1.45;re
 .hr-heart.live{color:#ec6f69;animation:hr-beat var(--beat,1s) ease-in-out infinite}
 @keyframes hr-beat{0%,100%{transform:scale(1)}12%{transform:scale(1.18)}24%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.hr-heart.live{animation:none}}
+/* ---- Heart rate's top: a heart made of light (a point cloud on a canvas), beating at your BPM ---- */
+.hr-hero{position:relative;display:grid;grid-template-columns:300px minmax(0,1fr);gap:6px 26px;align-items:center;margin:0 0 18px;padding:8px 24px 8px 8px;
+  border:1px solid var(--line);border-radius:8px;overflow:hidden;--hr-c:#8a90a0;
+  background:radial-gradient(80% 120% at 18% 50%,color-mix(in srgb,var(--hr-c) 14%,transparent),transparent 62%),
+             linear-gradient(180deg,#121419,#0b0c10)}
+.hr-hero.live{--hr-c:#ec4d5c}
+.hr-3d{display:block;width:300px;height:250px;cursor:grab;touch-action:none}
+.hr-3d.grab{cursor:grabbing}
+.hr-hero-info{display:flex;flex-direction:column;gap:10px;min-width:0}
+.hr-hero-k{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:#8b91a0}
+.hr-hero-bpm{display:flex;align-items:baseline;gap:8px}
+.hr-hero-bpm b{font-size:58px;line-height:1;font-weight:700;color:#f3f4f6;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.hr-hero.live .hr-hero-bpm b{color:#ff8a94;text-shadow:0 0 18px rgba(236,77,92,.55)}
+.hr-hero-bpm span{font-size:13px;color:#8b91a0;letter-spacing:.08em}
+.hr-zones{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;max-width:420px}
+.hr-zone{padding:5px 0 0;border-top:4px solid #2a2e37;font-size:11px;color:#6d7380;text-align:center;transition:color .3s,border-color .3s}
+.hr-zone.z1.on{border-color:#4fb3ff;color:#9fd3ff}
+.hr-zone.z2.on{border-color:#5fd38a;color:#a6ebbe}
+.hr-zone.z3.on{border-color:#ffb547;color:#ffd596}
+.hr-zone.z4.on{border-color:#ff5a6a;color:#ff9ea7}
+.hr-zone-mark{position:absolute;top:-4px;width:2px;height:10px;margin-left:-1px;background:#fff;box-shadow:0 0 6px #fff;transition:left .6s ease}
+.hr-hero-stats{display:flex;gap:22px}
+.hr-hero-stats div{display:flex;flex-direction:column;gap:1px}
+.hr-hero-stats b{font-size:18px;color:#e8eaee;font-variant-numeric:tabular-nums}
+.hr-hero-stats span{font-size:11px;color:#7c8290}
+.hr-hero-zone{font-size:12px;color:#9aa0ad}
+@media (max-width:860px){.hr-hero{grid-template-columns:1fr}.hr-3d{margin:0 auto}}
+/* The light theme: a white heart (porcelain points) on a light card; red only for the beat. */
+:root[data-theme="light"] .hr-hero{background:radial-gradient(42% 90% at 15% 50%,#d9dde4,transparent 70%),
+  linear-gradient(180deg,#f7f8fa,#e9ecf0)}
+:root[data-theme="light"] .hr-hero-k,:root[data-theme="light"] .hr-hero-bpm span{color:#6a717d}
+:root[data-theme="light"] .hr-hero-bpm b{color:#1f232a}
+:root[data-theme="light"] .hr-hero.live .hr-hero-bpm b{color:#d23a4a;text-shadow:none}
+:root[data-theme="light"] .hr-zone{border-top-color:#d3d8df;color:#7a808c}
+:root[data-theme="light"] .hr-zone.z1.on{border-top-color:#4fb3ff;color:#2477c4}
+:root[data-theme="light"] .hr-zone.z2.on{border-top-color:#5fd38a;color:#23935a}
+:root[data-theme="light"] .hr-zone.z3.on{border-top-color:#ffb547;color:#b9750f}
+:root[data-theme="light"] .hr-zone.z4.on{border-top-color:#ff5a6a;color:#c92c3c}
+:root[data-theme="light"] .hr-zone-mark{background:#1f232a;box-shadow:none}
+:root[data-theme="light"] .hr-hero-stats b{color:#1f232a}
+:root[data-theme="light"] .hr-hero-stats span,:root[data-theme="light"] .hr-hero-zone{color:#6a717d}
 .hr-status{font-size:12px;color:var(--muted);text-align:right;max-width:260px;line-height:1.4}
 .hr-status.bad{color:var(--amber)}
 .hr-chart{height:150px;position:relative}
@@ -1157,6 +1198,29 @@ textarea.inp.txt{height:auto;min-height:56px;padding:6px 7px;line-height:1.45;re
 .tk-stat span{font-size:11px;color:var(--faint)}
 .tk-pick{font-size:12px;color:var(--muted);min-height:16px}
 @media (prefers-reduced-motion:reduce){.tk-hero.busy .tk-scan,.tk-node.now i{animation:none}.tk-bar{transition:none}}
+/* The light theme: a white model (white bars on a white board), the status a thin colour on each bar's top. */
+:root[data-theme="light"] .tk-grid{
+  background:linear-gradient(#d9dee5,#d9dee5) top/100% 22px no-repeat,
+             repeating-linear-gradient(90deg,rgba(20,30,50,.08) 0 1px,transparent 1px 46px) 20px 0/100% 100%,
+             repeating-linear-gradient(0deg,rgba(20,30,50,.06) 0 1px,transparent 1px 16px),
+             linear-gradient(160deg,#ffffff,#eef1f5);
+  border-color:#cdd3db;box-shadow:0 0 0 1px rgba(255,255,255,.8),0 14px 30px rgba(30,40,60,.14),inset 0 0 18px rgba(20,30,50,.05)}
+:root[data-theme="light"] .tk-grid span{color:#5d6470}
+:root[data-theme="light"] .tk-shadow{background:radial-gradient(closest-side,rgba(40,50,70,.22),transparent)}
+:root[data-theme="light"] .tk-bar,:root[data-theme="light"] .tk-bar.teal,:root[data-theme="light"] .tk-bar.green,
+:root[data-theme="light"] .tk-bar.gold,:root[data-theme="light"] .tk-bar.ghost{--c1:#ffffff;--c2:#dde2e8}
+:root[data-theme="light"] .tk-bar{--acc:#4f8df0}
+:root[data-theme="light"] .tk-bar.teal{--acc:#1fa9a5}
+:root[data-theme="light"] .tk-bar.green{--acc:#2fb36a}
+:root[data-theme="light"] .tk-bar.gold{--acc:#e0a526}
+:root[data-theme="light"] .tk-bar.ghost{--acc:#c3c9d1}
+:root[data-theme="light"] .tk-f.top,:root[data-theme="light"] .tk-bar.gold .tk-f.top{background:#fff;box-shadow:inset 0 0 0 1px rgba(20,30,50,.12),inset 0 0 0 3px var(--acc)}
+:root[data-theme="light"] .tk-f.front{background:linear-gradient(0deg,#f6f7f9,#e4e8ee)}
+:root[data-theme="light"] .tk-f.back{background:#d6dbe2}
+:root[data-theme="light"] .tk-f.left{background:linear-gradient(90deg,#c9cfd8,#d8dde4)}
+:root[data-theme="light"] .tk-f.right{background:linear-gradient(90deg,#e6eaef,#fbfcfd)}
+:root[data-theme="light"] .tk-bar.hot .tk-f{filter:none}
+:root[data-theme="light"] .tk-bar.hot .tk-f.top{box-shadow:inset 0 0 0 1px rgba(20,30,50,.2),inset 0 0 0 5px var(--acc),0 0 14px var(--acc)}
 @media (max-width:860px){.tk-hero{grid-template-columns:1fr}.tk-scene{margin:0 auto}.tk-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* ---------- Settings > Sidebar ---------- */

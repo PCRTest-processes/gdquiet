@@ -40,7 +40,7 @@ function hrChart(points) {
   const box = $("hr-chart");
   box.textContent = "";
   if (!points || points.length < 2) {
-    box.appendChild(hrEl("div", "Your heart rate shows here once Pulsoid is sending it.", "hr-empty"));
+    box.appendChild(hrEl("div", "Your heart rate shows here once it's reading.", "hr-empty"));
     return;
   }
   const W = box.clientWidth || 480, H = box.clientHeight || 150, L = 30, R = 6, T = 6, B = 18;
@@ -291,6 +291,7 @@ function renderHeart(h) {
   st.textContent = h.enabled || h.status !== "off" ? words[h.status] || "" : words.off;
   st.classList.toggle("bad", ["error", "auth", "no_data", "lost"].includes(h.status));
   hrConnect(h);
+  hr3dHero(h, live);
   hrChart(h.recent || []);
   const s = h.session || {};
   const tiles = $("hr-session");
@@ -312,6 +313,7 @@ function renderHeart(h) {
 }
 
 function heartBind() {
+  hr3dBind();
   $("hr-agree").addEventListener("change", (e) => { $("hr-accept").disabled = !e.target.checked; });
   $("hr-accept").addEventListener("click", () => heartCall((a) => a.heart_accept(true)));
   $("hr-enabled").addEventListener("click", () => heartCall((a) => a.heart_set_enabled(!(heartLast && heartLast.enabled))));
@@ -763,4 +765,226 @@ function hrRunBind() {
   $("hrr-unpin").addEventListener("click", () => { hrRun.pin = null; hrRunRender(); });
   $("hrr-prev").addEventListener("click", () => hrRunLoad({ step: -1 }));
   $("hrr-next").addEventListener("click", () => hrRunLoad({ step: 1 }));
+}
+
+// ---- the top: a 3D heart made of light (a point cloud on a real heart-shaped surface), beating at
+// your BPM. Drawn on a canvas, unlike the other tabs' CSS 3D: about 1,500 points, lit from one side,
+// a shockwave ring on each beat and a heart monitor line under it. Drag to turn it. ----
+
+const HR3D = { pts: null, ry: 0.6, rx: -0.18, vy: 0, drag: null, raf: 0, last: 0, bpm: null, live: false,
+               beatAt: 0, rings: [], ecg: [], ecgAt: 0, scale: 1 };
+const hrReduce = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+
+// The heart surface: (x² + 9/4·y² + z² − 1)³ − x²z³ − 9/80·y²z³ = 0 (z up). Inside it's < 0.
+function hr3dF(x, y, z) {
+  const a = x * x + 2.25 * y * y + z * z - 1;
+  return a * a * a - x * x * z * z * z - 0.1125 * y * y * z * z * z;
+}
+
+function hr3dBuild() {
+  // Directions spread evenly (a Fibonacci sphere); along each, where the surface is (first sign
+  // change from the middle, then halved down to a fine point), and its normal (the slope of f).
+  const N = 1500, out = [], golden = Math.PI * (3 - Math.sqrt(5)), e = 1e-3;
+  for (let i = 0; i < N; i++) {
+    const zz = 1 - (2 * (i + 0.5)) / N, rr = Math.sqrt(1 - zz * zz), th = golden * i;
+    const dx = Math.cos(th) * rr, dy = Math.sin(th) * rr, dz = zz;
+    let lo = 0, hi = 0;
+    for (let r = 0.02; r <= 2; r += 0.02) {
+      if (hr3dF(dx * r, dy * r, dz * r) > 0) { hi = r; lo = r - 0.02; break; }
+    }
+    if (!hi) continue;
+    for (let k = 0; k < 22; k++) {
+      const m = (lo + hi) / 2;
+      if (hr3dF(dx * m, dy * m, dz * m) > 0) hi = m; else lo = m;
+    }
+    const x = dx * lo, y = dy * lo, z = dz * lo;
+    let nx = hr3dF(x + e, y, z) - hr3dF(x - e, y, z), ny = hr3dF(x, y + e, z) - hr3dF(x, y - e, z), nz = hr3dF(x, y, z + e) - hr3dF(x, y, z - e);
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl; ny /= nl; nz /= nl;
+    // On screen: x across, the heart's z up, its y into the screen.
+    out.push([x, z, y, nx, nz, ny, Math.random()]);
+  }
+  HR3D.pts = out;
+}
+
+// The beat's shape: a strong "lub" then a softer "dub".
+function hr3dPulse(p) {
+  const g = (c, w) => Math.exp(-(((p - c) / w) ** 2));
+  return 0.10 * g(0.04, 0.045) + 0.055 * g(0.2, 0.05);
+}
+
+function hr3dDraw(now) {
+  const cv = $("hr-3d");
+  if (!cv) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  if (!W || !H) return;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  if (!HR3D.pts) hr3dBuild();
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, W, H);
+  const t = now / 1000;
+  const period = HR3D.live ? 60 / Math.max(30, Math.min(220, HR3D.bpm)) : 4.2;
+  if (!HR3D.beatAt) HR3D.beatAt = t;
+  while (t - HR3D.beatAt >= period) {
+    HR3D.beatAt += period;
+    if (HR3D.live) HR3D.rings.push(t);   // (a shockwave on each beat)
+  }
+  const phase = (t - HR3D.beatAt) / period;
+  const still = hrReduce.matches;
+  const s = still ? 1 : HR3D.live ? 1 + hr3dPulse(phase) : 1 + 0.018 * Math.sin(phase * Math.PI * 2);
+  const cx = W * 0.5, cy = H * 0.47, unit = Math.min(W, H) * 0.27;
+  const cosY = Math.cos(HR3D.ry), sinY = Math.sin(HR3D.ry), cosX = Math.cos(HR3D.rx), sinX = Math.sin(HR3D.rx);
+  const view = (x, y, z) => {   // turned (around up, then tilted), then in perspective
+    const x1 = x * cosY + z * sinY, z1 = -x * sinY + z * cosY;
+    const y2 = y * cosX - z1 * sinX, z2 = y * sinX + z1 * cosX;
+    const f = 4.2 / (4.2 + z2);
+    return [cx + x1 * unit * f, cy - y2 * unit * f, z2, f];
+  };
+  // The light theme draws a white model: porcelain points, shaded grey, on a light card.
+  const paper = document.documentElement.dataset.theme === "light";
+  // A glow behind it, brighter on the beat.
+  const hue = HR3D.live ? 352 : 222, sat = HR3D.live ? 85 : 10;
+  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, unit * 2.1);
+  glow.addColorStop(0, `hsla(${hue},${sat}%,${paper ? 60 : 50}%,${HR3D.live ? (paper ? 0.05 + (s - 1) * 0.8 : 0.16 + (s - 1) * 1.6) : paper ? 0.04 : 0.07})`);
+  glow.addColorStop(1, "hsla(0,0%,0%,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  if (paper) {   // (a soft shadow under the white heart, so it stands on the card)
+    const sh = ctx.createRadialGradient(cx, cy + unit * 1.25, 0, cx, cy + unit * 1.25, unit * 1.1);
+    sh.addColorStop(0, "rgba(40,50,70,0.22)");
+    sh.addColorStop(1, "rgba(40,50,70,0)");
+    ctx.fillStyle = sh;
+    ctx.fillRect(cx - unit * 1.2, cy + unit * 0.9, unit * 2.4, unit * 0.7);
+  }
+  // The shockwave rings: around the heart, flat in its own floor, growing and fading.
+  // (Light added on top doesn't show on a light card: there they're drawn normally.)
+  ctx.globalCompositeOperation = paper ? "source-over" : "lighter";
+  HR3D.rings = HR3D.rings.filter((born) => t - born < 1.6);
+  for (const born of HR3D.rings) {
+    const age = (t - born) / 1.6, rad = 0.9 + age * 1.5, a = (1 - age) * 0.55;
+    ctx.fillStyle = paper ? `hsla(${hue},${HR3D.live ? 70 : 8}%,${HR3D.live ? 58 : 62}%,${a * 0.8})` : `hsla(${hue},${sat}%,68%,${a})`;
+    for (let k = 0; k < 90; k++) {
+      const ang = (k / 90) * Math.PI * 2;
+      const [px, py, , f] = view(Math.cos(ang) * rad, -0.15, Math.sin(ang) * rad);
+      ctx.fillRect(px - dpr * f, py - dpr * f, 2 * dpr * f, 2 * dpr * f);
+    }
+  }
+
+  // The points: lit by a light up and to the left, the far side dimmer, a few twinkling.
+  const L = [-0.45, 0.6, -0.66];
+  // (On the light card points are painted over each other, so the far ones go first.)
+  const order = paper ? HR3D.pts.map((p) => [view(p[0] * s, p[1] * s, p[2] * s), p]).sort((a, b) => b[0][2] - a[0][2]) : HR3D.pts.map((p) => [null, p]);
+  for (const [v, p] of order) {
+    const [sx, sy, depth, f] = v || view(p[0] * s, p[1] * s, p[2] * s);
+    const nx = p[3] * cosY + p[5] * sinY, nz1 = -p[3] * sinY + p[5] * cosY;
+    const ny = p[4] * cosX - nz1 * sinX, nz = p[4] * sinX + nz1 * cosX;
+    const lit = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+    const facing = nz < 0 ? 1 : 0.35;   // (toward you, or the far side seen through it)
+    const tw = 0.85 + 0.15 * Math.sin(t * 3 + p[6] * 40);
+    const b = (0.18 + 0.82 * lit) * facing * tw;
+    const light = HR3D.live ? 38 + 42 * b : 30 + 40 * b;
+    ctx.fillStyle = paper
+      ? `hsla(220,12%,${Math.round(40 + 60 * Math.min(1, (0.1 + 0.9 * lit) * tw))}%,${nz < 0 ? 1 : 0.22})`
+      : `hsla(${hue},${sat}%,${light}%,${0.25 + 0.75 * b})`;
+    const r = (0.7 + 1.5 * b) * dpr * f * (depth < 0 ? 1.1 : 0.9);
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+
+  // The heart monitor line along the bottom: a spike on each beat, scrolling left.
+  const baseY = H * 0.92, step = 2 * dpr, cols = Math.ceil(W / step);
+  if (now - HR3D.ecgAt > 16 || HR3D.ecg.length !== cols) {
+    HR3D.ecgAt = now;
+    if (HR3D.ecg.length !== cols) HR3D.ecg = new Array(cols).fill(0);
+    const q = phase;
+    const spike = !HR3D.live ? 0 : q < 0.03 ? -q / 0.03 * 0.25 : q < 0.06 ? 1 : q < 0.09 ? -0.45 : q < 0.12 ? 0.1 : (q > 0.3 && q < 0.42 ? 0.18 * Math.sin((q - 0.3) / 0.12 * Math.PI) : 0);
+    HR3D.ecg.push(spike);
+    HR3D.ecg.splice(0, HR3D.ecg.length - cols);
+  }
+  ctx.lineWidth = 1.6 * dpr;
+  ctx.strokeStyle = paper ? (HR3D.live ? "#d23a4a" : "#a3a9b4") : `hsla(${hue},${sat}%,62%,0.85)`;
+  ctx.shadowColor = `hsla(${hue},${sat}%,60%,0.9)`;
+  ctx.shadowBlur = paper ? 0 : 6 * dpr;
+  ctx.beginPath();
+  HR3D.ecg.forEach((v, i) => { const x = i * step, y = baseY - v * H * 0.09; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  // (fades in from the left edge, like an old monitor)
+  const fade = ctx.createLinearGradient(0, 0, W * 0.25, 0);
+  fade.addColorStop(0, "rgba(0,0,0,1)");
+  fade.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, baseY - H * 0.12, W * 0.25, H * 0.2);
+  ctx.globalCompositeOperation = "source-over";
+}
+
+function hr3dFrame(now) {
+  HR3D.raf = 0;
+  if (!$("view-heart").classList.contains("on") || pageHidden() || $("hr-body").hidden) return;
+  const dt = HR3D.last ? Math.min(0.05, (now - HR3D.last) / 1000) : 0;
+  HR3D.last = now;
+  if (!HR3D.drag) {
+    if (Math.abs(HR3D.vy) > 0.0005) { HR3D.ry += HR3D.vy; HR3D.vy *= 0.95; }
+    else if (!hrReduce.matches) HR3D.ry += dt * 0.45;   // (turns slowly by itself)
+    HR3D.rx += (-0.18 - HR3D.rx) * 0.04;                  // (and tips back upright)
+  }
+  hr3dDraw(now);
+  HR3D.raf = requestAnimationFrame(hr3dFrame);
+}
+
+function hr3dStart() {
+  HR3D.last = 0;
+  if (!HR3D.raf) HR3D.raf = requestAnimationFrame(hr3dFrame);
+}
+
+const HR_ZONES = [[0, "Calm"], [90, "Focused"], [120, "Intense"], [150, "All in"]];
+
+function hr3dHero(h, live) {
+  HR3D.live = live && !!h.enabled;
+  HR3D.bpm = live ? h.bpm : null;
+  const hero = $("hr-hero");
+  if (!hero) return;
+  hero.classList.toggle("live", HR3D.live);
+  addonText("hr-hero-bpm", HR3D.live ? String(h.bpm) : "--");
+  addonText("hr-hero-k", $("hr-status").textContent || "Not connected");
+  const zone = HR3D.live ? HR_ZONES.filter(([from]) => h.bpm >= from).length - 1 : -1;
+  document.querySelectorAll("#hr-zones .hr-zone").forEach((z, i) => z.classList.toggle("on", i === zone));
+  // The marker along the zones (60 to 180 BPM end to end).
+  const m = $("hr-zone-mark");
+  m.hidden = !HR3D.live;
+  if (HR3D.live) m.style.left = `${Math.max(0, Math.min(100, ((h.bpm - 60) / 120) * 100))}%`;
+  const s = h.session || {};
+  addonText("hr-hero-avg", s.avg !== null && s.avg !== undefined ? hrNum(s.avg) : "-");
+  addonText("hr-hero-max", s.max !== null && s.max !== undefined ? hrNum(s.max) : "-");
+  addonText("hr-hero-zone", HR3D.live ? `${HR_ZONES[zone][1]} right now` : "Your heart shows up here once it's reading.");
+  hr3dStart();
+}
+
+function hr3dBind() {
+  const cv = $("hr-3d");
+  if (!cv) return;
+  cv.addEventListener("pointerdown", (e) => {
+    HR3D.drag = { x: e.clientX, y: e.clientY, t: performance.now() };
+    HR3D.vy = 0;
+    cv.setPointerCapture(e.pointerId);
+    cv.classList.add("grab");
+  });
+  cv.addEventListener("pointermove", (e) => {
+    const d = HR3D.drag;
+    if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    HR3D.ry += dx * 0.012;
+    HR3D.rx = Math.max(-0.9, Math.min(0.9, HR3D.rx + dy * 0.01));
+    const dt = Math.max(1, performance.now() - d.t);
+    HR3D.vy = (dx * 0.012) / dt * 16;
+    HR3D.drag = { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  const end = () => { HR3D.drag = null; cv.classList.remove("grab"); };
+  cv.addEventListener("pointerup", end);
+  cv.addEventListener("pointercancel", end);
 }

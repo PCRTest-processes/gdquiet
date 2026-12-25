@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.4.2",
+ "version": "1.4.3",
  "entry": "svb_backup",
  "tab": {
   "page": "savebackup",
@@ -29,6 +29,6 @@
   "savebackup.js"
  ],
  "notes": [
-  "When GD Quiet starts with Geometry Dash already open, the backup after the game closes now waits for it to finish saving"
+  "In the light theme the 3D vault is white"
  ]
 }

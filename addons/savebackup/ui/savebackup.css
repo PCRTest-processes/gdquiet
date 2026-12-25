@@ -52,6 +52,17 @@
 @keyframes svb-breathe{50%{opacity:.55;transform:scaleX(.9)}}
 @keyframes svb-pulse{30%{filter:brightness(1.8) drop-shadow(0 0 18px var(--svb-ink))}}
 @media (prefers-reduced-motion:reduce){.svb-orbit,.svb-floor{animation:none}}
+/* The light theme: a white model (a white vault, its icons in the status colour). */
+:root[data-theme="light"] .svb-face{background:linear-gradient(145deg,#ffffff,#e2e6ec);border-color:#cbd1d9;
+  box-shadow:inset 0 0 14px rgba(20,30,50,.07),inset 0 1px 0 #fff;color:var(--svb-glow)}
+:root[data-theme="light"] .svb-face svg{filter:none}
+:root[data-theme="light"] .svb-grid{opacity:.5;background:linear-gradient(rgba(20,30,50,.35) 1px,transparent 1px) 0 0/25% 25%,linear-gradient(90deg,rgba(20,30,50,.35) 1px,transparent 1px) 0 0/25% 25%}
+:root[data-theme="light"] .svb-floor{background:radial-gradient(closest-side,rgba(40,50,70,.28),transparent)}
+:root[data-theme="light"] .svb-orbit{border-color:rgba(20,30,50,.2)}
+:root[data-theme="light"] .svb-moon{background:#fff;border-color:#c3c9d2;box-shadow:0 1px 2px rgba(20,30,50,.2)}
+:root[data-theme="light"] .svb-moon.on{background:var(--svb-glow);box-shadow:0 0 8px var(--svb-glow)}
+:root[data-theme="light"] #svb-moon-drive.on{background:#d9a441;box-shadow:0 0 8px #d9a441}
+:root[data-theme="light"] #svb-moon-online.on{background:#d45fc6;box-shadow:0 0 8px #d45fc6}
 .svb-hero-info{display:flex;flex-direction:column;gap:7px;min-width:0}
 .svb-hero-k{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint)}
 .svb-hero-big{font-size:21px;font-weight:600;line-height:1.2;color:var(--ink)}
