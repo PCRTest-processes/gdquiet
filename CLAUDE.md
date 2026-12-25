@@ -51,6 +51,13 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
 
 ## Other standing rules
 
+- The docs: ALWAYS put every feature or anything else in the app into the website's docs
+  (plugtopower.com/gdquiet/docs: repo `plugtopower.com`, file `gdquiet/docs/index.html`, a
+  section plus its link in the contents list), in the same piece of work as the app change:
+  new tabs, settings, add-ons, behaviour changes, player-facing bot commands, and update what
+  changed. Leave out only sensitive information: role permissions (who can see or do what),
+  the Staff/Developer/Status page/Creator parts and Console, admin endpoints and keys, secrets.
+  Commit and push the docs when the app change is committed.
 - Never put the developer's full name in anything public (URLs, pages, docs).
   The online helper lives only at `gdquiet-api.plugtopower.com`; never use a
   `*.workers.dev` address.
