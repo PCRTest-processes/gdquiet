@@ -807,6 +807,16 @@ function hr3dBuild() {
   HR3D.pts = out;
 }
 
+// The heart monitor's line at a point in the beat (0 to 1): a small dip, the tall spike, a dip, then a soft hump.
+function hr3dEcg(q) {
+  if (!HR3D.live) return 0;
+  if (q < 0.03) return -q / 0.03 * 0.25;
+  if (q < 0.06) return 1;
+  if (q < 0.09) return -0.45;
+  if (q < 0.12) return 0.1;
+  return q > 0.3 && q < 0.42 ? 0.18 * Math.sin((q - 0.3) / 0.12 * Math.PI) : 0;
+}
+
 // The beat's shape: a strong "lub" then a softer "dub".
 function hr3dPulse(p) {
   const g = (c, w) => Math.exp(-(((p - c) / w) ** 2));
@@ -826,9 +836,13 @@ function hr3dDraw(now) {
   const t = now / 1000;
   const period = HR3D.live ? 60 / Math.max(30, Math.min(220, HR3D.bpm)) : 4.2;
   if (!HR3D.beatAt) HR3D.beatAt = t;
-  while (t - HR3D.beatAt >= period) {
-    HR3D.beatAt += period;
-    if (HR3D.live) HR3D.rings.push(t);   // (a shockwave on each beat)
+  const gap = t - HR3D.beatAt;
+  if (gap >= period) {
+    // Beats missed while the tab wasn't showing (or the BPM just sped up) are skipped, never all
+    // rung at once: one shockwave, and only for a beat that's just happened.
+    HR3D.beatAt += Math.floor(gap / period) * period;
+    if (HR3D.live && gap < period * 2) HR3D.rings.push(t);
+    if (HR3D.rings.length > 6) HR3D.rings.splice(0, HR3D.rings.length - 6);
   }
   const phase = (t - HR3D.beatAt) / period;
   const still = hrReduce.matches;
@@ -897,14 +911,24 @@ function hr3dDraw(now) {
 
   // The heart monitor line along the bottom: a spike on each beat, scrolling left.
   const baseY = H * 0.92, step = 2 * dpr, cols = Math.ceil(W / step);
-  if (now - HR3D.ecgAt > 16 || HR3D.ecg.length !== cols) {
-    HR3D.ecgAt = now;
-    if (HR3D.ecg.length !== cols) HR3D.ecg = new Array(cols).fill(0);
-    const q = phase;
-    const spike = !HR3D.live ? 0 : q < 0.03 ? -q / 0.03 * 0.25 : q < 0.06 ? 1 : q < 0.09 ? -0.45 : q < 0.12 ? 0.1 : (q > 0.3 && q < 0.42 ? 0.18 * Math.sin((q - 0.3) / 0.12 * Math.PI) : 0);
-    HR3D.ecg.push(spike);
-    HR3D.ecg.splice(0, HR3D.ecg.length - cols);
+  if (HR3D.ecg.length !== cols) { HR3D.ecg = new Array(cols).fill(0); HR3D.ecgAt = t; }
+  // One column every 1/60 s, worked out from the time (not once a frame), each the strongest
+  // point of its slice: at a fast BPM the spike is shorter than a frame and would be missed.
+  const COL = 1 / 60;
+  let added = 0;
+  if (t - HR3D.ecgAt > cols * COL) HR3D.ecgAt = t - cols * COL;   // (back after a while: just today's line)
+  while (t - HR3D.ecgAt >= COL && added < cols) {
+    let v = 0;
+    for (let k = 0; k < 8; k++) {
+      const tc = HR3D.ecgAt + (k / 8) * COL;
+      const w = hr3dEcg((((tc - HR3D.beatAt) / period) % 1 + 1) % 1);
+      if (Math.abs(w) > Math.abs(v)) v = w;
+    }
+    HR3D.ecg.push(v);
+    HR3D.ecgAt += COL;
+    added++;
   }
+  if (added) HR3D.ecg.splice(0, HR3D.ecg.length - cols);
   ctx.lineWidth = 1.6 * dpr;
   ctx.strokeStyle = paper ? (HR3D.live ? "#d23a4a" : "#a3a9b4") : `hsla(${hue},${sat}%,62%,0.85)`;
   ctx.shadowColor = `hsla(${hue},${sat}%,60%,0.9)`;
@@ -945,6 +969,7 @@ function hr3dStart() {
 const HR_ZONES = [[0, "Calm"], [90, "Focused"], [120, "Intense"], [150, "All in"]];
 
 function hr3dHero(h, live) {
+  live = live && Number.isFinite(h.bpm) && h.bpm > 0;   // (a reading that isn't a heart rate: not live)
   HR3D.live = live && !!h.enabled;
   HR3D.bpm = live ? h.bpm : null;
   const hero = $("hr-hero");
@@ -952,7 +977,7 @@ function hr3dHero(h, live) {
   hero.classList.toggle("live", HR3D.live);
   addonText("hr-hero-bpm", HR3D.live ? String(h.bpm) : "--");
   addonText("hr-hero-k", $("hr-status").textContent || "Not connected");
-  const zone = HR3D.live ? HR_ZONES.filter(([from]) => h.bpm >= from).length - 1 : -1;
+  const zone = HR3D.live ? Math.max(0, HR_ZONES.filter(([from]) => h.bpm >= from).length - 1) : -1;
   document.querySelectorAll("#hr-zones .hr-zone").forEach((z, i) => z.classList.toggle("on", i === zone));
   // The marker along the zones (60 to 180 BPM end to end).
   const m = $("hr-zone-mark");

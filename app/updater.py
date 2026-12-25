@@ -18,11 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.6.7"
+APP_VERSION = "8.6.8"
 PATCH_NOTES = """
-- Heart rate tab: a 3D heart made of light at the top, beating in time with your BPM, with a ripple on each beat, a heart monitor line, and Calm / Focused / Intense / All in beside it (drag to turn it)
-- In the light theme the 3D models are white: the Tracker's level bars and the heart
-- Heart rate: the empty chart no longer says it's waiting for Pulsoid when you use Bluetooth or a widget link
+- Heart rate: going back to the Heart rate tab after a while no longer freezes the app for a moment or flashes a white ring
+- Heart rate: the heart monitor line shows every beat at a fast heart rate
+- Heart rate: a reading that isn't a heart rate no longer stops the tab from updating
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
