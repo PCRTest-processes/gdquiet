@@ -39,6 +39,10 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>
         <span>Overview</span>
       </button>
+      <button type="button" data-page="replay" id="nav-replay" class="nav-replay" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/><circle cx="8" cy="8" r="2.2"/></svg>
+        <span>GD Replay</span><span class="limited-tag">Limited</span>
+      </button>
       <div class="nav-group" data-group="apps">
         <button type="button" data-page="apps">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2v3.6h2.4L8.5 13V3L4.9 6.2H2.5z"/><path d="M11.5 6l3 4M14.5 6l-3 4"/></svg>
@@ -310,6 +314,11 @@
           <span class="saved"><span class="saved-txt">Saved</span></span>
         </div>
 
+        <button type="button" class="rp-banner" id="rp-banner" data-nav="replay" hidden>
+          <span class="rp-banner-snow" aria-hidden="true"></span>
+          <span class="rp-banner-txt"><b>Your GD Replay is here</b><span>Your year in Geometry Dash, with snow.</span></span>
+          <span class="rp-banner-go">Watch it</span>
+        </button>
         <div class="ov-hero" id="ov-hero" data-state="watching">
           <div class="ov-dial-wrap" aria-hidden="true">
             <svg class="ov-dial" viewBox="0 0 160 160">
@@ -455,6 +464,22 @@
             <div class="chal-you" id="chal-you"></div>
             <ol class="chal-list" id="chal-list" data-no-i18n></ol>
             <p class="sub-desc chal-note" id="chal-note"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-replay">
+        <div class="rp-stage" id="rp-stage" tabindex="0" aria-label="GD Replay">
+          <canvas class="rp-world" id="rp-world" aria-hidden="true"></canvas>
+          <canvas class="rp-snow" id="rp-snow" aria-hidden="true"></canvas>
+          <canvas class="rp-fx" id="rp-fx" aria-hidden="true"></canvas>
+          <div class="rp-bars" id="rp-bars"></div>
+          <div class="rp-slides" id="rp-slides"></div>
+          <button type="button" class="rp-tap rp-tap-l" id="rp-prev" aria-label="Back"></button>
+          <button type="button" class="rp-tap rp-tap-r" id="rp-next" aria-label="Next"></button>
+          <div class="rp-controls">
+            <button type="button" class="rp-ctl" id="rp-pause" aria-label="Pause"><svg viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="3" width="3" height="10" rx="1"/><rect x="9" y="3" width="3" height="10" rx="1"/></svg></button>
+            <button type="button" class="rp-ctl" id="rp-restart" aria-label="Watch again"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v2.5h2.5"/></svg></button>
           </div>
         </div>
       </section>
@@ -3155,6 +3180,8 @@
 <script src="app-charts.js"></script>
 <script src="app-heart.js"></script>
 <script src="app-tracker.js"></script>
+<script src="app-replay-world.js"></script>
+<script src="app-replay.js"></script>
 <script src="app-rules.js"></script>
 <script src="app-startpos.js"></script>
 <script src="app-look.js"></script>

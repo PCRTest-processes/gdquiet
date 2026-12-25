@@ -58,7 +58,7 @@ class SubTabTests(unittest.TestCase):
         top = re.findall(r'^      <button type="button"[^>]*data-page="(\w+)"', NAV, re.M)
         grouped = re.findall(r'^        <button type="button" data-page="(\w+)"', NAV, re.M)
         tops = [p for p in top if not any(p in kids for kids in GROUPS.values())] + grouped
-        self.assertEqual(sorted(tops), sorted(["overview", "apps", "deafen", "levels", "heart", "tracker", "rules",
+        self.assertEqual(sorted(tops), sorted(["overview", "replay", "apps", "deafen", "levels", "heart", "tracker", "rules",
                                                "processing", "obs", "addons", "settings", "staff"]))
         self.assertIn('id="nav-detection" data-open-group="detection"', NAV)   # (Detection: no page of its own)
 

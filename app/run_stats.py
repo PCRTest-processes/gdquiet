@@ -372,6 +372,12 @@ class RunStats:
 
     # ---- for goals ----
 
+    def export(self) -> dict[str, dict[str, Any]]:
+        """Every level's runs and days, copied (GD Replay reads the year from them)."""
+        with self._lock:
+            return {k: {"name": v["name"], "runs": [list(r) for r in v["runs"]], "days": {d: list(x) for d, x in v["days"].items()}}
+                    for k, v in self._levels.items()}
+
     def best_from_0(self, key: str) -> float | None:
         with self._lock:
             level = self._levels.get(key)

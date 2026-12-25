@@ -164,6 +164,7 @@ from app_platformer import PLATFORMER_MODES, PlatformerMixin, clock_text
 from app_features import FeaturesMixin
 from app_addons import AddonsMixin
 from app_community import CommunityMixin, DISCORD_INVITE
+from app_replay import ReplayMixin
 from app_discord_link import DiscordLinkMixin
 from app_staff import StaffMixin
 from app_history import HistoryMixin
@@ -230,7 +231,7 @@ class GDQuietWebApp(
     DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
     LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
     MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin, ConsoleMixin, CommunityMixin,
-    DiscordLinkMixin, StaffMixin, HistoryMixin,
+    DiscordLinkMixin, StaffMixin, HistoryMixin, ReplayMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -1017,6 +1018,7 @@ class GDQuietWebApp(
             "level_sync": self.level_sync.to_state(),
             "levels": levels,
             "levels_sig": lsig,
+            "replay_year": self._replay_year(),   # (GD Replay's tab and banner: in its weeks only)
             "staff_banner": self._staff_banner(),
             "discord_member": self._discord_member(),   # (in the GD Quiet Discord; None: not known)
             "discord_rank": self._discord_rank(),       # (the sidebar's badge by your name)

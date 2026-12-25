@@ -229,6 +229,9 @@ class WebApi:
     def set_startpos_all_done(self, level: str, which: str) -> dict[str, Any]:
         return self._app.set_startpos_all_done(_text(level), _text(which))
 
+    def get_replay(self) -> dict[str, Any]:
+        return self._app.get_replay()
+
     def get_goals(self) -> dict[str, Any]:
         return self._app.get_goals()
 

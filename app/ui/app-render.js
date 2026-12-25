@@ -26,6 +26,7 @@ function showPage(page) {
   if (page === "processing") perfLoop();
   if (page === "heart") heartLoop();
   if (page === "tracker") trackerLoop();
+  if (page === "replay") replayOpen();
   if (page === "rules") rulesLoop();
   if (page === "mixer") mixerLoop();
   if (page === "obs") requestAnimationFrame(ovScale);

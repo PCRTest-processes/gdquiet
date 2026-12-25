@@ -18,11 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.6.9"
+APP_VERSION = "8.7.0"
 PATCH_NOTES = """
-- A new look across the app: a live % dial on the Overview with your mute zone on it, a diagram of where muted apps go on the Recording tab, a little game screen to pick where the % is on Screen capture, and an FPS speedometer on Processing
-- Picture cards for the kind of goal and what platformer levels do, rules shown as When, If and Do steps, a headset that shows when you're deafened, and the OBS overlay preview on a little 3D monitor
-- Report a bug uses the whole window, Settings sections have icons, Backup shows which backups are on, and Game memory, Apps to mute, Start positions and Practice have new pictures while they're empty
+- GD Replay: your year in Geometry Dash, a new tab until the first week of January (marked Limited). Your attempts, the days you played, your most played and top levels, levels and demons beaten, your closest calls, your nemesis, new bests, goals reached and more, one animated slide after another
+- A winter scene behind it all, with snow, an aurora and mountains, its colours changing with each slide, and a little cube level that runs along the ground at the start
+- Click or use the arrow keys to move through it, hold or press Space to pause, and "Watch again" at the end. The Overview shows a banner until you've watched it
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

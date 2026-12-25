@@ -13,6 +13,7 @@ window.addEventListener("pywebviewready", async () => {
   uiTabsBind();
   heartBind();
   trackerBind();
+  replayBind();
   rulesBind();
   bugBind();
   backupBind();

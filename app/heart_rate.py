@@ -617,6 +617,24 @@ class HeartRateStore:
         r = lambda v: round(v, 1) if isinstance(v, (int, float)) else None  # noqa: E731
         return {"avg": r(avg), "max": mx, "min": mn, "readings": n or 0, "playing_avg": r(play), "menus_avg": r(rest)}
 
+    def exists(self) -> bool:
+        """Whether the store's file is there (False for someone who never used heart rate)."""
+        return self._path.is_file()
+
+    def replay_summary(self, start: float, end: float) -> dict[str, Any]:
+        """GD Replay: the highest heart rate in an attempt between `start` and `end` (unix seconds),
+        on which level and when, and the average in attempts. {} when there are none."""
+        with self._lock:
+            conn = self._conn()
+            top = conn.execute("SELECT name, max_bpm, ended FROM attempts WHERE ended >= ? AND ended < ? AND max_bpm IS NOT NULL"
+                               " ORDER BY max_bpm DESC, ended LIMIT 1", (start, end)).fetchone()
+            avg = conn.execute("SELECT AVG(avg_bpm), COUNT(*) FROM attempts WHERE ended >= ? AND ended < ? AND avg_bpm IS NOT NULL",
+                               (start, end)).fetchone()
+        if not top:
+            return {}
+        return {"max_bpm": int(top[1]), "name": str(top[0])[:80], "at": int(top[2]),
+                "avg_bpm": round(avg[0], 1) if avg and avg[0] is not None else None, "attempts": int(avg[1] or 0)}
+
     def levels(self) -> list[dict[str, Any]]:
         """Per level: attempts with readings, average / peak BPM in attempts, BPM at deaths.
         The best % only counts runs from the start (a start position's 100% isn't a best)."""

@@ -44,6 +44,7 @@ function applyState(state) {
     : `${audioMode === "duck" ? "Ducks at" : "Mutes past"} ${shortPct(ownLevel.own_pct_only ? ownLevel.level_pct : threshold)}%`;
 
   renderOvLevel(state);
+  replayState(state);
   // Backup's status row: which kinds of backup are on.
   const snapTile = $("bk-tile-snap"), cloudTile = $("bk-tile-cloud");
   if (snapTile) snapTile.classList.toggle("on", Boolean(cfg.auto_snapshots));
