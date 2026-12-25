@@ -2522,6 +2522,8 @@ main:has(#view-replay.on) > .banner.show + .banner.show{margin-top:8px}
 /* Coming in: everything with .rp-in rises out of a blur, after its delay (--d) */
 .rp-in{opacity:0;--d:0s}
 .rp-slide.on .rp-in{animation:rp-up .85s cubic-bezier(.2,.8,.2,1) var(--d) both}
+/* (Big blocks rise in without the blur: blurring a block that size every frame is costly.) */
+.rp-slide.on :is(.rp-wall,.rp-bars-chart,.rp-clock,.rp-ring,.rp-row,.rp-odo,.rp-hist,.rp-stairs,.rp-donut,.rp-close).rp-in{animation:rp-rise .85s cubic-bezier(.2,.8,.2,1) var(--d) both}
 .rp-slide.on .rp-hint{animation:rp-up .85s cubic-bezier(.2,.8,.2,1) var(--d) both,rp-breathe 2.4s ease-in-out calc(var(--d) + 1s) infinite}
 
 /* Intro: the logo drops in letter by letter, the year shines, a cube runs and jumps */
@@ -2546,14 +2548,18 @@ main:has(#view-replay.on) > .banner.show + .banner.show{margin-top:8px}
 
 /* Days: the year as a calendar that lights up in a wave */
 .rp-cal{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,10px);grid-auto-columns:10px;gap:3px;margin-top:12px}
-.rp-cal i{border-radius:2px;background:rgba(255,255,255,.07);--w:0}
+.rp-cal i{border-radius:2px;background:rgba(255,255,255,.07)}
 .rp-cal i.blank{background:none}
 .rp-cal i.on.l1{background:rgba(94,255,200,.32)}
 .rp-cal i.on.l2{background:rgba(94,255,200,.55)}
 .rp-cal i.on.l3{background:rgba(94,255,200,.8)}
 .rp-cal i.on.l4{background:#a7ffe0;box-shadow:0 0 8px rgba(94,255,200,.8)}
-.rp-slide.on .rp-cal i:not(.blank){animation:rp-cell .5s cubic-bezier(.2,1.6,.4,1) calc(.75s + var(--w) * .028s) both}
-.rp-slide.on .rp-cal i.peak{animation:rp-cell .5s cubic-bezier(.2,1.6,.4,1) calc(.75s + var(--w) * .028s) both,rp-peak 1.2s ease-in-out 2.4s infinite}
+/* (Shown by one sweep across the whole calendar, left to right: an animation on each of its 371
+   squares made the slide lag. The busiest day: a ring going out from it, by transform.) */
+.rp-slide.on .rp-cal{animation:rp-rise .85s cubic-bezier(.2,.8,.2,1) var(--d) both,rp-wipe 1.6s cubic-bezier(.3,.7,.3,1) calc(var(--d) + .15s) both}
+.rp-cal i.peak{position:relative;background:#fff;box-shadow:0 0 10px rgba(94,255,200,.95)}
+.rp-cal i.peak::after{content:"";position:absolute;inset:-3px;border:2px solid #fff;border-radius:3px;opacity:0}
+.rp-slide.on .rp-cal i.peak::after{animation:rp-ring-out 1.4s ease-out 2.4s infinite}
 .rp-cal-months{display:flex;justify-content:space-between;width:calc(53 * 13px);max-width:100%;font-size:10.5px;color:rgba(255,255,255,.55);letter-spacing:.06em;text-transform:uppercase}
 
 /* Months: bars that grow, the best one glowing */
@@ -2601,7 +2607,7 @@ main:has(#view-replay.on) > .banner.show + .banner.show{margin-top:8px}
 .rp-stat{display:flex;flex-direction:column;align-items:center;gap:4px}
 .rp-stat > span{font-size:12.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.72)}
 .rp-stat .rp-big{font-size:clamp(40px,6vw,64px);font-weight:900;color:#fff;font-variant-numeric:tabular-nums}
-.rp-ring{width:118px;height:118px}
+.rp-ring{width:118px;height:118px;overflow:visible}   /* (its glow isn't cut off square at the edge) */
 .rp-ring circle{fill:none;stroke-width:9}
 .rp-ring .t{stroke:rgba(255,255,255,.14)}
 .rp-ring .f{stroke:var(--hi);stroke-linecap:round;stroke-dasharray:var(--p) 100;transform:rotate(-90deg);transform-origin:60px 60px;--p:0;filter:drop-shadow(0 0 6px var(--hi))}
@@ -2687,7 +2693,7 @@ main:has(#view-replay.on) > .banner.show + .banner.show{margin-top:8px}
 
 /* Practice: a donut filling */
 .rp-donut-wrap{position:relative;width:min(220px,30vh);aspect-ratio:1;margin:8px 0}
-.rp-donut{width:100%;height:100%}
+.rp-donut{width:100%;height:100%;overflow:visible}
 .rp-donut circle{fill:none;stroke-width:13}
 .rp-donut .a{stroke:rgba(255,255,255,.14)}
 .rp-donut .b{stroke:#38bdf8;stroke-linecap:round;stroke-dasharray:var(--p) 100;transform:rotate(-90deg);transform-origin:60px 60px;--p:0;filter:drop-shadow(0 0 8px #38bdf8)}
@@ -2750,6 +2756,7 @@ main:has(#view-replay.on) > .banner.show + .banner.show{margin-top:8px}
 @keyframes rp-progress{from{width:0}to{width:100%}}
 @keyframes rp-fade{from{opacity:0}to{opacity:1}}
 @keyframes rp-up{from{opacity:0;transform:translateY(26px) scale(.97);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+@keyframes rp-rise{from{opacity:0;transform:translateY(26px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes rp-shine{from{background-position:0% 50%}to{background-position:300% 50%}}
 @keyframes rp-spin{to{transform:rotate(360deg)}}
 @keyframes rp-scan{from{background-position:0 0,0 -120%}to{background-position:0 0,0 120%}}
@@ -2761,8 +2768,8 @@ main:has(#view-replay.on) > .banner.show + .banner.show{margin-top:8px}
 @keyframes rp-zoom{from{opacity:0;transform:scale(.3);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
 @keyframes rp-pop{from{opacity:0;transform:scale(0)}to{opacity:1;transform:none}}
 @keyframes rp-fall{0%{opacity:0;transform:translateY(0) rotate(0)}8%{opacity:1}85%{opacity:.9}100%{opacity:0;transform:translateY(calc(100vh / var(--zoom, 1) + 40px)) rotate(540deg)}}
-@keyframes rp-cell{from{opacity:0;transform:scale(0)}to{opacity:1;transform:none}}
-@keyframes rp-peak{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.9),0 0 8px rgba(94,255,200,.8);background:#fff}50%{box-shadow:0 0 0 5px rgba(255,255,255,0),0 0 18px rgba(94,255,200,1);background:#fff}}
+@keyframes rp-wipe{from{clip-path:inset(-12px 100% -12px -12px)}to{clip-path:inset(-12px -12px -12px -12px)}}
+@keyframes rp-ring-out{from{opacity:1;transform:scale(.6)}to{opacity:0;transform:scale(2.6)}}
 @keyframes rp-grow{from{transform:scaleY(0)}to{transform:none}}
 @keyframes rp-grow-x{from{transform:scaleX(0)}to{transform:none}}
 @keyframes rp-bloom{from{opacity:0;transform:scale(0) rotate(-30deg)}to{opacity:1;transform:none}}

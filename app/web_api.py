@@ -453,6 +453,9 @@ class WebApi:
     def ui_ready(self) -> None:
         self._app.ui_ready()
 
+    def preload_progress(self, done: Any = 0, total: Any = 0, label: Any = "", title: Any = "") -> None:
+        self._app.preload_progress(done, total, _text(label), _text(title))
+
     def get_heart(self, level_key: str = "") -> dict[str, Any]:
         return self._app.get_heart(_text(level_key))
 

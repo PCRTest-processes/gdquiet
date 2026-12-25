@@ -45,8 +45,14 @@ function addonText(id, text) {
 }
 
 // `load` now and every `ms` while the add-on's tab `page` is open.
+let addonPreloading = "";   // (the add-on page app-preload.js is getting ready: its loop runs once)
+let addonPreloadJobs = [];
 function addonLoop(page, load, ms) {
   clearTimeout(addonLoops[page]);
+  if (addonPreloading && addonPreloading === page) {
+    addonPreloadJobs.push(Promise.resolve().then(load).catch(() => {}));
+    return;
+  }
   if (navCurrent() !== page) return;
   Promise.resolve().then(load).catch(() => {});
   addonLoops[page] = setTimeout(() => addonLoop(page, load, ms), pageHidden() ? Math.max(ms, 10000) : ms);
@@ -169,16 +175,38 @@ function addonsLevelSig() {
   }).join("|");
 }
 
-// Before the window shows (app-preload.js): each add-on with a preload hook gets its page ready.
-// (Add-ons from before there was one simply don't have it.)
-async function addonsPreload() {
-  await Promise.allSettled(Object.entries(GDQ_ADDONS).map(async ([id, hooks]) => {
-    try {
-      if (hooks.preload) await hooks.preload();
-    } catch (err) {
-      console.error(`Add-on ${id}:`, err);
+// The add-ons there are: each one's id, page and name (for the loading window, app-preload.js).
+function addonsList() {
+  return [...document.querySelectorAll("nav button[data-addon]")].map((b) => {
+    const label = b.querySelector("span");
+    return { id: b.dataset.addon, page: b.dataset.page, name: label ? label.childNodes[0].textContent.trim() : b.dataset.addon };
+  });
+}
+
+// One add-on's page made ready before GD Quiet's window shows (app-preload.js), once: with its
+// preload hook if it has one, else by running its page hook as if it was opened (its addonLoop
+// fetches and draws once, without staying on; add-ons that fetch their own way only do so while
+// their tab shows, so for them nothing happens).
+async function addonPreloadOne(a) {
+  const hooks = GDQ_ADDONS[a.id];
+  if (!hooks) return;
+  try {
+    if (hooks.preload) {
+      await hooks.preload();
+      return;
     }
-  }));
+    if (!hooks.page || !a.page) return;
+    addonPreloading = a.page;
+    addonPreloadJobs = [];
+    try {
+      hooks.page(a.page);
+    } finally {
+      addonPreloading = "";
+    }
+    await Promise.all(addonPreloadJobs);
+  } catch (err) {
+    console.error(`Add-on ${a.id}:`, err);
+  }
 }
 
 function addonsPage(page) {

@@ -25,10 +25,22 @@ class PreloadTests(unittest.TestCase):
         self.assertLess(ready.index("applyState(first)"), ready.index("await preloadAll("))
 
     def test_the_preload_never_holds_the_window_back_long(self) -> None:
+        import web_ui
+
         js = (UI / "app-preload.js").read_text(encoding="utf-8")
-        cap = int(re.search(r"PRELOAD_MAX_MS = (\d+)", js).group(1))
-        self.assertLessEqual(cap, 10000)
+        app_cap = int(re.search(r"PRELOAD_MAX_MS = (\d+)", js).group(1))
+        addons_cap = int(re.search(r"PRELOAD_ADDONS_MAX_MS = (\d+)", js).group(1))
+        self.assertLessEqual(app_cap, 10000)
+        self.assertLessEqual(addons_cap, 10000)
+        # (Both, the wait for the add-ons' scripts and the page's own loading: well inside the
+        # fallback that shows the window anyway.)
+        self.assertLess((app_cap + addons_cap + 2000) / 1000 + 3, web_ui.GDQuietWebApp.UI_READY_FALLBACK_S)
         self.assertIn("Promise.race", js)
+
+    def test_gd_quiets_own_tabs_first_then_the_add_ons(self) -> None:
+        js = (UI / "app-preload.js").read_text(encoding="utf-8")
+        self.assertLess(js.index("await Promise.race([Promise.allSettled(jobs)"), js.index("addonPreloadOne("))
+        self.assertIn("for (let i = 0; i < addons.length; i++)", js)   # (one after another)
 
     def test_its_script_is_on_the_page_before_the_start(self) -> None:
         html = (UI / "index.html").read_text(encoding="utf-8")
@@ -37,9 +49,63 @@ class PreloadTests(unittest.TestCase):
     def test_each_tab_it_fetches_and_draws(self) -> None:
         js = (UI / "app-preload.js").read_text(encoding="utf-8")
         for part in ("renderHeart", "renderTracker", "renderRules", "renderPerformance", "startposLoad", "practiceLoad",
-                     "goalsLoad", "adLoad", "replayPreload", "addonsPreload", "hr3dBuild", "renderLevels", "loadDifficultyIcons"):
+                     "goalsLoad", "adLoad", "replayPreload", "addonPreloadOne", "hr3dBuild", "renderLevels", "loadDifficultyIcons"):
             with self.subTest(part=part):
                 self.assertIn(part, js)
+
+
+class LoadingWindowTests(unittest.TestCase):
+    def test_its_page_and_never_the_title_the_launcher_waits_for(self) -> None:
+        import web_ui
+
+        page = (UI / "splash.html").read_text(encoding="utf-8")
+        self.assertIn("function setProgress(done, total, label, title, version)", page)
+        self.assertNotEqual(web_ui.GDQuietWebApp.SPLASH_TITLE, web_ui.GDQuietWebApp.WINDOW_TITLE)
+
+    def test_made_after_gd_quiets_own_window_and_not_when_starting_minimized(self) -> None:
+        src = (ROOT / "app" / "web_ui.py").read_text(encoding="utf-8")
+        run = src[src.index("def run_web_app"):]
+        self.assertLess(run.index("GDQuietWebApp.STARTING_TITLE,"), run.index("GDQuietWebApp.SPLASH_TITLE,"))
+        self.assertIn("not starts_minimized and splash_page.is_file()", run)
+
+    def test_it_shows_the_progress_and_closes_when_gd_quiet_opens(self) -> None:
+        calls = []
+
+        class Win:
+            def __init__(self, name: str) -> None:
+                self.name = name
+
+            def evaluate_js(self, code: str) -> None:
+                calls.append((self.name, "js", code))
+
+            def destroy(self) -> None:
+                calls.append((self.name, "destroy"))
+
+            def set_title(self, title: str) -> None:
+                calls.append((self.name, "title", title))
+
+            def show(self) -> None:
+                calls.append((self.name, "show"))
+
+            def minimize(self) -> None:
+                pass
+
+        _web_ui, app, done = make_app()
+        try:
+            app._splash = Win("splash")
+            app.preload_progress(3, 12, "Heart rate", "Getting GD Quiet ready")
+            self.assertTrue(calls[-1][2].startswith('setProgress(3,12,"Heart rate","Getting GD Quiet ready",'))
+            app.window = Win("main")
+            app._ui_ready = False
+            app._show_on_ready = True
+            app._bring_to_front = lambda: None
+            app.ui_ready()
+            order = [c[:2] for c in calls if c[1] in ("show", "destroy")]
+            self.assertEqual(order, [("main", "show"), ("splash", "destroy")], "GD Quiet's window first, then the loading one goes")
+            self.assertIsNone(app._splash)
+            app.preload_progress(5, 12)   # (after: nothing to tell)
+        finally:
+            done()
 
 
 class LightPageTests(unittest.TestCase):

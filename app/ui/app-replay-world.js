@@ -377,7 +377,10 @@ function rpStrip(ctx, key, period, y0, y1, margin, scroll, colors, draw) {
   const width = margin + period + w + 8;
   const sig = `${Math.round(period)}:${Math.round(y0)}:${Math.round(y1)}:${w}:${k}:` + colors.map((c) => c.map((v) => Math.round(v / 3)).join(",")).join(";");
   let L = RPW.layers[key];
-  if (!L || L.sig !== sig) {
+  // (While one slide's colours blend into the next's they change every frame: the strip is drawn
+  // again at most every 150 ms then, which still looks smooth, instead of every frame.)
+  const now = performance.now();
+  if (!L || (L.sig !== sig && (!L.at || now - L.at > 150 || L.size !== `${w}:${k}`))) {
     L = L || { cv: document.createElement("canvas") };
     L.cv.width = Math.ceil(width * k);
     L.cv.height = Math.max(1, Math.ceil((y1 - y0) * k));
@@ -386,6 +389,8 @@ function rpStrip(ctx, key, period, y0, y1, margin, scroll, colors, draw) {
     c.clearRect(0, y0, width, y1 - y0);
     draw(c, width);
     L.sig = sig;
+    L.at = now;
+    L.size = `${w}:${k}`;
     RPW.layers[key] = L;
   }
   const sx = (margin + rpMod(scroll, period)) * k;

@@ -36,8 +36,12 @@ ICON_FRAMES = {
     "auto": "diffIcon_auto_btn_001.png",
 }
 SHEETS = ("GJ_GameSheet03-uhd", "GJ_GameSheet03-hd", "GJ_GameSheet03")
-ICON_SIZE = 48
+# Kept as big as the game's own (only ever made smaller): GD Replay shows a face at 120 px, and at
+# 48 px (the size until 8.7.2) it was blurry. The saved copy says its size: an older, smaller one
+# is cut again, from the game folder it remembers (or Steam's), without the game having to be open.
+ICON_SIZE = 160
 CACHE_FILE = "difficulty_icons.json"
+CACHE_VERSION = 2
 
 
 def _rect(frame: dict) -> tuple[int, int, int, int, bool] | None:
@@ -92,6 +96,30 @@ def icons_from_game_folder(game_dir: Path | None) -> dict[str, str]:
     return {}
 
 
+def steam_game_folders() -> list[Path]:
+    """Where Steam keeps Geometry Dash on this PC: its own folder and every library it lists."""
+    roots = []
+    for env in ("ProgramFiles(x86)", "ProgramFiles"):
+        base = os.environ.get(env)
+        if base:
+            roots.append(Path(base) / "Steam")
+    libraries = list(roots)
+    for root in roots:
+        try:
+            vdf = (root / "steamapps" / "libraryfolders.vdf").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for m in re.finditer(r'"path"\s+"([^"]+)"', vdf):
+            libraries.append(Path(m.group(1).replace("\\\\", "\\")))
+    out, seen = [], set()
+    for lib in libraries:
+        folder = lib / "steamapps" / "common" / "Geometry Dash"
+        if str(folder).lower() not in seen and (folder / "Resources").is_dir():
+            seen.add(str(folder).lower())
+            out.append(folder)
+    return out
+
+
 class DifficultyIcons:
     """Loads the faces once (from the running game, else from the saved copy)."""
 
@@ -100,6 +128,8 @@ class DifficultyIcons:
         self._lock = threading.Lock()
         self._icons: dict[str, str] = {}
         self._loaded_cache = False
+        self._stale = False          # (the saved copy is from before CACHE_VERSION: smaller faces)
+        self._folder = ""            # (the game folder they were last cut from)
         # When each game folder was last cut from. Reading the sprite sheet means decoding
         # a 4096x4096 PNG (~0.4 s): with a face missing (an older GD naming it
         # differently) the page asked every 10 s, and it was decoded every time.
@@ -109,34 +139,65 @@ class DifficultyIcons:
 
     def get(self, process_name: str = "geometrydash.exe") -> dict[str, str]:
         with self._lock:
-            if len(self._icons) >= len(ICON_FRAMES):
+            if len(self._icons) >= len(ICON_FRAMES) and not self._stale:
                 return dict(self._icons)
             if not self._loaded_cache:
                 self._loaded_cache = True
                 try:
                     saved = json.loads(self._path.read_text(encoding="utf-8"))
-                    if isinstance(saved, dict):
+                    if isinstance(saved, dict) and saved.get("v") == CACHE_VERSION and isinstance(saved.get("icons"), dict):
+                        self._icons = {k: v for k, v in saved["icons"].items() if k in ICON_FRAMES and isinstance(v, str)}
+                        self._folder = str(saved.get("folder") or "")
+                    elif isinstance(saved, dict):
+                        # (From before CACHE_VERSION: shown until bigger ones are cut.)
                         self._icons = {k: v for k, v in saved.items() if k in ICON_FRAMES and isinstance(v, str)}
+                        self._stale = bool(self._icons)
                 except Exception:
                     pass
-            if len(self._icons) < len(ICON_FRAMES) and not os.environ.get("GDQUIET_NO_GAME_ACCESS"):
-                try:
-                    from font_reader import game_folder_for_process
-
-                    folder = game_folder_for_process(process_name)
-                    key = str(folder or "")
-                    now = time.monotonic()
-                    if folder is None or now - self._tried.get(key, -1e9) < self.RETRY_SAME_FOLDER_S:
-                        fresh = {}
-                    else:
-                        self._tried[key] = now
-                        fresh = icons_from_game_folder(folder)
-                except Exception:
-                    fresh = {}
-                if len(fresh) > len(self._icons):
-                    self._icons = fresh
+                if len(self._icons) >= len(ICON_FRAMES) and not self._stale:
+                    return dict(self._icons)
+            if not os.environ.get("GDQUIET_NO_GAME_ACCESS"):
+                fresh, folder = self._cut(process_name)
+                if fresh and (len(fresh) > len(self._icons) or (self._stale and len(fresh) >= len(self._icons))):
+                    self._icons, self._stale, self._folder = fresh, False, str(folder)
                     try:
-                        self._path.write_text(json.dumps(fresh), encoding="utf-8")
+                        self._path.write_text(json.dumps({"v": CACHE_VERSION, "size": ICON_SIZE, "folder": self._folder, "icons": fresh}),
+                                              encoding="utf-8")
                     except Exception:
                         pass
             return dict(self._icons)
+
+    def _cut(self, process_name: str) -> tuple[dict[str, str], Path | None]:
+        """The faces cut from the game folder: the running game's (then only that one: it's the game
+        in use), else the one they were last cut from, else Steam's. Each folder is tried at most
+        every RETRY_SAME_FOLDER_S: reading the sheet decodes a 4096x4096 PNG."""
+        running = None
+        try:
+            from font_reader import game_folder_for_process
+
+            running = game_folder_for_process(process_name)
+        except Exception:
+            pass
+        folders: list[Path] = []
+        if running is not None:
+            folders.append(running)
+        else:
+            if self._folder:
+                folders.append(Path(self._folder))
+            try:
+                folders += steam_game_folders()
+            except Exception:
+                pass
+        now = time.monotonic()
+        for folder in folders:
+            key = str(folder).lower()
+            if now - self._tried.get(key, -1e9) < self.RETRY_SAME_FOLDER_S:
+                continue
+            self._tried[key] = now
+            try:
+                fresh = icons_from_game_folder(folder)
+            except Exception:
+                fresh = {}
+            if fresh:
+                return fresh, folder
+        return {}, None

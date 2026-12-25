@@ -18,12 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.7.1"
+APP_VERSION = "8.7.2"
 PATCH_NOTES = """
-- GD Replay uses the same numbers as the Levels tab: Geometry Dash's own attempts and best, so play with GD Quiet closed counts too. The calendar, clock and time played still come from what GD Quiet saw this year
-- Much less lag: the whole app was redrawing itself all the time (a shimmer on the sidebar's Limited tag), and the Heart rate tab's 3D heart and GD Replay's scene now draw far less
-- Every tab is ready the moment you open it: GD Quiet gets them ready while it starts, so it can take a moment longer to open
-- Tracker's menus show their whole text, Settings boxes line up with the switches, the OBS look's notes are easier to read, and switches that are off are lighter in the light theme
+- A small loading window when GD Quiet opens: it gets GD Quiet's own tabs ready first, then your add-ons, and GD Quiet opens with everything in it ready
+- Difficulty faces are sharp: kept at the game's full size (they were small and blurry), and they update by themselves without Geometry Dash having to be open
+- GD Replay runs smoother, the days played slide most of all, and the glow around its rings no longer shows a square edge
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

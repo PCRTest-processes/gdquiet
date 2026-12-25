@@ -227,7 +227,6 @@ function rpCalendar(el, s) {
     const key = `${y}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
     const runs = (s.day_runs || {})[key] || 0;
     const c = rpEl("i", runs ? `on l${Math.min(4, Math.ceil((runs / max) * 4))}` : "");
-    c.style.setProperty("--w", String(Math.floor((n + offset) / 7)));
     if (key === s.busiest_day.day) c.classList.add("peak");
     c.title = runs ? `${rpDay(key)}: ${rpN(runs)} attempts` : "";
     grid.appendChild(c);
@@ -635,7 +634,15 @@ function rpFrame(now) {
   if (sl && sl.dur && !RP.paused && now - RP.start - RP.held >= sl.dur && RP.i < RP.slides.length - 1) rpGo(RP.i + 1);
   // Paused (or less motion wanted in Windows): everything holds still.
   const live = RP.paused || rpReduce.matches ? 0 : dt;
-  rpWorldDraw(now, live);
+  // The scene behind: every other frame (it moves slowly), with both frames' time; every frame on
+  // the intro, where the trees and ground run past with the cube.
+  RP.worldDt = (RP.worldDt || 0) + live;
+  RP.worldFrame = (RP.worldFrame || 0) + 1;
+  if (RP.worldFrame % 2 === 0 || !RP.worldDrawn || (sl && sl.id === "intro")) {
+    rpWorldDraw(now, RP.worldDt);
+    RP.worldDt = 0;
+    RP.worldDrawn = true;
+  }
   if (sl && sl.id === "intro") rpRunDraw(now, live);
   else RPW.run = 0;
   rpSnowDraw(now, live);
@@ -686,8 +693,11 @@ function rpFxDraw(now) {
   if (!cv || !RP_SNOW.w) return;
   const ctx = cv.getContext("2d");
   const { w, h, dpr } = RP_SNOW;
+  // (Nothing on it and nothing coming: left as it is, already clear.)
+  if (!RP.fx.length && RP.fxKind !== "fireworks" && RP.fxClear) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
+  RP.fxClear = !RP.fx.length;
   if (rpReduce.matches) return;
   if (RP.fxKind === "fireworks" && !RP.paused && now > (RP.fxNext || 0)) {
     rpFirework();

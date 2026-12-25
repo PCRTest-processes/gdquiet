@@ -541,6 +541,10 @@ class GDQuietWebApp(
     # bar finished and closed and GD Quiet showed up ~5 s later.
     WINDOW_TITLE = "GD Quiet"
     STARTING_TITLE = "GD Quiet (starting)"
+    # The small loading window (ui/splash.html) while the page gets every tab ready. Never titled
+    # "GD Quiet": that title is how the launcher knows GD Quiet's own window is up.
+    SPLASH_TITLE = "Starting GD Quiet"
+    _splash: Any = None
     UI_READY_FALLBACK_S = 20.0
 
     def attach_window(self, window: webview.Window) -> None:
@@ -562,6 +566,28 @@ class GDQuietWebApp(
 
         threading.Thread(target=fallback, daemon=True).start()
         threading.Thread(target=self._ui_watchdog, daemon=True, name="window watchdog").start()
+
+    def preload_progress(self, done: Any = 0, total: Any = 0, label: Any = "", title: Any = "") -> None:
+        """The loading window: how far the page has got getting every tab ready, and what it's on."""
+        splash = self._splash
+        if splash is None:
+            return
+        try:
+            d, t = max(0, int(done)), max(0, int(total))
+        except (TypeError, ValueError):
+            return
+        try:
+            splash.evaluate_js(f"setProgress({d},{t},{json.dumps(str(label or '')[:80])},{json.dumps(str(title or '')[:80])},{json.dumps(APP_VERSION)})")
+        except Exception:
+            pass   # (its page not loaded yet: the next one shows)
+
+    def _close_splash(self) -> None:
+        splash, self._splash = self._splash, None
+        if splash is not None:
+            try:
+                splash.destroy()
+            except Exception:
+                pass
 
     def ui_ready(self) -> None:
         """The page has loaded and shown its first state: take the real title."""
@@ -589,6 +615,7 @@ class GDQuietWebApp(
                     self._bring_to_front()
             except Exception:
                 pass
+        self._close_splash()   # (after GD Quiet's window is up: never a moment with neither)
         busy = time.monotonic() - asked
         memory_reader.SEARCH_ALLOWED.set()   # (the heavy first search of the game can start now)
         try:
@@ -1944,6 +1971,18 @@ def run_web_app() -> None:
     )
     if window is not None:
         app.attach_window(window)
+    # The loading window while the page gets every tab ready (app-preload.js): made after GD Quiet's
+    # own window, so closing it never ends the app (the first window is the app's). Not when GD
+    # Quiet starts minimized (with Windows, say): then nothing pops up.
+    splash_page = _resource_path("ui/splash.html")
+    if window is not None and not starts_minimized and splash_page.is_file():
+        try:
+            app._splash = webview.create_window(
+                GDQuietWebApp.SPLASH_TITLE, url=str(splash_page), width=440, height=150, resizable=False,
+                frameless=True, easy_drag=True, on_top=True, background_color="#1a1b1e")
+        except Exception as exc:
+            log().info("No loading window: %s", exc)
+            app._splash = None
 
     # A hidden page (the heart-rate widget link) has its timers slowed to once a second
     # by WebView2, so a widget's number reached GD Quiet up to a second late (and the
