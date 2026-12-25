@@ -15,6 +15,7 @@ async function trackerCall(fn) {
 async function trackerLoop() {
   clearTimeout(trackerTimer);
   if (!$("view-tracker").classList.contains("on")) return;
+  tkSpinStart();
   try {
     if (api() && api().get_tracker && !pageHidden()) renderTracker(await api().get_tracker());
   } catch (_) {}
@@ -41,6 +42,7 @@ function tkInput(placeholder, label, value) {
 
 function renderTracker(t) {
   trackerLast = t;
+  tkHero(t);
   const sig = JSON.stringify([t.configured, t.connected, t.signing_in, t.sheet, t.tabs, t.busy]);
   const google = $("tk-google"), sheet = $("tk-sheet"), sync = $("tk-sync");
   if (google.dataset.sig !== sig) {
@@ -148,6 +150,141 @@ function renderTracker(t) {
 }
 
 function trackerBind() {
+  tkBindBoard();
   $("tk-add").addEventListener("change", (e) => trackerCall(async (a) => { await a.set_setting("tracker_add", e.target.value); flashSaved(); return a.get_tracker(); }));
   $("tk-when").addEventListener("change", (e) => trackerCall(async (a) => { await a.set_setting("tracker_when", e.target.value); flashSaved(); return a.get_tracker(); }));
+}
+
+// ---- the top: your best levels as 3D bars on a spreadsheet board (drag to turn it) ----
+
+const tkSpin = { rx: 58, rz: -36, vz: 0, drag: null, raf: 0, t0: 0 };
+const tkReduce = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+// Where the bars stand on the board (a 4 x 2 grid of cells): the best four in the back row, so the
+// shorter ones in front don't hide behind them.
+const TK_SPOTS = [[1, 0], [2, 0], [0, 0], [3, 0], [1, 1], [2, 1], [0, 1], [3, 1]];
+const TK_GHOST = [62, 48, 35, 27, 80, 55, 41, 22];
+let tkBarsSig = "";
+
+function tkBarColor(lv) {
+  if (lv.beaten) return "gold";
+  if (lv.best >= 75) return "green";
+  if (lv.best >= 40) return "teal";
+  return "blue";
+}
+
+function tkBars(top) {
+  const ghost = !top.length;
+  const sig = JSON.stringify(top);
+  if (sig === tkBarsSig) return;
+  tkBarsSig = sig;
+  const box = $("tk-bars");
+  const items = ghost ? TK_GHOST.map((best) => ({ best, ghost: true })) : top;
+  box.replaceChildren(...items.map((lv, i) => {
+    const bar = hrEl("div", undefined, `tk-bar ${lv.ghost ? "ghost" : tkBarColor(lv)}`);
+    const [cx, cy] = TK_SPOTS[i];
+    bar.style.left = `${20 + cx * 46}px`;
+    bar.style.top = `${32 + cy * 60}px`;
+    ["top", "front", "back", "left", "right"].forEach((f) => bar.appendChild(hrEl("i", undefined, `tk-f ${f}`)));
+    if (!lv.ghost) {
+      bar.addEventListener("pointerenter", () => {
+        bar.classList.add("hot");
+        $("tk-pick").textContent = lv.beaten
+          ? `${lv.name}: beaten${lv.attempts ? `, ${lv.attempts.toLocaleString()} attempts` : ""}`
+          : `${lv.name}: best ${lv.best}%${lv.attempts ? `, ${lv.attempts.toLocaleString()} attempts` : ""}`;
+      });
+      bar.addEventListener("pointerleave", () => { bar.classList.remove("hot"); tkPickDefault(); });
+    }
+    // Grows from the board (the height is a registered CSS number, so it animates).
+    requestAnimationFrame(() => requestAnimationFrame(() => bar.style.setProperty("--h", String(Math.round(8 + lv.best * 0.72)))));
+    return bar;
+  }));
+  tkPickDefault();
+}
+
+function tkPickDefault() {
+  const t = trackerLast || {};
+  $("tk-pick").textContent = (t.top || []).length
+    ? "Your best levels, as bars: point at one to see it."
+    : "Play a level with GD Quiet on and your best ones stand up here.";
+}
+
+function tkHero(t) {
+  const hero = $("tk-hero");
+  if (!hero) return;
+  const ready = t.connected && t.sheet && t.sheet.id;
+  const cls = t.busy ? "busy" : !ready ? "none" : !t.enabled ? "ready" : "ok";
+  hero.className = `tk-hero ${cls}`;
+  addonText("tk-hero-k", t.sheet && t.sheet.title ? `Google Sheets · ${t.sheet.title}` : "Your levels in Google Sheets");
+  addonText("tk-hero-big", !t.configured ? "Google sign-in isn't set up in this version yet"
+    : !t.connected ? "Connect Google to start your sheet"
+      : !t.sheet.id ? "Pick a sheet for your levels"
+        : t.busy ? `${t.busy}...`
+          : !t.enabled ? "Your sheet is ready: turn on Keep my sheet updated"
+            : t.last_sync ? "Your sheet is up to date" : "Ready for its first sync");
+  const done = [!!t.connected, !!ready, !!(ready && t.last_sync)];
+  const now = done.indexOf(false);
+  document.querySelectorAll("#tk-rail .tk-node").forEach((n, i) => {
+    n.classList.toggle("done", done[i]);
+    n.classList.toggle("now", i === now);
+  });
+  document.querySelectorAll("#tk-rail .tk-link").forEach((l, i) => l.classList.toggle("done", done[i] && done[i + 1]));
+  addonText("tk-stat-levels", (t.levels_total || 0).toLocaleString());
+  addonText("tk-stat-rows", (t.levels_wanted || 0).toLocaleString());
+  addonText("tk-stat-beaten", (t.levels_beaten || 0).toLocaleString());
+  addonText("tk-stat-sync", t.last_sync ? timeAgo(t.last_sync) : "never");
+  tkBars(t.top || []);
+}
+
+function tkApply() {
+  const b = $("tk-board");
+  if (b) b.style.transform = `rotateX(${tkSpin.rx.toFixed(2)}deg) rotateZ(${tkSpin.rz.toFixed(2)}deg)`;
+}
+
+function tkFrame(ts) {
+  tkSpin.raf = 0;
+  if (!$("view-tracker").classList.contains("on") || pageHidden()) return;
+  if (!tkSpin.drag) {
+    if (Math.abs(tkSpin.vz) > 0.02) {
+      tkSpin.rz += tkSpin.vz;
+      tkSpin.vz *= 0.95;   // (a flick spins it, then it slows down)
+    } else if (!tkReduce.matches) {
+      // At rest it sways gently, so it reads as 3D without turning away from you.
+      tkSpin.t0 = tkSpin.t0 || ts;
+      const want = -36 + Math.sin((ts - tkSpin.t0) / 2600) * 9;
+      tkSpin.rz += (want - tkSpin.rz) * 0.02;
+    }
+  }
+  tkApply();
+  tkSpin.raf = requestAnimationFrame(tkFrame);
+}
+
+function tkSpinStart() {
+  tkApply();
+  if (!tkSpin.raf) tkSpin.raf = requestAnimationFrame(tkFrame);
+}
+
+function tkBindBoard() {
+  const scene = $("tk-scene");
+  if (!scene) return;
+  scene.addEventListener("pointerdown", (e) => {
+    tkSpin.drag = { x: e.clientX, y: e.clientY, t: performance.now() };
+    tkSpin.vz = 0;
+    scene.setPointerCapture(e.pointerId);
+    scene.classList.add("grab");
+  });
+  scene.addEventListener("pointermove", (e) => {
+    const d = tkSpin.drag;
+    if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    tkSpin.rz += dx * 0.45;
+    tkSpin.rx = Math.max(25, Math.min(78, tkSpin.rx - dy * 0.3));
+    const dt = Math.max(1, performance.now() - d.t);
+    tkSpin.vz = (dx * 0.45) / dt * 16;
+    tkSpin.drag = { x: e.clientX, y: e.clientY, t: performance.now() };
+    tkApply();
+  });
+  const end = () => { tkSpin.drag = null; tkSpin.t0 = 0; scene.classList.remove("grab"); };
+  scene.addEventListener("pointerup", end);
+  scene.addEventListener("pointercancel", end);
+  scene.addEventListener("dblclick", () => { tkSpin.rx = 58; tkSpin.rz = -36; tkSpin.vz = 0; tkApply(); });
 }

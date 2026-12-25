@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.6.5"
+APP_VERSION = "8.6.6"
 PATCH_NOTES = """
-- The GD Quiet team (Developer, Staff and Beta Tester in the GD Quiet Discord) gets the booster perks too, the Booster theme included
+- Tracker tab: a new look, with your best levels as 3D bars on a spreadsheet board (drag to turn it, point at a bar to see the level), steps that light up as you set it up, and your levels saved, rows, beaten and last sync at a glance
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

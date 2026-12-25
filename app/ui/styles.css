@@ -1087,6 +1087,77 @@ textarea.inp.txt{height:auto;min-height:56px;padding:6px 7px;line-height:1.45;re
 .tk-change .r{color:var(--faint);font-variant-numeric:tabular-nums}
 .tk-note p{font-size:12px;color:var(--muted);line-height:1.55;margin:0 0 8px}
 .tk-note p:last-child{margin-bottom:0}
+/* ---- Tracker's top: your best levels as 3D bars on a spreadsheet board (drag to turn it) ---- */
+@property --h{syntax:"<number>";inherits:true;initial-value:0}
+.tk-hero{position:relative;display:grid;grid-template-columns:280px minmax(0,1fr);gap:6px 26px;align-items:center;margin:0 0 18px;padding:14px 22px 14px 10px;
+  border:1px solid var(--line);border-radius:8px;overflow:hidden;
+  background:radial-gradient(110% 150% at 0% 100%,color-mix(in srgb,var(--tk-glow) 24%,transparent),transparent 58%),
+             radial-gradient(60% 90% at 100% 0%,color-mix(in srgb,var(--tk-glow) 10%,transparent),transparent 70%),
+             linear-gradient(180deg,var(--surface),var(--sunken));
+  --tk-glow:#0f9d58;--tk-ink:#6fdc9f;transition:background .5s ease}
+.tk-hero.none{--tk-glow:#767c8a;--tk-ink:#a5abb8}
+.tk-hero.ready{--tk-glow:#d9a441;--tk-ink:#f0c870}
+.tk-hero.busy{--tk-glow:#3a8ee6;--tk-ink:#8cc4ff}
+.tk-scene{position:relative;width:280px;height:210px;perspective:760px;perspective-origin:50% 35%;cursor:grab;touch-action:none;user-select:none}
+.tk-scene.grab{cursor:grabbing}
+.tk-shadow{position:absolute;left:50%;top:60%;width:230px;height:70px;margin-left:-115px;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent);filter:blur(6px)}
+.tk-board{position:absolute;left:50%;top:50%;width:204px;height:144px;margin:-62px 0 0 -102px;transform-style:preserve-3d;
+  transform:rotateX(58deg) rotateZ(-36deg);border-radius:6px}
+.tk-grid{position:absolute;inset:0;border-radius:6px;overflow:hidden;
+  background:linear-gradient(var(--tk-glow),var(--tk-glow)) top/100% 22px no-repeat,
+             repeating-linear-gradient(90deg,rgba(255,255,255,.09) 0 1px,transparent 1px 46px) 20px 0/100% 100%,
+             repeating-linear-gradient(0deg,rgba(255,255,255,.07) 0 1px,transparent 1px 16px),
+             linear-gradient(160deg,#20252e,#14171d);
+  border:1px solid color-mix(in srgb,var(--tk-ink) 45%,transparent);
+  box-shadow:0 0 0 1px rgba(0,0,0,.4),0 0 28px color-mix(in srgb,var(--tk-glow) 35%,transparent),inset 0 0 22px rgba(0,0,0,.45)}
+.tk-grid span{position:absolute;top:4px;width:26px;text-align:center;font:700 10px/14px var(--mono,monospace);color:rgba(255,255,255,.9)}
+.tk-grid span:nth-child(1){left:20px}.tk-grid span:nth-child(2){left:66px}.tk-grid span:nth-child(3){left:112px}.tk-grid span:nth-child(4){left:158px}
+.tk-grid span:nth-child(1)::after{content:"A"}.tk-grid span:nth-child(2)::after{content:"B"}.tk-grid span:nth-child(3)::after{content:"C"}.tk-grid span:nth-child(4)::after{content:"D"}
+.tk-scan{position:absolute;left:0;right:0;top:22px;height:18px;opacity:0;border-radius:2px;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--tk-ink) 60%,transparent),transparent)}
+.tk-hero.busy .tk-scan{animation:tk-scan 1.3s ease-in-out infinite}
+@keyframes tk-scan{0%{opacity:0;transform:translateY(0)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateY(104px)}}
+.tk-bars{position:absolute;inset:0;transform-style:preserve-3d}
+.tk-bar{position:absolute;width:26px;height:26px;transform-style:preserve-3d;--h:0;--c1:#4f8df0;--c2:#2a5bb0;transition:--h .9s cubic-bezier(.2,.9,.25,1.15)}
+.tk-bar.teal{--c1:#2fc4c0;--c2:#178683}
+.tk-bar.green{--c1:#4ad07f;--c2:#1f8a4b}
+.tk-bar.gold{--c1:#ffd25e;--c2:#c08a17}
+.tk-bar.ghost{--c1:#4a505c;--c2:#2c3038}
+.tk-bar.ghost .tk-f{opacity:.6}   /* (on the faces: opacity on the bar would flatten it) */
+.tk-f{position:absolute;display:block;backface-visibility:visible}
+.tk-f.top{inset:0;transform:translateZ(calc(var(--h) * 1px));background:var(--c1);border-radius:2px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 0 10px color-mix(in srgb,var(--c1) 60%,transparent)}
+.tk-f.front,.tk-f.back{left:0;width:26px;height:calc(var(--h) * 1px);transform-origin:top center;transform:rotateX(90deg)}
+.tk-f.front{top:26px;background:linear-gradient(0deg,var(--c1),var(--c2))}
+.tk-f.back{top:0;background:var(--c2)}
+.tk-f.left,.tk-f.right{top:0;height:26px;width:calc(var(--h) * 1px);transform-origin:center left;transform:rotateY(-90deg)}
+.tk-f.left{left:0;background:linear-gradient(90deg,color-mix(in srgb,var(--c2) 80%,#000),var(--c2))}
+.tk-f.right{left:26px;background:linear-gradient(90deg,var(--c2),var(--c1))}
+.tk-bar.gold .tk-f.top{box-shadow:inset 0 0 0 1px rgba(255,255,255,.6),0 0 16px #ffd25e}
+/* (A filter on the bar itself would flatten it: its faces light up instead.) */
+.tk-bar.hot .tk-f{filter:brightness(1.35)}
+.tk-bar.hot .tk-f.top{box-shadow:inset 0 0 0 1px #fff,0 0 18px var(--c1),0 0 4px #fff}
+.tk-hero-info{display:flex;flex-direction:column;gap:9px;min-width:0}
+.tk-hero-k{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-hero-big{font-size:21px;font-weight:600;line-height:1.2;color:var(--ink)}
+.tk-rail{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--faint)}
+.tk-node{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.tk-node i{width:10px;height:10px;border-radius:50%;background:#3a3f49;border:1px solid rgba(255,255,255,.15)}
+.tk-node.done{color:var(--ink)}
+.tk-node.done i{background:var(--tk-ink);box-shadow:0 0 8px var(--tk-ink)}
+.tk-node.now{color:var(--tk-ink);font-weight:600}
+.tk-node.now i{background:transparent;border:2px solid var(--tk-ink);animation:tk-now 1.6s ease-in-out infinite}
+@keyframes tk-now{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--tk-ink) 25%,transparent)}}
+.tk-link{flex:0 1 46px;min-width:14px;height:2px;border-radius:1px;background:var(--line)}
+.tk-link.done{background:linear-gradient(90deg,var(--tk-ink),color-mix(in srgb,var(--tk-ink) 50%,transparent))}
+.tk-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tk-stat{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:color-mix(in srgb,var(--sunken) 70%,transparent)}
+.tk-stat b{font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-stat span{font-size:11px;color:var(--faint)}
+.tk-pick{font-size:12px;color:var(--muted);min-height:16px}
+@media (prefers-reduced-motion:reduce){.tk-hero.busy .tk-scan,.tk-node.now i{animation:none}.tk-bar{transition:none}}
+@media (max-width:860px){.tk-hero{grid-template-columns:1fr}.tk-scene{margin:0 auto}.tk-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* ---------- Settings > Sidebar ---------- */
 nav button.user-hidden{display:none!important}

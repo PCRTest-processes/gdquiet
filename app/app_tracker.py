@@ -392,6 +392,12 @@ class TrackerMixin(AppPart):
         levels = self._tracker_levels()
         opts = self._tracker_opts()
         state["levels_total"] = len(levels)
+        state["levels_beaten"] = sum(1 for lv in levels if lv["beaten"])
+        # The page's 3D board: your best levels (by best %, then attempts) as bars.
+        ranked = sorted((lv for lv in levels if lv["best"]), key=lambda lv: (-float(lv["best"]), -(lv["gd_attempts"] or lv["attempts"]), lv["name"]))
+        state["top"] = [{"name": lv["name"][:60], "best": round(float(lv["best"]), 1), "beaten": lv["beaten"],
+                         "attempts": int(lv["gd_attempts"] or lv["attempts"] or 0), "difficulty": str(lv["difficulty"] or "")[:30]}
+                        for lv in ranked[:8]]
         state["levels_wanted"] = sum(1 for lv in levels if sheets_sync.plan_sync(
             ["Level"], [], [lv], {**opts, "best": False, "startpos": False, "attempts": False, "difficulty": False},
             {}, "x")["added"])

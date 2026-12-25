@@ -143,6 +143,24 @@ class AppTests(unittest.TestCase):
         finally:
             done()
 
+    def test_the_pages_3d_board_gets_your_best_levels(self) -> None:
+        web_ui, app, done = make_app()
+        try:
+            with app.cfg_lock:
+                app.cfg["level_profiles"] = {
+                    f"id:{i}": {"name": f"Level {i}", "level_id": str(i), "best_percent": float(i * 10), "attempts": i}
+                    for i in range(1, 11)} | {
+                    "id:99": {"name": "Beaten one", "level_id": "99", "gd_best": 100.0, "gd_attempts": 4000},
+                    "id:98": {"name": "Never got far", "level_id": "98", "attempts": 3}}
+            t = web_ui.WebApi(app).get_tracker()
+            self.assertEqual(len(t["top"]), 8, "the board's eight bars")
+            self.assertEqual([lv["name"] for lv in t["top"][:3]], ["Beaten one", "Level 10", "Level 9"], "best first")
+            self.assertEqual((t["top"][0]["beaten"], t["top"][0]["attempts"]), (True, 4000), "the game's own count")
+            self.assertNotIn("Never got far", [lv["name"] for lv in t["top"]], "no best yet: no bar")
+            self.assertEqual((t["levels_total"], t["levels_beaten"]), (12, 2), "Level 10 (100%) is beaten too")
+        finally:
+            done()
+
     def test_page_never_sees_or_sets_the_sign_in(self) -> None:
         web_ui, app, done = make_app()
         try:
