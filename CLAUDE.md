@@ -117,9 +117,9 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   `status_role`, `addons_role`.
 - It posts on its own, so there's nothing extra to do:
   - status channel: one status message edited in place (the only thing that stays there),
-    and a message per open incident with a reply for each update. A new incident pings the
-    status role and its severity's alert role (maintenance only Maintenance Alerts; an update that makes it
-    worse pings the worse one's role, table `bot_incident_pings`). Once an incident is resolved its message and replies are deleted (table
+    and a message per open incident with a reply for each update. A new incident pings its
+    severity's alert role (the /setup status_role too, if one is set: none is now). An update that
+    makes it worse pings the worse one's role, once (table `bot_incident_pings`). Once an incident is resolved its message and replies are deleted (table
     `bot_incident_msgs`), and other old bot posts there are tidied away; the status message's
     "Previous status" button shows the clicker (only them) the latest resolved incidents, from
     Instatus. Incidents
@@ -142,10 +142,10 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   the bot can post. Roles, top to bottom: Developer, the bot, Staff, Beta Tester, the
   demon flair roles (Extreme to Easy Demon), Streamer, Content Creator, Level Creator,
   Beta Interested, GD Quiet User, New to GD Quiet, Classic, Platformer, Español,
-  Português, then the ping roles Updates (new versions), Status Alerts (incidents) and
-  Add-on Updates (add-on versions), and the bot's own alert roles by Instatus severity: Outage, Partial
-  Outage, Slowdown and Maintenance Alerts (made by the bot, table `bot_status_roles`; members pick theirs
-  with the status message's Alert roles button). The server's onboarding questions hand most of them
+  Português, then the ping roles Updates (new versions) and Add-on Updates (add-on versions),
+  and the bot's own alert roles by Instatus severity, which replaced the single Status Alerts role:
+  Outage, Partial Outage, Slowdown and Maintenance Alerts (made by the bot, table `bot_status_roles`;
+  members pick theirs with the status message's Alert roles button). The server's onboarding questions hand most of them
   out; Beta Tester is given through an application (#apply, below). "New to GD Quiet" is taken off 14 days after
   joining: the Apps Script calls `POST /v1/bot/daily-hook` (same secret) once a day.
 - Community is on. help, bug-reports and suggestions are forum channels (with tags);

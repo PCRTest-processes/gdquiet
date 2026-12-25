@@ -1,6 +1,6 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
-import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList, instatusSeconds } from "./bot.js";
+import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList, instatusSeconds, retireStatusRole } from "./bot.js";
 import { staffMe, staffConfidence, discordUser, staffStatus, adminPerks, adminRoles } from "./staff.js";
 import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply, bugAnswerBack, bugAccount, staffBugs, staffBugAnswer } from "./community.js";
 import { races } from "./races.js";
@@ -155,6 +155,8 @@ async function route(request, env, ctx) {
   if (path === "/v1/admin/status" && method === "GET") return adminStatus(request, env);
   if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env, ctx);
   if (path === "/v1/admin/roles" && method === "GET") return (await isAdmin(request, env)) ? adminRoles(env) : json({ error: "unauthorized" }, 401);
+  // (Once: Status Alerts replaced by the severity alert roles; src/bot.js retireStatusRole.)
+  if (path === "/v1/admin/status-roles/retire" && method === "POST") return (await isAdmin(request, env)) ? json(await retireStatusRole(env)) : json({ error: "unauthorized" }, 401);
   if (path === "/v1/admin/perks" && (method === "GET" || method === "POST")) {
     return (await isAdmin(request, env)) ? adminPerks(request, env) : json({ error: "unauthorized" }, 401);
   }

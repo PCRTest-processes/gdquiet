@@ -44,6 +44,7 @@ const snowflakeAt = (ms) => String((BigInt(ms) - 1420070400000n) << 22n);
 let members = [];
 const removedRoles = [];
 const givenRoles = [];
+const deletedGuildRoles = [];
 const guildRoles = [{ id: "900", name: bot.NEW_ROLE }, { id: "901", name: "Updates" }, { id: "902", name: "Maintenance Alerts" }];
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
@@ -62,6 +63,8 @@ globalThis.fetch = async (url, init = {}) => {
     if (path === "/guilds/555555/roles") return Response.json(guildRoles);
     const give = /^\/guilds\/555555\/members\/(\d+)\/roles\/(\d+)$/.exec(path);
     if (give && init.method === "PUT") { givenRoles.push([give[1], give[2]]); return new Response(null, { status: 204 }); }
+    const delRole = /^\/guilds\/555555\/roles\/(\d+)$/.exec(path);
+    if (delRole && init.method === "DELETE") { deletedGuildRoles.push(delRole[1]); return new Response(null, { status: 204 }); }
     if (path.startsWith("/guilds/555555/members?")) return Response.json(members);
     const rm = /^\/guilds\/555555\/members\/(\d+)\/roles\/(\d+)$/.exec(path);
     if (rm && init.method === "DELETE") { removedRoles.push([rm[1], rm[2]]); return new Response(null, { status: 204 }); }
@@ -503,5 +506,26 @@ assert.deepEqual(removedRoles, [["1001", "900"]]);
 assert.equal(bot.addonMarker("x <!-- gdquiet-addon {bad json} -->"), null);
 assert.deepEqual(bot.summaryIncidents({ activeIncidents: [{ id: "a", name: "n", status: "investigating", url: "https://evil.example" }] })[0].url, STATUS_PAGE);
 assert.deepEqual(bot.summaryIncidents(null), []);
+
+// ---- Status Alerts retired for the severity roles (once, by the admin)
+members = [{ user: { id: "501" }, roles: ["444444"] }, { user: { id: "502" }, roles: ["444444", sevRows.MAJOROUTAGE] }, { user: { id: "503" }, roles: [] }];
+givenRoles.length = 0;
+const retireReq = (auth) => worker.fetch(new Request("https://x/v1/admin/status-roles/retire", { method: "POST", headers: auth ? { Authorization: auth } : {} }), env, ctx);
+assert.equal((await retireReq("Bearer nope")).status, 401);
+const retired = await (await retireReq("Bearer admin")).json();
+assert.deepEqual(retired.servers, [{ guild: "555555", moved: 2, deleted: true }]);
+const problemRoles = [sevRows.MAJOROUTAGE, sevRows.PARTIALOUTAGE, sevRows.DEGRADEDPERFORMANCE];
+assert.deepEqual(givenRoles.filter(([u]) => u === "501").map(([, r]) => r).sort(), [...problemRoles].sort(), "what Status Alerts pinged them for (never maintenance)");
+assert.deepEqual(givenRoles.filter(([u]) => u === "502").map(([, r]) => r).sort(), [sevRows.PARTIALOUTAGE, sevRows.DEGRADEDPERFORMANCE].sort(), "none given twice");
+assert.equal(givenRoles.some(([u]) => u === "503"), false, "someone without it gets nothing");
+assert.deepEqual(deletedGuildRoles, ["444444"], "the old role is deleted");
+assert.equal(sqlite.prepare("SELECT status_role FROM bot_guilds").get().status_role, null);
+out = await (await signed({ type: 3, guild_id: "555555", member: { user: { id: "77" }, roles: [] }, data: { custom_id: "status:roles", component_type: 2 } })).json();
+assert.deepEqual(out.data.components[0].components[0].options.map((o) => o.label), ["Outages", "Partial outages", "Slowdowns", "Maintenance"], "only the severity roles");
+// A new incident now pings only its severity's role.
+summary = { activeIncidents: [{ id: "inc9", name: "Downloads down", status: "INVESTIGATING", impact: "MAJOROUTAGE", url: `${STATUS_PAGE}/inc9` }] };
+await bot.syncStatus(env);
+const inc9 = sqlite.prepare("SELECT message_id FROM bot_incidents WHERE incident_id = 'inc9'").get().message_id;
+assert.equal(messages.get(inc9).content, `<@&${sevRows.MAJOROUTAGE}>`);
 
 console.log("ok");

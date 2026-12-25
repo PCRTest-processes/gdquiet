@@ -603,6 +603,37 @@ async function newIncidentPings(env, g, i) {
   return { roles, impact };
 }
 
+/** Status Alerts (the one role for every incident) replaced by the severity roles, once, by the
+ *  admin: everyone who had it gets Outage, Partial Outage and Slowdown Alerts (what it pinged them
+ *  for: never maintenance), the bot stops pinging it, and the role itself is deleted. */
+export async function retireStatusRole(env) {
+  if (!env.DISCORD_BOT_TOKEN) return { error: "no bot token" };
+  const out = [];
+  for (const g of (await guilds(env)).filter((x) => x.status_role)) {
+    const old = String(g.status_role);
+    const sev = await severityRoles(env, g);
+    const give = ["MAJOROUTAGE", "PARTIALOUTAGE", "DEGRADEDPERFORMANCE"].map((k) => sev[k]).filter(Boolean);
+    if (give.length < 3) { out.push({ guild: g.guild_id, error: "the severity roles aren't all made yet" }); continue; }
+    let moved = 0, after = "0";
+    for (let page = 0; page < 25; page++) {
+      const members = (await discord(env, "GET", `/guilds/${g.guild_id}/members?limit=1000&after=${after}`)) || [];
+      for (const m of members) {
+        const roles = (m.roles || []).map(String);
+        if (!roles.includes(old)) continue;
+        for (const r of give) if (!roles.includes(r)) await discord(env, "PUT", `/guilds/${g.guild_id}/members/${m.user.id}/roles/${r}`);
+        moved += 1;
+      }
+      if (members.length < 1000) break;
+      after = members[members.length - 1].user.id;
+    }
+    await env.DB.prepare("UPDATE bot_guilds SET status_role = NULL WHERE guild_id = ?").bind(g.guild_id).run();
+    let deleted = false;
+    try { await discord(env, "DELETE", `/guilds/${g.guild_id}/roles/${old}`); deleted = true; } catch (err) { if (err.status === 404) deleted = true; }
+    out.push({ guild: g.guild_id, moved, deleted });
+  }
+  return { ok: true, servers: out };
+}
+
 /** The "Alert roles" button: pick which status alerts to get (only the clicker sees it). */
 async function alertRolesMenu(env, it) {
   const g = await env.DB.prepare("SELECT * FROM bot_guilds WHERE guild_id = ?").bind(String(it.guild_id || "")).first();
