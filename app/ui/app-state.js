@@ -44,6 +44,11 @@ function applyState(state) {
     : `${audioMode === "duck" ? "Ducks at" : "Mutes past"} ${shortPct(ownLevel.own_pct_only ? ownLevel.level_pct : threshold)}%`;
 
   renderOvLevel(state);
+  // Backup's status row: which kinds of backup are on.
+  const snapTile = $("bk-tile-snap"), cloudTile = $("bk-tile-cloud");
+  if (snapTile) snapTile.classList.toggle("on", Boolean(cfg.auto_snapshots));
+  if (cloudTile) cloudTile.classList.toggle("on", Boolean(cfg.cloud_settings_backup) && Boolean((state.account || {}).user));
+  ovDial(state, status, audioMode, nApps);
 
   $("sidebar-watch-txt").textContent = cfg.watch_enabled ? "Pause watching" : "Resume watching";
   const whk = cfg.watch_toggle_hotkey;
@@ -537,6 +542,17 @@ function applyState(state) {
   recMsg.textContent = recTest ? recTest.message : "";
   // The steps set up the recording output, which "Hear Geometry Dash only in recordings" uses too.
   $("rec-steps").hidden = !cfg.keep_audio_in_recordings && !cfg.hide_game_audio;
+  // The diagram over the steps: where muted apps go, lit up as it's set up.
+  const flow = $("rec-flow");
+  if (flow) {
+    const recOut = (rec.outputs || []).find((o) => o.id === cfg.recording_output_id);
+    const listen = (rec.outputs || []).find((o) => o.default);
+    flow.dataset.on = cfg.keep_audio_in_recordings ? "1" : "0";
+    flow.dataset.rec = recOut ? "1" : "0";
+    flow.dataset.tested = recTest && recTest.result === "pass" ? "1" : "0";
+    addonText("rf-rec-name", recOut ? recOut.name : "not picked yet");
+    addonText("rf-listen-name", listen ? listen.name : "your speakers");
+  }
   recMsg.style.color =
     recTest && recTest.result === "pass" ? "var(--green)" : recTest && recTest.result === "fail" ? "var(--red, #ef4444)" : "";
   $("recording-test-btn").disabled = Boolean(recTest && recTest.result === "running");
@@ -881,4 +897,77 @@ function renderRemote(state) {
   remoteQrShow(remoteQrLink);
   const err = r.error || (r.enabled && r.running && !links.length ? "This PC doesn't seem to be on a home network." : "");
   if ($("remote-err").textContent !== err) $("remote-err").textContent = err;
+}
+
+// ---- Overview's dial: the live % on a ring, the mute zone marked on it, and what's happening now ----
+
+const OV_SWEEP = 75;   // (the ring is three quarters of a circle: 270 degrees)
+let ovDialZone = null;   // { from, to } or null (nothing mutes right now)
+let ovDialLast = "";
+
+function ovDialPct(pct, platformer = "") {
+  const fill = $("ov-dial-fill");
+  if (!fill) return;
+  const has = pct !== null && pct !== undefined && Number.isFinite(Number(pct));
+  const v = has ? Math.max(0, Math.min(100, Number(pct))) : 0;
+  const key = `${has ? v.toFixed(1) : "-"}|${platformer}`;
+  if (key === ovDialLast) return;
+  ovDialLast = key;
+  fill.style.strokeDasharray = `${(v / 100) * OV_SWEEP} 100`;
+  fill.style.opacity = !has || v <= 0 ? "0" : "1";   // (a round cap at 0 drew a dot)
+  const inZone = ovDialZone && v >= ovDialZone.from && v < (ovDialZone.to || 100.01);
+  fill.classList.toggle("hot", Boolean(inZone && has));
+  // (In a platformer level the time in it, as the sidebar shows; 0% is 0%, not "--".)
+  const txt = has ? `${v.toFixed(v >= 10 ? 1 : 2)}%` : platformer ? String(platformer) : "--";
+  if ($("ov-dial-pct").textContent !== txt) $("ov-dial-pct").textContent = txt;
+}
+
+function ovDial(state, status, audioMode, nApps) {
+  const hero = $("ov-hero");
+  if (!hero) return;
+  const code = status.code || "watching";
+  if (hero.dataset.state !== code) hero.dataset.state = code;
+  const zone = state.mute_zone && typeof state.mute_zone.from === "number" ? state.mute_zone : null;
+  ovDialZone = zone;
+  const zoneEl = $("ov-dial-zone"), tick = $("ov-dial-tick");
+  if (zone) {
+    const from = Math.max(0, Math.min(100, zone.from)), to = Math.max(from, Math.min(100, zone.to || 100));
+    zoneEl.style.strokeDasharray = `${((to - from) / 100) * OV_SWEEP} 100`;
+    zoneEl.style.strokeDashoffset = `${-(from / 100) * OV_SWEEP}`;
+    tick.style.transform = `rotate(${from * 2.7 + 90}deg)`;   // (the ring itself is turned 135°: 0% is its own 3 o'clock)
+    zoneEl.style.display = tick.style.display = "";
+  } else {
+    zoneEl.style.display = tick.style.display = "none";
+  }
+  // "muted" means apps muted or Discord deafened (or both): the flags say which.
+  const appsMuted = Boolean(status.apps_muted), appsDucked = Boolean(status.apps_ducked), deaf = Boolean(status.deafened_by_us);
+  const words = { watching: "Watching", paused: "Paused", testing: "Testing", closed: "Game closed",
+                  muted: appsMuted ? "Muted" : appsDucked ? "Turned down" : deaf ? "Deafened" : "Muted", ducking: "Turned down" };
+  addonText("ov-dial-state", words[code] || "Watching");
+  const quiet = audioMode === "duck" ? "turn down" : "go quiet";
+  const apps = appsMuted ? "Your apps are muted" : appsDucked ? "Your apps are turned down" : "";
+  addonText("ov-hero-big", code === "closed" ? "Geometry Dash isn't open"
+    : code === "paused" ? "Watching is paused"
+      : code === "muted" || code === "ducking"
+        ? (apps && deaf ? `${apps}, and Discord is deafened` : apps || (deaf ? "Discord is deafened" : status.sub || "Muted"))
+        : status.sub || "Waiting for a run");
+  addonText("ov-hero-sub", !zone ? "Nothing mutes right now: this level has no % of its own."
+    : zone.to && zone.to < 100 ? `From ${shortPct(zone.from)}% to ${shortPct(zone.to)}% your apps ${quiet}, then come back.`
+      : `Past ${shortPct(zone.from)}% your apps ${quiet}, and come back when the attempt ends.`);
+  const level = state.level_label && state.level_label.active_level;
+  const chips = [
+    [nApps ? `${nApps} app${nApps === 1 ? "" : "s"} picked` : "No apps picked yet", nApps ? "" : "warn"],
+    [state.cfg && state.cfg.auto_deafen ? "Discord deafens too" : "", ""],
+    [level ? String(level) : "", "lvl"],
+  ].filter(([t]) => t);
+  const sig = JSON.stringify(chips);
+  const box = $("ov-hero-chips");
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
+    box.replaceChildren(...chips.map(([t, cls]) => { const c = document.createElement("span"); c.className = `ov-chip ${cls}`; c.textContent = t; return c; }));
+  }
+  ovDialLast = "";
+  // (The newest live reading while it's fresh; otherwise the state's own.)
+  if (Date.now() - liveAt > 600) ovDialPct(code === "closed" ? null : (state.reading || {}).percent);
+  else ovDialPct(liveLast.pct, liveLast.platformer);
 }

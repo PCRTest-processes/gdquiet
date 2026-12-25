@@ -970,6 +970,9 @@ class GDQuietWebApp(
                 "sub": st_sub,
                 "game_open": self._game_open(),
                 "deafened_by_us": deafened,
+                # (The Overview's dial: "muted" is apps or Discord; these say which.)
+                "apps_muted": bool(apps_muted),
+                "apps_ducked": bool(apps_ducked),
             },
             "reading": reading_dict,
             "targets": [

@@ -18,11 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.6.8"
+APP_VERSION = "8.6.9"
 PATCH_NOTES = """
-- Heart rate: going back to the Heart rate tab after a while no longer freezes the app for a moment or flashes a white ring
-- Heart rate: the heart monitor line shows every beat at a fast heart rate
-- Heart rate: a reading that isn't a heart rate no longer stops the tab from updating
+- A new look across the app: a live % dial on the Overview with your mute zone on it, a diagram of where muted apps go on the Recording tab, a little game screen to pick where the % is on Screen capture, and an FPS speedometer on Processing
+- Picture cards for the kind of goal and what platformer levels do, rules shown as When, If and Do steps, a headset that shows when you're deafened, and the OBS overlay preview on a little 3D monitor
+- Report a bug uses the whole window, Settings sections have icons, Backup shows which backups are on, and Game memory, Apps to mute, Start positions and Practice have new pictures while they're empty
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

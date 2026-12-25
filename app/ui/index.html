@@ -310,6 +310,24 @@
           <span class="saved"><span class="saved-txt">Saved</span></span>
         </div>
 
+        <div class="ov-hero" id="ov-hero" data-state="watching">
+          <div class="ov-dial-wrap" aria-hidden="true">
+            <svg class="ov-dial" viewBox="0 0 160 160">
+              <circle class="ov-dial-track" cx="80" cy="80" r="64" pathLength="100"></circle>
+              <circle class="ov-dial-zone" id="ov-dial-zone" cx="80" cy="80" r="64" pathLength="100"></circle>
+              <circle class="ov-dial-fill" id="ov-dial-fill" cx="80" cy="80" r="64" pathLength="100"></circle>
+              <line class="ov-dial-tick" id="ov-dial-tick" x1="80" y1="8" x2="80" y2="24"></line>
+            </svg>
+            <div class="ov-dial-mid"><b id="ov-dial-pct">--</b><span id="ov-dial-state">Watching</span></div>
+          </div>
+          <div class="ov-hero-info">
+            <span class="ov-hero-k">Right now</span>
+            <span class="ov-hero-big" id="ov-hero-big">Waiting for a run</span>
+            <span class="ov-hero-sub" id="ov-hero-sub">Past 50% your apps go quiet, and come back when the attempt ends.</span>
+            <div class="ov-hero-chips" id="ov-hero-chips"></div>
+          </div>
+        </div>
+
         <div class="cols">
           <div class="panel-group">
             <div class="panel-title">Trigger &amp; controls</div>
@@ -719,7 +737,14 @@
           <div class="panel-group">
             <div class="panel-title">Right now</div>
             <div class="panel dfn-now" id="dfn-now">
-              <span class="dfn-dot"></span>
+              <svg class="dfn-headset" viewBox="0 0 48 48" aria-hidden="true">
+                <path class="hs-band" d="M10 28v-4a14 14 0 0 1 28 0v4"></path>
+                <rect class="hs-cup" x="7" y="26" width="8" height="13" rx="3"></rect>
+                <rect class="hs-cup" x="33" y="26" width="8" height="13" rx="3"></rect>
+                <path class="hs-wave w1" d="M19 33a5 5 0 0 1 0-6"></path><path class="hs-wave w1" d="M29 27a5 5 0 0 1 0 6"></path>
+                <path class="hs-wave w2" d="M21.5 31a2 2 0 0 1 0-2"></path><path class="hs-wave w2" d="M26.5 29a2 2 0 0 1 0 2"></path>
+                <line class="hs-slash" x1="8" y1="8" x2="40" y2="42"></line>
+              </svg>
               <div class="dfn-now-txt"><b id="dfn-now-head">Not deafened</b><span id="dfn-now-sub">GD Quiet hasn't deafened you.</span></div>
             </div>
           </div>
@@ -780,12 +805,17 @@
             <div class="panel pad">
               <p class="cap-note">Select the HUD position or draw a custom box around the percentage text.</p>
 
-              <div class="opts" id="cap-opts">
-                <button type="button" class="opt" data-preset="auto">Auto top 12%</button>
-                <button type="button" class="opt" data-preset="Top Center">Top center</button>
-                <button type="button" class="opt" data-preset="Top Left">Top left</button>
-                <button type="button" class="opt" data-preset="Top Right">Top right</button>
-                <button type="button" class="opt" data-preset="Bottom Center" style="grid-column:1 / -1">Bottom center</button>
+              <div class="cap-map" id="cap-opts">
+                <button type="button" class="opt cap-auto" data-preset="auto">Auto top 12%</button>
+                <div class="cap-screen">
+                  <div class="cap-sky" aria-hidden="true"></div>
+                  <div class="cap-ground" aria-hidden="true"></div>
+                  <div class="cap-player" aria-hidden="true"></div>
+                  <button type="button" class="opt cz tl" data-preset="Top Left">Top left</button>
+                  <button type="button" class="opt cz tc" data-preset="Top Center">Top center</button>
+                  <button type="button" class="opt cz tr" data-preset="Top Right">Top right</button>
+                  <button type="button" class="opt cz bc" data-preset="Bottom Center">Bottom center</button>
+                </div>
               </div>
 
               <div class="subhead">Custom area</div>
@@ -921,7 +951,14 @@
             <div class="panel-group">
               <div class="panel-title">Live from game memory</div>
               <div class="panel pad mem-live" id="mem-live">
-                <div class="mem-live-empty" id="mem-live-empty">Play a level to see what GD Quiet reads from Geometry Dash.</div>
+                <div class="mem-live-empty" id="mem-live-empty">
+                  <div class="mem-chip" aria-hidden="true"><div class="chip">
+                    <i class="chip-pins n"></i><i class="chip-pins s"></i><i class="chip-pins e"></i><i class="chip-pins w"></i>
+                    <div class="chip-side f"></div><div class="chip-side b"></div><div class="chip-side l"></div><div class="chip-side r"></div>
+                    <div class="chip-top"></div>
+                  </div></div>
+                  <span>Play a level to see what GD Quiet reads from Geometry Dash.</span>
+                </div>
                 <div class="mem-live-body" id="mem-live-body" hidden>
                   <div class="mem-live-head"><img class="mem-live-face" id="mem-live-face" alt="" hidden /><div><b id="mem-live-name"></b><span id="mem-live-sub"></span></div></div>
                   <div class="mem-live-grid" id="mem-live-grid"></div>
@@ -1363,7 +1400,15 @@
             <div class="panel-title">Right now</div>
             <div class="panel">
               <div class="stats perf-stats">
-                <div><span>FPS now</span><b id="perf-now">--</b></div>
+                <div class="perf-gauge-cell">
+                  <svg class="perf-gauge" viewBox="0 0 120 68" aria-hidden="true">
+                    <path class="pg-track" d="M10 62 A50 50 0 0 1 110 62"></path>
+                    <path class="pg-fill" id="perf-gauge-fill" d="M10 62 A50 50 0 0 1 110 62" pathLength="100"></path>
+                    <line class="pg-needle" id="perf-gauge-needle" x1="60" y1="62" x2="60" y2="20"></line>
+                    <circle class="pg-hub" cx="60" cy="62" r="4"></circle>
+                  </svg>
+                  <span>FPS now</span><b id="perf-now">--</b><small class="pg-scale" id="perf-gauge-scale"></small>
+                </div>
                 <div><span>Average FPS</span><b id="perf-avg">--</b></div>
                 <div><span>Lowest FPS</span><b id="perf-low">--</b></div>
                 <div><span>Time lagging</span><b id="perf-lag">--</b></div>
@@ -1520,13 +1565,19 @@
                 <span class="ov-hint" id="ov-preview-hint">Live: this is what OBS shows</span>
               </div>
               <div class="panel pad">
-                <div class="ov-stage" id="ov-stage">
-                  <iframe id="ov-frame" title="OBS overlay preview" tabindex="-1" hidden></iframe>
-                  <div class="ov-off" id="ov-off">
-                    <b>The overlay is off</b>
-                    <p>Turn it on to see the preview here and use it in OBS.</p>
-                    <button type="button" class="btn primary sm" id="ov-start-btn">Turn on the overlay</button>
+                <div class="ov-monitor">
+                  <div class="ov-monitor-screen">
+                    <div class="ov-stage" id="ov-stage">
+                      <iframe id="ov-frame" title="OBS overlay preview" tabindex="-1" hidden></iframe>
+                      <div class="ov-off" id="ov-off">
+                        <b>The overlay is off</b>
+                        <p>Turn it on to see the preview here and use it in OBS.</p>
+                        <button type="button" class="btn primary sm" id="ov-start-btn">Turn on the overlay</button>
+                      </div>
+                    </div>
                   </div>
+                  <div class="ov-monitor-neck" aria-hidden="true"></div>
+                  <div class="ov-monitor-base" aria-hidden="true"></div>
                 </div>
                 <p class="cap-note ov-howto">In OBS: <b>Sources</b> &rsaquo; <b>+</b> &rsaquo; <b>Browser</b>, paste the URL, and set the size shown under Size. Right-click it &rsaquo; <b>Interact</b> to use its buttons.</p>
               </div>
@@ -1788,6 +1839,7 @@
                 </div>
                 <div class="sp-list" id="sp-list" role="list"></div>
                 <div class="lvl-empty" id="sp-none" hidden>This level has no start positions.</div>
+                <div class="sp-track" aria-hidden="true"><i class="sp-flag" style="left:18%"></i><i class="sp-flag" style="left:41%"></i><i class="sp-flag" style="left:63%"></i><i class="sp-flag" style="left:86%"></i><i class="sp-cube"></i></div>
                 <div class="lvl-empty" id="sp-empty">No start positions read yet. Turn on <b>Read start positions</b> on the right, then open a level in Geometry Dash: its start positions show up here.</div>
               </div>
             </div>
@@ -1933,7 +1985,8 @@
               <div class="panel-title">New goal</div>
               <div class="panel pad">
                 <form class="gl-form" id="gl-form" autocomplete="off">
-                  <label class="fld"><span class="fld-l">Goal</span>
+                  <div class="gl-kinds" id="gl-kinds" role="radiogroup" aria-label="Goal"></div>
+                  <label class="fld gl-kind-fld"><span class="fld-l">Goal</span>
                     <span class="select-sm"><select class="inp" id="gl-kind"><option value="best">Reach a % from 0</option><option value="runs">Play a number of runs a day</option><option value="streak">Get through a part, in a row</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></span></label>
                   <label class="fld"><span class="fld-l">Level</span>
                     <span class="select-sm"><select class="inp" id="gl-level"></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></span></label>
@@ -1979,7 +2032,7 @@
         <div class="cols-even" data-balance>
           <div class="stack">
             <div class="panel-group" id="set-account-group">
-              <div class="panel-title">Discord account</div>
+              <div class="panel-title" data-icon="user">Discord account</div>
               <div class="panel pad acct-panel" id="acct-slot">
                 <p class="sub-desc">Sign in to sync your levels between PCs.</p>
             <div class="account" id="account">
@@ -2002,20 +2055,20 @@
               </div>
             </div>
             <div class="panel-group" id="dc-check-group">
-              <div class="panel-title">Discord checklist</div>
+              <div class="panel-title" data-icon="check">Discord checklist</div>
               <div class="panel pad-rows">
                 <p class="sub-desc">What's set up between GD Quiet and the GD Quiet Discord, and what's left.</p>
                 <div class="dc-checklist" id="dc-checklist"></div>
               </div>
             </div>
             <div class="panel-group">
-              <div class="panel-title">Language</div>
+              <div class="panel-title" data-icon="globe">Language</div>
               <div class="panel pad-rows">
                 <div class="setrow langrow"><span class="l"><span>Language</span><span class="sub-desc lang-status" id="lang-status" role="status"></span><button type="button" class="link-btn" id="lang-retry" hidden>Try again</button></span><div class="val"><div class="select-sm"><select class="inp" id="set-language" aria-label="Language" data-no-i18n><option value="en">English</option><option value="es">Español</option><option value="pt">Português (Brasil)</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
               </div>
             </div>
             <div class="panel-group">
-              <div class="panel-title">Look</div>
+              <div class="panel-title" data-icon="palette">Look</div>
               <div class="panel pad-rows">
                 <div class="setrow langrow"><span class="l">Theme<span class="sub-desc">Match Windows follows Windows' light or dark mode.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-theme" aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Match Windows</option><option value="booster" id="set-theme-booster" hidden>Booster</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
                 <div class="setrow langrow" id="set-accent-row" hidden><span class="l">Accent colour<span class="sub-desc">A booster perk: your own colour for GD Quiet's buttons and highlights.</span></span><div class="val perk-color"><input type="color" id="set-accent" aria-label="Accent colour" /><button type="button" class="btn ghost sm" id="set-accent-reset">Reset</button></div></div>
@@ -2023,7 +2076,7 @@
               </div>
             </div>
             <div class="panel-group">
-              <div class="panel-title">Setup profiles</div>
+              <div class="panel-title" data-icon="layers">Setup profiles</div>
               <div class="panel pad-rows">
                 <div class="togrow">
                   <div><span>Setup profiles</span><span class="sub-desc">Save how GD Quiet is set (when and how apps are muted, Discord, recording, OBS and alerts) under a name, like Streaming or Practice, and switch between them in one click, here or at the top of the Overview. Your levels, accounts and GD Quiet's look aren't part of them. Off until you turn it on.</span></div>
@@ -2040,7 +2093,7 @@
               </div>
             </div>
             <div class="panel-group">
-              <div class="panel-title">Phone remote</div>
+              <div class="panel-title" data-icon="phone">Phone remote</div>
               <div class="panel pad-rows">
                 <div class="togrow">
                   <div><span>Phone remote</span><span class="sub-desc">A page for your phone, on the same Wi-Fi: pause watching, mute or unmute, change the mute %, save a clip or switch setup profile, and see the % live. Only devices on your home network with the link (it has a random key) can use it. Windows may ask whether GD Quiet can use your network: allow private networks. Off until you turn it on.</span></div>
@@ -2061,7 +2114,7 @@
               </div>
             </div>
             <div class="panel-group">
-              <div class="panel-title">Trigger &amp; muting</div>
+              <div class="panel-title" data-icon="sliders">Trigger &amp; muting</div>
               <div class="panel pad-rows">
                 <div class="setrow"><span class="l">Audio action threshold</span><div class="val"><input class="inp" data-num-key="mute_at_percent" /><span class="unit">%</span></div><span class="apply-state" data-state-for="mute_at_percent" role="status"></span></div>
                 <div class="setrow" title="Mute zone: audio comes back once you reach this %. 0 keeps it muted to the end. Each level can set its own on the Levels tab."><span class="l">Unmute again at (0 = off)</span><div class="val"><input class="inp" data-num-key="mute_until_percent" /><span class="unit">%</span></div><span class="apply-state" data-state-for="mute_until_percent" role="status"></span></div>
@@ -2101,7 +2154,7 @@
             </div>
 
             <div class="panel-group">
-              <div class="panel-title">Discord &amp; levels</div>
+              <div class="panel-title" data-icon="chat">Discord &amp; levels</div>
               <div class="panel pad-rows">
                 <div class="togrow"><span>Enable Discord auto-deafen</span><button type="button" class="toggle" data-bool-key="auto_deafen" aria-label="Enable Discord auto-deafen"></button></div>
                 <div class="togrow" id="set-presence-row" hidden>
@@ -2174,7 +2227,7 @@
               </div>
             </div>
             <div class="panel-group">
-              <div class="panel-title">Window &amp; updates</div>
+              <div class="panel-title" data-icon="window">Window &amp; updates</div>
               <div class="panel pad-rows">
                 <div class="togrow"><span>Always on top</span><button type="button" class="toggle" data-bool-key="always_on_top" aria-label="Always on top"></button></div>
                 <div class="togrow">
@@ -2196,7 +2249,7 @@
               </div>
             </div>
             <div class="panel-group">
-              <div class="panel-title">OBS</div>
+              <div class="panel-title" data-icon="cast">OBS</div>
               <div class="panel pad obs-moved">
                 <span>The OBS overlay, its look, and auto-clips are on the OBS tab now.</span>
                 <button type="button" class="btn ghost sm" data-nav="obs">Open OBS tab</button>
@@ -2207,7 +2260,7 @@
           <div class="stack">
 
             <div class="panel-group">
-              <div class="panel-title">Where GD Quiet reads from</div>
+              <div class="panel-title" data-icon="eye">Where GD Quiet reads from</div>
               <div class="panel pad-rows" id="src-panel">
                 <div class="src-lock" id="src-lock" hidden>
                   <span class="sub-desc">Game memory is locked, so everything is read from the screen (Best % and attempts can still come from Geometry Dash's save file). Unlock it on the Game memory tab first (read its warning: records made with it may not be approved).</span>
@@ -2257,7 +2310,7 @@
               </div>
             </div>
             <div class="panel-group">
-              <div class="panel-title">OCR &amp; screen capture</div>
+              <div class="panel-title" data-icon="scan">OCR &amp; screen capture</div>
               <div class="panel pad-rows">
                 <div class="togrow"><span>Enable screen percentage watching</span><button type="button" class="toggle" data-bool-key="watch_enabled" aria-label="Enable screen percentage watching"></button></div>
                 <div class="setrow"><span class="l">Scan interval while playing</span><div class="val"><input class="inp" data-num-key="scan_interval_playing_ms" /><span class="unit">ms</span></div><span class="apply-state" data-state-for="scan_interval_playing_ms" role="status"></span></div>
@@ -2267,7 +2320,7 @@
               </div>
             </div>
             <div class="panel-group">
-              <div class="panel-title">Windows notifications</div>
+              <div class="panel-title" data-icon="bell">Windows notifications</div>
               <div class="panel pad-rows">
                 <div class="togrow">
                   <div><span>Windows notifications</span><span class="sub-desc">While GD Quiet is in the tray, minimized or behind other windows. Windows' Do not disturb still applies.</span></div>
@@ -2295,7 +2348,7 @@
               </div>
             </div>
             <div class="panel-group">
-              <div class="panel-title">Troubleshooting</div>
+              <div class="panel-title" data-icon="wrench">Troubleshooting</div>
               <div class="panel pad-rows">
                 <div class="setrow trouble-row"><span class="l">Help &amp; FAQ<span class="sub-desc">Answers to common questions: Windows' warning, apps not muting, game memory and list rules, and more.</span></span><button type="button" class="btn ghost sm" id="trouble-help-btn">Open</button></div>
                 <div class="setrow trouble-row"><span class="l">Why it muted<span class="sub-desc">The last 50 times GD Quiet muted or unmuted, and why: the % it read and where from, the level and the apps.</span></span><button type="button" class="btn ghost sm" id="trouble-mutes-btn">Show</button></div>
@@ -2307,7 +2360,7 @@
               </div>
             </div>
             <div class="panel-group">
-              <div class="panel-title">Sidebar</div>
+              <div class="panel-title" data-icon="sidebar">Sidebar</div>
               <div class="panel pad">
                 <div class="setrow langrow"><span class="l">UI tabs<span class="sub-desc">Expanded adds Practice and Goals under Levels.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-ui-tabs" aria-label="UI tabs"><option value="default">Default</option><option value="ultimate">Expanded</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
                 <div class="setrow langrow"><span class="l">Level card shows<span class="sub-desc">What the level card under the tabs adds. With less room, it shows as one line.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-side-card" aria-label="Level card shows"><option value="runs">Latest runs</option><option value="session">This session</option><option value="controls">Quick controls</option><option value="days">Best over time</option><option value="goal">Goal progress</option><option value="deaths">Where you die</option><option value="none">Nothing more</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
@@ -2328,6 +2381,18 @@
 
         <div class="page-narrow">
           <div class="stack">
+            <div class="rec-flow" id="rec-flow" data-on="0" data-rec="0" data-tested="0" aria-hidden="true">
+              <div class="rf-node rf-apps"><b>Muted apps</b><span>like Spotify or YouTube</span></div>
+              <div class="rf-arrow a1"><i></i></div>
+              <div class="rf-node rf-rec"><b>Recording output</b><span id="rf-rec-name">not picked yet</span></div>
+              <div class="rf-arrow a2"><i></i></div>
+              <div class="rf-node rf-obs"><b>OBS</b><span>records the muted apps</span></div>
+              <div class="rf-node rf-gd"><b>Geometry Dash</b><span>never muted</span></div>
+              <div class="rf-arrow a3"><i></i></div>
+              <div class="rf-node rf-ear"><b>Your headphones</b><span id="rf-listen-name">your speakers</span></div>
+              <div class="rf-arrow a4"><i></i></div>
+              <div class="rf-node rf-you"><b>You</b><span>hear the game, not the muted apps</span></div>
+            </div>
             <div class="panel-group">
               <div class="panel-title">Audio in recordings</div>
               <div class="panel pad-rows">
@@ -2357,6 +2422,11 @@
           <span class="saved"><span class="saved-txt">Saved</span></span>
         </div>
 
+        <div class="bk-status" id="bk-status" aria-hidden="true">
+          <div class="bk-tile file"><i></i><div><b>Back up and move</b><span>One file, for another PC</span></div></div>
+          <div class="bk-tile snap" id="bk-tile-snap"><i></i><div><b>Daily snapshots</b><span class="bk-on">On</span><span class="bk-off">Off</span></div></div>
+          <div class="bk-tile cloud" id="bk-tile-cloud"><i></i><div><b>Online backup</b><span class="bk-on">On</span><span class="bk-off">Off</span></div></div>
+        </div>
         <div class="cols-even">
           <div class="stack">
             <div class="panel-group">

@@ -170,7 +170,46 @@ function glKindChanged() {
   $("gl-target").placeholder = t[2];
 }
 
+// The kind of goal as three picture cards over the dropdown (which they keep in step, so its own
+// text, translated, is what they say).
+const GL_ICONS = {
+  best: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
+  runs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg>',
+  streak: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1.2-3.6 2.4-4.6.2 1.6 1 2.6 2.1 3 0-3 .5-5.6.5-8.4z"/></svg>',
+};
+function glKindCards() {
+  const box = $("gl-kinds"), sel = $("gl-kind");
+  if (!box || !sel) return;
+  box.replaceChildren(...[...sel.options].map((o) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "gl-kind-card";
+    b.dataset.kind = o.value;
+    b.setAttribute("role", "radio");
+    b.innerHTML = GL_ICONS[o.value] || "";
+    const t = document.createElement("span");
+    t.textContent = o.textContent;
+    b.appendChild(t);
+    b.addEventListener("click", () => {
+      sel.value = o.value;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      glKindCardsOn();
+    });
+    return b;
+  }));
+  glKindCardsOn();
+}
+function glKindCardsOn() {
+  const v = $("gl-kind").value;
+  document.querySelectorAll("#gl-kinds .gl-kind-card").forEach((b) => {
+    b.classList.toggle("on", b.dataset.kind === v);
+    b.setAttribute("aria-checked", b.dataset.kind === v ? "true" : "false");
+  });
+}
+
 function goalsBind() {
+  glKindCards();
+  $("gl-kind").addEventListener("change", glKindCardsOn);
   $("gl-kind").addEventListener("change", glKindChanged);
   $("gl-form").addEventListener("submit", async (e) => {
     e.preventDefault();

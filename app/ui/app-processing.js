@@ -124,6 +124,7 @@ function renderPerformance(p) {
   const fmt = (v, unit = "") => (v === null || v === undefined ? "--" : `${Math.round(v)}${unit}`);
   const s = p.session || {};
   $("perf-now").textContent = fmt(p.current_fps);
+  perfGauge(p.current_fps, s.avg_fps);
   $("perf-avg").textContent = fmt(s.avg_fps);
   $("perf-low").textContent = fmt(s.low_fps);
   $("perf-lag").textContent = s.lag_pct === null || s.lag_pct === undefined ? "--" : `${Number(s.lag_pct).toFixed(1)}%`;
@@ -339,4 +340,28 @@ async function perfLoop() {
     if (api() && api().get_performance && !pageHidden()) renderPerformance(await api().get_performance());
   } catch (_) {}
   perfTimer = setTimeout(perfLoop, 1000);
+}
+
+// The FPS speedometer: its scale is the nearest refresh rate above what the game runs at (60, 120,
+// 144, 240 or 360), and the needle goes red well under your average.
+let perfGaugeTop = 0;
+function perfGauge(fps, avg) {
+  const fill = $("perf-gauge-fill"), needle = $("perf-gauge-needle");
+  if (!fill || !needle) return;
+  const has = fps !== null && fps !== undefined;
+  // The scale comes from the session average (steady), with room for the usual wobble above a
+  // refresh rate: a game held at 60 that reads 61.5 now and then stays "of 60".
+  const base = avg || (has ? fps : 0);
+  const want = [60, 120, 144, 240, 360, 500].find((x) => x >= base - 4) || 500;
+  if (!perfGaugeTop || want !== perfGaugeTop && Math.abs(base - perfGaugeTop) > 6) perfGaugeTop = want;
+  const top = perfGaugeTop;
+  const v = has ? Math.max(0, Math.min(1, fps / top)) : 0;
+  fill.style.strokeDasharray = `${v * 100} 100`;
+  needle.style.transform = `rotate(${-90 + v * 180}deg)`;
+  const low = has && avg && fps < avg * 0.6, mid = has && avg && fps < avg * 0.85;
+  const cell = fill.closest(".perf-gauge-cell");
+  cell.classList.toggle("low", Boolean(low));
+  cell.classList.toggle("mid", Boolean(!low && mid));
+  cell.classList.toggle("idle", !has);
+  addonText("perf-gauge-scale", has ? `of ${top}` : "");
 }

@@ -181,6 +181,26 @@ function rlCopy(rule) {
 
 // ---- the list ----
 
+// A rule's summary ("When I get a new best, if level.difficulty contains demon: sound, discord post")
+// as steps: When, If, Do (and Otherwise). Anything else stays the plain line.
+function rlFlow(summary) {
+  const m = /^When (.+?)(?:, if (.+?))?: (.+?)(?:; otherwise (.+))?$/.exec(String(summary || ""));
+  if (!m) return hrEl("span", summary, "sub-desc");
+  const box = hrEl("div", undefined, "rl-flow");
+  const step = (label, text, cls) => {
+    const st = hrEl("span", undefined, `rl-step ${cls}`);
+    st.appendChild(hrEl("i", label));
+    st.appendChild(hrEl("span", text));
+    return st;
+  };
+  box.appendChild(step("When", m[1], "when"));
+  if (m[2]) box.appendChild(step("If", m[2], "if"));
+  box.appendChild(step("Do", m[3], "do"));
+  if (m[4]) box.appendChild(step("Otherwise", m[4], "else"));
+  box.title = summary;
+  return box;
+}
+
 function renderRules(d) {
   rulesLast = d;
   if (d.error) rlError(d.error);
@@ -198,7 +218,7 @@ function renderRules(d) {
       tog.addEventListener("click", () => rulesCall((a) => a.set_rule_enabled(r.id, !r.enabled)).then(flashSaved));
       const text = hrEl("div", undefined, "rl-card-text");
       text.appendChild(hrEl("b", r.name));
-      text.appendChild(hrEl("span", r.summary, "sub-desc"));
+      text.appendChild(rlFlow(r.summary));
       const btns = hrEl("div", undefined, "rl-card-btns");
       btns.appendChild(rlSmallBtn("Edit", `Edit ${r.name}`, () => rlEdit(r)));
       btns.appendChild(rlSmallBtn("Try it", `What ${r.name} would do right now, without doing it`, () => rlTryCard(card, r)));

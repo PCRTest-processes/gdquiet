@@ -165,11 +165,12 @@ function renderApps(state) {
   body.dataset.sig = sig;
 
   if (!targets.length) {
-    body.innerHTML = `<div class="list-empty">${
+    // (An equalizer, idle, while nothing's playing.)
+    body.innerHTML = `<div class="list-empty">${query ? "" : '<span class="eq-idle" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>'}<span>${
         query
           ? "No open windows match your search."
           : "No open windows detected. Open an app and click Refresh windows."
-      }</div>`;
+      }</span></div>`;
     return;
   }
 

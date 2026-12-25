@@ -76,7 +76,12 @@ function renderPractice(d) {
       const e = document.createElement("div");
       e.className = "hr-empty";
       e.textContent = prLevel ? "Play this level a few more times to see where you get stuck." : "No runs yet.";
-      hard.appendChild(e);
+      // (What it'll look like: a strip of the level, darker where runs stop.)
+      const strip = document.createElement("div");
+      strip.className = "pr-heat-ghost";
+      strip.setAttribute("aria-hidden", "true");
+      for (let i = 0; i < 20; i++) strip.appendChild(document.createElement("i"));
+      hard.append(strip, e);
     }
     d.hardest.forEach((p) => {
       const row = document.createElement("div");
