@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.7.2"
+APP_VERSION = "8.7.3"
 PATCH_NOTES = """
 - A small loading window when GD Quiet opens: it gets GD Quiet's own tabs ready first, then your add-ons, and GD Quiet opens with everything in it ready
 - Difficulty faces are sharp: kept at the game's full size (they were small and blurry), and they update by themselves without Geometry Dash having to be open

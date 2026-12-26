@@ -1,5 +1,6 @@
 """The Overview's live % dial and the Processing tab's FPS speedometer (overview_dial_check.js, in
-Node): a platformer level and 0%, which of apps or Discord is muted, and a steady FPS scale."""
+Node): a platformer level and 0%, which of apps or Discord is muted, a run that won't mute (the % still
+shows, the dial says "Not muting" and why), and a steady FPS scale."""
 
 from __future__ import annotations
 

@@ -534,6 +534,23 @@
         <div class="mix-bar" id="mix-bar">
           <span class="mix-state" id="mix-state"><span class="mix-dot"></span><span id="mix-state-txt">Standing by</span></span>
           <span class="mix-hint" id="mix-hint">Drag a fader. 0% mutes the app, 100% leaves it alone.</span>
+          <label class="mix-look" title="How the mixer looks. They all work the same: pick the one you like.">
+            <span class="mix-look-lbl">Look</span>
+            <span class="select-sm">
+              <select class="inp" id="mix-look" aria-label="Mixer look">
+                <option value="classic">Classic</option>
+                <option value="dials">Dials</option>
+                <option value="rows">Rows</option>
+                <option value="pills">Pills</option>
+                <option value="graph">Graph</option>
+                <option value="orbs">Orbs</option>
+                <option value="tiles">Tiles</option>
+                <option value="waves">Sound waves</option>
+                <option value="closeup">Close-up</option>
+              </select>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg>
+            </span>
+          </label>
           <div class="select-sm mix-scope" id="mix-scope-wrap" title="Set levels for every level, or only for one saved level">
             <select class="inp" id="mix-scope" aria-label="Mixer levels for"><option value="">Every level</option></select>
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg>

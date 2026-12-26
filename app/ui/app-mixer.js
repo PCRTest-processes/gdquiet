@@ -58,18 +58,19 @@ function mixFind(key) {
 }
 
 function mixStrip(key) {
-  return document.querySelector(`#mix-console .ch[data-ch="${CSS.escape(key)}"]`);
+  return document.querySelector(`#mix-console [data-ch="${CSS.escape(key)}"]`);
+}
+
+// Every element showing that app (Close-up has it both up close and in its list).
+function mixStrips(key) {
+  return document.querySelectorAll(`#mix-console [data-ch="${CSS.escape(key)}"]`);
 }
 
 function mixStripHtml(c) {
   const meta = c.isDefault ? { cls: "", svg: MIX_DEFAULT_ICON } : tileMeta(c.key, c.name, c.icon);
   const ticks = MIX_TICKS.map((v) => `<i class="${v % 25 === 0 ? "major" : ""}" style="--v:${v}"></i>`).join("");
   const scale = MIX_SCALE.map((v) => `<span style="--v:${v}">${v}</span>`).join("");
-  const label = c.isDefault ? "Default volume while muted" : `${c.name} volume while muted`;
-  const foot = c.isDefault
-    ? '<span class="ch-tag" title="Apps you haven\'t moved follow this level">All others</span>'
-    : '<button type="button" class="ch-btn icon pause" data-mix-pause aria-pressed="false"><svg viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><rect x="2.5" y="2" width="2.4" height="8" rx=".6"/><rect x="7.1" y="2" width="2.4" height="8" rx=".6"/></svg></button>' +
-      '<button type="button" class="ch-btn icon reset" data-mix-reset aria-label="Back to default"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6a3.5 3.5 0 1 0 1-2.45"/><path d="M2.5 1.8v2.2h2.2"/></svg></button>';
+  const label = mixLabel(c);
   return `<div class="ch${c.isDefault ? " is-default" : ""}" data-ch="${escapeHtml(c.key)}">
       <div class="ch-head">
         <span class="tile ${meta.cls}">${meta.svg}</span>
@@ -87,16 +88,232 @@ function mixStripHtml(c) {
         </div>
         <div class="meter" title="How loud it's playing right now"><div class="meter-fill"></div><div class="meter-peak"></div></div>
       </div>
-      <div class="ch-foot">
-        <button type="button" class="ch-btn mute" data-mix-mute aria-pressed="false">M</button>
-        ${foot}
-      </div>
+      <div class="ch-foot">${mixButtons(c)}</div>
     </div>`;
 }
 
-// Show `level` on a strip (no saving). `c` is the channel's data, when known.
+// ---- The mixer's looks ----
+// Nine ways to show the same mixer, picked above it (Look). They share everything else here:
+// each app is an element with data-ch (Classic's is a .ch) holding a .fader (data-axis says
+// which way it moves, see mixLevelAt), its .ch-val and .ch-mode, and the same buttons. mixShow
+// sets --lvl (0 to 100) and the lvl-mute, lvl-full, closed and pausing classes on it, and
+// renderMeters sets --peak (0 to 1, how loud it plays right now): each look draws those its
+// own way (styles.css, "the mixer's other looks").
+const MIX_LOOKS = [
+  ["classic", "Classic"], ["dials", "Dials"], ["rows", "Rows"], ["pills", "Pills"], ["graph", "Graph"],
+  ["orbs", "Orbs"], ["tiles", "Tiles"], ["waves", "Sound waves"], ["closeup", "Close-up"],
+];
+const MIX_LOOK_PREF = "gdq-mixer-look";
+let mixLookShown = "classic";
+let mixFocus = ""; // Close-up: the app shown up close
+
+function mixLookValid(v) {
+  return MIX_LOOKS.some(([id]) => id === v) ? v : "classic";
+}
+
+function mixLook() {
+  return mixLookValid(prefGet(MIX_LOOK_PREF));
+}
+
+function mixLabel(c) {
+  return c.isDefault ? "Default volume while muted" : `${c.name} volume while muted`;
+}
+
+function mixIcon(c) {
+  const meta = c.isDefault ? { cls: "", svg: MIX_DEFAULT_ICON } : tileMeta(c.key, c.name, c.icon);
+  return `<span class="tile ${meta.cls}">${meta.svg}</span>`;
+}
+
+function mixNameHtml(c, exe = true) {
+  return `<div class="mx-name"><div class="ch-name" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</div>` +
+    (exe ? `<div class="ch-exe" title="${escapeHtml(c.exe)}">${escapeHtml(c.exe)}</div>` : "") + "</div>";
+}
+
+const MIX_PAUSE_SVG = '<svg viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><rect x="2.5" y="2" width="2.4" height="8" rx=".6"/><rect x="7.1" y="2" width="2.4" height="8" rx=".6"/></svg>';
+const MIX_RESET_SVG = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6a3.5 3.5 0 1 0 1-2.45"/><path d="M2.5 1.8v2.2h2.2"/></svg>';
+const MIX_OFF_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6h2.2L8 3.2v9.6L4.7 10H2.5z"/><path d="M11 6l3 3M14 6l-3 3"/></svg>';
+
+// M, then an app's pause and back-to-default buttons (on Default, what it's for).
+function mixButtons(c) {
+  return '<button type="button" class="ch-btn mute" data-mix-mute aria-pressed="false">M</button>' + (c.isDefault
+    ? '<span class="ch-tag" title="Apps you haven\'t moved follow this level">All others</span>'
+    : `<button type="button" class="ch-btn icon pause" data-mix-pause aria-pressed="false">${MIX_PAUSE_SVG}</button>` +
+      `<button type="button" class="ch-btn icon reset" data-mix-reset aria-label="Back to default">${MIX_RESET_SVG}</button>`);
+}
+
+// A slider's attributes: which way it moves, and the room at its ends before 0 and 100.
+function mixFaderAttrs(c, axis, pad) {
+  return `role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-label="${escapeHtml(mixLabel(c))}" data-axis="${axis}" data-pad="${pad}" style="--pad:${pad}px"` +
+    (axis === "arc" ? "" : ` aria-orientation="${axis === "x" ? "horizontal" : "vertical"}"`);
+}
+
+function mixOpen(c, look) {
+  return `<div class="mx mx-${look}${c.isDefault ? " is-default" : ""}" data-ch="${escapeHtml(c.key)}">`;
+}
+
+const MIX_READ = '<b class="ch-val">--</b><span class="ch-mode">&nbsp;</span>';
+const MIX_SCALE_HTML = [0, 25, 50, 75, 100].map((v) => `<span style="--v:${v}">${v}</span>`).join("");
+
+// A sideways slider: its groove, filled up to the level, and a cap to drag (Rows, Sound waves, Close-up).
+function mixSideSlider(c, cls, pad) {
+  return `<div class="fader mxs ${cls}" ${mixFaderAttrs(c, "x", pad)}><div class="mxs-track"><div class="mxs-fill"></div>` +
+    `${[25, 50, 75].map((v) => `<i style="--v:${v}"></i>`).join("")}</div><div class="mxs-thumb" data-grab></div></div>`;
+}
+
+// Dials: a card each, a round knob like the Overview's dial; how loud it plays now inside it.
+function mixDialHtml(c) {
+  return mixOpen(c, "dials") +
+    `<div class="mxd-head">${mixIcon(c)}${mixNameHtml(c)}</div>
+    <div class="fader mxd-dial" ${mixFaderAttrs(c, "arc", 0)}><div class="mxd-ring"></div><div class="mxd-meter"></div>
+      <div class="mxd-arm" aria-hidden="true"><i></i></div><div class="mxd-read">${MIX_READ}</div></div>
+    <div class="mx-btns">${mixButtons(c)}</div></div>`;
+}
+
+// Rows: one line each, a long sideways slider.
+function mixRowHtml(c) {
+  return mixOpen(c, "rows") +
+    `<div class="mxr-who">${mixIcon(c)}${mixNameHtml(c)}</div>
+    <div class="mxr-mid">${mixSideSlider(c, "mxr-slider", 7)}<div class="mxr-live" aria-hidden="true"></div></div>
+    <div class="mxr-read">${MIX_READ}</div>
+    <div class="mx-btns">${mixButtons(c)}</div></div>`;
+}
+
+// Pills: tall sliders that fill up from the bottom.
+function mixPillHtml(c) {
+  return mixOpen(c, "pills") +
+    `<b class="ch-val">--</b>
+    <div class="mxp-wrap"><div class="fader mxp-pill" ${mixFaderAttrs(c, "y", 4)}><div class="mxp-fill"></div>
+      <span class="mxp-off">${MIX_OFF_SVG}</span><span class="mxp-icon">${mixIcon(c)}</span></div>
+      <div class="mxp-meter" aria-hidden="true"><i></i></div></div>
+    ${mixNameHtml(c, false)}<span class="ch-mode">&nbsp;</span>
+    <div class="mx-btns">${mixButtons(c)}</div></div>`;
+}
+
+// Graph: every app a bar on one chart, a line joining their tops.
+function mixGraphHtml(c) {
+  return mixOpen(c, "graph") +
+    `<div class="fader mxg-col" ${mixFaderAttrs(c, "y", 7)}><div class="mxg-bar"></div><div class="mxg-live" aria-hidden="true"></div>
+      <div class="mxg-handle" data-grab></div><b class="ch-val">--</b></div>
+    <div class="mxg-who">${mixIcon(c)}${mixNameHtml(c)}<span class="ch-mode">&nbsp;</span></div>
+    <div class="mx-btns">${mixButtons(c)}</div></div>`;
+}
+
+// Orbs: round glasses that fill up to the level.
+function mixOrbHtml(c) {
+  return mixOpen(c, "orbs") +
+    `<div class="fader mxo-orb" ${mixFaderAttrs(c, "y", 4)}><div class="mxo-liquid"></div>
+      <div class="mxo-read"><span class="mxo-off">${MIX_OFF_SVG}</span><b class="ch-val">--</b></div></div>
+    <div class="mxo-who">${mixIcon(c)}${mixNameHtml(c, false)}</div><span class="ch-mode">&nbsp;</span>
+    <div class="mxo-dots" aria-hidden="true" title="How loud it plays right now"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="mx-btns">${mixButtons(c)}</div></div>`;
+}
+
+// Tiles: a card each that fills up from the left: drag anywhere on it.
+function mixTileHtml(c) {
+  return mixOpen(c, "tiles") +
+    `<div class="fader mxt-fader" ${mixFaderAttrs(c, "x", 6)}><div class="mxt-fill"></div></div><div class="mxt-live" aria-hidden="true"></div>
+    <div class="mxt-top">${mixIcon(c)}${mixNameHtml(c)}<b class="ch-val">--</b></div>
+    <div class="mxt-bot"><span class="ch-mode">&nbsp;</span><div class="mx-btns">${mixButtons(c)}</div></div></div>`;
+}
+
+// Sound waves: a sound wave shrunk to the level, to see how quiet it gets. The wave is the
+// same for an app every time (from its name), only made up.
+function mixWavePath(key) {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  const seed = ((h >>> 0) % 1000) / 160;
+  let d = "";
+  for (let i = 0; i < 56; i++) {
+    const a = 0.2 + 0.8 * Math.abs(Math.sin(i * 0.61 + seed) * Math.cos(i * 0.17 + seed * 2.3)) * (0.65 + 0.35 * Math.sin(i * 0.09 + seed));
+    const y = Math.max(1.2, a * 19);
+    d += `M${i + 0.5} ${(20 - y).toFixed(1)}V${(20 + y).toFixed(1)}`;
+  }
+  return d;
+}
+
+function mixWaveHtml(c) {
+  const d = mixWavePath(c.key);
+  return mixOpen(c, "waves") +
+    `<div class="mxw-head">${mixIcon(c)}${mixNameHtml(c)}<span class="ch-mode">&nbsp;</span><b class="ch-val">--</b></div>
+    <svg class="mxw-wave" viewBox="0 0 56 40" preserveAspectRatio="none" aria-hidden="true"><path class="ghost" d="${d}"/><path class="on" d="${d}"/><path class="flat" d="M0 20H56"/></svg>
+    ${mixSideSlider(c, "mxw-slider", 7)}
+    <div class="mxw-foot"><span class="mxw-live">Right now <span><i></i></span></span><div class="mx-btns">${mixButtons(c)}</div></div></div>`;
+}
+
+// Close-up: one app big (its slider, quick levels, its settings), every app in a list to pick from.
+function mixFocusKey(chans) {
+  if (chans.some((c) => c.key === mixFocus)) return mixFocus;
+  return (chans[1] || chans[0] || {}).key || "";
+}
+
+function mixCloseupHtml(chans, focus) {
+  const c = chans.find((x) => x.key === focus) || chans[0];
+  const quick = [["Mute", 0], ["25%", 25], ["50%", 50], ["75%", 75], ["Leave alone", 100]].map(([t, v]) => v === 0
+    ? `<button type="button" class="ch-btn mute" data-mix-mute aria-pressed="false">${t}</button>`
+    : `<button type="button" class="ch-btn" data-mix-set="${v}">${t}</button>`).join("");
+  const own = c.isDefault
+    ? `<div class="mxc-row"><div>Apps you haven't moved<small>Every app here that you haven't set follows this level.</small></div><span class="ch-tag">All others</span></div>`
+    : `<div class="mxc-row"><div>Pause its music instead<small>Spotify, YouTube...: paused past your %, played again after the run</small></div><button type="button" class="toggle" data-mix-pause aria-pressed="false"></button></div>
+      <div class="mxc-row"><div>Back to default<small>Follow the Default level again</small></div><button type="button" class="ch-btn reset" data-mix-reset>${MIX_RESET_SVG}<span>Reset</span></button></div>`;
+  const stage = mixOpen(c, "stage") +
+    `<div class="mxc-head">${mixIcon(c)}${mixNameHtml(c)}</div>
+    <div class="mxc-num">${MIX_READ}</div>
+    ${mixSideSlider(c, "mxc-slider", 9)}
+    <div class="mxc-scale" aria-hidden="true">${MIX_SCALE_HTML}</div>
+    <div class="mxc-quick">${quick}</div>
+    <div class="mxc-row"><div>Right now<small>How loud it plays at the moment</small></div><div class="mxc-led" aria-hidden="true"><i></i></div></div>
+    ${own}</div>`;
+  const list = chans.map((x) => `<button type="button" class="mx mx-item${x.isDefault ? " is-default" : ""}${x.key === c.key ? " sel" : ""}" data-ch="${escapeHtml(x.key)}" data-mix-pick aria-pressed="${x.key === c.key}">` +
+    `${mixIcon(x)}<span class="mx-name"><span class="ch-name">${escapeHtml(x.name)}</span><span class="ch-mode">&nbsp;</span></span>` +
+    `<span class="mxc-mini" aria-hidden="true"><i></i></span><b class="ch-val">--</b></button>`).join("");
+  return `${stage}<div class="mxc-list" role="group" aria-label="Apps">${list}<p class="mxc-hint">Pick an app to set it up close.</p></div>`;
+}
+
+function mixConsoleHtml(chans, look, focus) {
+  const sep = '<div class="mix-sep" aria-hidden="true"></div>';
+  switch (look) {
+    case "dials": return chans.map(mixDialHtml).join("");
+    case "rows": return `<div class="mxr-scale" aria-hidden="true"><span></span><div class="mxr-ticks">${MIX_SCALE_HTML}</div><span></span><span></span></div>` + chans.map(mixRowHtml).join("");
+    case "pills": return mixPillHtml(chans[0]) + sep + chans.slice(1).map(mixPillHtml).join("");
+    case "graph": return `<div class="mxg-axis" aria-hidden="true">${MIX_SCALE_HTML}</div>` + chans.map(mixGraphHtml).join("") +
+      '<svg class="mxg-curve" id="mix-curve" aria-hidden="true"><polyline points=""/></svg>';
+    case "orbs": return chans.map(mixOrbHtml).join("");
+    case "tiles": return chans.map(mixTileHtml).join("");
+    case "waves": return chans.map(mixWaveHtml).join("");
+    case "closeup": return mixCloseupHtml(chans, focus);
+    default: return mixStripHtml(chans[0]) + sep + chans.slice(1).map(mixStripHtml).join("");
+  }
+}
+
+// Graph: the line through the tops of the bars, once a frame at most.
+let mixCurveRaf = 0;
+function mixCurveSoon() {
+  if (!mixCurveRaf) mixCurveRaf = requestAnimationFrame(() => { mixCurveRaf = 0; mixCurveDraw(); });
+}
+
+function mixCurveDraw() {
+  const box = $("mix-console"), svg = $("mix-curve");
+  if (!box || !svg || mixLookShown !== "graph") return;
+  const b = box.getBoundingClientRect();
+  if (!b.width) return;
+  const pts = [...box.querySelectorAll("[data-ch] .mxg-col")].map((f) => {
+    const r = f.getBoundingClientRect(), lvl = Number(f.closest("[data-ch]").style.getPropertyValue("--lvl")) || 0;
+    return `${(r.left + r.width / 2 - b.left + box.scrollLeft).toFixed(1)},${(r.bottom - 7 - (lvl / 100) * (r.height - 14) - b.top + box.scrollTop).toFixed(1)}`;
+  });
+  svg.setAttribute("width", String(box.scrollWidth));
+  svg.setAttribute("height", String(box.scrollHeight));
+  svg.firstElementChild.setAttribute("points", pts.join(" "));
+}
+
+// Show `level` on a strip (no saving), and wherever else that app is shown. `c` is the
+// channel's data, when known.
 function mixShow(strip, level, c) {
   if (!strip) return;
+  mixStrips(strip.dataset.ch).forEach((el) => mixShowOne(el, level, c));
+  if (mixLookShown === "graph") mixCurveSoon();
+}
+
+function mixShowOne(strip, level, c) {
   const lvl = Math.max(0, Math.min(100, Math.round(Number(level) || 0)));
   const m = (latestState && latestState.mixer) || {};
   strip.style.setProperty("--lvl", lvl);
@@ -110,18 +327,23 @@ function mixShow(strip, level, c) {
     strip.classList.toggle("is-custom", c.custom);
     strip.classList.toggle("closed", !c.isDefault && !c.open);
   }
-  strip.querySelector(".ch-val").textContent = lvl <= 0 ? "MUTE" : `${lvl}%`;
-  const mode = strip.querySelector(".ch-mode");
+  const val = strip.querySelector(".ch-val");
+  if (val) val.textContent = lvl <= 0 ? "MUTE" : `${lvl}%`;
+  strip.querySelectorAll("[data-mix-set]").forEach((b) => b.classList.toggle("on", Number(b.dataset.mixSet) === lvl));
   const rec = lvl <= 0 && Boolean(m.keep_recordings);
   const pausing = Boolean(c && c.pause);
-  mode.textContent = pausing
-    ? "Pauses music"
-    : lvl <= 0 ? (rec ? "Still recorded" : "Silent") : lvl >= 100 ? "Untouched" : "Turned down";
-  mode.classList.toggle("rec", rec && !pausing);
-  mode.classList.toggle("pause", pausing);
-  mode.title = pausing
-    ? "Its music is paused past your %, then plays again. If it can't be paused, it goes to this level instead."
-    : rec ? "Silent for you, still recorded in OBS (Keep audio in recordings)" : "";
+  strip.classList.toggle("pausing", pausing);
+  const mode = strip.querySelector(".ch-mode");
+  if (mode) {
+    mode.textContent = pausing
+      ? "Pauses music"
+      : lvl <= 0 ? (rec ? "Still recorded" : "Silent") : lvl >= 100 ? "Untouched" : "Turned down";
+    mode.classList.toggle("rec", rec && !pausing);
+    mode.classList.toggle("pause", pausing);
+    mode.title = pausing
+      ? "Its music is paused past your %, then plays again. If it can't be paused, it goes to this level instead."
+      : rec ? "Silent for you, still recorded in OBS (Keep audio in recordings)" : "";
+  }
   const pauseBtn = strip.querySelector("[data-mix-pause]");
   if (pauseBtn && c) {
     pauseBtn.classList.toggle("on", pausing);
@@ -130,13 +352,17 @@ function mixShow(strip, level, c) {
     pauseBtn.setAttribute("aria-label", pauseBtn.title);
   }
   const fader = strip.querySelector(".fader");
-  fader.setAttribute("aria-valuenow", String(lvl));
-  fader.setAttribute("aria-valuetext", lvl <= 0 ? "Muted" : lvl >= 100 ? "Untouched, 100%" : `${lvl}%`);
+  if (fader) {
+    fader.setAttribute("aria-valuenow", String(lvl));
+    fader.setAttribute("aria-valuetext", lvl <= 0 ? "Muted" : lvl >= 100 ? "Untouched, 100%" : `${lvl}%`);
+  }
   const isDefault = strip.dataset.ch === MIX_DEFAULT;
   const muteBtn = strip.querySelector("[data-mix-mute]");
-  muteBtn.classList.toggle("on", lvl <= 0);
-  muteBtn.setAttribute("aria-pressed", lvl <= 0 ? "true" : "false");
-  muteBtn.title = lvl <= 0 ? "Unmute: turn it back up" : isDefault ? "Mute every app that follows Default" : "Mute this app";
+  if (muteBtn) {
+    muteBtn.classList.toggle("on", lvl <= 0);
+    muteBtn.setAttribute("aria-pressed", lvl <= 0 ? "true" : "false");
+    muteBtn.title = lvl <= 0 ? "Unmute: turn it back up" : isDefault ? "Mute every app that follows Default" : "Mute this app";
+  }
   const reset = strip.querySelector("[data-mix-reset]");
   if (reset && c) {
     reset.disabled = !c.custom;
@@ -219,12 +445,16 @@ function renderMixer(state) {
   $("mix-empty").hidden = chans.length > 0;
 
   const box = $("mix-console");
-  const sig = JSON.stringify(chans.map((c) => [c.key, c.name, c.exe, Boolean(c.icon)]));
+  const look = mixLook();
+  const focus = look === "closeup" ? mixFocusKey(chans) : "";
+  const sig = JSON.stringify([look, focus, chans.map((c) => [c.key, c.name, c.exe, Boolean(c.icon)])]);
   if (sig !== mixSig && !mixDrag) {
     mixSig = sig;
-    box.innerHTML = chans.length
-      ? mixStripHtml(chans[0]) + '<div class="mix-sep" aria-hidden="true"></div>' + chans.slice(1).map(mixStripHtml).join("")
-      : "";
+    mixLookShown = look;
+    box.className = `mix-console look-${look}`;
+    $("mixer").dataset.look = look;
+    box.style.setProperty("--n", String(Math.max(1, chans.length)));
+    box.innerHTML = chans.length ? mixConsoleHtml(chans, look, focus) : "";
   }
   chans.forEach((c) => {
     if (mixDrag && mixDrag.key === c.key) return;
@@ -233,6 +463,7 @@ function renderMixer(state) {
     mixShow(mixStrip(c.key), c.level, c);
   });
 
+  if (look === "graph") mixCurveSoon();
   const custom = (m.channels || []).filter((c) => c.custom).length;
   $("ov-setup-mixer").textContent =
     `Default: ${m.default_mode === "mute" ? "Mute" : `${m.default}%`}` + (custom ? ` · ${custom} custom` : "");
@@ -271,10 +502,22 @@ function mixLevelOf(key) {
   return c ? c.level : 0;
 }
 
-function mixLevelAt(fader, clientY) {
+// data-axis: "y" up and down (the default), "x" sideways, "arc" round (Dials: 0 at the bottom left,
+// 100 at the bottom right, clockwise). data-pad: room at each end before 0 and 100 (Classic's cap: 10 px).
+function mixLevelAt(fader, clientX, clientY) {
   const r = fader.getBoundingClientRect();
-  const usable = Math.max(1, r.height - 20);
-  return Math.max(0, Math.min(100, ((r.bottom - 10 - clientY) / usable) * 100));
+  const axis = fader.dataset.axis || "y";
+  const pad = fader.dataset.pad !== undefined ? Number(fader.dataset.pad) || 0 : 10;
+  let v;
+  if (axis === "arc") {
+    const a = (Math.atan2(clientX - (r.left + r.width / 2), (r.top + r.height / 2) - clientY) * 180) / Math.PI;
+    v = ((Math.max(-135, Math.min(135, a)) + 135) / 270) * 100;
+  } else if (axis === "x") {
+    v = ((clientX - r.left - pad) / Math.max(1, r.width - 2 * pad)) * 100;
+  } else {
+    v = ((r.bottom - pad - clientY) / Math.max(1, r.height - 2 * pad)) * 100;
+  }
+  return Math.max(0, Math.min(100, v));
 }
 
 function mixToggleMute(key) {
@@ -302,20 +545,20 @@ function mixBind() {
 
   box.addEventListener("pointerdown", (e) => {
     const fader = e.target.closest(".fader");
-    if (!fader || e.button !== 0 || fader.closest(".ch.locked")) return;
-    const strip = fader.closest(".ch");
+    if (!fader || e.button !== 0 || e.target.closest("button") || fader.closest("[data-ch].locked")) return;
+    const strip = fader.closest("[data-ch]");
     const key = strip.dataset.ch;
     e.preventDefault();
     fader.focus({ preventScroll: true });
     const current = mixLevelOf(key);
     // Grabbing the cap moves it from where it is; clicking the track jumps there.
-    const onCap = Boolean(e.target.closest(".fader-cap"));
-    const offset = onCap ? current - mixLevelAt(fader, e.clientY) : 0;
+    const onCap = Boolean(e.target.closest(".fader-cap, [data-grab]"));
+    const offset = onCap ? current - mixLevelAt(fader, e.clientX, e.clientY) : 0;
     mixDrag = { key, strip, fader, offset, level: current, moved: false };
     fader.classList.add("dragging");
     fader.setPointerCapture(e.pointerId);
     if (!onCap) {
-      mixDrag.level = Math.round(mixLevelAt(fader, e.clientY));
+      mixDrag.level = Math.round(mixLevelAt(fader, e.clientX, e.clientY));
       mixDrag.moved = true;
       mixShow(strip, mixDrag.level, mixFind(key));
     }
@@ -323,7 +566,7 @@ function mixBind() {
 
   box.addEventListener("pointermove", (e) => {
     if (!mixDrag) return;
-    let lvl = Math.round(mixLevelAt(mixDrag.fader, e.clientY) + mixDrag.offset);
+    let lvl = Math.round(mixLevelAt(mixDrag.fader, e.clientX, e.clientY) + mixDrag.offset);
     if (lvl <= 1) lvl = 0; // easy to land exactly on mute / full
     if (lvl >= 99) lvl = 100;
     if (lvl === mixDrag.level) return;
@@ -354,12 +597,23 @@ function mixBind() {
 
   box.addEventListener("dblclick", (e) => {
     const fader = e.target.closest(".fader");
-    if (fader && !fader.closest(".ch.locked")) mixResetOne(fader.closest(".ch").dataset.ch);
+    if (fader && !fader.closest("[data-ch].locked")) mixResetOne(fader.closest("[data-ch]").dataset.ch);
   });
 
   $("mix-scope").addEventListener("change", (e) => {
     mixScope = e.target.value;
     if (latestState) renderMixer(latestState);
+  });
+
+  // Its look: the player's own pick, kept with the page's other choices.
+  const lookSel = $("mix-look");
+  lookSel.value = mixLook();
+  lookSel.addEventListener("change", () => {
+    prefSet(MIX_LOOK_PREF, mixLookValid(lookSel.value));
+    if (latestState) renderMixer(latestState);
+  });
+  window.addEventListener("resize", () => {
+    if (mixLookShown === "graph") mixCurveSoon();
   });
 
   stageBind();
@@ -371,9 +625,9 @@ function mixBind() {
     "wheel",
     (e) => {
       const fader = e.target.closest(".fader");
-      if (!fader || fader.closest(".ch.locked")) return;
+      if (!fader || fader.closest("[data-ch].locked")) return;
       e.preventDefault();
-      const key = fader.closest(".ch").dataset.ch;
+      const key = fader.closest("[data-ch]").dataset.ch;
       const step = e.shiftKey ? 10 : 2;
       mixNudge(key, mixLevelOf(key) + (e.deltaY < 0 ? step : -step));
     },
@@ -382,8 +636,8 @@ function mixBind() {
 
   box.addEventListener("keydown", (e) => {
     const fader = e.target.closest(".fader");
-    if (!fader || fader.closest(".ch.locked")) return;
-    const key = fader.closest(".ch").dataset.ch;
+    if (!fader || fader.closest("[data-ch].locked")) return;
+    const key = fader.closest("[data-ch]").dataset.ch;
     const now = mixLevelOf(key);
     const big = e.shiftKey ? 10 : 1;
     const moves = {
@@ -403,9 +657,20 @@ function mixBind() {
   });
 
   box.addEventListener("click", (e) => {
-    const strip = e.target.closest(".ch");
+    const strip = e.target.closest("[data-ch]");
     if (!strip) return;
-    if (e.target.closest("[data-mix-mute]")) mixToggleMute(strip.dataset.ch);
+    const set = e.target.closest("[data-mix-set]");
+    if (e.target.closest("[data-mix-pick]")) {
+      mixFocus = strip.dataset.ch;   // Close-up: show this one up close
+      if (latestState) renderMixer(latestState);
+    } else if (strip.classList.contains("locked")) {
+      return;
+    } else if (set) {
+      clearTimeout(mixPending[strip.dataset.ch]);
+      delete mixPending[strip.dataset.ch];
+      mixShow(strip, Number(set.dataset.mixSet), mixFind(strip.dataset.ch));
+      mixSave(strip.dataset.ch, Number(set.dataset.mixSet));
+    } else if (e.target.closest("[data-mix-mute]")) mixToggleMute(strip.dataset.ch);
     else if (e.target.closest("[data-mix-reset]")) mixResetOne(strip.dataset.ch);
     else if (e.target.closest("[data-mix-pause]")) {
       const c = mixFind(strip.dataset.ch);
@@ -448,17 +713,24 @@ function renderMeters(data) {
   (m.channels || []).forEach((c) => {
     if (!c.custom) defaultPeak = Math.max(defaultPeak, Number(peaks[c.process_name]) || 0);
   });
-  document.querySelectorAll("#mix-console .ch").forEach((strip) => {
+  const seen = {};
+  document.querySelectorAll("#mix-console [data-ch]").forEach((strip) => {
     const key = strip.dataset.ch;
     const peak = key === MIX_DEFAULT ? defaultPeak : Number(peaks[key]) || 0;
     // Square root: closer to how loud it sounds than the raw sample peak.
     const shown = Math.sqrt(Math.max(0, Math.min(1, peak)));
-    const hold = Math.max(shown, (mixHold[key] || 0) - 0.015);
-    mixHold[key] = hold;
-    strip.querySelector(".meter-fill").style.transform = `scaleY(${shown.toFixed(3)})`;
-    const mark = strip.querySelector(".meter-peak");
-    mark.style.bottom = `calc(${(hold * 100).toFixed(1)}% - 2px)`;
-    mark.style.opacity = hold > 0.03 ? "0.85" : "0";
+    if (!(key in seen)) seen[key] = Math.max(shown, (mixHold[key] || 0) - 0.015);   // (once per app, shown twice in Close-up)
+    const hold = (mixHold[key] = seen[key]);
+    const fill = strip.querySelector(".meter-fill");
+    if (fill) {
+      fill.style.transform = `scaleY(${shown.toFixed(3)})`;
+      const mark = strip.querySelector(".meter-peak");
+      mark.style.bottom = `calc(${(hold * 100).toFixed(1)}% - 2px)`;
+      mark.style.opacity = hold > 0.03 ? "0.85" : "0";
+    } else {
+      const v = shown.toFixed(2);
+      if (strip.style.getPropertyValue("--peak") !== v) strip.style.setProperty("--peak", v);
+    }
   });
 }
 
@@ -467,7 +739,7 @@ async function mixerLoop() {
   if (!$("view-mixer").classList.contains("on")) return;
   try {
     // Minimized or in the tray: no meters (each reads every app's audio level).
-    if (api() && api().get_mixer_meters && !pageHidden() && document.querySelector("#mix-console .ch")) {
+    if (api() && api().get_mixer_meters && !pageHidden() && document.querySelector("#mix-console [data-ch]")) {
       renderMeters(await api().get_mixer_meters());
     }
   } catch (_) {}

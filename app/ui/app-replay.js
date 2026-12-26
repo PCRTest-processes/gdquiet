@@ -523,7 +523,7 @@ function rpOutro(el, s) {
     cell("demons", rpN(s.demons_beaten)),
     cell("days played", rpN(s.days_played)),
     cell("most played", s.most_played.name, "wide"),
-    cell("you're", s.personality || "-", "wide"),
+    cell("play style", s.personality || "-", "wide"),
   );
   el.appendChild(card);
   const again = rpLine("button", "rp-again", "Watch again", 1.6);

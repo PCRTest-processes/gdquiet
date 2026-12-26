@@ -927,8 +927,14 @@ function ovDial(state, status, audioMode, nApps) {
   const hero = $("ov-hero");
   if (!hero) return;
   const code = status.code || "watching";
-  if (hero.dataset.state !== code) hero.dataset.state = code;
   const zone = state.mute_zone && typeof state.mute_zone.from === "number" ? state.mute_zone : null;
+  // Watching, but this run won't mute anything: the level isn't switched on (or has no %, or isn't a
+  // demon with "only demons"), or there's nothing to mute. The dial still shows your %, and says so.
+  const gate = String((state.level_label && state.level_label.mute_gate) || "");
+  const nothingToMute = !nApps && !(state.cfg && state.cfg.auto_deafen);
+  const notMuting = code === "watching" && (gate.startsWith("Not muting") || !zone || nothingToMute);
+  const look = notMuting ? "notmuting" : code;
+  if (hero.dataset.state !== look) hero.dataset.state = look;
   ovDialZone = zone;
   const zoneEl = $("ov-dial-zone"), tick = $("ov-dial-tick");
   if (zone) {
@@ -944,15 +950,19 @@ function ovDial(state, status, audioMode, nApps) {
   const appsMuted = Boolean(status.apps_muted), appsDucked = Boolean(status.apps_ducked), deaf = Boolean(status.deafened_by_us);
   const words = { watching: "Watching", paused: "Paused", testing: "Testing", closed: "Game closed",
                   muted: appsMuted ? "Muted" : appsDucked ? "Turned down" : deaf ? "Deafened" : "Muted", ducking: "Turned down" };
-  addonText("ov-dial-state", words[code] || "Watching");
+  addonText("ov-dial-state", notMuting ? "Not muting" : words[code] || "Watching");
   const quiet = audioMode === "duck" ? "turn down" : "go quiet";
   const apps = appsMuted ? "Your apps are muted" : appsDucked ? "Your apps are turned down" : "";
   addonText("ov-hero-big", code === "closed" ? "Geometry Dash isn't open"
     : code === "paused" ? "Watching is paused"
       : code === "muted" || code === "ducking"
         ? (apps && deaf ? `${apps}, and Discord is deafened` : apps || (deaf ? "Discord is deafened" : status.sub || "Muted"))
-        : status.sub || "Waiting for a run");
-  addonText("ov-hero-sub", !zone ? "Nothing mutes right now: this level has no % of its own."
+        : notMuting
+          ? (gate.startsWith("Not muting") ? gate : nothingToMute ? "Not muting: no apps picked to mute" : "Not muting: this level has no % of its own")
+          : status.sub || "Waiting for a run");
+  addonText("ov-hero-sub", notMuting && zone ? (nothingToMute && !gate.startsWith("Not muting")
+      ? "Your % still shows here. Pick some apps on Apps to mute first." : "Your % still shows here. Nothing mutes on this run.")
+    : !zone ? "Nothing mutes right now: this level has no % of its own."
     : zone.to && zone.to < 100 ? `From ${shortPct(zone.from)}% to ${shortPct(zone.to)}% your apps ${quiet}, then come back.`
       : `Past ${shortPct(zone.from)}% your apps ${quiet}, and come back when the attempt ends.`);
   const level = state.level_label && state.level_label.active_level;

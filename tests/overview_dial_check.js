@@ -51,6 +51,25 @@ check("both", w[0] === "Your apps are muted, and Discord is deafened", w);
 w = say({ code: "ducking", sub: "Apps: Ducked", apps_ducked: true }, "duck");
 check("ducked", w[0] === "Your apps are turned down" && w[1] === "Turned down", w);
 
+// 4. Watching, but this run won't mute: the % still shows, the dial says "Not muting" and why.
+const notMuting = (extra, nApps) => {
+  sandbox.liveAt = Date.now();
+  sandbox.liveLast = { pct: 47.3, platformer: "" };
+  const st = { code: "watching", sub: "In a level" };
+  vm.runInContext(`ovDial(${JSON.stringify(ovState(st, extra))}, ${JSON.stringify(st)}, "mute", ${nApps})`, sandbox);
+  return [el("ov-dial-state").textContent, el("ov-hero-big").textContent, el("ov-hero-sub").textContent, el("ov-dial-pct").textContent, el("ov-hero").dataset.state];
+};
+w = notMuting({ level_label: { mute_gate: "Not muting: Bloodbath isn't switched on" } }, 2);
+check("a level that isn't switched on: Not muting, and why", w[0] === "Not muting" && w[1] === "Not muting: Bloodbath isn't switched on" && w[4] === "notmuting", w);
+check("...with your % still on the dial", w[3] === "47.3%", w);
+check("...and no promise that apps go quiet", w[2] === "Your % still shows here. Nothing mutes on this run.", w);
+w = notMuting({}, 0);
+check("no apps picked: Not muting, pick some", w[0] === "Not muting" && w[1] === "Not muting: no apps picked to mute" && w[2] === "Your % still shows here. Pick some apps on Apps to mute first.", w);
+w = notMuting({ cfg: { auto_deafen: true } }, 0);
+check("no apps but Discord deafens: still watching to mute", w[0] === "Watching" && w[4] === "watching", w);
+w = notMuting({}, 3);
+check("apps picked, a level with a %: Watching", w[0] === "Watching" && w[4] === "watching", w);
+
 // 2. The FPS scale holds steady at 60 through the usual wobble above it.
 const scales = [];
 for (const fps of [59.8, 61.5, 60.2, 61.4, 62.0, 59.9]) {
