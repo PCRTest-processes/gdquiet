@@ -49,7 +49,7 @@ globalThis.FixedLengthStream = class { constructor() { const t = new TransformSt
 
 // ---- Discord stub
 const posted = [];
-globalThis.fetch = async (url, init) => { posted.push({ url, form: init.body }); return new Response(null, { status: 204 }); };
+globalThis.fetch = async (url, init) => { posted.push({ url, form: init.body }); return Response.json({ id: "555001" }); };
 
 const WEBHOOK = "https://discord.com/api/webhooks/123456/abc-DEF_789";
 const baseEnv = { DB, FILES, ADMIN_KEY: "admin-key", REPORT_SALT: "salt", BUG_WEBHOOK_URL: WEBHOOK };
@@ -130,7 +130,8 @@ r = await call(req("POST", `/v1/bug/${ref}/done`, { headers: auth }));
 assert.equal(r.status, 200);
 assert.equal(r.body.files, 2);
 assert.equal(posted.length, 1);
-assert.equal(posted[0].url, WEBHOOK);
+assert.equal(posted[0].url, `${WEBHOOK}?wait=true`);
+assert.deepEqual({ ...sqlite.prepare("SELECT * FROM bug_posts").get() }, { message_id: "555001", report_id: ref, place: "webhook" }, "kept, to delete it once it's resolved");
 const payload = JSON.parse(posted[0].form.get("payload_json"));
 assert.deepEqual(payload.allowed_mentions, { parse: [] });
 const embed = payload.embeds[0];

@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 const ROOT = new URL("../cloudflare/", import.meta.url);
 const worker = (await import(new URL("src/index.js", ROOT))).default;
 const community = await import(new URL("src/community.js", ROOT));
+const { everyFewMinutes } = await import(new URL("src/notify.js", ROOT));
 
 const sqlite = new DatabaseSync(":memory:");
 sqlite.exec(readFileSync(new URL("schema.sql", ROOT), "utf8"));
@@ -42,6 +43,10 @@ const LEVELS = { [ID.member]: {
 } };
 const calls = [];
 const messages = new Map();
+const HOOK = "https://discord.com/api/webhooks/123456/abc-DEF_789";   // (the developer's own copy of bug reports)
+let discordDown = false;
+const realError = console.error;
+const down = (on) => { discordDown = on; console.error = on ? () => {} : realError; };   // (what it logs then is expected)
 let nextId = 9000;
 globalThis.fetch = async (url, init = {}) => {
   url = String(url);
@@ -58,6 +63,12 @@ globalThis.fetch = async (url, init = {}) => {
   }
   const path = url.replace("https://discord.com/api/v10", "");
   calls.push({ method: init.method, path, body });
+  if (init.method === "DELETE") {
+    if (discordDown) return new Response("{}", { status: 500 });
+    if (path.startsWith(HOOK)) return new Response(null, { status: 204 });
+    const id = /^\/channels\/700004\/messages\/(\d+)$/.exec(path)[1];
+    return messages.delete(id) ? new Response(null, { status: 204 }) : new Response("{}", { status: 404 });
+  }
   if (path === "/guilds/555555/roles") return Response.json(ROLES);
   const mm = /^\/guilds\/555555\/members\/(\d+)$/.exec(path);
   if (mm) return MEMBERS[mm[1]] ? Response.json({ roles: MEMBERS[mm[1]] }) : new Response("{}", { status: 404 });
@@ -126,7 +137,10 @@ assert.deepEqual(share.body.allowed_mentions, { parse: [] }, "shows the name, ne
 r = await (await post("/v1/share/completion", "tok-member", { level: "Bloodbath", level_id: "10565740" })).json();
 assert.equal(r.posted, false, "the same level again today: not posted");
 
-// ---- 7. bug reports: the staff inbox, the answer, the app reads it
+// ---- 7. bug reports: the staff inbox, the answer, the app reads it; a resolved one is gone from Discord
+const deleted = () => calls.filter((c) => c.method === "DELETE").map((c) => c.path.replace("https://discord.com/api/webhooks/123456/abc-DEF_789", "hook")).sort();
+const inboxOf = (ref) => sqlite.prepare("SELECT inbox_message FROM bug_reports WHERE report_id = ?").get(ref).inbox_message;
+const postsOf = (ref) => sqlite.prepare("SELECT message_id FROM bug_posts WHERE report_id = ? ORDER BY message_id").all(ref).map((x) => x.message_id);
 const bug = await (await worker.fetch(new Request("https://x/v1/bug", { method: "POST",
   body: JSON.stringify({ summary: "Doesn't mute on Bloodbath", details: "It stays loud", often: "always", app_version: "8.5.3", files: 0 }),
   headers: { "X-GDQuiet-Account": "tok-member" } }), env, ctx)).json();
@@ -151,10 +165,11 @@ assert.equal(it.data.custom_id, `bugform:fixed:${bug.ref}`);
 calls.length = 0;
 it = await interact({ type: 5, guild_id: "555555", channel_id: "700004", member: member(ID.staff, ["801"]), message: inboxMsg,
   data: { custom_id: `bugform:fixed:${bug.ref}`, components: [{ type: 1, components: [{ custom_id: "text", value: "Fixed in 8.5.4" }] }] } });
-assert.match(it.data.content, /Answered \(Fixed\)/);
+assert.match(it.data.content, /Answered \(Fixed\).*off this channel now/);
 await settle();
-const edited = calls.find((c) => c.method === "PATCH" && c.path === `/channels/700004/messages/${inboxMsg.id}`);
-assert.match(edited.body.embeds[0].fields.at(-1).value, /^Fixed in 8\.5\.4/);
+assert.deepEqual(deleted(), [`/channels/700004/messages/${inboxMsg.id}`], "resolved: off the channel");
+assert.ok(!calls.some((c) => c.method === "PATCH"));
+assert.deepEqual([inboxOf(bug.ref), postsOf(bug.ref)], [null, []]);
 assert.match(calls.find((c) => c.path === "/channels/800001/messages").body.content, /\*\*Fixed\*\*\nFixed in 8\.5\.4/);
 // The app (with the report's token) sees the answer; nobody else does.
 const rep = (tok) => worker.fetch(new Request(`https://x/v1/bug/${bug.ref}/reply`, { headers: { Authorization: "Bearer " + tok } }), env, ctx);
@@ -162,7 +177,7 @@ assert.equal((await rep("0".repeat(48))).status, 401);
 const firstAt = sqlite.prepare("SELECT replied_at FROM bug_reports").get().replied_at;
 assert.deepEqual(await (await rep(bug.token)).json(), { status: "fixed", label: "Fixed", reply: "Fixed in 8.5.4", replied_at: firstAt,
   messages: [{ who: "staff", label: "Fixed", text: "Fixed in 8.5.4", at: firstAt }] });
-// The player answers back: in the inbox (with the buttons again), and open again for the staff.
+// The player answers back: open again for the staff, so the report is in the inbox again, with their answer under it.
 const back = (tok, body) => worker.fetch(new Request(`https://x/v1/bug/${bug.ref}/answer-back`, { method: "POST", body: JSON.stringify(body),
   headers: { Authorization: `Bearer ${tok}` } }), env, ctx);
 assert.equal((await back("0".repeat(48), { text: "hi" })).status, 401);
@@ -171,10 +186,23 @@ calls.length = 0;
 r = await (await back(bug.token, { text: "Still happens on 8.5.4 for me" })).json();
 assert.deepEqual(r.messages.map((m) => [m.who, m.text]), [["staff", "Fixed in 8.5.4"], ["player", "Still happens on 8.5.4 for me"]]);
 await settle();
-const backPost = calls.find((c) => c.path === "/channels/700004/messages" && c.method === "POST");
+const inboxPosts = () => calls.filter((c) => c.path === "/channels/700004/messages" && c.method === "POST");
+let [again, backPost] = inboxPosts();
+assert.equal(again.body.embeds[0].title, "Doesn't mute on Bloodbath");
+assert.deepEqual(again.body.embeds[0].fields.map((x) => x.name), ["Version", "How often", "Fixed"]);
+assert.match(again.body.embeds[0].fields.at(-1).value, /^Fixed in 8\.5\.4\n-# by <@920000000000000004> <t:\d+:R>$/, "what the staff said");
+assert.equal(again.body.embeds[0].timestamp, new Date(sqlite.prepare("SELECT created_at FROM bug_reports").get().created_at * 1000).toISOString(), "when it was sent");
 assert.equal(backPost.body.embeds[0].description, "Still happens on 8.5.4 for me");
-assert.equal(backPost.body.message_reference.message_id, inboxMsg.id);
+assert.equal(backPost.body.message_reference.message_id, inboxOf(bug.ref));
 assert.deepEqual(backPost.body.allowed_mentions, { parse: [] });
+assert.equal(backPost.body.components[0].components.length, 3, "with the buttons again");
+// Another one: under the same message.
+calls.length = 0;
+await back(bug.token, { text: "On two PCs" });
+await settle();
+assert.deepEqual(inboxPosts().map((c) => c.body.message_reference.message_id), [inboxOf(bug.ref)]);
+assert.equal(postsOf(bug.ref).length, 3, "the report and two answers");
+assert.equal((await community.clearResolvedBugs(env)), 0, "open: the timer leaves it");
 
 // ---- 6. /mystats, /level, /leaderboard from synced levels
 const cmd = (name, id, options) => interact({ type: 2, guild_id: "555555", member: { user: { id, username: "p" + id.slice(-1) } }, data: { name, options } });
@@ -200,8 +228,22 @@ assert.equal((await staffGet("tok-member")).status, 403, "not staff");
 assert.equal((await staffGet("")).status, 401);
 let sb = await (await staffGet("tok-staff")).json();
 assert.equal(sb.bugs.length, 1, "answered, but the player answered back since: open again");
-assert.deepEqual(sb.bugs[0].messages.map((m) => m.who), ["staff", "player"], "staff see the whole conversation");
+assert.deepEqual(sb.bugs[0].messages.map((m) => m.who), ["staff", "player", "player"], "staff see the whole conversation");
 sqlite.prepare("DELETE FROM bug_messages WHERE who = 'player'").run();
+// Resolved, but still in Discord (from before, or it didn't answer then): the timer sees to it, until it works.
+const left = postsOf(bug.ref).map((id) => `/channels/700004/messages/${id}`);
+down(true);
+calls.length = 0;
+assert.equal(await community.clearResolvedBugs(env), 0);
+assert.deepEqual([deleted(), postsOf(bug.ref).length], [left, 3], "tried, and still written down");
+down(false);
+messages.delete(postsOf(bug.ref)[1]);   // (one was deleted by hand)
+calls.length = 0;
+assert.equal((await everyFewMinutes({ ...env, ANNOUNCEMENTS_CHANNEL_ID: "" })).bugs, 3);
+assert.deepEqual([deleted(), postsOf(bug.ref), inboxOf(bug.ref)], [left, [], null], "the report and the player's answers");
+calls.length = 0;
+assert.equal(await community.clearResolvedBugs(env), 0);
+assert.equal(calls.length, 0, "nothing left: Discord isn't asked");
 sb = await (await staffGet("tok-staff")).json();
 assert.deepEqual(sb.bugs, [], "open ones only: that report was answered");
 sb = await (await staffGet("tok-staff", "?show=all")).json();
@@ -213,7 +255,9 @@ assert.deepEqual(sb.answers.map((x) => x.id), ["fixed", "info", "norepro"]);
 const ref2 = "11111111-2222-4333-8444-555555555555";
 sqlite.prepare("INSERT INTO reports (id, created_at, kind, app_version, note, report, country, sender) VALUES (?, 1, 'bug', '8.5.9', '', '', 'X', 'x')").run(ref2);
 sqlite.prepare("INSERT INTO bug_reports (report_id, created_at, token_hash, files, notified, meta, discord_id, inbox_message) VALUES (?, 2, 'h', 0, 1, ?, ?, ?)")
-  .run(ref2, JSON.stringify({ summary: "Mutes too late", details: "At 52% not 50%", contact: "me@example.com" }), ID.member, inboxMsg.id);
+  .run(ref2, JSON.stringify({ summary: "Mutes too late", details: "At 52% not 50%", contact: "me@example.com" }), ID.member, "8800");
+messages.set("8800", { embeds: [{ title: "Mutes too late", fields: [] }] });
+sqlite.prepare("INSERT INTO bug_posts (message_id, report_id, place) VALUES ('8801', ?, 'webhook')").run(ref2);   // (the developer's copy)
 sb = await (await staffGet("tok-staff")).json();
 assert.deepEqual(sb.bugs.map((b) => [b.summary, b.version, b.signed_in]), [["Mutes too late", "8.5.9", true]]);
 const answer = (tok, ref, body) => post(`/v1/staff/bugs/${ref}/answer`, tok, body);
@@ -227,10 +271,29 @@ assert.deepEqual(r, { ok: true, dm: true });
 await settle();
 const row2 = sqlite.prepare("SELECT status, reply, replied_by FROM bug_reports WHERE report_id = ?").get(ref2);
 assert.deepEqual({ ...row2 }, { status: "info", reply: "Which mute % do you have?", replied_by: ID.staff });
-const edited2 = calls.find((c) => c.method === "PATCH" && c.path === `/channels/700004/messages/${inboxMsg.id}`);
+const edited2 = calls.find((c) => c.method === "PATCH" && c.path === "/channels/700004/messages/8800");
 assert.ok(edited2 && edited2.body.embeds[0].fields.some((x) => x.name === "Need more info"), "the inbox message says it too");
+assert.deepEqual([deleted(), inboxOf(ref2)], [[], "8800"], "waiting for the player: it stays there");
 assert.ok(calls.some((c) => c.path === "/channels/800001/messages" && /Need more info/.test(c.body.content)), "the player gets a DM");
 assert.deepEqual((await (await staffGet("tok-staff")).json()).bugs, [], "answered: off the open list");
+// Resolved in the app: gone from the inbox and from the developer's channel; Discord being down doesn't keep the DM back.
+env.BUG_WEBHOOK_URL = HOOK;
+down(true);
+calls.length = 0;
+r = await (await answer("tok-staff", ref2, { status: "norepro", text: "Works here" })).json();
+assert.deepEqual(r, { ok: true, dm: true });
+await settle();
+assert.deepEqual(deleted(), ["/channels/700004/messages/8800", "hook/messages/8801"]);
+assert.ok(calls.some((c) => c.path === "/channels/800001/messages" && /Can't reproduce/.test(c.body.content)), "the player still gets the DM");
+assert.deepEqual([inboxOf(ref2), postsOf(ref2)], ["8800", ["8801"]], "not deleted yet");
+down(false);
+calls.length = 0;
+await answer("tok-staff", ref2, { status: "fixed" });
+await settle();
+assert.deepEqual(deleted(), ["/channels/700004/messages/8800", "hook/messages/8801"]);
+assert.deepEqual([inboxOf(ref2), postsOf(ref2), messages.has("8800")], [null, [], false]);
+sb = await (await staffGet("tok-staff", "?show=all")).json();
+assert.deepEqual(sb.bugs.map((b) => b.label), ["Fixed", "Fixed"], "still in GD Quiet");
 
 // ---- a level's name is only text, and a new version of an add-on is tested again
 calls.length = 0;

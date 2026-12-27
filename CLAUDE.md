@@ -212,7 +212,9 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   and `app/app_community.py`: Beta Testers' "works on my PC" (#beta-feedback; enough of them
   tick an add-on's Tested step), #announcements as news in Recent notifications, levels beaten
   shared in #completions (opt-in), bug reports in the staff #bug-inbox with Fixed / Need more
-  info / Can't reproduce (the player sees the answer in the app, and by DM if signed in), and
+  info / Can't reproduce (the player sees the answer in the app, and by DM if signed in; resolved, Fixed or
+  Can't reproduce, in the app or in Discord: its posts there and the developer's webhook copy are deleted, table
+  `bug_posts`, and it's posted again if the player answers back), and
   `/mystats`, `/level`, `/leaderboard` from synced levels. The bot reads Supabase only through
   two functions that need `BOT_DATA_SECRET` (`cloudflare/supabase_bot.sql`; Cloudflare secret,
   its hash in Supabase). The leaderboard is opt-in (account metadata `gdquiet_leaderboard`).

@@ -2,7 +2,7 @@ import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
 import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList, instatusSeconds, retireStatusRole } from "./bot.js";
 import { staffMe, staffConfidence, discordUser, staffStatus, adminPerks, adminRoles } from "./staff.js";
-import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugReply, bugAnswerBack, bugAccount, staffBugs, staffBugAnswer } from "./community.js";
+import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugWebhook, rememberBugPost, bugReply, bugAnswerBack, bugAccount, staffBugs, staffBugAnswer } from "./community.js";
 import { races } from "./races.js";
 import { link, unlink, askHelp, helpList, helpReply, helpSolved, suggestTags, suggest } from "./link.js";
 import { challengeNow, challengeBest } from "./challenge.js";
@@ -711,8 +711,8 @@ async function crashSpike(env, version, signature, sender, now) {
         .bind(incident, signature, version).run();
     } catch (_) { /* the Discord message still says it */ }
   }
-  const webhook = String(env.BUG_WEBHOOK_URL || "").trim();
-  if (DISCORD_WEBHOOK.test(webhook)) {
+  const webhook = bugWebhook(env);
+  if (webhook) {
     const lines = [
       `**Crash spike on GD Quiet ${version}**: ${players} players sent the same crash in the last ${SPIKE_WINDOW_S / 3600} hours.`,
       "```" + signature.replace(/`/g, "'") + "```",
@@ -738,7 +738,6 @@ const BUG_OFTEN = ["every time", "sometimes", "once"];
 const REPORT_KINDS = ["lag", "crash", "bug", "other"];
 const KIND_LABELS = { bug: "Something's broken", lag: "Lag or slowness", crash: "Crash or closing", other: "Other" };
 const IMAGE_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
-const DISCORD_WEBHOOK = /^https:\/\/(?:canary\.|ptb\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/;
 
 /** What the first bytes say a file is ("" when it isn't one of the image kinds taken). */
 export function imageTypeOf(b) {
@@ -867,8 +866,8 @@ async function bugDone(id, request, env, ctx) {
     const rep = (await env.DB.prepare("SELECT app_version FROM reports WHERE id = ?").bind(id).first()) || {};
     ctx.waitUntil(postBugToInbox(env, id, meta, rep).catch((err) => console.error("bug inbox:", String(err && err.message || err))));
   }
-  const webhook = String(env.BUG_WEBHOOK_URL || "").trim();
-  if (DISCORD_WEBHOOK.test(webhook) && (!told || told.n <= BUG_NOTIFY_PER_HOUR)) {
+  const webhook = bugWebhook(env);
+  if (webhook && (!told || told.n <= BUG_NOTIFY_PER_HOUR)) {
     const origin = new URL(request.url).origin;
     ctx.waitUntil(notifyDiscord(env, webhook, id, row, files, origin).catch(async () => {
       await env.DB.prepare("UPDATE bug_reports SET notified = 2 WHERE report_id = ?").bind(id).run();
@@ -930,8 +929,10 @@ async function notifyDiscord(env, webhook, id, row, files, origin) {
   }
   payload.attachments = attachments;
   form.append("payload_json", JSON.stringify(payload));
-  const r = await fetch(webhook, { method: "POST", body: form });
+  const r = await fetch(`${webhook}?wait=true`, { method: "POST", body: form });   // (wait: Discord answers with the message)
   if (!r.ok) throw new Error(`Discord said ${r.status}`);
+  const sent = await r.json().catch(() => null);
+  await rememberBugPost(env, id, sent, "webhook").catch((err) => console.error("bug post:", String(err && err.message || err)));
 }
 
 // ---------------------------------------------------------------- lag stats

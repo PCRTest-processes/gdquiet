@@ -7,7 +7,8 @@
 //   POST /v1/share/completion   a level beaten, posted in #completions (only for players who turned it on)
 //   GET  /v1/bug/<ref>/reply    what the staff answered on a bug report, and the whole conversation (Bearer the report's token)
 //   POST /v1/bug/<ref>/answer-back   the player's answer to it (same token): in the inbox, and open again for the staff
-//   bug reports also go to a staff inbox channel with Fixed / Need more info / Can't reproduce buttons
+//   bug reports also go to a staff inbox channel with Fixed / Need more info / Can't reproduce buttons;
+//                               a resolved one's posts are deleted again (table bug_posts)
 //   /mystats, /level, /leaderboard  the player's synced levels, read from Supabase through a function
 //                               that only answers with the BOT_DATA_SECRET (see supabase_bot.sql)
 //
@@ -195,9 +196,29 @@ const BUG_ANSWERS = {
   norepro: ["Can't reproduce", 0x99aab5, "What you tried (and what might help)"],
 };
 
-/** Post a new bug report in the staff inbox (from index.js's bugDone). */
-export async function postBugToInbox(env, ref, meta, rep) {
-  if (!env.DISCORD_BOT_TOKEN || !env.BUG_INBOX_CHANNEL_ID) return;
+// Resolved: off the staff's open list, and gone from Discord. ("Need more info" waits for the player.)
+const RESOLVED = ["fixed", "norepro"];
+// (In a query on bug_reports b.) The player wrote since the last answer: it's open again.
+const PLAYER_SINCE = `EXISTS (SELECT 1 FROM bug_messages m
+             WHERE m.report_id = b.report_id AND m.who = 'player' AND m.at >= COALESCE(b.replied_at, 0))`;
+
+const answerField = (status, text, by, at) => ({ name: BUG_ANSWERS[status][0], value: `${text || "(no message)"}\n-# by <@${by}> <t:${at}:R>` });
+
+/** The developer's own webhook for bug reports ("": not set, or not one of Discord's). */
+export function bugWebhook(env) {
+  const url = String(env.BUG_WEBHOOK_URL || "").trim();
+  return /^https:\/\/(?:canary\.|ptb\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(url) ? url : "";
+}
+
+/** A post about a report, kept to delete it once the report is resolved. `place`: inbox | webhook. */
+export async function rememberBugPost(env, ref, message, place) {
+  if (message && message.id) await env.DB.prepare("INSERT OR IGNORE INTO bug_posts (message_id, report_id, place) VALUES (?, ?, ?)").bind(String(message.id), ref, place).run();
+}
+
+/** Post a bug report in the staff inbox: a new one (from index.js's bugDone), or one that's open again after it was
+ *  resolved (`last`: its row, for when it was sent and what the staff answered). Its message's ID, or "". */
+export async function postBugToInbox(env, ref, meta, rep, last = null) {
+  if (!env.DISCORD_BOT_TOKEN || !env.BUG_INBOX_CHANNEL_ID) return "";
   const short = ref.slice(0, 8);
   const msg = await discord(env, "POST", `/channels/${env.BUG_INBOX_CHANNEL_ID}/messages`, {
     embeds: [{
@@ -208,14 +229,68 @@ export async function postBugToInbox(env, ref, meta, rep) {
         { name: "Version", value: clean(rep.app_version, 40) || "?", inline: true },
         { name: "How often", value: meta.often || "not said", inline: true },
         ...(meta.steps ? [{ name: "Steps", value: clean(meta.steps, 1000) }] : []),
+        ...(last && last.status ? [answerField(last.status, last.reply, last.replied_by, last.replied_at)] : []),
       ],
       footer: { text: `Report ${short} · diagnostics and screenshots on /admin` },
-      timestamp: new Date().toISOString(),
+      timestamp: (last ? new Date(last.created_at * 1000) : new Date()).toISOString(),
     }],
     components: bugButtons(ref),
     allowed_mentions: NO_PINGS,
   });
-  if (msg && msg.id) await env.DB.prepare("UPDATE bug_reports SET inbox_message = ? WHERE report_id = ?").bind(String(msg.id), ref).run();
+  if (!msg || !msg.id) return "";
+  await rememberBugPost(env, ref, msg, "inbox");
+  await env.DB.prepare("UPDATE bug_reports SET inbox_message = ? WHERE report_id = ?").bind(String(msg.id), ref).run();
+  return String(msg.id);
+}
+
+/** Delete one post about a report (already deleted by hand is fine). */
+async function deleteBugPost(env, id, place) {
+  if (place === "webhook") {
+    const webhook = bugWebhook(env);
+    const resp = webhook ? await fetch(`${webhook}/messages/${id}`, { method: "DELETE" }) : null;   // (no webhook any more: not ours to delete)
+    if (resp && !resp.ok && resp.status !== 404) throw new Error(`Discord said ${resp.status}`);
+    return;
+  }
+  try {
+    await discord(env, "DELETE", `/channels/${env.BUG_INBOX_CHANNEL_ID}/messages/${id}`);
+  } catch (err) {
+    if (err.status !== 404) throw err;
+  }
+}
+
+/** A resolved report goes away from Discord: its message in the staff inbox, the player's answers under it, and the
+ *  copy the developer's webhook posted. (It stays in GD Quiet, Staff > Bugs, and on /admin.) */
+async function clearBugPosts(env, ref) {
+  const { results } = await env.DB.prepare(
+    `SELECT message_id, place FROM bug_posts WHERE report_id = ?1
+      UNION SELECT inbox_message, 'inbox' FROM bug_reports WHERE report_id = ?1 AND inbox_message IS NOT NULL`).bind(ref).all();
+  let gone = 0;
+  for (const p of results || []) {
+    try {
+      await deleteBugPost(env, p.message_id, p.place);
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM bug_posts WHERE message_id = ?").bind(p.message_id),
+        env.DB.prepare("UPDATE bug_reports SET inbox_message = NULL WHERE report_id = ? AND inbox_message = ?").bind(ref, p.message_id),
+      ]);
+      gone += 1;
+    } catch (err) {   // (still written down: clearResolvedBugs tries again)
+      console.error("bug post not deleted:", String(err && err.message || err));
+    }
+  }
+  return gone;
+}
+
+/** The Worker's cron: resolved reports that are still in Discord (from before they went away by themselves, or Discord
+ *  didn't answer at the time). */
+export async function clearResolvedBugs(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT b.report_id FROM bug_reports b
+      WHERE b.status IN (${RESOLVED.map((s) => `'${s}'`).join(", ")}) AND NOT ${PLAYER_SINCE}
+        AND (b.inbox_message IS NOT NULL OR EXISTS (SELECT 1 FROM bug_posts p WHERE p.report_id = b.report_id))
+      ORDER BY b.replied_at DESC LIMIT 5`).all();
+  let gone = 0;
+  for (const r of results || []) gone += await clearBugPosts(env, r.report_id);
+  return gone;
 }
 
 function bugButtons(ref) {
@@ -248,7 +323,7 @@ export async function onBugButton(it, env) {
   } });
 }
 
-/** The answer was sent: kept for the app to show, the inbox message says it, a DM if we know who. */
+/** The answer was sent: kept for the app to show, the inbox message says it (or goes away: resolved), a DM if we know who. */
 export async function onBugForm(it, env, ctx) {
   const m = /^bugform:(fixed|info|norepro):([0-9a-f-]{36})$/.exec(String(it.data && it.data.custom_id || ""));
   if (!m) return say("That form didn't come through.");
@@ -257,13 +332,15 @@ export async function onBugForm(it, env, ctx) {
   const by = String((it.member && it.member.user && it.member.user.id) || "");
   const done = await answerBug(env, ctx, m[2], m[1], text, by, it.message || null, it.channel_id);
   if (!done) return say("That report wasn't found.");
-  return reply({ type: 4, data: { content: `Answered (${BUG_ANSWERS[m[1]][0]}). The player sees it in GD Quiet${done.dm ? " and by DM" : ""}.`, flags: EPHEMERAL } });
+  const off = RESOLVED.includes(m[1]) ? " It's off this channel now, and still in GD Quiet under Staff > Bugs." : "";
+  return reply({ type: 4, data: { content: `Answered (${BUG_ANSWERS[m[1]][0]}). The player sees it in GD Quiet${done.dm ? " and by DM" : ""}.${off}`, flags: EPHEMERAL } });
 }
 
-/** A staff answer to a bug report (from Discord's buttons or the app's Staff tab): kept for the app
- *  that sent it, the inbox message updated, a DM if the player was signed in. Null: no such report. */
+/** A staff answer to a bug report (from Discord's buttons or the app's Staff tab): kept for the app that sent it, a DM
+ *  if the player was signed in. Resolved (Fixed, Can't reproduce): its posts in Discord are deleted; Need more info: the
+ *  inbox message says what was asked. Null: no such report. */
 export async function answerBug(env, ctx, ref, status, text, by, message = null, channel = null) {
-  const [label, color] = BUG_ANSWERS[status];
+  const [label] = BUG_ANSWERS[status];
   const row = await env.DB.prepare("SELECT * FROM bug_reports WHERE report_id = ?").bind(ref).first();
   if (!row) return null;
   await env.DB.batch([
@@ -271,18 +348,11 @@ export async function answerBug(env, ctx, ref, status, text, by, message = null,
     env.DB.prepare("INSERT INTO bug_messages (report_id, at, who, status, text, by) VALUES (?, ?, 'staff', ?, ?, ?)").bind(ref, now(), status, text, by),
   ]);
   ctx.waitUntil((async () => {
-    // The inbox message (the one the button was on, or the report's own).
-    const chan = channel || env.BUG_INBOX_CHANNEL_ID;
-    let msg = message;
-    if (!msg && row.inbox_message && chan && env.DISCORD_BOT_TOKEN) {
-      msg = await discord(env, "GET", `/channels/${chan}/messages/${row.inbox_message}`).catch(() => null);
-    }
-    if (msg && msg.id && chan) {
-      const embed = { ...((msg.embeds && msg.embeds[0]) || {}) };
-      embed.color = color;
-      embed.fields = [...(embed.fields || []).filter((f) => !Object.values(BUG_ANSWERS).some(([l]) => f.name === l)),
-                      { name: label, value: `${text || "(no message)"}\n-# by <@${by}> <t:${now()}:R>` }];
-      await discord(env, "PATCH", `/channels/${chan}/messages/${msg.id}`, { embeds: [embed], components: bugButtons(ref), allowed_mentions: NO_PINGS });
+    try {
+      if (RESOLVED.includes(status)) await clearBugPosts(env, ref);
+      else await showInInbox(env, ref, row, answerField(status, text, by, now()), BUG_ANSWERS[status][1], message, channel);
+    } catch (err) {   // (the player still hears about it)
+      console.error("bug inbox:", String(err && err.message || err));
     }
     if (row.discord_id) {
       try {
@@ -297,6 +367,20 @@ export async function answerBug(env, ctx, ref, status, text, by, message = null,
     }
   })().catch((err) => console.error("bug answer:", String(err && err.message || err))));
   return { dm: Boolean(row.discord_id) };
+}
+
+/** An answer on the inbox message (the one the button was on, or the report's own). */
+async function showInInbox(env, ref, row, field, color, message, channel) {
+  const chan = channel || env.BUG_INBOX_CHANNEL_ID;
+  let msg = message;
+  if (!msg && row.inbox_message && chan && env.DISCORD_BOT_TOKEN) {
+    msg = await discord(env, "GET", `/channels/${chan}/messages/${row.inbox_message}`).catch(() => null);
+  }
+  if (!msg || !msg.id || !chan) return;
+  const embed = { ...((msg.embeds && msg.embeds[0]) || {}) };
+  embed.color = color;
+  embed.fields = [...(embed.fields || []).filter((f) => !Object.values(BUG_ANSWERS).some(([l]) => f.name === l)), field];
+  await discord(env, "PATCH", `/channels/${chan}/messages/${msg.id}`, { embeds: [embed], components: bugButtons(ref), allowed_mentions: NO_PINGS });
 }
 
 // ---------------------------------------------------------------- the app's Staff tab: bug reports
@@ -321,8 +405,7 @@ export async function staffBugs(request, env) {
   const { results } = await env.DB.prepare(
     `SELECT b.report_id, b.created_at, b.meta, b.status, b.reply, b.replied_by, b.replied_at, b.discord_id, r.app_version
        FROM bug_reports b LEFT JOIN reports r ON r.id = b.report_id
-      WHERE b.notified >= 1 ${all ? "" : `AND (b.status IS NULL OR EXISTS (SELECT 1 FROM bug_messages m
-             WHERE m.report_id = b.report_id AND m.who = 'player' AND m.at >= COALESCE(b.replied_at, 0)))`}
+      WHERE b.notified >= 1 ${all ? "" : `AND (b.status IS NULL OR ${PLAYER_SINCE})`}
       ORDER BY b.created_at DESC LIMIT ${STAFF_BUGS_MAX}`).all();
   const talk = await conversations(env, (results || []).map((r) => r.report_id));
   const bugs = (results || []).map((r) => {
@@ -393,7 +476,7 @@ export const ANSWER_BACK_PER_DAY = 10;
 
 /** POST /v1/bug/<ref>/answer-back { text }: the player answers the staff (it opens again for them). */
 export async function bugAnswerBack(ref, request, env, ctx) {
-  const row = await withToken(ref, request, env, "status, inbox_message, meta");
+  const row = await withToken(ref, request, env, "status");
   if (!row) return out({ error: "unauthorized" }, 401);
   if (!row.status) return out({ error: "Nobody has answered this report yet." }, 409);
   let body;
@@ -403,15 +486,25 @@ export async function bugAnswerBack(ref, request, env, ctx) {
   const sent = await env.DB.prepare("SELECT COUNT(*) AS n FROM bug_messages WHERE report_id = ? AND who = 'player' AND at > ?").bind(ref, now() - 86400).first();
   if (sent && sent.n >= ANSWER_BACK_PER_DAY) return out({ error: "That's a lot of answers today. Carry on tomorrow." }, 429);
   await env.DB.prepare("INSERT INTO bug_messages (report_id, at, who, text) VALUES (?, ?, 'player', ?)").bind(ref, now(), text).run();
-  if (env.DISCORD_BOT_TOKEN && env.BUG_INBOX_CHANNEL_ID && row.inbox_message) {
-    ctx.waitUntil(discord(env, "POST", `/channels/${env.BUG_INBOX_CHANNEL_ID}/messages`, {
-      embeds: [{ author: { name: "The player answered" }, description: text, color: 0x2d7e8f, footer: { text: `Report ${ref.slice(0, 8)}` } }],
-      message_reference: { message_id: row.inbox_message, fail_if_not_exists: false },
-      components: bugButtons(ref),
-      allowed_mentions: NO_PINGS,
-    }).catch((err) => console.error("bug answer-back:", String(err && err.message || err))));
+  if (env.DISCORD_BOT_TOKEN && env.BUG_INBOX_CHANNEL_ID) {
+    ctx.waitUntil(answerBackToInbox(env, ref, text).catch((err) => console.error("bug answer-back:", String(err && err.message || err))));
   }
   return out({ ok: true, messages: (await conversations(env, [ref])).get(ref) || [] });
+}
+
+/** The player's answer in the staff inbox, under its report (posted there again if it was resolved, so gone). */
+async function answerBackToInbox(env, ref, text) {
+  const row = await env.DB.prepare("SELECT b.*, r.app_version FROM bug_reports b LEFT JOIN reports r ON r.id = b.report_id WHERE b.report_id = ?").bind(ref).first();
+  let meta = {};
+  try { meta = JSON.parse(row.meta) || {}; } catch (_) {}
+  const under = row.inbox_message || await postBugToInbox(env, ref, meta, row, row);
+  const msg = await discord(env, "POST", `/channels/${env.BUG_INBOX_CHANNEL_ID}/messages`, {
+    embeds: [{ author: { name: "The player answered" }, description: text, color: 0x2d7e8f, footer: { text: `Report ${ref.slice(0, 8)}` } }],
+    ...(under ? { message_reference: { message_id: under, fail_if_not_exists: false } } : {}),
+    components: bugButtons(ref),
+    allowed_mentions: NO_PINGS,
+  });
+  await rememberBugPost(env, ref, msg, "inbox");
 }
 
 /** The player's Discord account on a new bug report (they were signed in): for the DM later. */

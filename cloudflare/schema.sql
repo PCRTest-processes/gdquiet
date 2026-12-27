@@ -330,6 +330,13 @@ CREATE TABLE IF NOT EXISTS bug_messages (
   by          TEXT NOT NULL DEFAULT ''    -- the staff member's Discord ID
 );
 CREATE INDEX IF NOT EXISTS bug_messages_report ON bug_messages (report_id, at);
+-- Each bug report's posts in Discord (src/community.js): deleted once it's resolved.
+CREATE TABLE IF NOT EXISTS bug_posts (
+  message_id  TEXT PRIMARY KEY,
+  report_id   TEXT NOT NULL,
+  place       TEXT NOT NULL       -- inbox (the bot's, in the staff channel) | webhook (the developer's copy)
+);
+CREATE INDEX IF NOT EXISTS bug_posts_report ON bug_posts (report_id);
 -- Booster perks given without boosting (src/staff.js): by the developer, through /v1/admin/perks.
 CREATE TABLE IF NOT EXISTS perk_grants (
   discord_id  TEXT PRIMARY KEY,

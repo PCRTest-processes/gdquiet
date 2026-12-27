@@ -30,6 +30,10 @@ and a link to it on `/admin`. Without it, bug reports are only on `/admin`).
 1. In your Discord server: a private channel → Edit Channel → Integrations → Webhooks → New Webhook → Copy Webhook URL.
 2. `npx wrangler secret put BUG_WEBHOOK_URL` and paste it.
 
+Once a report is answered Fixed or Can't reproduce, its post there is deleted, and so are its posts in the staff's
+#bug-inbox (`src/community.js`, table `bug_posts`; the cron tries again when Discord doesn't answer). It stays on
+`/admin` and in GD Quiet's Staff > Bugs.
+
 ## After changing schema.sql
 ```
 npx wrangler d1 execute gdquiet --remote --file schema.sql

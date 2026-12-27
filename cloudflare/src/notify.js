@@ -5,12 +5,13 @@
 //
 // Answers in #help and new #announcements posts happen in Discord, which only tells the bot about
 // commands and buttons, so the Worker looks every few minutes (its cron, wrangler.toml), and also
-// wraps up ended races and challenges then.
+// wraps up ended races and challenges then, and deletes resolved bug reports still in Discord.
 
 import { discord, NO_PINGS } from "./bot.js";
 import { dmUser } from "./link.js";
 import { finishRaces } from "./races.js";
 import { finishChallenges } from "./challenge.js";
+import { clearResolvedBugs } from "./community.js";
 
 export const KINDS = ["help", "challenge", "updates", "news"];
 export const DM_MAX = 200;      // DMs sent for one post at most
@@ -119,10 +120,11 @@ export async function dmChallengeEnd(env, c, rows) {
   return sent;
 }
 
-/** Every few minutes (the Worker's cron): races and challenges that ended, help answers, news. */
+/** Every few minutes (the Worker's cron): races and challenges that ended, help answers, news, resolved bugs. */
 export async function everyFewMinutes(env) {
   const out = {};
-  for (const [name, job] of [["races", finishRaces], ["challenges", finishChallenges], ["help", checkHelpAnswers], ["news", checkNews]]) {
+  for (const [name, job] of [["races", finishRaces], ["challenges", finishChallenges], ["help", checkHelpAnswers], ["news", checkNews],
+                             ["bugs", clearResolvedBugs]]) {
     try {
       out[name] = await job(env);
     } catch (err) {
