@@ -4,6 +4,7 @@
 //   1. GD Quiet's own tabs first: each tab's data fetched and drawn, the Levels list, the difficulty
 //      faces, the 3D heart, GD Replay's slides (at most PRELOAD_MAX_MS).
 //   2. Then the add-ons, one after another: each one's page (at most PRELOAD_ADDONS_MAX_MS in all).
+//   3. Then the page drawn for real, while its window is still hidden (paintUnseen).
 // A slow part never holds the window back for long: past its time it shows anyway, and the rest
 // carries on behind it.
 // The console's "preload" picks how much of it is done: all of it, only GD Quiet's own tabs, or
@@ -11,8 +12,36 @@
 
 const PRELOAD_MAX_MS = 8000;
 const PRELOAD_ADDONS_MAX_MS = 5000;
+const PAINT_MAX_MS = 1500;
 
 const preloadWait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// Signed in: your role (the Staff tab, the tags by your name) and your picture. (GD Quiet's own wait
+// for the role is short, so being offline doesn't hold anything back.)
+async function preloadAccount(a) {
+  if (!a.preload_account) return;
+  if (await a.preload_account()) applyState(await a.get_state(false, true, (latestState && latestState.levels_sig) || ""));
+  const picture = $("side-acct-img");
+  if (picture.src && !picture.hidden) await Promise.race([picture.decode().catch(() => {}), preloadWait(1500)]);
+}
+
+// The page drawn once, with its fonts and pictures, before its window shows: the window then opens
+// complete. (web_ui.draw_unseen: the page thinks it's on screen from here on.)
+async function paintUnseen() {
+  const a = api();
+  if (!a || !a.draw_unseen) return;
+  let late = false;
+  const drawn = (async () => {
+    if (!(await a.draw_unseen())) return;
+    while (document.hidden && !late) await preloadWait(10);
+    await document.fonts.ready;
+    const pictures = [...document.images].filter((i) => i.src && i.getClientRects().length);
+    await Promise.all(pictures.map((i) => i.decode().catch(() => {})));
+    for (let i = 0; i < 3 && !late; i++) await new Promise((next) => requestAnimationFrame(next));
+  })();
+  await Promise.race([drawn, preloadWait(PAINT_MAX_MS)]);
+  late = true;
+}
 
 async function preloadAll(addonsReady) {
   const a = api();
@@ -30,6 +59,7 @@ async function preloadAll(addonsReady) {
   // ---- 1. GD Quiet's own tabs ----
   const steps = [
     [t("Difficulty faces"), () => faces],
+    [t("Your account"), () => preloadAccount(a)],
     [t("Heart rate"), async () => a.get_heart && renderHeart(await a.get_heart(heartLevel))],
     [t("Rules"), async () => a.get_rules && renderRules(await a.get_rules())],
     [t("Processing"), async () => a.get_performance && renderPerformance(await a.get_performance())],

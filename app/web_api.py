@@ -484,6 +484,12 @@ class WebApi:
     def ui_ready(self) -> None:
         self._app.ui_ready()
 
+    def draw_unseen(self) -> bool:
+        return self._app.draw_unseen()
+
+    def preload_account(self) -> bool:
+        return self._app.preload_account()
+
     def preload_progress(self, step: Any = "", done: Any = 0, total: Any = 0, label: Any = "") -> None:
         self._app.preload_progress(_text(step), done, total, _text(label))
 

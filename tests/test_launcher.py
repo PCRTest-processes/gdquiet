@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -146,11 +147,11 @@ class InstallTests(unittest.TestCase):
         make_app(self.base / "app", "6.0.0")
         at_launch = []
         updater = L.Updater(self.base, self.base / "bundled", quiet=True,
-                            launch=lambda: at_launch.append((updater.step, updater.title, updater.version, L.read_version(self.base / "app"))))
+                            launch=lambda: at_launch.append((updater.step, updater.status, L.read_version(self.base / "app"))))
         with patch.object(L, "fetch_releases", return_value=[]), patch.object(L, "pick_release", return_value=self._update()):
             updater.run()
         # Opened once, updated, with the bar not yet full: 100% is when GD Quiet's window shows.
-        self.assertEqual(at_launch, [("start", "Starting GD Quiet", "6.0.1", "6.0.1")])
+        self.assertEqual(at_launch, [("start", "Opening GD Quiet", "6.0.1")])
         self.assertIn("download", updater.plan)
         self.assertTrue(updater.launched and not updater.failed and not updater.updating)
 
@@ -175,13 +176,12 @@ class InstallTests(unittest.TestCase):
         with patch.object(L, "app_window", window), patch.object(L, "bring_to_front"), patch.object(L.time, "sleep"):
             updater.run()
         self.assertEqual([s[0] for s in seen], ["start", "settings", "settings", "window", "tabs", "tabs", "tabs", "addons"])   # never back, unknown ones left out
-        self.assertEqual(seen[4][1:3], ("Getting your tabs ready", "Goals"))
+        self.assertEqual(seen[4][1:3], ("Opening GD Quiet", "Getting your tabs ready: Goals"))
         bar = [s[3] for s in seen]
         self.assertEqual(bar, sorted(bar))
         plan = updater.plan
         self.assertAlmostEqual(seen[4][3], sum(plan["tabs"]) / 2, places=2)   # 6 of 12 tabs: half of their part
         self.assertEqual((updater.step, updater.display_fraction()), ("done", 1.0))
-        self.assertEqual(updater.status, "Ready")
 
     def test_every_step_carries_on_from_the_last(self) -> None:
         for update in (False, True):
@@ -205,11 +205,10 @@ class InstallTests(unittest.TestCase):
         for done in (0, 25, 50, 100):
             updater._progress(done * L.MAX_APP_BYTES // 300, 100 * L.MAX_APP_BYTES // 300)
             reads.append(updater.display_fraction())
-        self.assertEqual(updater.detail, "100.0 of 100.0 MB")
+        self.assertEqual(updater.detail, "Downloading: 100.0 MB of 100.0 MB")
         self.assertAlmostEqual(reads[-1], L.DOWNLOAD_END)
-        updater.version = "6.0.0 → 6.0.1"
         updater._unpacking()
-        self.assertEqual((updater.status, updater.detail), ("Installing 6.0.1", ""))
+        self.assertEqual(updater.detail, "Installing")
         t0 = updater.step_since
         reads += [updater.display_fraction(now=t0), updater.display_fraction(now=t0 + 2), updater.display_fraction(now=t0 + 99)]
         updater._go("start")
@@ -337,8 +336,8 @@ class InstallTests(unittest.TestCase):
         ):
             updater.run()
         self.assertEqual(statuses[0], (True, "Couldn't update. Opening 6.0.0 instead"))
-        self.assertEqual(statuses[1], "Loading GD Quiet")
-        self.assertEqual((updater.version, updater.failed), ("6.0.0", False))   # (from then on it's opening as usual)
+        self.assertEqual(statuses[1], "Opening GD Quiet")
+        self.assertFalse(updater.failed)   # (from then on it's opening as usual)
         self.assertEqual(L.read_version(self.base / "app"), "6.0.0")
 
     def test_waits_for_the_app_window_but_not_if_it_closed(self) -> None:
@@ -487,6 +486,129 @@ class RunTests(unittest.TestCase):
             self.assertNotIn("_PYI_ARCHIVE_FILE", kwargs["env"])
 
 
+class OpenedAgainTests(unittest.TestCase):
+    """Closed and opened again right away: the last GD Quiet still needs a few seconds to finish. (It was
+    taken for one that's open, and no loading window showed.)"""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        make_app(self.base / "app", "6.0.0")
+
+    def open(self, running: list[bool], closing: bool) -> tuple[list, list, list]:
+        """GD Quiet opened with the launcher: what its window said, how each start was asked for, and whether
+        the last one was still there then. `running`: what each look at it finds (the last one stays)."""
+        said, started = [], []
+
+        def there() -> bool:
+            return running.pop(0) if len(running) > 1 else running[0]
+
+        def window(updater: L.Updater) -> None:
+            before = L.Updater._go
+
+            def go(self, step: str) -> None:
+                before(self, step)
+                said.append((step, self.status))
+
+            with patch.object(L.Updater, "_go", go):
+                self.assertTrue(updater.finished.wait(10))
+
+        def start(_live, args, opening=""):
+            started.append((args, bool(opening), there()))
+            return Proc(None)
+
+        with patch.object(L, "app_is_running", there), patch.object(L, "app_is_closing", return_value=closing), patch.object(L, "_show_window", window), \
+                patch.object(L, "start_app", start), patch.object(L, "app_window", return_value=4242), patch.object(L, "bring_to_front"), \
+                patch.object(L, "remember_launcher"), patch.object(L, "fetch_releases", return_value=[]), patch.object(L, "data_dir", return_value=self.base), \
+                patch.object(L, "CLOSING_WAIT_S", 0.3), patch.object(L, "DONE_HOLD_S", 0.0):
+            self.assertEqual(L.main([]), 0)
+        return said, started, running
+
+    def test_the_window_waits_for_the_last_one_then_shows_it_opening(self) -> None:
+        said, started, _ = self.open([True, True, True, True, False], closing=True)
+        self.assertEqual(started, [([], True, False)])   # once it was gone, and with somewhere to say how far it is
+        self.assertIn(("start", "Opening GD Quiet"), said)
+        self.assertLess([s for s, _ in said].index("check"), [s for s, _ in said].index("start"), "and it still looks for an update")
+
+    def test_one_thats_really_open_just_comes_forward(self) -> None:
+        said, started, _ = self.open([True], closing=False)
+        self.assertEqual((said, started), ([], [([], False, True)]))
+
+    def test_one_that_never_finishes_isnt_waited_for_forever(self) -> None:
+        with patch.object(L.wait_until_closed, "__defaults__", (0.3,)):
+            _said, started, _ = self.open([True], closing=True)
+        self.assertEqual([args for args, _opening, _there in started], [[]])
+
+    def test_gd_quiet_says_so_as_it_closes(self) -> None:
+        import ctypes
+
+        import single_instance as S
+
+        self.assertEqual((L.CLOSING_EVENT, L.MUTEX_NAME), (S.CLOSING_EVENT, S.MUTEX_NAME))
+        name = f"Local\\gdq-test-closing-{os.getpid()}"
+        with patch.object(S, "CLOSING_EVENT", name), patch.object(L, "CLOSING_EVENT", name), patch.object(S, "_closing", None):
+            self.assertFalse(L.app_is_closing())
+            S.say_closing()
+            S.say_closing()   # (each way of closing says it: once is enough)
+            self.assertTrue(L.app_is_closing())
+            ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(S._closing))   # (Windows does, once it has closed)
+            self.assertFalse(L.app_is_closing())
+
+
+class TwiceInARowTests(unittest.TestCase):
+    """A double-click on the pin: two launchers at once both installed the update, and got in each
+    other's way (it failed, and the old version opened). The second now leaves it to the first."""
+
+    def setUp(self) -> None:
+        for name, value in (("LAUNCHER_MUTEX", f"Local\\gdq-test-twice-{os.getpid()}-{id(self)}"), ("OTHER_WAIT_S", 0.3)):
+            p = patch.object(L, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(L.let_go)
+
+    def first(self):
+        """Another launcher at work. Call what's returned when it ends."""
+        import ctypes
+
+        k32 = ctypes.WinDLL("kernel32")
+        k32.CreateMutexW.restype = ctypes.c_void_p
+        handle = ctypes.c_void_p(k32.CreateMutexW(None, False, L.LAUNCHER_MUTEX))
+        return lambda: k32.CloseHandle(handle)
+
+    def test_the_only_one_goes_on(self) -> None:
+        for _ in range(2):   # (and the next one, once it's done)
+            began = time.monotonic()
+            self.assertFalse(L.another_is_opening_it())
+            self.assertLess(time.monotonic() - began, 0.2)
+            self.assertTrue(L._ours)
+            L.let_go()
+            self.assertIsNone(L._ours)
+
+    def test_one_with_no_window_isnt_left_to_it(self) -> None:
+        end = self.first()
+        began = time.monotonic()
+        self.assertFalse(L.another_is_opening_it())   # (it'd look like nothing happened)
+        self.assertGreaterEqual(time.monotonic() - began, 0.25)
+        self.assertIsNone(L._ours)
+        threading.Timer(0.1, end).start()             # ...and one that ends meanwhile isn't waited for
+        with patch.object(L, "OTHER_WAIT_S", 5.0):
+            began = time.monotonic()
+            self.assertFalse(L.another_is_opening_it())
+        self.assertLess(time.monotonic() - began, 2.0)
+        self.assertTrue(L._ours)
+
+    def test_it_does_nothing_more_itself(self) -> None:
+        with patch.object(L, "another_is_opening_it", return_value=True), patch.object(L, "_open_it", return_value=7) as opened:
+            self.assertEqual(L.main([]), 0)
+            self.assertEqual(L.main(["--autostart"]), 0)
+            opened.assert_not_called()
+            self.assertEqual(L.main(["--relaunch-after", "123"]), 7)   # GD Quiet restarting counts on it
+        with patch.object(L, "_open_it", side_effect=lambda *_a: self.assertTrue(L._ours)):
+            L.main([])                                                 # held all along, and let go of at the end
+        self.assertIsNone(L._ours)
+
+
 class BlockedTests(unittest.TestCase):
     """Windows or an antivirus doesn't let GD Quiet start: it was Python's raw error box."""
 
@@ -500,6 +622,7 @@ class BlockedTests(unittest.TestCase):
                 patch.object(L, "data_dir", return_value=base),
                 patch.object(L, "launcher_dir", return_value=base),
                 patch.object(L, "app_is_running", return_value=running),
+                patch.object(L, "app_is_closing", return_value=False),
                 patch.object(L, "fetch_releases", return_value=[]),
                 patch.object(L, "_settings", return_value={"language": language}),
                 patch.object(L, "_language", ""),

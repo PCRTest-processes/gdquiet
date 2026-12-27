@@ -13,6 +13,9 @@
   (tests that mock GitHub see only GitHub; online_api tests turn it back on).
 - GDQUIET_TEST_RUN_KEY: Start with Windows looks in a registry key that doesn't exist,
   so no test adds, changes or removes the real startup entry.
+- GDQUIET_TEST_NAMES: what GD Quiet's copies and its launcher find each other by (single_instance.py)
+  has this run's own names. A test closing its app was heard by another run's launcher test, and a
+  real launcher opened meanwhile would have waited for it.
 - The temporary folder is this run's own too, and goes again at the end: two runs at once
   met on the same files there, and what the tests leave would pile up on the PC. What an
   earlier run couldn't remove (a file still open as it ended) goes at the start of the next.
@@ -71,3 +74,4 @@ os.environ["GDQUIET_NO_SOUNDS"] = "1"   # no chimes from the tests (window_audio
 # Start with Windows: a key that doesn't exist, never the real startup entry (autostart.py). A test
 # app starting "installed" with the setting off used to remove the real one on this PC.
 os.environ["GDQUIET_TEST_RUN_KEY"] = r"Software\GDQuiet-tests-none"
+os.environ.setdefault("GDQUIET_TEST_NAMES", f"-tests-{os.getpid()}")

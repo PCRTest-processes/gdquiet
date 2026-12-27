@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
@@ -76,6 +77,47 @@ class SingleInstanceTests(unittest.TestCase):
         u32 = FakeUser32(hwnd=0)
         single_instance.show_running_copy(u32)
         self.assertEqual(u32.calls, [("message",)])
+
+    def test_one_thats_still_loading_is_waited_for(self) -> None:
+        """(A double-click on the pin: the second copy showed the first one's window half loaded.)"""
+        looks: list = []
+
+        def loading() -> FakeUser32:
+            u32 = FakeUser32(hwnd=7)
+
+            def find(_kind, title):   # no window titled that yet, and then there is
+                looks.append(title)
+                return 7 if title == "GD Quiet" and looks.count("GD Quiet") > 4 else 0
+
+            u32.FindWindowW = find
+            return u32
+
+        u32 = loading()
+        with patch.object(single_instance, "is_running", return_value=True):
+            single_instance.show_running_copy(u32)
+        self.assertEqual(u32.calls, [("show", 5), ("place", -1), ("place", -2), ("front", 7)])
+        self.assertEqual(set(looks), {"GD Quiet"})   # never the one that says it's starting
+
+        # It closed while it was loading, or never gets there: not waited for forever.
+        looks.clear()
+        u32 = loading()
+        with patch.object(single_instance, "is_running", side_effect=[True, False]):
+            single_instance.show_running_copy(u32)
+        self.assertEqual((u32.calls, looks.count("GD Quiet")), ([("message",)], 3))
+        with patch.object(single_instance, "is_running", return_value=True), patch.object(single_instance, "WAIT_FOR_LOADING_S", 0.0):
+            looks.clear()
+            u32 = loading()
+            single_instance.show_running_copy(u32)
+        self.assertEqual(u32.calls, [("message",)])
+
+    def test_a_running_copy_is_found_by_its_mutex(self) -> None:
+        name = f"Local\\gdq-test-single-{id(self)}"
+        with patch.object(single_instance, "MUTEX_NAME", name), patch.object(single_instance, "_held", None):
+            self.assertFalse(single_instance.is_running())
+            self.assertTrue(single_instance.claim())
+            self.assertTrue(single_instance.is_running())
+            ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(single_instance._held))
+            self.assertFalse(single_instance.is_running())
 
 
 class DamagedFilesTests(unittest.TestCase):

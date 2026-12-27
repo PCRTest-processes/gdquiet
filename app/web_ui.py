@@ -39,6 +39,7 @@ from run_tracker import DeathStats, RunTracker
 import autostart
 import online_api
 import opening
+import single_instance
 import taskbar
 from level_sync import LevelSync
 from config import (
@@ -583,6 +584,50 @@ class GDQuietWebApp(
         except (TypeError, ValueError):
             pass
 
+    def draw_unseen(self) -> bool:
+        """Have the page drawn while its window is still hidden, so all of it is there the moment
+        the window shows (it was drawn only then: you saw it fill in). The page's engine draws
+        nothing until its own "visible" is on, which otherwise follows the window's. The page
+        asks for it once it's filled in, and then waits for its first pictures (app-preload.js)."""
+        if getattr(self, "_ui_ready", False) or self.window is None:
+            return False
+        try:
+            from System import Func, Type
+            from System.Reflection import BindingFlags
+            from webview.platforms.winforms import BrowserView
+
+            form = BrowserView.instances[self.window.uid]
+            view = form.browser.webview
+
+            def on() -> None:
+                field = view.GetType().GetField("_coreWebView2Controller", BindingFlags.NonPublic | BindingFlags.Instance)
+                field.GetValue(view).IsVisible = True
+
+            form.Invoke(Func[Type](on))
+            return True
+        except Exception as exc:
+            log().info("The page is drawn once the window shows: %s", exc)
+            return False
+
+    ACCOUNT_WAIT_S = 2.5
+
+    def preload_account(self) -> bool:
+        """Signed in: your role in the GD Quiet Discord known before the window shows (it was asked
+        once it was open: the Staff tab and the tags by your name popped in). True if it is."""
+        account = self.auth.user_id() or ""
+        if not account:
+            return False
+        end = time.monotonic() + self.ACCOUNT_WAIT_S
+        while not self._closing:
+            self._discord_status()   # (asks, if it hasn't been)
+            known = self._addon_staff
+            if known is not None and known[0] == account:
+                return bool(known[1])
+            if not self._addon_staff_busy or time.monotonic() >= end:
+                return False   # (offline, or it takes too long: it shows once it's known, as before)
+            time.sleep(0.03)
+        return False
+
     def ui_ready(self) -> None:
         """The page has loaded and shown its first state: take the real title."""
         if getattr(self, "_ui_ready", False) or self.window is None:
@@ -863,6 +908,7 @@ class GDQuietWebApp(
         """pywebview runs this close handler on the window's own thread, so the window
         froze ("Not responding") for the whole cleanup: seconds, more with clips to
         finish. Hidden first, it just goes away while the cleanup runs."""
+        single_instance.say_closing()   # (opened again meanwhile, the launcher waits for it)
         if self.window is None:
             return
         try:
@@ -1954,6 +2000,7 @@ class GDQuietWebApp(
         if self._closing:
             return
         self._closing = True
+        single_instance.say_closing()
         self._rule_stop.set()   # a rule waiting ("wait") stops now
         self._addons_close()
         # Without this line a normal close and a crash looked the same in the log.

@@ -74,7 +74,7 @@ class SaidTests(unittest.TestCase):
         page = set(re.findall(r'say\("(\w+)"', (ROOT / "app" / "ui" / "app-preload.js").read_text(encoding="utf-8")))
         self.assertEqual((said, page), ({"settings", "window"}, {"tabs", "addons"}))
         self.assertEqual(list(L.OPENING_STEPS), ["start", "settings", "window", "tabs", "addons"])
-        self.assertEqual(set(L.STEP_TEXT), set(L.OPENING_STEPS))
+        self.assertEqual({"start", *L.STEP_TEXT}, set(L.OPENING_STEPS))   # ("start": only "Opening GD Quiet")
 
     def test_with_no_launcher_waiting_nothing_happens(self) -> None:
         O._open("")
@@ -92,7 +92,7 @@ class SaidTests(unittest.TestCase):
             for english, text in words.items():
                 self.assertEqual(re.findall(r"\{\d\}", english), re.findall(r"\{\d\}", text), text)
         with patch.object(L, "_language", "es"):
-            self.assertEqual(L.say("{0} of {1} MB", "1.0", "2.0"), "1.0 de 2.0 MB")
+            self.assertEqual(L.say("Downloading: {0} of {1}", "1.0 MB", "2.0 MB"), "Descargando: 1.0 MB de 2.0 MB")
 
 
 class AskForAWindowTests(unittest.TestCase):
@@ -167,6 +167,9 @@ class AskForAWindowTests(unittest.TestCase):
         self.assertEqual(own, 0)          # (nor for GD Quiet itself: it showed the dot, and not its window)
 
 
+UPDATER = L.WINDOW_TITLE
+
+
 class WindowTests(unittest.TestCase):
     """The real window. Each test runs it on a desktop nobody sees."""
 
@@ -174,9 +177,9 @@ class WindowTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name)
-        for p in (patch.object(L, "_asset", lambda name: ROOT / "app" / "assets" / name), patch.object(L, "FADE_S", 0.02)):
-            p.start()
-            self.addCleanup(p.stop)
+        asset = patch.object(L, "_asset", lambda name: ROOT / "app" / "assets" / name)
+        asset.start()
+        self.addCleanup(asset.stop)
 
     def show(self, updater: L.Updater, *steps) -> list:
         """The window with `updater`, and what each step (run a moment apart) finds: its title, or None."""
@@ -211,18 +214,99 @@ class WindowTests(unittest.TestCase):
         updater = L.Updater(self.base, self.base / "bundled", news=news)
 
         def update(_hwnd: int) -> None:
-            updater.title, updater.plan, updater.updating = "Updating GD Quiet", L.make_plan(updater.times, True), True
+            updater.plan, updater.updating = L.make_plan(updater.times, True), True
             updater._go("download")
             updater._progress(50, 100)
 
         def opening(_hwnd: int) -> None:
-            updater.title, updater.updating = "Starting GD Quiet", False
+            updater.updating = False
             updater._go("start")
             updater.heard({"step": "tabs", "done": 5, "total": 12, "label": "Goals"})
 
         seen = self.show(updater, lambda _h: None, update, opening, lambda _h: updater._go("done"))
-        self.assertEqual(seen, ["Starting GD Quiet", "Updating GD Quiet", "Starting GD Quiet", "Starting GD Quiet", []])   # and gone at the end
+        self.assertEqual(seen, [UPDATER] * 4 + [[]])   # one window all along, and gone at the end
         self.assertEqual(news._mem[L.OPENING_SIZE - 1], 1)   # (GD Quiet was told it's there)
+
+    def test_it_looks_like_the_updater_always_has(self) -> None:
+        """Windows' own title bar with minimize and X, 400 x 128 inside it, in the middle of the screen
+        (launcher 11 had one of its own: players wanted theirs back)."""
+        updater = L.Updater(self.base, self.base / "bundled")
+        found: list = []
+
+        def look(hwnd: int) -> None:
+            u32, inside, outside = ctypes.WinDLL("user32"), wintypes.RECT(), wintypes.RECT()
+            u32.GetClientRect(wintypes.HWND(hwnd), ctypes.byref(inside))
+            u32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(outside))
+            scale = max(1.0, ctypes.WinDLL("gdi32").GetDeviceCaps(ctypes.c_void_p(u32.GetDC(None)), 88) / 96)
+            found.append((u32.GetWindowLongW(wintypes.HWND(hwnd), -16) & 0xFFFFFFFF, inside.right / scale, inside.bottom / scale,
+                          outside.left + round(200 * scale) - u32.GetSystemMetrics(0) // 2, bool(u32.GetClassLongPtrW(wintypes.HWND(hwnd), -34))))
+
+        self.show(updater, lambda _h: None, look)
+        style, wide, high, off_center, icon = found[0]
+        self.assertEqual(style & 0x00CF0000, 0x00CA0000)   # a caption with a menu, minimize and X; not resizable, no maximize
+        self.assertAlmostEqual(wide, 400, delta=1)
+        self.assertAlmostEqual(high, 128, delta=1)
+        self.assertLessEqual(abs(off_center), 2)
+        self.assertTrue(icon)
+
+    def test_it_is_never_empty(self) -> None:
+        """Windows clears a window as it appears: what's in it is drawn right then, not a moment later."""
+        updater = L.Updater(self.base, self.base / "bundled")
+        found: list = []
+
+        def look(hwnd: int) -> None:
+            u32, gdi = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
+            for lib, name in ((u32, "GetDC"), (gdi, "CreateCompatibleDC"), (gdi, "CreateCompatibleBitmap")):
+                getattr(lib, name).restype = ctypes.c_void_p
+            screen = ctypes.c_void_p(u32.GetDC(None))
+            scale = max(1.0, gdi.GetDeviceCaps(screen, 88) / 96)
+            dc, sheet = ctypes.c_void_p(gdi.CreateCompatibleDC(screen)), ctypes.c_void_p(gdi.CreateCompatibleBitmap(screen, 900, 300))
+            gdi.SelectObject(dc, sheet)
+            u32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_void_p, ctypes.c_void_p]
+            cleared = u32.SendMessageW(hwnd, 0x14, dc, None)
+            found.append((cleared, *(gdi.GetPixel(dc, round(x * scale), round(y * scale)) for x, y in ((375, 84), (375, 60)))))
+            gdi.DeleteDC(dc)
+            gdi.DeleteObject(sheet)
+            u32.ReleaseDC(None, screen)
+
+        self.show(updater, lambda _h: None, look)
+        cleared, bar, beside = found[0]
+        as_windows = [int(L.COLORS[name][5:7] + L.COLORS[name][3:5] + L.COLORS[name][1:3], 16) for name in ("track", "bg")]
+        self.assertEqual((cleared, bar, beside), (1, *as_windows))
+
+    def test_opened_twice_in_a_row_this_one_comes_forward(self) -> None:
+        """(A double-click on the pin.) Also minimized; closed by the player, the second goes on."""
+        updater, u32 = L.Updater(self.base, self.base / "bundled"), ctypes.WinDLL("user32")
+        k32 = ctypes.WinDLL("kernel32")
+        k32.CreateMutexW.restype = ctypes.c_void_p
+        found: list = []
+
+        def click(hwnd: int, before: int = 0) -> None:
+            if before:
+                u32.ShowWindow(wintypes.HWND(hwnd), before)
+            found.append((L.another_is_opening_it(), bool(u32.IsIconic(wintypes.HWND(hwnd)))))
+
+        with patch.object(L, "LAUNCHER_MUTEX", f"Local\\gdq-test-first-{os.getpid()}"), patch.object(L, "OTHER_WAIT_S", 0.2):
+            first = ctypes.c_void_p(k32.CreateMutexW(None, False, L.LAUNCHER_MUTEX))
+            self.show(updater, lambda _h: None, click, lambda h: click(h, 6), lambda h: click(h, 0) if u32.ShowWindow(wintypes.HWND(h), 0) else None)
+            k32.CloseHandle(first)
+        self.assertEqual(found, [(True, False), (True, False), (False, False)])
+
+    def test_what_it_says_is_the_old_ones_too(self) -> None:
+        updater = L.Updater(self.base, self.base / "bundled")
+        with patch.object(L, "_language", ""):
+            self.assertEqual((updater.status, updater.showing_percent()), ("Checking for updates", False))   # (no % yet: nothing to measure)
+            updater._go("download")
+            updater._progress(int(41.3 * 1048576), int(67.7 * 1048576))
+            self.assertEqual((updater.detail, updater.showing_percent()), ("Downloading: 41.3 MB of 67.7 MB", True))
+            updater._unpacking()
+            self.assertEqual(updater.detail, "Installing")
+            for news, says in (({"step": "settings", "done": 1, "total": 5, "label": "Sound"}, "Loading your settings: Sound"), ({"step": "window"}, "Opening the window"),
+                               ({"step": "tabs", "done": 6, "total": 12, "label": "Goals"}, "Getting your tabs ready: Goals")):
+                updater.heard(news)
+                self.assertEqual(updater.detail, says)
+            updater.failed = True
+            self.assertFalse(updater.showing_percent())
 
     def test_opened_quietly_only_an_update_shows(self) -> None:
         updater = L.Updater(self.base, self.base / "bundled", quiet=True)
@@ -235,7 +319,7 @@ class WindowTests(unittest.TestCase):
             updater.updating = False
             updater._go("start")
 
-        self.assertEqual(self.show(updater, lambda _h: None, update, opening), [None, "Starting GD Quiet", None, []])
+        self.assertEqual(self.show(updater, lambda _h: None, update, opening), [None, UPDATER, None, []])
 
     def test_closing_it_never_leaves_half_an_update(self) -> None:
         updater = L.Updater(self.base, self.base / "bundled")
@@ -249,22 +333,17 @@ class WindowTests(unittest.TestCase):
             updater._go("start")
             close(hwnd)
 
-        self.assertEqual(self.show(updater, lambda _h: None, installing, opening), ["Starting GD Quiet", "Starting GD Quiet", None, []])
+        self.assertEqual(self.show(updater, lambda _h: None, installing, opening), [UPDATER, UPDATER, None, []])
 
-    def test_its_colors_follow_the_theme(self) -> None:
-        for theme, light in (("dark", False), ("light", True), ("booster", False), (None, False)):
-            with patch.object(L, "_settings", return_value={"theme": theme}):
-                self.assertEqual(L.wants_light(), light, theme)
+    def test_only_started_with_windows_does_it_open_quietly(self) -> None:
+        # ("Start minimized" too, in launcher 11: right after an update nothing showed GD Quiet loading.)
+        for settings in ({}, {"start_minimized": True}, {"open_minimized": True}):
+            with patch.object(L, "_settings", return_value=settings):
+                self.assertFalse(L.opens_quietly([]), settings)
+                self.assertTrue(L.opens_quietly(["--autostart"]), settings)
 
-    def test_opens_quietly(self) -> None:
-        with patch.object(L, "_settings", return_value={}):
-            self.assertFalse(L.opens_quietly([]))
-            self.assertTrue(L.opens_quietly(["--autostart"]))
-        with patch.object(L, "_settings", return_value={"start_minimized": True}):
-            self.assertTrue(L.opens_quietly([]))
-
-    def test_start_minimized_still_shows_the_loading_when_you_open_it_yourself(self) -> None:
-        # That's this launcher's own rule (above), so what's picked is saved under another name.
+    def test_start_minimized_is_kept_from_the_launcher_before(self) -> None:
+        # Launcher 11 shows no loading with it on: what's picked is saved under another name.
         import config
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -280,7 +359,7 @@ class WindowTests(unittest.TestCase):
                 saved.write_text(json.dumps({"open_minimized": False, "start_minimized": False}), encoding="utf-8")
                 self.assertFalse(config.load_config()["open_minimized"])
         for path in (ROOT / "app").glob("*.py"):   # nothing else goes by the old name
-            if path.name not in ("config.py", "launcher.py"):
+            if path.name != "config.py":
                 self.assertNotIn("start_minimized", path.read_text(encoding="utf-8"), path.name)
         self.assertNotIn("start_minimized", (ROOT / "app" / "ui" / "index.html").read_text(encoding="utf-8"))
 
@@ -322,8 +401,9 @@ class BackgroundClosedForUpdatesTests(unittest.TestCase):
         import background as B
 
         iss = (ROOT / "installer" / "gdquiet.iss").read_text(encoding="utf-8")
-        self.assertIn(f"'{B.STOP_EVENT}'", iss)
-        self.assertIn(f"CheckForMutexes('{B.MUTEX}')", iss)
+        stop, mutex = (name.removesuffix(B._NAMES) for name in (B.STOP_EVENT, B.MUTEX))   # (the tests' names have an end of their own)
+        self.assertIn(f"'{stop}'", iss)
+        self.assertIn(f"CheckForMutexes('{mutex}')", iss)
         for when in ("function PrepareToInstall", "procedure CurUninstallStepChanged"):
             self.assertIn("CloseBackground()", iss[iss.index(when):][:220])
         self.assertIn(f'ValueName: "{autostart.BACKGROUND_NAME}"; Flags: uninsdeletevalue', iss)

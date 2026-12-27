@@ -10,19 +10,41 @@ from __future__ import annotations
 
 import ctypes
 import os
+import time
 from ctypes import wintypes
 from typing import Any
 
 # (GDQUIET_TEST_NAMES: a whole copy run by a test, next to a real GD Quiet.)
 MUTEX_NAME = "Local\\GDQuiet.SingleInstance" + os.environ.get("GDQUIET_TEST_NAMES", "")
+# There from the moment GD Quiet starts closing until it has: opened again meanwhile, the launcher
+# waits for that with its loading window up, instead of taking this copy for one that's open.
+CLOSING_EVENT = "Local\\GDQuiet.Closing" + os.environ.get("GDQUIET_TEST_NAMES", "")
 WINDOW_TITLE = "GD Quiet"
 ERROR_ALREADY_EXISTS = 183
 WAIT_OBJECT_0 = 0x0
 WAIT_ABANDONED = 0x80
 # An update relaunches GD Quiet right after the old copy exits; give it a moment.
 WAIT_FOR_CLOSING_MS = 3000
+# Opened twice in a row (a double-click on its pin), the second copy waits this long at most for
+# the first to finish loading.
+WAIT_FOR_LOADING_S = 60.0
 
 _held: Any = None  # the mutex handle, kept open for the life of the process
+_closing: Any = None   # (and this one, once it's closing)
+
+
+def say_closing() -> None:
+    """GD Quiet is closing from now on (launcher.app_is_closing). Never raises."""
+    global _closing
+    if _closing is not None:
+        return
+    try:
+        k32 = ctypes.WinDLL("kernel32")
+        k32.CreateEventW.restype = wintypes.HANDLE
+        k32.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
+        _closing = k32.CreateEventW(None, True, True, CLOSING_EVENT) or None
+    except Exception:
+        pass
 
 
 def claim(kernel32: Any = None) -> bool:
@@ -50,10 +72,27 @@ def claim(kernel32: Any = None) -> bool:
     return False
 
 
+def is_running() -> bool:
+    """Is there a GD Quiet (its mutex)?"""
+    try:
+        k32 = ctypes.WinDLL("kernel32")
+        k32.OpenMutexW.restype = ctypes.c_void_p
+        handle = k32.OpenMutexW(0x00100000, False, MUTEX_NAME)   # SYNCHRONIZE
+        if handle:
+            k32.CloseHandle(ctypes.c_void_p(handle))
+        return bool(handle)
+    except Exception:
+        return False
+
+
 def show_running_copy(user32: Any = None) -> None:
     """Bring the running GD Quiet's window in front of the others (also from the tray)."""
     u32 = user32 or ctypes.windll.user32
-    # (Titled "GD Quiet (starting)" until its page has loaded: see web_ui.attach_window.)
+    # Titled "GD Quiet (starting)" until its page has loaded (web_ui.attach_window): shown before
+    # that, you'd see it load. So one that's still opening is waited for.
+    end = time.monotonic() + WAIT_FOR_LOADING_S
+    while not u32.FindWindowW(None, WINDOW_TITLE) and time.monotonic() < end and is_running():
+        time.sleep(0.05)
     hwnd = u32.FindWindowW(None, WINDOW_TITLE) or u32.FindWindowW(None, WINDOW_TITLE + " (starting)")
     if hwnd:
         u32.ShowWindow(hwnd, 5)   # SW_SHOW (it may be hidden in the tray)

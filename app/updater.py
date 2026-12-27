@@ -18,14 +18,12 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.8.1"
+APP_VERSION = "8.8.2"
 PATCH_NOTES = """
-- After updating, GD Quiet could keep showing the old version's pages if you have an add-on, so what 8.8.0 added (the Console, GD Quiet Watcher, the new OBS preview) wasn't there. Updating now always brings the new pages
-- GD Replay runs smoothly. It stuttered, and could freeze for up to a second when a slide came in
-- A click on GD Replay always goes forward, wherever you click. To go back there's a Back button next to pause, or the left arrow key. Clicking its tab again, or coming back to it later, carries on where you were instead of starting over
-- The window that shows GD Quiet loading is there every time you open GD Quiet yourself, also from a taskbar pin with "Start minimized" on
-- GD Quiet is called GD Quiet on the taskbar. If your pin still says GDQuietApp, unpin it, then pin GD Quiet again while it's open
-- Opening GD Quiet from a taskbar pin doesn't count as a failed start any more, which could turn an add-on off
+- The updater window looks like it did before 8.8.0 again: the same size, title bar, minimize and X. GD Quiet loading now shows in that same window, with the same bar
+- That window is there every time you open GD Quiet yourself. It was missing if you had closed GD Quiet a few seconds before, and right after an update with "Start minimized" on
+- GD Quiet's own window opens complete. Your account, with your role, tags and picture, was only loaded once the window was already open, and so was the first drawing of the page
+- Opening GD Quiet twice in a row (a double-click on its pin) shows one updater window, not two, and no longer brings up GD Quiet before it's ready
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

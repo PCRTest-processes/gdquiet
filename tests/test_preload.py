@@ -22,7 +22,8 @@ class PreloadTests(unittest.TestCase):
     def test_everything_is_ready_before_the_window_says_so(self) -> None:
         start = (UI / "app-start.js").read_text(encoding="utf-8")
         ready = start[start.index('addEventListener("pywebviewready"'):]
-        self.assertLess(ready.index("await preloadAll("), ready.index("ui_ready()"))
+        self.assertLess(ready.index("await preloadAll("), ready.index("await paintUnseen()"))
+        self.assertLess(ready.index("await paintUnseen()"), ready.index("ui_ready()"))
         self.assertLess(ready.index("applyState(first)"), ready.index("await preloadAll("))
 
     def test_the_preload_never_holds_the_window_back_long(self) -> None:
@@ -31,11 +32,12 @@ class PreloadTests(unittest.TestCase):
         js = (UI / "app-preload.js").read_text(encoding="utf-8")
         app_cap = int(re.search(r"PRELOAD_MAX_MS = (\d+)", js).group(1))
         addons_cap = int(re.search(r"PRELOAD_ADDONS_MAX_MS = (\d+)", js).group(1))
+        paint_cap = int(re.search(r"PAINT_MAX_MS = (\d+)", js).group(1))
         self.assertLessEqual(app_cap, 10000)
         self.assertLessEqual(addons_cap, 10000)
         # (Both, the wait for the add-ons' scripts and the page's own loading: well inside the
         # fallback that shows the window anyway.)
-        self.assertLess((app_cap + addons_cap + 2000) / 1000 + 3, web_ui.GDQuietWebApp.UI_READY_FALLBACK_S)
+        self.assertLess((app_cap + addons_cap + paint_cap + 2000) / 1000 + 3, web_ui.GDQuietWebApp.UI_READY_FALLBACK_S)
         self.assertIn("Promise.race", js)
 
     def test_gd_quiets_own_tabs_first_then_the_add_ons(self) -> None:
@@ -91,6 +93,90 @@ class SaidInTheLoadingWindowTests(unittest.TestCase):
         js = (UI / "app-preload.js").read_text(encoding="utf-8")
         self.assertLess(js.index("moved = true;"), js.index('say("addons", i'))
         self.assertIn('if (!moved) say("tabs"', js)
+
+
+class NothingPopsInTests(unittest.TestCase):
+    """The window opens complete: your role is known, and the page is drawn while it's still hidden."""
+
+    def test_your_role_is_waited_for_but_not_long(self) -> None:
+        import time
+
+        _web_ui, app, done = make_app()
+        try:
+            asked: list = []
+
+            def ask(after: float | None, known: dict) -> None:
+                app._addon_staff, app._addon_staff_busy, start = None, False, time.monotonic()
+
+                def status() -> dict:
+                    asked.append(1)
+                    app._addon_staff_busy = after is not None
+                    if after is not None and time.monotonic() - start >= after:
+                        app._addon_staff, app._addon_staff_busy = ("me", known), False
+                    return {}
+
+                app._discord_status = status
+
+            with patch.object(app.auth, "user_id", return_value=""):
+                self.assertFalse(app.preload_account())   # signed out: nothing to wait for
+                self.assertEqual(asked, [])
+            with patch.object(app.auth, "user_id", return_value="me"), patch.object(type(app), "ACCOUNT_WAIT_S", 0.4):
+                ask(0.1, {"staff": True})
+                self.assertTrue(app.preload_account())
+                ask(0.1, {})
+                self.assertFalse(app.preload_account())   # the helper didn't answer
+                for after in (None, 60.0):                # never asked (offline), or no answer in time
+                    ask(after, {})
+                    began = time.monotonic()
+                    self.assertFalse(app.preload_account())
+                    self.assertLess(time.monotonic() - began, 3.0)
+        finally:
+            done()
+
+    def test_the_page_is_drawn_before_its_window_shows(self) -> None:
+        import types
+
+        _web_ui, app, done = make_app()
+        try:
+            self.assertFalse(app.draw_unseen())   # (no window)
+            controller = types.SimpleNamespace(IsVisible=False)
+            field = types.SimpleNamespace(GetValue=lambda _view: controller)
+            view = types.SimpleNamespace(GetType=lambda: types.SimpleNamespace(GetField=lambda name, _how: field if name == "_coreWebView2Controller" else None))
+            ran: list = []
+            form = types.SimpleNamespace(browser=types.SimpleNamespace(webview=view), Invoke=lambda work: ran.append(work()))
+            system = types.ModuleType("System")
+            system.Func, system.Type = {None: lambda work: work}, None
+            reflection = types.ModuleType("System.Reflection")
+            reflection.BindingFlags = types.SimpleNamespace(NonPublic=32, Instance=4)
+            forms = types.ModuleType("webview.platforms.winforms")
+            forms.BrowserView = types.SimpleNamespace(instances={"master": form})
+            app.window = types.SimpleNamespace(uid="master")
+            with patch.dict(sys.modules, {"System": system, "System.Reflection": reflection, "webview.platforms.winforms": forms}):
+                self.assertTrue(app.draw_unseen())
+                self.assertTrue(controller.IsVisible)
+                app.window = types.SimpleNamespace(uid="another")
+                self.assertFalse(app.draw_unseen())   # it can't: the page is drawn as the window shows, as before
+                app._ui_ready = True
+                self.assertFalse(app.draw_unseen())
+            self.assertEqual(len(ran), 1)
+        finally:
+            app.window = None
+            done()
+
+    def test_the_library_still_has_what_that_needs(self) -> None:
+        """(Its own name for the page's engine: a newer one could call it something else.)"""
+        import importlib.util
+
+        folder = Path(importlib.util.find_spec("webview").origin).parent / "lib"
+        control = next(folder.rglob("Microsoft.Web.WebView2.WinForms.dll")).read_bytes()
+        self.assertIn(b"_coreWebView2Controller", control)
+
+    def test_the_page_waits_for_its_pictures_but_not_long(self) -> None:
+        js = (UI / "app-preload.js").read_text(encoding="utf-8")
+        paint = js[js.index("async function paintUnseen()"):js.index("async function preloadAll(")]
+        for part in ("document.hidden && !late", "document.fonts.ready", ".decode()", "requestAnimationFrame", "preloadWait(PAINT_MAX_MS)"):
+            self.assertIn(part, paint)
+        self.assertIn('[t("Your account"), () => preloadAccount(a)]', js)
 
 
 class LightPageTests(unittest.TestCase):

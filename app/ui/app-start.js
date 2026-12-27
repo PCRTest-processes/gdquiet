@@ -54,6 +54,9 @@ window.addEventListener("pywebviewready", async () => {
   } catch (err) {
     console.error("Preload:", err);   // (never in the way of starting: the tabs fetch their own when opened)
   }
+  try {
+    await paintUnseen();
+  } catch (_) { /* (it's drawn as the window shows, then) */ }
   // Shown and filled in: the window takes its real title, which is what the
   // launcher waits for before its progress bar finishes.
   try {

@@ -85,6 +85,8 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
 - The loading window is the launcher's (`app/launcher.py`, `LoadingWindow`): one window from the update to
   GD Quiet being ready. The app only tells it how far it is (`app/opening.py`: settings, window, tabs,
   addons) and never has a loading window of its own. A change to it needs a higher `LAUNCHER_VERSION`.
+  Its look is the updater window's from before 8.8.0 and stays that way (Windows' own dark title bar with minimize
+  and X, 400 x 128 inside it): something new it has to show goes into that same look.
 - GD Quiet Watcher (`app/background.py`, `gdquiet_background.py`; GD Quiet's side is `app/app_background.py`):
   the opt-in program that notes what's played while GD Quiet is closed. It only ever reads the game and
   writes its own file: it never mutes, presses keys, runs rules, shows windows or goes online (tests check
