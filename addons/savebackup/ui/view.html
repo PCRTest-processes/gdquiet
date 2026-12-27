@@ -24,7 +24,7 @@
               </div>
               <div class="svb-hero-info">
                 <span class="svb-hero-k" id="svb-hero-k">Your Geometry Dash save</span>
-                <b class="svb-hero-big" id="svb-hero-big" data-no-i18n></b>
+                <b class="svb-hero-big" id="svb-hero-big"></b>
                 <div class="svb-places">
                   <span class="svb-place" id="svb-place-pc">This PC</span>
                   <span class="svb-place" id="svb-place-drive">Google Drive</span>
@@ -43,7 +43,7 @@
               <div class="panel-title">Get your save back?</div>
               <div class="panel pad-rows">
                 <p class="sub-desc">This PC has no backups yet, and you have copies online. Put your newest one back as this PC's Geometry Dash save? Close Geometry Dash first. The save here now is backed up before it's replaced, and you'll log in to your Geometry Dash account again in the game.</p>
-                <p class="sub-desc" id="svb-offer-when" data-no-i18n></p>
+                <p class="sub-desc" id="svb-offer-when"></p>
                 <div class="row-btns"><button type="button" class="btn primary sm" id="svb-offer-yes">Get it back</button><button type="button" class="btn ghost sm" id="svb-offer-no">Not now</button></div>
               </div>
             </div>
@@ -66,6 +66,14 @@
               <div class="panel-title">Backups</div>
               <div class="panel pad-rows">
                 <div class="togrow"><div><span>Back up by itself</span><span class="sub-desc">When Geometry Dash closes and its save changed, a copy of your progress and your own levels is kept here. The newest 25 are kept.</span></div><button type="button" class="toggle" data-bool-key="svb_auto" aria-label="Back up by itself"></button></div>
+                <div class="togrow svb-where">
+                  <div><span>Where they're kept</span><span class="sub-desc">Any folder, like one on another drive or a USB stick. The copies have your Geometry Dash login in them, so pick a folder only you use.</span>
+                    <span class="svb-path"><span id="svb-folder-default">GD Quiet's own folder</span><span id="svb-folder" data-no-i18n hidden></span></span>
+                    <button type="button" class="link-btn" id="svb-folder-own" hidden>Use GD Quiet's own folder</button>
+                    <span class="sub-desc svb-folder-gone" id="svb-folder-gone" hidden>That folder isn't there right now (is its drive plugged in?). Until it's back, new backups go in GD Quiet's own folder.</span>
+                    <span class="sub-desc" id="svb-folder-msg" role="status"></span></div>
+                  <button type="button" class="btn ghost sm" id="svb-folder-pick">Pick a folder</button>
+                </div>
                 <p class="sub-desc svb-game" id="svb-game" role="status"></p>
                 <div class="ad-list svb-list" id="svb-list"></div>
                 <div class="ad-list svb-list" id="svb-spare"></div>

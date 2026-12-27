@@ -1,4 +1,4 @@
-"""Google sign-in settings for Tracker (Google Sheets).
+"""Google sign-in settings for the add-ons that use Google (the Tracker, Save backup): see sheets_sync.py.
 
 Left empty in the repository. The release workflow fills these in from the
 GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET GitHub secrets before building. They

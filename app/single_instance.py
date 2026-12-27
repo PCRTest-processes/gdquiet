@@ -9,10 +9,12 @@ second launch shows the copy that's already running and exits.
 from __future__ import annotations
 
 import ctypes
+import os
 from ctypes import wintypes
 from typing import Any
 
-MUTEX_NAME = "Local\\GDQuiet.SingleInstance"
+# (GDQUIET_TEST_NAMES: a whole copy run by a test, next to a real GD Quiet.)
+MUTEX_NAME = "Local\\GDQuiet.SingleInstance" + os.environ.get("GDQUIET_TEST_NAMES", "")
 WINDOW_TITLE = "GD Quiet"
 ERROR_ALREADY_EXISTS = 183
 WAIT_OBJECT_0 = 0x0
@@ -49,13 +51,20 @@ def claim(kernel32: Any = None) -> bool:
 
 
 def show_running_copy(user32: Any = None) -> None:
-    """Bring the running GD Quiet's window forward (also from the tray)."""
+    """Bring the running GD Quiet's window in front of the others (also from the tray)."""
     u32 = user32 or ctypes.windll.user32
     # (Titled "GD Quiet (starting)" until its page has loaded: see web_ui.attach_window.)
     hwnd = u32.FindWindowW(None, WINDOW_TITLE) or u32.FindWindowW(None, WINDOW_TITLE + " (starting)")
     if hwnd:
         u32.ShowWindow(hwnd, 5)   # SW_SHOW (it may be hidden in the tray)
-        u32.ShowWindow(hwnd, 9)   # SW_RESTORE (it may be minimized)
+        if u32.IsIconic(hwnd):
+            u32.ShowWindow(hwnd, 9)   # SW_RESTORE (only if it's minimized: a maximized window would shrink)
+        # Windows often won't let this copy choose the active window, and only flashes GD Quiet's
+        # taskbar button. So put it above the others first, and let go of it again (unless "Always
+        # on top" is on), without moving or resizing it.
+        always_on_top = u32.GetWindowLongW(hwnd, -20) & 0x8   # GWL_EXSTYLE, WS_EX_TOPMOST
+        for after in (-1,) if always_on_top else (-1, -2):    # HWND_TOPMOST, HWND_NOTOPMOST
+            u32.SetWindowPos(hwnd, ctypes.c_void_p(after), 0, 0, 0, 0, 0x13)
         u32.SetForegroundWindow(hwnd)
         return
     u32.MessageBoxW(

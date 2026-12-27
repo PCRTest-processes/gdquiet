@@ -128,6 +128,7 @@ function renderChallenge(c) {
     li.className = s.you ? "you" : "";
     const name = document.createElement("b");
     name.textContent = s.name;
+    name.dataset.noI18n = "";
     const nums = document.createElement("span");
     nums.textContent = `${chalPct(s.best)} · ${Number(s.attempts || 0).toLocaleString()} attempts`;
     li.append(name, nums);
@@ -303,6 +304,7 @@ async function suggestLoadTags() {
       const o = document.createElement("option");
       o.value = t.id;
       o.textContent = t.name;
+      o.dataset.noI18n = "";
       return o;
     }));
     $("suggest-tag-wrap").hidden = false;
@@ -432,7 +434,7 @@ async function historyLoad() {
       const when = new Date(it.at * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
       const row = addonRow(when, it.app_version ? `GD Quiet ${it.app_version}` : "", "Go back", { histKind: kind, histId: it.id });
       return row;
-    }) : [addonRow("Nothing kept yet", "The first one comes within a day.")]));
+    }) : [hrEl("p", "Nothing kept yet. The first one comes within a day.", "sub-desc ad-none")]));
   }
 }
 

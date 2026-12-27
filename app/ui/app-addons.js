@@ -81,13 +81,13 @@ function addonNavButton(a) {
   btn.innerHTML = tab.icon || "";   // (only a plain drawing: addons.safe_svg)
   const label = document.createElement("span");
   label.textContent = tab.label || a.name || a.id;
-  if (a.beta) {
+  btn.append(label);
+  if (a.beta) {   // (next to the name, not in it: a long name left "..." where the tag should be)
     const tag = document.createElement("span");
     tag.className = "beta-tag";
     tag.textContent = "Beta";
-    label.append(" ", tag);
+    btn.append(tag);
   }
-  btn.append(label);
   $("nav-addon-tabs").append(btn);
   NAV_GROUPS.addons.push(tab.page);
 }

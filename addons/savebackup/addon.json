@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.4.5",
+ "version": "1.5.0",
  "entry": "svb_backup",
  "tab": {
   "page": "savebackup",
@@ -29,7 +29,8 @@
   "savebackup.js"
  ],
  "notes": [
-  "The tab uses the whole width: the vault across the top, then What's in your save on the left and your backups down the right",
-  "Ready the moment you open it: GD Quiet 8.7.1 and later get it ready while starting up"
+  "Pick the folder your backups are kept in, on another drive or a USB stick if you like: the ones you have move along",
+  "All of it is in Spanish and Portuguese now",
+  "With bigger text, its page uses one column when there isn't room for two"
  ]
 }

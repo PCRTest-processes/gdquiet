@@ -27,6 +27,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from run_tracker import ADDED_KEPT, added_ids
+
 FULL_START = 3.0          # a run starting at or below this % is from the start (as in run_tracker)
 COMPLETE = 99.95
 MAX_RUNS = 3000           # recent runs kept per level (for how often you get past each part)
@@ -79,7 +81,9 @@ class RunStats:
         self._path = Path(path)
         self._today = today
         self._clock = clock
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._saving = threading.Lock()
+        self._added: list[str] = []   # GD Quiet Watcher's files already in here (their ids)
         self._dirty = False
         self._levels: dict[str, dict[str, Any]] = self._load()
 
@@ -90,6 +94,7 @@ class RunStats:
             data = json.loads(self._path.read_text(encoding="utf-8"))
         except Exception:
             return {}
+        self._added = added_ids(data)
         levels = data.get("levels") if isinstance(data, dict) else None
         out: dict[str, dict[str, Any]] = {}
         for key, raw in (levels.items() if isinstance(levels, dict) else []):
@@ -135,24 +140,41 @@ class RunStats:
         return {"name": str(raw.get("name") or key)[:120], "runs": runs[-MAX_RUNS:], "ends": ends, "top": top,
                 "days": dict(sorted(days.items())[-MAX_DAYS:])}
 
-    def save(self) -> None:
-        with self._lock:
-            if not self._dirty:
-                return
-            text = json.dumps({"levels": self._levels}, allow_nan=False)
-            self._dirty = False
-        try:
-            tmp = self._path.with_name(f"{self._path.name}.{threading.get_ident()}.tmp")
-            tmp.write_text(text, encoding="utf-8")
-            tmp.replace(self._path)
-        except Exception:
+    def save(self) -> bool:
+        """True once everything is on disk (False: it couldn't be written, and is tried again next time)."""
+        with self._saving:   # (one at a time: "nothing new" is only true once the last one has worked)
             with self._lock:
-                self._dirty = True   # try again next time instead of losing these runs
+                if not self._dirty:
+                    return True
+                text = json.dumps({"levels": self._levels, "added": self._added}, allow_nan=False)
+                self._dirty = False
+            try:
+                tmp = self._path.with_name(f"{self._path.name}.{threading.get_ident()}.tmp")
+                tmp.write_text(text, encoding="utf-8")
+                tmp.replace(self._path)
+                return True
+            except Exception:
+                with self._lock:
+                    self._dirty = True   # try again next time instead of losing these runs
+                return False
 
     # ---- recording ----
 
-    def add(self, key: str, name: str, start: Any, end: Any, completed: bool = False) -> None:
-        """One run: where it started and where it ended (100 for a completion)."""
+    def add_file(self, file_id: str, rows: list[dict[str, Any]]) -> bool:
+        """Everything from one of GD Quiet Watcher's files (each row what `add` takes), noted
+        together with the file's id: False if it's in here already."""
+        with self._lock:
+            if file_id in self._added:
+                return False
+            for row in rows:
+                self.add(**row)
+            self._added = [*self._added, file_id][-ADDED_KEPT:]
+            self._dirty = True
+            return True
+
+    def add(self, key: str, name: str, start: Any, end: Any, completed: bool = False, at: float | None = None) -> None:
+        """One run: where it started and where it ended (100 for a completion). `at`: when it was
+        (unix seconds), for one added later (GD Quiet Watcher's); otherwise now."""
         s, e = _pct(start), _pct(100.0 if completed else end)
         if not key or s is None or e is None or e < s:
             return
@@ -172,7 +194,7 @@ class RunStats:
                 level = self._levels[key] = {"name": name or key, "runs": [], "ends": {}, "top": {}, "days": {}}
             if name:
                 level["name"] = name[:120]
-            level["runs"].append([s, e, int(self._clock())])
+            level["runs"].append([s, e, int(self._clock() if at is None else at)])
             if len(level["runs"]) > MAX_RUNS:
                 del level["runs"][: len(level["runs"]) - MAX_RUNS]
             from_start = s <= FULL_START
@@ -181,7 +203,7 @@ class RunStats:
                 level["ends"][bucket] = int(level["ends"].get(bucket, 0)) + 1
             if e > float(level["top"].get(bucket, -1.0)):
                 level["top"][bucket] = e
-            day = self._today()
+            day = self._today() if at is None else time.strftime("%Y-%m-%d", time.localtime(at))
             row = level["days"].setdefault(day, [-1.0, 0, 0])
             row[1] += 1
             if completed:

@@ -4,6 +4,9 @@
   GD Quiet's settings folder (save_backups), each checked after it's written. Made by themselves
   when Geometry Dash closes and its save changed (Back up by itself), or with Back up now. The
   newest KEEP are kept.
+- Where they're kept can be changed: they go in a "GD Quiet save backups" folder in the one picked,
+  and the ones there are move along. While that folder isn't there (its drive unplugged, say), new
+  ones are kept in GD Quiet's own, and move over once it's back.
 - Geometry Dash's own spare copy (CCGameManager2.dat, which the game keeps itself) can be put back
   the same way: right after a crash it can be the newest copy there is.
 - Restore: puts a backup back. Only with Geometry Dash closed, and the files there now are backed up
@@ -32,6 +35,8 @@ import hashlib
 import io
 import json
 import os
+import re
+import secrets
 import shutil
 import threading
 import time
@@ -39,7 +44,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import online_api
 from addon_kit import Worker, cfg
@@ -58,6 +63,9 @@ AFTER_CLOSE_S = 8.0          # Geometry Dash finishes writing its save as it clo
 ONLINE_URL = f"{online_api.API_BASE}/v1/saves"
 UA = "GDQuiet-SaveBackup"
 GAME = "geometrydash.exe"
+NOT_HERE = 0x400000 | 0x40000 | 0x1000   # Windows' marks on a cloud folder's file that isn't on this PC yet
+# A backup's file: when it was made (to the millisecond) and why. Nothing else in a folder is touched.
+NAME = re.compile(r"(\d{4}-\d\d-\d\d_\d{6})(\d{3})(?:-\d+)?_([a-z-]+)\.zip")
 
 
 def save_dir() -> Path:
@@ -66,6 +74,7 @@ def save_dir() -> Path:
 
 
 def backup_dir() -> Path:
+    """GD Quiet's own folder for them (the player can pick another: SaveBackup.folder)."""
     from config import app_data_dir
 
     return app_data_dir() / "save_backups"
@@ -113,15 +122,22 @@ def write_zip(path: Path, files: dict[str, bytes], reason: str) -> dict[str, Any
     manifest = {"at": time.time(), "reason": reason, "files": {n: {"size": len(b), "sha256": sha256(b)} for n, b in files.items()}}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:   # (the files are compressed already)
-        for name, data in files.items():
-            z.writestr(name, data)
-        z.writestr("manifest.json", json.dumps(manifest))
-    if read_zip(tmp)[1] != manifest:
-        tmp.unlink(missing_ok=True)
-        raise OSError("the backup didn't read back right")
-    tmp.replace(path)
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:   # (the files are compressed already)
+            for name, data in files.items():
+                z.writestr(name, data)
+            z.writestr("manifest.json", json.dumps(manifest))
+        if read_zip(tmp)[1] != manifest:
+            raise OSError("the backup didn't read back right")
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)   # (half of one, on a full drive)
     return manifest
+
+
+def read_manifest(path: Path) -> dict[str, Any]:
+    with zipfile.ZipFile(path) as z:
+        return json.loads(z.read("manifest.json").decode("utf-8"))
 
 
 def read_zip(path: Path) -> tuple[dict[str, bytes], dict[str, Any]]:
@@ -135,14 +151,79 @@ def read_zip(path: Path) -> tuple[dict[str, bytes], dict[str, Any]]:
     return files, manifest
 
 
-def new_name(reason: str) -> str:
+def there(folder: Path | None) -> bool:
+    """Is that folder there now? (A network drive that's off is only "no": Path.is_dir can raise.)"""
+    return folder is not None and os.path.isdir(folder)
+
+
+def names(folder: Path) -> list[str]:
+    """The backups in a folder ([] if it isn't there)."""
+    try:
+        return [n for n in os.listdir(folder) if NAME.fullmatch(n)]
+    except OSError:
+        return []
+
+
+def new_name(reason: str, folder: Path) -> str:
     """A backup's file name: when it was made (to the millisecond, so they sort and never clash)."""
     t = time.time()
-    base = time.strftime("%Y-%m-%d_%H%M%S", time.localtime(t)) + f"{int(t * 1000) % 1000:03d}"
-    name, n = f"{base}_{reason}.zip", 1
-    while (backup_dir() / name).exists():
-        name, n = f"{base}-{n}_{reason}.zip", n + 1
+    return free_name(folder, time.strftime("%Y-%m-%d_%H%M%S", time.localtime(t)) + f"{int(t * 1000) % 1000:03d}", reason)
+
+
+def free_name(folder: Path, made: str, reason: str) -> str:
+    name, n = f"{made}_{reason}.zip", 1
+    while (folder / name).exists():
+        name, n = f"{made}-{n}_{reason}.zip", n + 1
     return name
+
+
+def same(a: Path, b: Path) -> bool:
+    """Whether two files hold the same, read right through. (Not filecmp: GD Quiet's .exe hasn't got it.)"""
+    with a.open("rb") as one, b.open("rb") as two:
+        while True:
+            part = one.read(1 << 20)
+            if part != two.read(1 << 20):
+                return False
+            if not part:
+                return True
+
+
+def move(paths: list[Path], to: Path, then: Callable[[], None] = lambda: None) -> None:
+    """Backups to another folder: every one copied there and checked first, then `then()` (GD Quiet
+    uses the new folder), and only then the old ones go. If one can't be copied, the copies are
+    taken away again: nothing has changed."""
+    pairs: list[tuple[Path, Path]] = []
+    made: list[Path] = []
+    try:
+        for path in paths:
+            dest = to / path.name
+            if dest.is_file() and same(path, dest):
+                pairs.append((path, dest))   # (there already)
+                continue
+            when = NAME.fullmatch(path.name)
+            if when and dest.exists():   # (another backup called that: neither replaces the other)
+                dest = to / free_name(to, when[1] + when[2], when[3])
+            tmp = dest.with_suffix(".tmp")
+            try:
+                shutil.copyfile(path, tmp)
+                if not same(path, tmp):
+                    raise OSError("a copy didn't read back right")
+                os.replace(tmp, dest)
+            finally:
+                tmp.unlink(missing_ok=True)
+            made.append(dest)
+            pairs.append((path, dest))
+        then()
+    except Exception:
+        for copy in made:
+            copy.unlink(missing_ok=True)
+        raise
+    for path, dest in pairs:
+        try:
+            if not path.samefile(dest):
+                path.unlink()
+        except OSError:
+            pass   # (two copies are better than none)
 
 
 def without_login_zip(files: dict[str, bytes], where: str, reason: str) -> bytes:
@@ -159,14 +240,14 @@ def without_login_zip(files: dict[str, bytes], where: str, reason: str) -> bytes
 
 class SaveBackup:
     PAGE_METHODS = ("state", "backup_now", "restore", "restore_spare", "merge_preview", "merge_apply", "online_refresh", "online_get",
-                    "online_bring_back", "offer_dismiss", "open_folder",
+                    "online_bring_back", "offer_dismiss", "open_folder", "pick_folder", "own_folder",
                     "drive_connect", "drive_cancel", "drive_disconnect", "drive_refresh", "drive_get", "insights",
                     "clean", "clean_undo")
 
     def __init__(self, app: Any) -> None:
         self.app = app
         self.message = ""
-        self.busy = ""
+        self.folder_message = ""
         self.worker = Worker("GDQuiet-SaveBackup")
         self._lock = threading.Lock()
         self._game = False
@@ -182,33 +263,173 @@ class SaveBackup:
         self.drive: dict[str, Any] = {"copies": [], "message": ""}
         self._drive: svb_drive.Drive | None = None
         self._drive_signing: threading.Event | None = None
+        self._read: dict[str, tuple[tuple[int, int], dict[str, Any]]] = {}   # (what each backup says, by name: read once)
+
+    # ---- where they're kept ----
+
+    def _picked(self) -> Path | None:
+        """The folder the player picked for them (None: GD Quiet's own)."""
+        folder = cfg(self.app, "svb_folder")["svb_folder"]
+        return Path(folder) if isinstance(folder, str) and folder else None
+
+    def folder(self) -> Path:
+        """Where a new backup goes: the folder picked, or GD Quiet's own while that one isn't there
+        (its drive unplugged, say): a backup somewhere is better than none."""
+        picked = self._picked()
+        return picked if picked is not None and there(picked) else backup_dir()
+
+    def _found(self) -> list[Path]:
+        """Every backup, the newest first: in the folder picked and in GD Quiet's own."""
+        found = {name: folder / name for folder in (backup_dir(), self._picked()) if folder is not None for name in names(folder)}
+        return [found[name] for name in sorted(found, reverse=True)]
+
+    def _path(self, name: Any) -> Path | None:
+        """One of the backups, by its name."""
+        return next((p for p in self._found() if p.name == name), None)
+
+    def pick_folder(self) -> dict[str, Any]:
+        """The page's "Pick a folder": Windows' own folder window, then every backup moves there."""
+        import webview
+
+        picked = self._picked()
+        got = self.app._file_dialog(webview.FOLDER_DIALOG, file_types=(), directory=str(picked.parent) if there(picked) else "")
+        if got:
+            self._keep_in(Path(got))
+        return self.state()
+
+    def own_folder(self) -> dict[str, Any]:
+        """Back to GD Quiet's own folder."""
+        self._keep_in(None)
+        return self.state()
+
+    def _keep_in(self, folder: Path | None) -> None:
+        """Backups go in a folder of their own in `folder` from now on (None: GD Quiet's own one),
+        and the ones there are move with it."""
+        if folder is not None and (folder == save_dir() or save_dir() in folder.parents):
+            self.folder_message = "That's Geometry Dash's own folder. Pick another one, so your backups are safe if something happens to it."
+            return
+        own, old = backup_dir(), self._picked()
+        to = own if folder is None or folder == own else folder if folder.name == svb_drive.FOLDER else folder / svb_drive.FOLDER
+        new = not there(to)
+        probe = to / f"gdquiet-{secrets.token_hex(8)}.tmp"
+        try:
+            to.mkdir(parents=True, exist_ok=True)
+            probe.touch()   # (GD Quiet can write there. And it's another folder, not the same one by another way in:)
+            same = [f for f in (old, own) if f is not None and os.path.exists(f / probe.name)]
+            probe.unlink()
+        except OSError as exc:
+            if new:
+                self._gone(to)
+            self.folder_message = f"GD Quiet can't keep them there: {exc.strerror or exc}. Pick another folder."
+            return
+        if same:
+            to = same[0]
+        if to == (old or own):
+            self.folder_message = "They're kept there already."
+            return
+        left = old is not None and not there(old)   # (its drive is unplugged: the ones in it can't come along)
+        self.folder_message = "Moving your backups there…"
+        try:
+            with self._lock:
+                paths = [f / name for f in (own, old) if f is not None and f != to for name in names(f)]
+                move(paths, to, lambda: self._set_folder("" if to == own else str(to)))
+        except Exception as exc:
+            if new:
+                self._gone(to)
+            self.folder_message = f"Nothing changed: {getattr(exc, 'strerror', None) or exc}."
+            log().info("Save backup: couldn't move the backups: %s", exc)
+            return
+        if old is not None and old != to:
+            self._gone(old)
+        log().info("Save backup: the backups' folder was changed (%d moved)", len(paths))
+        self.folder_message = (f"New backups go there now. The ones in {old} stayed: that folder isn't there right now." if left
+                               else f"Moved {len(paths)} backup{'s' if len(paths) != 1 else ''} there. New ones go there too." if paths
+                               else "New backups go there now.")
+
+    def _set_folder(self, folder: str) -> None:
+        with self.app.cfg_lock:
+            self.app.cfg["svb_folder"] = folder
+        self.app._save_cfg()
+
+    @staticmethod
+    def _gone(folder: Path) -> None:
+        """The folder made for them, away again if there's nothing in it."""
+        try:
+            folder.rmdir()
+        except OSError:
+            pass
 
     # ---- backups ----
 
     def backups(self) -> list[dict[str, Any]]:
-        out = []
-        for path in sorted(backup_dir().glob("*.zip"), reverse=True):
+        out, read = [], {}
+        for path in self._found():
             try:
-                with zipfile.ZipFile(path) as z:
-                    m = json.loads(z.read("manifest.json").decode("utf-8"))
-                out.append({"name": path.name, "at": float(m.get("at") or 0), "reason": str(m.get("reason") or ""),
-                            "size": sum(int(f.get("size") or 0) for f in (m.get("files") or {}).values()),
-                            "files": sorted(m.get("files") or {})})
-            except Exception:
-                out.append({"name": path.name, "at": 0, "reason": "damaged", "size": 0, "files": []})
+                read[path.name] = self._look(path)
+                out.append(read[path.name][1])
+            except OSError:
+                continue   # (gone meanwhile)
+        self._read = read
         return out
+
+    def _look(self, path: Path) -> tuple[tuple[int, int], dict[str, Any]]:
+        """What the list says of a backup. Its name has when and why it was made; it's opened (once)
+        to see that it's whole, but not one that's only in the cloud so far: that would download it."""
+        st = path.stat()
+        stamp = (st.st_mtime_ns, st.st_size)
+        known = self._read.get(path.name)
+        if known and known[0] == stamp:
+            return known
+        when = NAME.fullmatch(path.name)
+        assert when is not None   # (_found only has those)
+        info = {"name": path.name, "at": time.mktime(time.strptime(when[1], "%Y-%m-%d_%H%M%S")) + int(when[2]) / 1000,
+                "reason": when[3], "size": st.st_size}
+        if not st.st_file_attributes & NOT_HERE:
+            try:
+                read_manifest(path)
+            except Exception:
+                info |= {"at": 0, "reason": "damaged", "size": 0}
+        return stamp, info
 
     def _last_hashes(self) -> dict[str, str]:
         """Each file's hash in the newest backup that reads ({} none)."""
-        for b in self.backups():
-            if b["reason"] != "damaged":
-                try:
-                    with zipfile.ZipFile(backup_dir() / b["name"]) as z:
-                        m = json.loads(z.read("manifest.json").decode("utf-8"))
-                    return {n: str(f.get("sha256") or "") for n, f in (m.get("files") or {}).items()}
-                except Exception:
-                    continue
+        for path in self._found():
+            try:
+                return {n: str(f.get("sha256") or "") for n, f in (read_manifest(path).get("files") or {}).items()}
+            except Exception:
+                continue
         return {}
+
+    def _keep(self, files: dict[str, bytes], reason: str) -> str:
+        """A new backup, in the folder picked: or in GD Quiet's own if it can't be written there."""
+        with self._lock:
+            folder = self.folder()
+            try:
+                name = new_name(reason, folder)
+                write_zip(folder / name, files, reason)
+            except OSError as exc:
+                if folder == backup_dir():
+                    raise
+                log().info("Save backup: couldn't write to the folder picked: %s", exc)
+                self.folder_message = f"The last backup is in GD Quiet's own folder: {exc.strerror or exc}."
+                name = new_name(reason, backup_dir())
+                write_zip(backup_dir() / name, files, reason)
+            else:
+                self.folder_message = ""   # (what it said of the last one, or of the move, is past)
+                self._bring_over(folder)
+            self._prune()
+        return name
+
+    def _bring_over(self, folder: Path) -> None:
+        """The backups kept in GD Quiet's own folder while the one picked wasn't there, moved to it."""
+        if folder == backup_dir():
+            return
+        for name in names(backup_dir()):
+            try:
+                move([backup_dir() / name], folder)
+            except Exception as exc:   # (it stays where it is, and in the list)
+                log().info("Save backup: %s couldn't be moved to the folder picked: %s", name, exc)
+                return
 
     def _backup(self, reason: str, only_if_changed: bool = False, must_read: bool = True) -> str:
         """A new backup ("" if there was nothing to back up, or nothing changed). With `must_read`,
@@ -221,10 +442,7 @@ class SaveBackup:
             svb_save.decode(files[FILES[0]])
         if only_if_changed and {n: sha256(b) for n, b in files.items()} == self._last_hashes():
             return ""
-        with self._lock:
-            name = new_name(reason)
-            write_zip(backup_dir() / name, files, reason)
-            self._prune()
+        name = self._keep(files, reason)
         log().info("Save backup: %s (%s)", name, reason)
         # Online and to Google Drive: only backups of what you played (not the copies made before a
         # restore or a fill-in).
@@ -235,7 +453,9 @@ class SaveBackup:
         return name
 
     def _prune(self) -> None:
-        for path in sorted(backup_dir().glob("*.zip"), reverse=True)[KEEP:]:
+        """Only the newest KEEP stay. Two go at most each time: a folder with another PC's backups in
+        it too gets down to that bit by bit, not all at once."""
+        for path in self._found()[KEEP:][-2:]:
             try:
                 path.unlink()
             except OSError:
@@ -317,8 +537,8 @@ class SaveBackup:
         return self.state()
 
     def restore(self, name: Any) -> dict[str, Any]:
-        path = backup_dir() / str(name or "")
-        if path.parent != backup_dir() or not path.is_file() or path.suffix != ".zip":
+        path = self._path(name)
+        if path is None:
             self.message = "That backup wasn't found."
             return self.state()
         if game_running():
@@ -442,11 +662,11 @@ class SaveBackup:
                 if not freed["levels"]:
                     self.clean_message = "Nothing to clean up there."
                 else:
-                    name = self._backup("before-clean")
-                    if not name:
+                    before = self._path(self._backup("before-clean"))
+                    if before is None:
                         raise svb_save.SaveError("the save couldn't be backed up first")
                     kept_dir().mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(backup_dir() / name, kept_dir() / name)
+                    shutil.copyfile(before, kept_dir() / before.name)
                     for old in sorted(kept_dir().glob("*.zip"), reverse=True)[KEEP_CLEAN:]:
                         old.unlink(missing_ok=True)
                     self._replace({FILES[0]: data})
@@ -552,8 +772,9 @@ class SaveBackup:
 
     def open_folder(self) -> dict[str, Any]:
         try:
-            backup_dir().mkdir(parents=True, exist_ok=True)
-            os.startfile(str(backup_dir()))   # noqa: S606  (the page's "Open the folder")
+            folder = self.folder()
+            folder.mkdir(parents=True, exist_ok=True)
+            os.startfile(str(folder))   # noqa: S606  (the page's "Open the folder")
         except OSError as exc:
             self.message = f"Couldn't open the folder: {exc.strerror or exc}"
         return self.state()
@@ -690,9 +911,7 @@ class SaveBackup:
             if FILES[0] not in files:
                 raise RuntimeError("it has no save file in it")
             svb_save.decode(files[FILES[0]])
-            with self._lock:
-                write_zip(backup_dir() / new_name("drive"), files, "drive")
-                self._prune()
+            self._keep(files, "drive")
             self.message = "Downloaded from Google Drive: it's in the backups list now. Restore it from there."
         except Exception as exc:
             self.message = f"Couldn't download it: {exc}"
@@ -710,7 +929,7 @@ class SaveBackup:
     def _offer(self) -> dict[str, Any] | None:
         """A new PC (no backups here yet) and copies online: the newest one, to offer back."""
         copies = self.online.get("backups") or []
-        if not copies or cfg(self.app, "svb_offer_done")["svb_offer_done"] or any(backup_dir().glob("*.zip")):
+        if not copies or cfg(self.app, "svb_offer_done")["svb_offer_done"] or self._found():
             return None
         newest = max(copies, key=lambda b: float(b.get("at") or 0))
         return {"id": str(newest.get("id") or ""), "at": float(newest.get("at") or 0), "size": int(newest.get("size") or 0)}
@@ -755,10 +974,7 @@ class SaveBackup:
             if FILES[0] not in files:
                 raise RuntimeError("it has no save file in it")
             svb_save.decode(files[FILES[0]])
-            with self._lock:
-                name = new_name("online")
-                write_zip(backup_dir() / name, files, "online")
-                self._prune()
+            self._keep(files, "online")
             self.message = "Downloaded: it's in the backups list now. Restore it from there."
         except Exception as exc:
             self.message = f"Couldn't download it: {exc}"
@@ -766,8 +982,10 @@ class SaveBackup:
 
     def state(self) -> dict[str, Any]:
         c = cfg(self.app, "svb_auto", "svb_online", "svb_drive")
-        return {"message": self.message, "folder": str(backup_dir()), "game_running": self._game,
-                "save_found": (save_dir() / FILES[0]).is_file(), "backups": self.backups()[:KEEP],
+        picked = self._picked()
+        return {"message": self.message, "game_running": self._game,
+                "folder": str(picked or ""), "folder_missing": picked is not None and not there(picked), "folder_message": self.folder_message,
+                "save_found": (save_dir() / FILES[0]).is_file(), "backups": self.backups(),
                 "preview": self.preview, "online": self.online, "signed_in": bool(self.app.auth.user_id()), "spare": self.spare(), "save": self.save_info(),
                 "auto": bool(c["svb_auto"]), "online_on": bool(c["svb_online"]), "offer": self._offer(),
                 "drive": {"connected": bool(self.app._secret("svb_drive_refresh_enc")), "signing_in": self._drive_signing is not None,
@@ -777,9 +995,12 @@ class SaveBackup:
         self.worker.stop()
 
 
-DEFAULTS: dict[str, Any] = {"svb_auto": True, "svb_online": False, "svb_offer_done": False, "svb_drive": False, "svb_drive_refresh_enc": ""}
+DEFAULTS: dict[str, Any] = {"svb_auto": True, "svb_online": False, "svb_offer_done": False, "svb_drive": False, "svb_drive_refresh_enc": "",
+                            "svb_folder": ""}   # (where the backups go: "" is GD Quiet's own folder)
 PROFILE_KEYS: tuple[str, ...] = ()
-THIS_PC_KEYS = ("svb_auto", "svb_online", "svb_offer_done", "svb_drive", "svb_drive_refresh_enc")
+PAGE_NEVER_SETS = ("svb_folder",)   # (only through the folder picker, which checks it and moves them)
+THIS_PC_KEYS = ("svb_auto", "svb_online", "svb_offer_done", "svb_drive", "svb_drive_refresh_enc", "svb_folder")
+RESET_KEEPS = ("svb_folder", "svb_drive_refresh_enc")   # (else the backups there leave the list, and Google stays allowed for nothing)
 
 
 def make(app: Any) -> SaveBackup:

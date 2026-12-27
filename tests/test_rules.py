@@ -224,21 +224,13 @@ class EngineTests(unittest.TestCase):
         json.dumps(self.app.get_rules(), allow_nan=False)
 
 
-class TrackerTabTests(unittest.TestCase):
+class SettingsLoadTests(unittest.TestCase):
     def load(self, saved: dict[str, Any] | None) -> dict[str, Any]:
         path = Path(tempfile.mkdtemp()) / "config.json"
         if saved is not None:
             path.write_text(json.dumps(saved), encoding="utf-8")
         with patch.object(config, "config_path", return_value=path):
             return config.load_config()
-
-    def test_hidden_until_turned_on_but_not_for_someone_using_it(self) -> None:
-        self.assertIn("tracker", self.load(None)["hidden_tabs"])
-        self.assertEqual(self.load({"hidden_tabs": ["heart"]})["hidden_tabs"], ["heart", "tracker"])
-        self.assertEqual(self.load({"hidden_tabs": [], "tracker_sheet_id": "abc"})["hidden_tabs"], [])
-        shown_again = self.load({"hidden_tabs": []})
-        shown_again["hidden_tabs"] = []
-        self.assertEqual(self.load(shown_again)["hidden_tabs"], [])   # only once
 
     def test_new_best_sound_starts_off_and_is_switched_off_once(self) -> None:
         self.assertFalse(self.load(None)["alert_new_best_sound"])

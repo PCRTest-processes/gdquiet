@@ -8,6 +8,14 @@
 .svb-merge-row b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
 .svb-merge-row span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .svb-game{min-height:15px}
+.svb-where{align-items:flex-start}
+.svb-where > div{min-width:0;flex:1}
+.svb-where .btn{flex:none}
+.svb-path{display:block;margin:8px 0 0;padding:1px 0 1px 9px;border-left:2px solid var(--line2);font-size:12px;color:var(--ink);overflow-wrap:anywhere}
+.svb-where .link-btn{margin-top:6px;font-size:11.5px}
+.svb-where .link-btn[hidden],.svb-where .sub-desc[hidden],.svb-where .sub-desc:empty{display:none}
+.svb-where .svb-folder-gone{color:var(--amber)}
+.svb-where .sub-desc[role="status"]{color:var(--muted)}
 .svb-proof{color:var(--amber)}
 
 /* ---- The top: a 3D "save vault" (drag to spin), how protected the save is, a timeline ---- */
@@ -96,6 +104,7 @@
 .svb-r-online b::before{background:#ff9cf3;box-shadow:0 0 5px #ff9cf3}
 .svb-r-before-restore b::before,.svb-r-before-merge b::before,.svb-r-damaged b::before{background:var(--faint);box-shadow:none}
 .svb-more{align-self:flex-start;margin:6px 0 2px;font-size:12px}
+.svb-none{margin:0;padding:8px 0}
 
 /* ---- What's in your save ---- */
 .svb-ins-body{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -130,8 +139,12 @@
 
 /* The whole width, like the other tabs: the vault across the top, then (with room for two columns)
    What's in your save on the left and the rest down the right. */
-#view-savebackup .page-narrow{max-width:none}
-@media (min-width:1040px){
+#view-savebackup .page-narrow{max-width:none;container:svb / inline-size}   /* (columns by the room there is, not the window's width: bigger text leaves less of it) */
+@container svb (max-width:460px){
+  .svb-hero{grid-template-columns:minmax(0,1fr)}
+  .svb-stage{margin:0 auto}
+}
+@container svb (min-width:804px){
   #view-savebackup .page-narrow > .stack{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px 18px;align-items:start}
   #view-savebackup .page-narrow > .stack > .svb-hero,#view-savebackup .page-narrow > .stack > #svb-offer{grid-column:1 / -1}
   #view-savebackup #svb-g-ins{grid-column:1;grid-row:span 4}

@@ -51,6 +51,23 @@ def stop_worker(app) -> None:
     app._apply_thread.join(2.0)
 
 
+def own_sign_in_port(test: Any) -> None:
+    """Discord sign-ins in this test get their reply on a free port. On the real one
+    (auth.CALLBACK_PORT) two test files at once got each other's replies, and so could a
+    GD Quiet signing in on the same PC."""
+    import socket
+
+    import auth
+
+    with socket.socket() as free:
+        free.bind((auth.CALLBACK_HOST, 0))
+        port = free.getsockname()[1]
+    for name, value in (("CALLBACK_PORT", port), ("CALLBACK_URL", f"http://{auth.CALLBACK_HOST}:{port}{auth.CALLBACK_PATH}")):
+        p = patch.object(auth, name, value)
+        p.start()
+        test.addCleanup(p.stop)
+
+
 class Device:
     """A fake output device's volume control (mute only)."""
 
@@ -90,3 +107,39 @@ def some(value: T | None) -> T:
 def fake(value: object) -> Any:
     """A test double standing in for a real object (a fake, stub or mock)."""
     return cast(Any, value)
+
+
+def on_hidden_desktop(work: Any, seconds: float = 30.0) -> Any:
+    """Run `work()` on a Windows desktop nobody sees, and return what it does: its windows are
+    real, but never show up on (or take the keyboard from) the PC the tests run on. Skips the
+    test where there can't be one."""
+    import ctypes
+    import threading
+    import unittest
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.CreateDesktopW.restype = ctypes.c_void_p
+    user32.CreateDesktopW.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p]
+    user32.SetThreadDesktop.argtypes = [ctypes.c_void_p]
+    user32.CloseDesktop.argtypes = [ctypes.c_void_p]
+    got: list[Any] = []
+    failed: list[BaseException] = []
+
+    def there() -> None:
+        desktop = user32.CreateDesktopW("gdquiet-unit-tests", None, None, 0, 0x10000000, None)   # GENERIC_ALL
+        if not desktop or not user32.SetThreadDesktop(desktop):
+            failed.append(unittest.SkipTest("no desktop of its own here"))
+            return
+        try:
+            got.append(work())
+        except BaseException as exc:
+            failed.append(exc)
+
+    thread = threading.Thread(target=there, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if failed:
+        raise failed[0]
+    if not got:
+        raise AssertionError("it didn't finish in time")
+    return got[0]

@@ -1,7 +1,8 @@
 /* The Headphones tab (beta add-on). */
 /* ---------- Headphones tab (beta) ---------- */
 .hp-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:16px;align-items:start}
-@media (max-width:1050px){.hp-layout{grid-template-columns:minmax(0,1fr)}}
+#view-headphones{container:hp / inline-size}   /* (its own room, not the window's width: bigger text leaves less of it) */
+@container hp (max-width:815px){.hp-layout{grid-template-columns:minmax(0,1fr)}}
 .hp-stage-card{position:relative;height:min(640px,calc(100vh / var(--zoom, 1) - 150px));min-height:460px;border:1px solid var(--line);border-radius:4px;overflow:hidden;
   background:radial-gradient(ellipse at 50% 35%,#2b2f36 0%,#1b1d22 55%,#141519 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 1px 3px rgba(0,0,0,.3)}
 :root[data-theme="light"] .hp-stage-card{background:radial-gradient(ellipse at 50% 35%,#ffffff 0%,#eef0f3 55%,#e2e5ea 100%)}

@@ -145,6 +145,9 @@ class AddonsMixin(AppPart):
                 log().exception("Add-on %s couldn't start", entry["id"])
                 name = (entry.get("manifest") or {}).get("name") or entry["id"]
                 addons.problem = addons.problems[entry["id"]] = f"The {name} add-on couldn't start: {exc}"
+        if self._addon_parts.get("tracker") is not None:
+            with self.cfg_lock:
+                self.cfg["tracker_note"] = False   # (the Tracker tab is an add-on now, and here it is: see config.load_config)
         if any(callable(getattr(p, "tick", None)) for p in self._addon_parts.values()):
             self._start_addon_tick()
 

@@ -9,106 +9,48 @@
 // "calls": {"id.method": answer}}), the page gets add-ons too (their tabs are put on the page
 // under Add-ons and opened like the others).
 //
+// With GDQ_LANGUAGE_FILE (languages/es.json), Settings > Language is picked the way a player
+// does at the end: Spanish, its full texts, its shorter ones, and English again ("long_texts").
+//
 // Each state file is a whole get_state() from the real app (made by the Python test); the
 // page gets them one after the other, like its refresh does. Prints {"errors": [...],
 // "pages": n, "calls": [...]} as JSON.
 
 import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
-import { JSDOM, VirtualConsole } from "jsdom";
+import { errors, note, openPage, quiet, wait } from "./page.mjs";
 
 const [indexPath, ...statePaths] = process.argv.slice(2);
 const states = statePaths.map((p) => JSON.parse(readFileSync(p, "utf8")));
-const errors = [];
 const calls = new Set();
-const note = (where, err) => {
-  const text = err && err.stack ? String(err.stack).split("\n").slice(0, 3).join(" | ") : String(err);
-  errors.push(`${where}: ${text}`);
-};
-
-const virtualConsole = new VirtualConsole();
-virtualConsole.on("jsdomError", (err) => {
-  const text = String(err && err.message || err);
-  // jsdom has no canvas, WebGL or layout: the page copes with those (the 3D headphones say so).
-  if (/Not implemented|getContext|HTMLCanvasElement/.test(text)) return;
-  note("jsdom", err);
-});
-virtualConsole.on("error", (...args) => {
-  const text = args.map(String).join(" ");
-  if (/WebGL/.test(text)) return;   // (three.js saying there's no WebGL here: the page shows its 2D note)
-  note("console.error", text);
-});
-process.on("unhandledRejection", (err) => note("unhandled promise", err));
 
 let current = states[0];
 const addonFake = process.env.GDQ_ADDON_FILE ? JSON.parse(readFileSync(process.env.GDQ_ADDON_FILE, "utf8")) : null;
+const spanish = process.env.GDQ_LANGUAGE_FILE ? JSON.parse(readFileSync(process.env.GDQ_LANGUAGE_FILE, "utf8")) : null;
 // Answers for the calls that don't return the state.
 const special = {
-  get_live: () => ({ percent: null, hidden: false }),
-  get_page_prefs: () => ({}),
-  get_language_pack: () => ({ code: "", version: "", strings: null }),
+  ...quiet,
+  get_language_pack: () => (spanish && current.cfg.language === "es" ? { code: "es", version: "1", strings: spanish } : quiet.get_language_pack()),
   get_snapshots: () => ({ snapshots: [], ...(current.snapshots || {}) }),
-  get_owner_info: () => ({ owner: false }),
-  get_rules: () => ({ rules: [], enabled: true, triggers: [], actions: [], variables: [], ops: [] }),
-  get_notifications: () => ({ items: [] }),
-  get_performance: () => ({}),
-  get_difficulty_icons: () => ({}),
-  get_addon_store: () => (addonFake && addonFake.store ? addonFake.store : { addons: [], busy: "", message: "", restart: false, loading: false }),
+  get_addon_store: () => (addonFake && addonFake.store ? addonFake.store : quiet.get_addon_store()),
   addon_install: () => (addonFake && addonFake.store ? addonFake.store : { addons: [] }),
   addon_remove: () => (addonFake && addonFake.store ? addonFake.store : { addons: [] }),
   get_backup_state: () => current.backup || {},
-  copy_text: () => true,
-  test_sound: () => true,
-  owner_open: () => false,
-  open_snapshot_folder: () => false,
-  ui_ready: () => true,
-  get_remote_qr: () => ({ link: "", svg: "" }),
-  get_addons: () => (addonFake ? addonFake.addons : { addons: [], problem: "" }),
+  get_addons: () => (addonFake ? addonFake.addons : quiet.get_addons()),
   get_mute_log: () => ({ entries: [
     { at: 1766260000, muted: true, what: "Muted", why: "Passed the mute % (50%)", percent: 51.5, source: "game memory",
       level: "Bloodbath", apps: ["spotify.exe"] },
     { at: 1766259990, muted: false, what: "Unmuted", why: "Died", percent: null, source: "", level: "", apps: [] },
   ] }),
 };
-const fakeApi = new Proxy({}, {
-  get(_target, name) {
-    if (typeof name !== "string") return undefined;
-    return (...args) => {
-      calls.add(name);
-      if (name === "addon_call") {   // (an add-on's own calls: its fake answers)
-        calls.add(`addon_call:${args[0]}.${args[1]}`);
-        const answer = addonFake && addonFake.calls ? addonFake.calls[`${args[0]}.${args[1]}`] : null;
-        return Promise.resolve(JSON.parse(JSON.stringify(answer || {})));
-      }
-      const answer = special[name] ? special[name]() : current;
-      return Promise.resolve(JSON.parse(JSON.stringify(answer)));
-    };
-  },
+const window = await openPage(indexPath, (name, args) => {
+  calls.add(name);
+  if (name === "addon_call") {   // (an add-on's own calls: its fake answers)
+    calls.add(`addon_call:${args[0]}.${args[1]}`);
+    return (addonFake && addonFake.calls ? addonFake.calls[`${args[0]}.${args[1]}`] : null) || {};
+  }
+  if (name === "set_setting" && spanish) current.cfg[args[0]] = args[1];
+  return special[name] ? special[name]() : current;
 });
-
-const dom = new JSDOM(readFileSync(indexPath, "utf8"), {
-  url: pathToFileURL(indexPath).href,
-  runScripts: "dangerously",
-  resources: "usable",
-  pretendToBeVisual: true,
-  virtualConsole,
-  beforeParse(window) {
-    window.pywebview = { api: fakeApi };
-    window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-    window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-    window.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
-    window.scrollTo = () => {};
-    window.HTMLElement.prototype.scrollIntoView = function () {};
-    window.addEventListener("error", (e) => note("page error", e.error || e.message));
-    window.addEventListener("unhandledrejection", (e) => note("page promise", e.reason));
-  },
-});
-
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const { window } = dom;
-await new Promise((resolve) => window.addEventListener("load", resolve));
-window.dispatchEvent(new window.Event("pywebviewready"));
-await wait(800);
 if (addonFake) {
   // An add-on's scripts load one after the other: wait until the tabs stop coming (20 s at most),
   // not a fixed time, which ran out once there were 20 add-ons.
@@ -182,7 +124,31 @@ const levelsText = window.document.getElementById("lvl-list").textContent;
 const platNow = window.document.getElementById("plat-now").textContent;
 const sideAcct = window.document.getElementById("side-acct").hidden ? "" : window.document.querySelector("#side-acct .side-acct-text").textContent;
 const storeRows = window.document.querySelectorAll("#ad-list-body .trow").length;
+// Each add-on's tab: its name, and its Beta tag beside it (inside it, a long name left "..." there).
+const addonTabs = Object.fromEntries([...window.document.querySelectorAll("nav button[data-addon]")].map((b) =>
+  [b.dataset.addon, [b.querySelector("span").textContent, [...b.children].filter((x) => x.className === "beta-tag").map((x) => x.textContent)]]));
+// Settings > Language, and its Long texts.
+const longTexts = [];
+if (spanish) {
+  const el = (id) => window.document.getElementById(id);
+  const root = window.document.documentElement;
+  const look = () => longTexts.push({ button: el("sidebar-restore-btn").textContent, tab: el("nav-apps-label").textContent,
+    offered: !el("long-texts-row").hidden, picked: el("set-long-texts").value, two_lines: root.classList.contains("full-texts") });
+  const pick = async (id, value, done) => {
+    el(id).value = value;
+    el(id).dispatchEvent(new window.Event("change"));
+    for (let i = 0; i < 100 && !done(); i++) await wait(50);
+    await wait(50);
+    look();
+  };
+  window.showPage("settings");
+  look();
+  await pick("set-language", "es", () => !el("long-texts-row").hidden);
+  await pick("set-long-texts", "full", () => root.classList.contains("full-texts"));
+  await pick("set-long-texts", "short", () => !root.classList.contains("full-texts"));
+  await pick("set-language", "en", () => el("long-texts-row").hidden);
+}
 await wait(300);
 window.close();
-process.stdout.write(JSON.stringify({ errors, pages: pages.length, page_names: pages, store_rows: storeRows, calls: [...calls].sort(), mute_rows: muteRows, levels_text: levelsText, features_shown: featuresShown, plat_now: platNow, side_acct: sideAcct }));
+process.stdout.write(JSON.stringify({ errors, pages: pages.length, page_names: pages, store_rows: storeRows, calls: [...calls].sort(), mute_rows: muteRows, levels_text: levelsText, features_shown: featuresShown, plat_now: platNow, side_acct: sideAcct, long_texts: longTexts, addon_tabs: addonTabs }));
 process.exit(0);

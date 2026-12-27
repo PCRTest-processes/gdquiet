@@ -4,6 +4,7 @@ from copy import deepcopy
 import re
 from typing import Any
 
+from level_text import name_letters, names_could_match
 from screen_reader import level_ids_look_alike, level_name_similarity, normalize_level_name, split_level_id
 
 # OCR reads within this similarity of a saved level name snap to that level.
@@ -135,26 +136,30 @@ def merge_duplicate_levels(profiles: dict[str, Any]) -> tuple[dict[str, Any], li
     """
     result = {k: dict(v) for k, v in profiles.items() if isinstance(v, dict)}
     removed: list[str] = []
+    # What levels are compared by, worked out once each. A few hundred levels make over
+    # 100,000 pairs, so the quick questions come first and the names are only compared in
+    # full when they could match: this runs every time GD Quiet starts.
+    ids = {k: clean_level_id(p.get("level_id")) for k, p in result.items()}
+    names = {k: str(p.get("name") or "") for k, p in result.items()}
+    letters = {k: name_letters(name) for k, name in names.items()}
+    attempts = {k: int(p.get("attempts") or 0) for k, p in result.items()}
     # Most-played first, so misreads fold into the level you actually played.
-    order = sorted(result, key=lambda k: int(result[k].get("attempts") or 0), reverse=True)
+    order = sorted(result, key=attempts.__getitem__, reverse=True)
     for dup_key in reversed(order):
         dup = result.get(dup_key)
-        if dup is None or not is_untouched_auto_level(dup):
+        dup_id = ids[dup_key]
+        if dup is None or not dup_id or not is_untouched_auto_level(dup):
             continue
-        dup_id = clean_level_id(dup.get("level_id"))
-        if not dup_id:
-            continue
+        dup_letters, dup_attempts = letters[dup_key], attempts[dup_key]
         keeper_key = None
         for key in order:
-            if key == dup_key or key in removed or key not in result:
-                continue
-            keeper = result[key]
-            keeper_id = clean_level_id(keeper.get("level_id"))
             if (
-                keeper_id
-                and level_name_similarity(str(dup.get("name") or ""), str(keeper.get("name") or "")) >= MATCH_CUTOFF
-                and level_ids_look_alike(dup_id, keeper_id)
-                and int(keeper.get("attempts") or 0) >= int(dup.get("attempts") or 0)
+                attempts[key] >= dup_attempts
+                and names_could_match(dup_letters, letters[key], MATCH_CUTOFF)
+                and key != dup_key
+                and key in result
+                and level_ids_look_alike(dup_id, ids[key])
+                and level_name_similarity(names[dup_key], names[key]) >= MATCH_CUTOFF
             ):
                 keeper_key = key
                 break
@@ -164,9 +169,9 @@ def merge_duplicate_levels(profiles: dict[str, Any]) -> tuple[dict[str, Any], li
         bests = [b for b in (keeper.get("best_percent"), dup.get("best_percent")) if isinstance(b, (int, float))]
         if bests:
             keeper["best_percent"] = max(bests)
-        attempts = int(keeper.get("attempts") or 0) + int(dup.get("attempts") or 0)
-        if attempts:
-            keeper["attempts"] = attempts
+        attempts[keeper_key] += dup_attempts
+        if attempts[keeper_key]:
+            keeper["attempts"] = attempts[keeper_key]
         del result[dup_key]
         removed.append(dup_key)
     return result, removed
@@ -317,7 +322,7 @@ def startpos_parents(profiles: dict[str, Any]) -> dict[str, str]:
         if found:
             out[child] = max(found, key=played)
     # One level deep only: a level that's itself grouped under another can't hold copies.
-    # Two levels grouped under each other made both vanish (from the Tracker's sheet too).
+    # Two levels grouped under each other made both vanish (from the Tracker add-on's sheet too).
     for child in sorted(out):
         parent = out.get(child)
         if parent is None or parent not in out:

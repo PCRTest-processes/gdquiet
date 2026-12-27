@@ -1,0 +1,703 @@
+"""GD Quiet Watcher (app/background.py): what it writes about what you play, when it reads and
+when it doesn't, and that there's nothing in it that could mute, press keys or go online."""
+
+from __future__ import annotations
+
+import ast
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "app"))
+sys.path.insert(0, str(ROOT / "tests"))
+import _isolation  # noqa: E402,F401
+
+from _helpers import BASE_CONFIG, make_app  # noqa: E402
+
+import background as B  # noqa: E402
+import config  # noqa: E402
+from memory_reader import LevelInfo  # noqa: E402
+
+YES = {"background_on": True, "background_terms": B.TERMS_VERSION}
+CLUB = LevelInfo("Clubstep", 14, stars=14, difficulty="easy_demon", attempts=5000, best=62, practice_best=100)
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 1000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def recorder() -> tuple[B.Recorder, list[dict], Clock]:
+    lines: list[dict] = []
+    clock = Clock()
+    return B.Recorder(lines.append, wall=lambda: 1_766_000_000 + clock.t, clock=clock), lines, clock
+
+
+def play(rec: B.Recorder, clock: Clock, percents: list[float], step: float = 0.1) -> None:
+    for pct in percents:
+        clock.t += step
+        rec.percent(pct)
+
+
+def run_to(end: float, start: float = 0.0, step: float = 0.4) -> list[float]:
+    out, pct = [start] * 3, start   # (a moment at the start, as in the game)
+    while pct < end:
+        out.append(round(pct, 2))
+        pct += step
+    return out + [end] * 6   # (the % stays where you died until the respawn)
+
+
+class RecorderTests(unittest.TestCase):
+    def test_each_run_and_the_levels_own_numbers(self) -> None:
+        rec, lines, clock = recorder()
+        rec.menu()
+        clock.t += 1
+        rec.level(CLUB)
+        play(rec, clock, run_to(34.5) + run_to(12.0) + run_to(100.0) + run_to(3.0))
+        rec.level(LevelInfo("Clubstep", 14, stars=14, difficulty="easy_demon", attempts=5004, best=100, practice_best=100))
+        clock.t += 1
+        rec.menu()
+        runs = [(r["from"], r["to"], r["done"], r["full"]) for r in lines if r["what"] == "run"]
+        self.assertEqual(runs, [(0.0, 34.5, False, True), (0.0, 12.0, False, True), (0.0, 100.0, True, True)])   # (the last one was cut short)
+        numbers = [r for r in lines if r["what"] == "level"]
+        self.assertEqual([(r["attempts"], r["best"]) for r in numbers], [(5000, 62), (5004, 100)])
+        self.assertEqual((numbers[0]["level"], numbers[0]["id"], numbers[0]["difficulty"], numbers[0]["stars"]), ("Clubstep", 14, "easy_demon", 14))
+        self.assertGreater([r for r in lines if r["what"] == "time"][0]["seconds"], 30)
+        for line in lines:   # GD Quiet reads every one of them back
+            self.assertIsNotNone(B.clean_line(json.dumps(line)), line)
+
+    def test_a_start_position_and_a_run_joined_part_way(self) -> None:
+        rec, lines, clock = recorder()
+        rec.level(CLUB)                              # (never seen the menus: GD Quiet was just closed mid-run)
+        play(rec, clock, run_to(80.0, start=41.0))   # where that run started isn't known
+        play(rec, clock, run_to(55.0, start=41.0) + [41.0, 41.0, 41.4])
+        runs = [(r["from"], r["to"], r["full"]) for r in lines if r["what"] == "run"]
+        self.assertEqual(runs, [(41.0, 55.0, False)])
+
+    def test_another_level_and_the_numbers_now_and_then(self) -> None:
+        rec, lines, clock = recorder()
+        rec.level(CLUB)
+        clock.t += B.NUMBERS_EVERY_S + 1
+        rec.level(LevelInfo("Clubstep", 14, attempts=5010, best=62, practice_best=100, stars=14, difficulty="easy_demon"))
+        clock.t += 5
+        rec.level(LevelInfo("My level", 0, attempts=3, best=10))
+        self.assertEqual([(r["what"], r["level"]) for r in lines],
+                         [("level", "Clubstep"), ("level", "Clubstep"), ("time", "Clubstep"), ("level", "My level")])
+        rec.leave()
+        rec.leave()   # (nothing twice)
+        self.assertEqual(len(lines), 4)
+
+
+def entries(where: Path | None = None) -> list[dict]:
+    return [e for batch in B.take(where) for e in batch.entries]
+
+
+class FileTests(unittest.TestCase):
+    def test_it_looks_in_gd_quiets_own_folder(self) -> None:
+        self.assertEqual((B.data_folder(), B.settings_path()), (config.app_data_dir(), config.config_path()))
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.where = Path(tmp.name) / "background"
+
+    def line(self, at: int = 1_766_000_000, **more) -> dict:
+        return {"at": at, "what": "run", "level": "Clubstep", "id": 14, "from": 0, "to": 30.5, "done": False, "full": True, **more}
+
+    def test_taken_once_and_nothing_lost_if_gd_quiet_closes_in_the_middle(self) -> None:
+        self.assertEqual(B.take(self.where), [])
+        B.write_line(self.line(), self.where)
+        self.assertEqual(B.waiting_runs(self.where), 1)
+        self.assertEqual(len(entries(self.where)), 1)
+        B.write_line(self.line(to=44.0), self.where)            # written while GD Quiet was busy, and it closed before taken()
+        self.assertEqual([e["to"] for e in entries(self.where)], [30.5, 44.0])
+        B.taken(B.take(self.where))
+        self.assertEqual(B.take(self.where), [])
+
+    def test_damaged_lines_are_left_out(self) -> None:
+        good = json.dumps(self.line())
+        bad = ["", "{", "[1]", json.dumps(self.line(at=5)), json.dumps(self.line(id=-3)), json.dumps(self.line(level="", id=0)),
+               json.dumps(self.line(**{"from": 50, "to": 20})), json.dumps(self.line(to="far")), json.dumps(self.line(what="mute")),
+               json.dumps(self.line(id=True)), '{"at":NaN,"what":"run"}']
+        self.where.mkdir(parents=True)
+        (self.where / B.PLAYED_FILE).write_text("\n".join([*bad, good, good[:40]]), encoding="utf-8")
+        self.assertEqual([(e["level"], e["to"]) for e in entries(self.where)], [("Clubstep", 30.5)])
+
+    def test_the_file_never_grows_without_end(self) -> None:
+        with patch.object(B, "MAX_PLAYED_BYTES", 300):
+            for _ in range(50):
+                B.write_line(self.line(), self.where)
+            B.write_line({"at": 1_766_000_000, "what": "level", "level": "Clubstep", "id": 14, "attempts": 9}, self.where)
+        self.assertLess((self.where / B.PLAYED_FILE).stat().st_size, 800)
+        self.assertEqual(entries(self.where)[-1]["attempts"], 9)   # (the levels' own numbers still are)
+
+    def test_forget_leaves_only_what_isnt_added_yet(self) -> None:
+        B.write_line(self.line(), self.where)
+        (self.where / B.STATUS_FILE).write_text("{}")
+        B.forget(self.where)
+        self.assertEqual([p.name for p in self.where.iterdir()], [B.PLAYED_FILE])
+        B.taken(B.take(self.where))
+        self.assertEqual(list(self.where.iterdir()), [])
+
+    def test_a_file_that_cant_be_read_is_never_deleted(self) -> None:
+        B.write_line(self.line(), self.where)
+        B.take(self.where)
+        B.write_line(self.line(to=44.0), self.where)
+        real = Path.read_bytes
+
+        def held(path):
+            if path.name == B.TAKEN_FILE:
+                raise PermissionError("in use")
+            return real(path)
+
+        with patch.object(Path, "read_bytes", held), patch.object(B.time, "sleep"):
+            got = B.take(self.where)
+        self.assertEqual([e["to"] for b in got for e in b.entries], [44.0])
+        self.assertTrue(B.taken(got))
+        self.assertEqual([e["to"] for e in entries(self.where)], [30.5])   # there next time
+
+
+class Reader:
+    """A pretend Geometry Dash: `script` is what each look finds: a %, "menu", or None (can't be read)."""
+
+    process_name = "geometrydash.exe"
+
+    def __init__(self, script: list) -> None:
+        self.script, self.now, self.closed = script, "menu", False
+        self.status, self.message, self.in_level = "menu", "", False
+
+    def read_percent(self):
+        self.now = self.script.pop(0) if self.script else self.now
+        self.in_level = {"menu": False, None: None}.get(self.now, True) if not isinstance(self.now, float) else True
+        self.status = "unavailable" if self.now is None else "ok"
+        return self.now if isinstance(self.now, float) else None
+
+    def read(self):
+        return CLUB if self.in_level else None
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class ProgramTests(unittest.TestCase):
+    """The program, with its waiting made instant and Windows' answers made up."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = patch.dict(os.environ, {"APPDATA": tmp.name, "LOCALAPPDATA": str(Path(tmp.name) / "Local")})
+        env.start()
+        self.addCleanup(env.stop)
+        self.settings(YES)
+        self.open = False
+        self.game: int | None = 42
+        for name, value in (("MUTEX", f"Local\\gdq-test-{os.getpid()}-{id(self)}"), ("STOP_EVENT", f"Local\\gdq-test-stop-{os.getpid()}-{id(self)}"),
+                            ("gd_quiet_open", lambda: self.open), ("find_process", lambda _n: self.game), ("_step_back", lambda _k: None)):
+            p = patch.object(B, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def settings(self, cfg: dict) -> None:
+        B.settings_path().parent.mkdir(parents=True, exist_ok=True)
+        B.settings_path().write_text(json.dumps(cfg), encoding="utf-8")
+
+    def written(self) -> list[dict]:
+        try:
+            return [json.loads(line) for line in (B.folder() / B.PLAYED_FILE).read_text(encoding="utf-8").splitlines()]
+        except OSError:
+            return []
+
+    def go(self, script: list, on_wait=None) -> B.Background:
+        """Run it until the script is used up (a second of the clock passes each wait)."""
+        program = B.Background("8.8.0")
+        reader = Reader(script)
+        waits = [0]
+
+        def wait(_seconds: float) -> bool:
+            waits[0] += 1
+            if on_wait:
+                on_wait(waits[0], program)
+            return not reader.script or waits[0] > 5000
+
+        class Made:
+            def __new__(cls, *_a, **_k):
+                return reader
+
+        clock = Clock()
+
+        def tick() -> float:
+            clock.t += 0.05
+            return clock.t
+
+        with patch("memory_reader.GameLevelReader", Made), patch.object(program, "wait", wait), patch.object(B.time, "monotonic", tick):
+            program.recorder = B.Recorder(clock=tick)
+            program.run()
+        self.reader, self.waits = reader, waits[0]
+        return program
+
+    def test_never_without_the_players_yes_to_the_terms_as_they_are_now(self) -> None:
+        for cfg in ({}, {"background_on": True}, {"background_on": True, "background_terms": B.TERMS_VERSION - 1},
+                    {"background_on": False, "background_terms": B.TERMS_VERSION}, {"background_on": 1, "background_terms": B.TERMS_VERSION}):
+            self.settings(cfg)
+            self.go([20.0] * 50)
+            self.assertEqual((self.waits, self.written()), (0, []), cfg)
+        B.settings_path().unlink()
+        self.go([20.0] * 50)
+        self.assertEqual(self.waits, 0)
+
+    def test_keeps_track_while_gd_quiet_is_closed(self) -> None:
+        self.go(["menu"] * 5 + [float(p) for p in run_to(25.0)] + [float(p) for p in run_to(8.0)] + ["menu"] * 20)
+        runs = [(r["from"], r["to"]) for r in self.written() if r["what"] == "run"]
+        self.assertEqual(runs, [(0.0, 25.0)])
+        self.assertEqual({r["what"] for r in self.written()}, {"run", "level", "time"})
+        self.assertTrue(self.reader.closed)
+
+    def test_stands_by_while_gd_quiet_is_open(self) -> None:
+        self.open = True
+
+        def opened_for_a_while(n: int, program: B.Background) -> None:
+            if n == 1:
+                self.assertEqual((program.said[0], program.reader), ("standby", None))
+            if n == 5:
+                self.open = False                        # GD Quiet is closed: now it reads
+            if n == 60:
+                self.open = True                         # and opened again: it stops straight away
+            if n == 90:
+                self.assertIsNone(program.reader)
+                program.k32.SetEvent(program.stop)
+                self.reader_script.clear()
+
+        self.reader_script = [float(p) for p in run_to(90.0)]
+        self.go(self.reader_script, opened_for_a_while)
+        self.assertGreater(len(self.written()), 0)
+
+    def test_turned_off_while_it_runs(self) -> None:
+        def turn_off(n: int, _program: B.Background) -> None:
+            if n == 40:
+                self.settings({**YES, "background_on": False})
+
+        self.go([float(p) for p in run_to(99.0)] * 20, turn_off)
+        self.assertLess(self.waits, 200)
+        self.assertFalse(B.running())
+
+    def test_makes_way_for_an_older_launcher_but_not_for_the_new_one(self) -> None:
+        base = Path(os.environ["LOCALAPPDATA"]) / "GDQuiet"
+        base.mkdir(parents=True)
+        for version, closes in (("11", False), ("10", True)):
+            (base / "launcher_version.txt").write_text(version)
+            (base / "launcher.txt").write_text(str(base / "GDQuiet.exe"))
+            os.utime(base / "launcher.txt", (1, 1))
+
+            def started(n: int, _program: B.Background) -> None:
+                if n == 30:
+                    os.utime(base / "launcher.txt")
+
+            script = [float(p) for p in run_to(60.0)]
+            self.go(script, started)
+            self.assertEqual(bool(script), closes, version)   # (some of the script left: it closed before the end)
+
+    def test_only_one_of_them_and_it_closes_when_asked(self) -> None:
+        self.game = None   # (Geometry Dash isn't open: it only waits)
+        threads = []
+        for _ in range(2):
+            thread = threading.Thread(target=B.Background("8.8.0").run, daemon=True)
+            thread.start()
+            threads.append(thread)
+            time.sleep(0.4)
+        self.assertTrue(threads[0].is_alive())
+        self.assertFalse(threads[1].is_alive())   # the second one left again
+        self.assertTrue(B.running())
+        self.assertEqual(B.read_status().get("state"), "waiting")
+        self.assertTrue(B.ask_to_close())
+        threads[0].join(3)
+        self.assertFalse(threads[0].is_alive() or B.running())
+        self.assertEqual((B.read_status()["state"], B.read_status()["version"]), ("closed", "8.8.0"))
+
+    def test_a_level_that_cant_be_read_is_searched_for_less_and_less(self) -> None:
+        # (After a game update: each search goes through a lot of memory, and it was ten a second.)
+        program = B.Background("8.8.0")
+        looked: list[float] = []
+        clock = [1000.0]
+
+        class Unreadable:
+            in_level, message = True, ""
+
+            def read_percent(self) -> float:
+                return 10.0
+
+            def read(self) -> None:
+                looked.append(clock[0])
+
+        reader = program.reader = Unreadable()
+        with patch.object(B.time, "monotonic", lambda: clock[0]):
+            for _ in range(1200):   # two minutes in the level
+                program._read()
+                clock[0] += 0.1
+            self.assertLess(len(looked), 20)
+            self.assertLessEqual(looked[1] - looked[0], 0.7)   # (a level still loading is read soon)
+            reader.in_level = False
+            program._read()
+            clock[0] += 0.1
+            reader.in_level, before = True, len(looked)
+            program._read()
+            self.assertEqual(len(looked), before + 1)           # another level: straight away
+
+    def test_trouble_never_makes_it_spin(self) -> None:
+        with patch.object(B.Background, "look", side_effect=OSError("odd")):
+            self.go([1.0] * 50)
+        self.assertLessEqual(self.waits, 10)
+        self.assertIn("trouble: OSError: odd", (B.folder() / B.LOG_FILE).read_text(encoding="utf-8"))
+
+
+class AddedToGDQuietTests(unittest.TestCase):
+    """GD Quiet's side (app_background.py): the agreement, and adding what was kept track of."""
+
+    AT = int(time.mktime((2026, 12, 20, 15, 0, 0, 0, 0, -1)))
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = patch.dict(os.environ, {"APPDATA": tmp.name, "LOCALAPPDATA": str(Path(tmp.name) / "Local")})
+        env.start()
+        self.addCleanup(env.stop)
+        for name, value in (("MUTEX", f"Local\\gdq-app-{os.getpid()}-{id(self)}"), ("STOP_EVENT", f"Local\\gdq-app-stop-{os.getpid()}-{id(self)}")):
+            p = patch.object(B, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.web_ui, self.app, done = make_app({**BASE_CONFIG, **YES, "level_auto_add": True, "memory_reading_accepted": True, "memory_read_level_id": True,
+                                                "memory_read_level_name": True, "memory_read_stats": True, "level_label_enabled": True,
+                                                "level_profiles": {"id:14": {"name": "Clubstep", "level_id": "14", "enabled": True, "mute_at_percent": 50.0,
+                                                                             "gd_attempts": 5000, "gd_best": 62, "attempts": 100, "best_percent": 61.5}}})
+        self.addCleanup(done)
+
+    def wrote(self, *entries: dict) -> None:
+        for i, e in enumerate(entries):
+            B.write_line({"at": self.AT + 60 * i, "level": "Clubstep", "id": 14, **e})
+
+    def run_(self, start: float, end: float, **more) -> dict:
+        return {"what": "run", "from": start, "to": end, "done": end >= 100, "full": start == 0, **more}
+
+    def numbers(self, attempts: int, best: int, **more) -> dict:
+        return {"what": "level", "attempts": attempts, "best": best, "practice": 100, "stars": 14, "difficulty": "easy_demon", **more}
+
+    def test_levels_runs_deaths_and_a_summary(self) -> None:
+        self.wrote(self.numbers(5000, 62), self.run_(0, 30.5), self.run_(0, 71.2), self.run_(41, 90), self.numbers(5004, 71),
+                   {"what": "time", "seconds": 600}, {"level": "My layout", "id": 0, **self.run_(0, 12)}, {"level": "Bloodbath", "id": 10565740, **self.run_(0, 3)})
+        got = self.app._background_take_in()
+        levels = self.app.cfg["level_profiles"]
+        club = levels["id:14"]
+        self.assertEqual((club["gd_attempts"], club["gd_best"], club["attempts"], club["best_percent"]), (5004, 71, 104, 71.2))
+        self.assertEqual((club["mute_at_percent"], club["enabled"], club["last_played"]), (50.0, True, self.AT + 60 * 5))   # (its settings are left alone)
+        self.assertEqual({p["name"]: p["enabled"] for p in levels.values()}, {"Clubstep": True, "My layout": False, "Bloodbath": False})
+        self.assertEqual(self.app.run_stats.runs_of("id:14"), [[0.0, 30.5, self.AT + 60], [0.0, 71.2, self.AT + 120], [41.0, 90.0, self.AT + 180]])
+        self.assertEqual(self.app.run_stats.runs_on("2026-12-20", "id:14"), 3)     # on the day it was played, not today
+        self.assertEqual(self.app.deaths.summary("id:14")["total"], 2)             # (from the start of the level only)
+        self.assertEqual((got["runs"], got["levels_played"], got["seconds"]), (5, 3, 600))
+        first = got["levels"][0]
+        self.assertEqual((first["name"], first["new_best"], first["before"], first["best"], first["beaten"]), ("Clubstep", True, 62.0, 71.2, False))
+        self.assertEqual(self.app.get_state()["background"]["runs"], 5)
+        self.assertIsNone(self.app.seen_background_summary()["background"])         # closed on the Overview: not there again
+        self.assertEqual(self.app.get_background()["last"]["runs"], 5)             # (Settings still says it)
+
+    def test_added_once_even_if_gd_quiet_closed_in_the_middle(self) -> None:
+        self.wrote(self.run_(0, 30))
+        with patch.object(self.app, "_save_cfg", side_effect=RuntimeError("closed")), self.assertRaises(RuntimeError):
+            self.app._background_take_in()
+        self.assertTrue((B.folder() / B.TAKEN_FILE).is_file())   # still there for next time
+        self.app._background_take_in()
+        self.assertIsNone(self.app._background_take_in())
+        self.assertFalse((B.folder() / B.TAKEN_FILE).exists())
+        self.check_added_once()
+
+    def check_added_once(self) -> None:
+        self.assertEqual(len(self.app.run_stats.runs_of("id:14")), 1)
+        self.assertEqual(self.app.deaths.summary("id:14")["total"], 1)
+        self.assertEqual(self.app.cfg["level_profiles"]["id:14"]["attempts"], 101)
+
+    def test_kept_until_all_of_it_is_saved_and_then_not_added_again(self) -> None:
+        for broken in ("run_stats", "deaths", "settings"):
+            with self.subTest(broken):
+                self.setUp()
+                self.wrote(self.run_(0, 30))
+                if broken == "settings":
+                    bad = patch.object(self.web_ui, "save_config", side_effect=OSError("disk full"))
+                else:
+                    store = getattr(self.app, broken)
+                    bad = patch.object(store, "_path", Path(store._path).parent / "no such folder" / "x.json")
+                with bad:
+                    self.app._background_take_in()
+                self.assertTrue(B.something_waiting())
+                # GD Quiet ended there: the next one has only what was saved.
+                self.app.run_stats = type(self.app.run_stats)(self.app.run_stats._path)
+                self.app.deaths = type(self.app.deaths)(self.app.deaths._path)
+                if broken == "settings":
+                    self.app.cfg["background_added"] = []
+                    self.app.cfg["level_profiles"]["id:14"]["attempts"] = 100
+                self.app._background_take_in()
+                self.assertFalse(B.something_waiting())
+                self.check_added_once()
+
+    def test_a_best_from_before_on_a_level_that_isnt_saved(self) -> None:
+        self.app.cfg["level_auto_add"] = False
+        key = self.app._level_key_for("Not saved", 99, {})
+        self.app.run_stats.add(key, "Not saved", 0, 100, completed=True)
+        self.wrote({"level": "Not saved", "id": 99, **self.run_(0, 100)}, {"level": "Not saved", "id": 99, **self.run_(0, 20)})
+        row = self.app._background_take_in()["levels"][0]
+        self.assertEqual((row["beaten"], row["new_best"], row["best"], row["before"]), (False, False, 100.0, 100.0))
+
+    def test_a_look_at_a_level_doesnt_replace_the_summary(self) -> None:
+        self.wrote(self.run_(0, 30))
+        self.app._background_take_in()
+        self.wrote(self.numbers(5000, 62), {"what": "time", "seconds": 5})
+        self.app._background_take_in()
+        self.assertEqual(self.app.get_state()["background"]["runs"], 1)
+        self.wrote(self.run_(0, 31), self.run_(0, 32))
+        self.app._background_take_in()
+        self.assertEqual(self.app.get_state()["background"]["runs"], 2)
+
+    def test_closing_for_an_update_closes_it_and_keeps_it_closed(self) -> None:
+        with patch.object(B, "running", return_value=True), patch.object(B, "ask_to_close", return_value=True) as close, \
+                patch.object(self.app, "_background_exe", return_value=Path("x.exe")), patch("app_background.subprocess.Popen") as start, \
+                patch.object(self.app, "_background_startup_entry") as entry:
+            self.app._background_updating = True
+            self.app._background_at_close()
+            self.app._background_ensure()
+        close.assert_called_once_with()
+        start.assert_not_called()
+        entry.assert_not_called()   # (still starts with Windows)
+
+    def test_never_added_twice_when_a_file_is_held_open(self) -> None:
+        self.wrote(self.run_(0, 30))
+        B.take()                          # (GD Quiet closed before it was done with this one)
+        self.wrote(self.run_(0, 40))
+        real, tries = Path.unlink, []
+
+        def held(path, *a, **k):          # an antivirus has it open: it can be read, not deleted
+            tries.append(path.name)
+            raise PermissionError("in use")
+
+        with patch.object(Path, "unlink", held), patch.object(B.time, "sleep"):
+            self.assertEqual([e["to"] for e in entries()], [30.0, 40.0])
+            self.assertEqual([e["to"] for e in entries()], [30.0, 40.0])
+            self.assertEqual(self.app._background_take_in()["runs"], 2)
+            self.assertIsNone(self.app._background_take_in())   # emptied, as it couldn't be deleted
+        self.assertTrue(tries and Path.unlink is real)
+        self.assertEqual(self.app.cfg["level_profiles"]["id:14"]["attempts"], 102)
+
+    def test_added_once_when_its_turned_off_while_gd_quiet_opens(self) -> None:
+        self.wrote(*[self.run_(0, 30)] * 20)
+        real = B.take
+
+        def slow(*a):
+            got = real(*a)
+            time.sleep(0.2)
+            return got
+
+        with patch.object(B, "take", slow):
+            threads = [threading.Thread(target=self.app._background_take_in) for _ in range(2)]
+            [t.start() for t in threads]
+            [t.join(10) for t in threads]
+        self.assertEqual(self.app.cfg["level_profiles"]["id:14"]["attempts"], 120)
+
+    def test_turning_it_off_always_turns_it_off(self) -> None:
+        self.wrote(self.run_(0, 30))
+        stopped = []
+        with patch.object(self.app, "_background_add", side_effect=PermissionError("in use")), \
+                patch.object(self.app, "_background_stop", side_effect=lambda: stopped.append(self.app._background_on())):
+            self.app.turn_off_background()
+        self.assertEqual((stopped, self.app._background_on()), ([False], False))
+        self.assertTrue(B.something_waiting())    # kept, and added next time although it's off now
+        with patch.object(self.app, "_background_stop"):
+            self.app._background_begin()
+            for _ in range(100):
+                if not B.something_waiting():
+                    break
+                time.sleep(0.05)
+        self.assertFalse(B.something_waiting())
+        self.assertEqual(self.app.cfg["level_profiles"]["id:14"]["attempts"], 101)
+
+    def test_attempts_after_gd_quiet_was_opened_in_between(self) -> None:
+        clock = Clock()
+        rec = B.Recorder(clock=clock, wall=lambda: self.AT + clock.t)
+        for attempts in (500, 512):   # (the game's count: attempts cut short are only in there)
+            rec.level(LevelInfo("Clubstep", 14, attempts=500, best=62))
+            clock.t += 20
+            rec.level(LevelInfo("Clubstep", 14, attempts=attempts, best=62))
+            rec.leave()
+            before = self.app.cfg["level_profiles"]["id:14"]["attempts"]
+            self.app._background_take_in()
+            self.assertEqual(self.app.cfg["level_profiles"]["id:14"]["attempts"] - before, attempts - 500)
+
+    def test_a_daily_goal_met_that_day_keeps_the_days_in_a_row(self) -> None:
+        import goals
+
+        day = lambda n: time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400 * n))   # noqa: E731
+        goal = {"id": "a", "kind": "runs", "level": "", "target": 3, "created": int(time.time()) - 86400 * 3, "met_days": [day(2)]}
+        self.app.cfg["goals"] = [goal, {**goal, "id": "b", "target": 50}]
+        for days_ago in (1, 9):   # yesterday, and a day from before the goal was set
+            for _ in range(3):
+                B.write_line({"at": int(time.time()) - 86400 * days_ago, "level": "Clubstep", "id": 14, **self.run_(0, 30)})
+        self.app._background_take_in()
+        got = {g["id"]: g["met_days"] for g in self.app.cfg["goals"]}
+        self.assertEqual(got, {"a": [day(2), day(1)], "b": [day(2)]})
+        self.assertEqual(goals.progress(self.app.cfg["goals"][0], self.app._goal_sources())["days_in_a_row"], 2)
+
+    def test_numbers_only_go_up_and_the_games_only_where_gd_quiet_keeps_them(self) -> None:
+        self.wrote(self.numbers(4000, 40), self.run_(0, 20))   # (an older save of the game: lower)
+        self.app._background_take_in()
+        club = self.app.cfg["level_profiles"]["id:14"]
+        self.assertEqual((club["gd_attempts"], club["gd_best"], club["best_percent"], club["attempts"]), (5000, 62, 61.5, 101))
+        self.app.cfg["memory_reading_accepted"] = False        # GD Quiet reads the screen: its own count, as always
+        self.app.cfg["level_profiles"] = {"id:14": {"name": "Clubstep", "level_id": "14"}}
+        self.wrote(self.numbers(9000, 90), self.run_(0, 77), self.numbers(9007, 90))
+        self.app._background_take_in()
+        club = self.app.cfg["level_profiles"]["id:14"]
+        self.assertEqual((club.get("gd_best"), club["best_percent"], club["attempts"], club["difficulty"]), (None, 77, 7, "easy_demon"))
+
+    def test_a_level_beaten_and_levels_that_arent_added(self) -> None:
+        self.app.cfg["level_auto_add"] = False
+        self.wrote(self.run_(0, 100), {"level": "Not saved", "id": 99, **self.run_(0, 50)})
+        got = self.app._background_take_in()
+        self.assertEqual([(r["name"], r["beaten"]) for r in got["levels"]], [("Clubstep", True), ("Not saved", False)])
+        self.assertEqual(list(self.app.cfg["level_profiles"]), ["id:14"])
+        self.assertEqual(self.app.run_stats.completions("id:14"), 1)
+        self.assertEqual(self.app.deaths.summary("id:14"), None)
+
+    def test_only_agreeing_to_the_terms_turns_it_on(self) -> None:
+        app = self.app
+        api = self.web_ui.WebApi(app) if hasattr(self.web_ui, "WebApi") else __import__("web_api").WebApi(app)
+        app.turn_off_background()
+        self.assertEqual((app.cfg["background_on"], app.cfg["background_terms"]), (False, 0))
+        for key in ("background_on", "background_terms", "background_agreed_at", "background_autostart"):
+            before = app.cfg[key]
+            api.set_setting(key, 1 if key != "background_on" else True)
+            self.assertEqual(app.cfg[key], before, key)
+        started = []
+        exe = Path("C:/x/GDQuietWatcher.exe")
+        with patch.object(app, "_background_exe", return_value=exe), patch.object(app, "_background_ensure", lambda: started.append(app._background_on())):
+            for wrong in (None, 0, B.TERMS_VERSION + 1, True, "1"):
+                api.accept_background(wrong)
+                self.assertFalse(app._background_on(), wrong)
+            self.assertEqual(started, [])
+            api.accept_background(B.TERMS_VERSION)
+            self.assertEqual(started, [True])
+        with patch.object(app, "_background_exe", return_value=None):   # GD Quiet run from its code
+            app.turn_off_background()
+            api.accept_background(B.TERMS_VERSION)
+            self.assertFalse(app._background_on())
+            self.assertIn("installed GD Quiet", app._footer_message)
+
+    def test_new_terms_stop_it_until_theyre_agreed_to(self) -> None:
+        self.assertTrue(self.app._background_on())
+        with patch.object(B, "TERMS_VERSION", B.TERMS_VERSION + 1):
+            self.assertFalse(self.app._background_on())
+            view = self.app.get_background()
+            self.assertEqual((view["on"], view["terms_changed"]), (False, True))
+
+    def test_its_entry_in_windows_startup_list(self) -> None:
+        import autostart
+
+        entries: dict[str, str] = {}
+        exe = Path("C:/x/GDQuietWatcher.exe")
+
+        def put(on, path, name=autostart.VALUE_NAME):
+            entries.pop(name, None)
+            if on:
+                entries[name] = autostart.command_for(path, name)
+            return True
+
+        with patch.object(autostart, "set_autostart", put), patch.object(autostart, "current_command", lambda name=autostart.VALUE_NAME: entries.get(name)), \
+                patch.object(self.app, "_background_exe", return_value=exe), patch.object(B, "running", return_value=False):
+            self.app._background_startup_entry(exe)
+            self.assertEqual(entries, {"GD Quiet Watcher": f'"{exe}"'})
+            self.app.set_background_autostart(False)
+            self.assertEqual(entries, {})
+            self.app.set_background_autostart(True)
+            self.assertIn("GD Quiet Watcher", entries)
+            self.app.turn_off_background()
+            self.assertEqual(entries, {})
+            # Reset all settings, and new terms after an update: not in the list any more either.
+            self.app.cfg.update(YES)
+            self.app._background_startup_entry(exe)
+            self.app.reset_defaults()
+            self.assertEqual((entries, self.app._background_on()), ({}, False))
+            self.app.cfg.update(YES)
+            self.app._background_startup_entry(exe)
+            with patch.object(B, "TERMS_VERSION", B.TERMS_VERSION + 1):
+                self.app._background_begin()
+                for _ in range(100):
+                    if not entries:
+                        break
+                    time.sleep(0.05)
+            self.assertEqual(entries, {})
+
+    def test_started_again_when_its_another_version(self) -> None:
+        calls: list = []
+        exe = Path("C:/x/GDQuietWatcher.exe")
+        with patch.object(self.app, "_background_exe", return_value=exe), patch.object(self.app, "_background_startup_entry"), \
+                patch("app_background.subprocess.Popen", side_effect=lambda args, **k: calls.append((args, k["cwd"]))), \
+                patch.object(B, "running", return_value=True), patch.object(B, "ask_to_close", side_effect=lambda: calls.append("close")), \
+                patch.object(B, "read_status", return_value={"version": self.web_ui.APP_VERSION}):
+            self.app._background_ensure()
+            self.assertEqual(calls, [])                       # running, and this version: left alone
+            with patch.object(B, "read_status", return_value={"version": "8.0.0"}):
+                self.app._background_ensure()
+        self.assertEqual(calls, ["close", ([str(exe)], str(B.data_folder()))])   # (not in the app's folder: an update replaces that)
+
+    def test_never_carried_to_another_pc(self) -> None:
+        import backup
+
+        keys = {k for k in config.DEFAULT_CONFIG if k.startswith("background_")}
+        self.assertEqual(keys, {"background_on", "background_terms", "background_agreed_at", "background_autostart", "background_last", "background_added"})
+        self.assertLessEqual(keys, set(backup.THIS_PC_KEYS))
+        self.assertFalse(set(backup.cloud_settings({k: 1 for k in keys})))
+        self.assertFalse(B.allowed(dict(config.DEFAULT_CONFIG)))   # off for everyone until they say yes
+
+
+class NothingElseInItTests(unittest.TestCase):
+    """The terms say what it never does. Kept true here: nothing it's made of can."""
+
+    NEVER = {"socket", "_socket", "ssl", "http", "urllib.request", "requests", "asyncio", "webview", "clr", "tkinter", "PIL", "mss",
+             "pycaw", "comtypes", "winrt", "winsound", "psutil", "subprocess", "window_audio", "mute_controller", "discord_hotkey", "discord_rpc",
+             "media_control", "app_rules", "rules", "obs_clips", "web_ui", "updater", "online_api", "auth", "level_sync"}
+
+    def test_its_files_import_nothing_that_mutes_plays_or_goes_online(self) -> None:
+        seen, todo = set(), ["gdquiet_background"]
+        while todo:
+            name = todo.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            for node in ast.walk(ast.parse((ROOT / "app" / f"{name}.py").read_text(encoding="utf-8"))):
+                names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+                for other in names:
+                    if (ROOT / "app" / f"{other}.py").is_file():
+                        todo.append(other)
+                    elif not (name == "memory_reader" and other == "psutil"):   # (an empty stand-in there: gdquiet_background.py)
+                        self.assertNotIn(other, self.NEVER, f"{name}.py imports {other}")
+        self.assertEqual(seen, {"gdquiet_background", "background", "beta_overlay", "memory_reader", "run_tracker"})
+
+    def test_the_real_thing_loads_without_them(self) -> None:
+        code = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import gdquiet_background as g; print(g.main()); "
+                "print(sorted(set(sys.modules) & {'socket', '_socket', 'ssl', 'http', 'urllib.request', 'asyncio', 'tkinter', 'subprocess', 'web_ui'}))")
+        out = subprocess.run([sys.executable, "-c", code, str(ROOT / "app"), "--check"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.stdout.split("\n")[:2], ["0", "[]"], out.stderr)
+
+    def test_it_finds_a_program_by_name(self) -> None:
+        self.assertIsNotNone(B.find_process(Path(sys.executable).name.upper()))
+        self.assertIsNone(B.find_process("nothing-is-called-this.exe"))
+
+
+if __name__ == "__main__":
+    unittest.main()

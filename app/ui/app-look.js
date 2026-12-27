@@ -334,6 +334,10 @@ function lookBind() {
       keysClose();
       if (navCurrent() !== "settings") showPage("settings");
       requestAnimationFrame(() => { $("set-search").focus(); $("set-search").select(); });
+    } else if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "Backquote" && conOn()) {   // (the key, whatever's on it)
+      e.preventDefault();
+      keysClose();
+      conToggle();
     }
   });
 

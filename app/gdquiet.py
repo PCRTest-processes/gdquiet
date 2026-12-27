@@ -18,6 +18,7 @@ import beta_overlay
 
 beta_overlay.activate()
 
+import opening  # noqa: E402
 import single_instance  # noqa: E402
 from screen_reader import WinRtPercentOcr  # noqa: E402
 from window_audio import list_mute_targets  # noqa: E402
@@ -162,6 +163,7 @@ def main() -> None:
     if not single_instance.claim():
         single_instance.show_running_copy()
         return
+    opening.ask_for_window()   # (only when an older launcher, with no loading window, opened it)
 
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("gdquiet.desktop.app")

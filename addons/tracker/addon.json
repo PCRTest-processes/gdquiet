@@ -1,0 +1,32 @@
+{
+ "kind": "addon",
+ "format": 2,
+ "hooks": 3,
+ "id": "tracker",
+ "name": "Tracker",
+ "description": "Your levels in a Google Sheet, kept up to date by itself: name, best from 0, start-position best, attempts and difficulty. Use the sheet you have, or a new one with its formulas and colors made for you.",
+ "requires": [
+  "A Google account"
+ ],
+ "progress": {
+  "reviewed": true,
+  "tested": true
+ },
+ "version": "1.0.0",
+ "entry": "trk_tracker",
+ "tab": {
+  "page": "tracker",
+  "label": "Tracker",
+  "icon": "<svg viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2\" y=\"2\" width=\"12\" height=\"12\" rx=\"1.5\"/><path d=\"M2 6h12M2 10h12M6.5 2v12\"/></svg>"
+ },
+ "view": "view.html",
+ "css": [
+  "tracker.css"
+ ],
+ "js": [
+  "tracker.js"
+ ],
+ "notes": [
+  "The Tracker tab, now an add-on: a sheet you connected before carries on as it was"
+ ]
+}

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import itertools
+import os
 import sys
 import threading
 import time
@@ -358,7 +360,10 @@ class RealPipeTests(unittest.TestCase):
     """discord_rpc on a real Windows named pipe, against a stand-in Discord: the pipe's own
     errors and a Discord that stops answering (closing the pipe alone froze GD Quiet)."""
 
-    def serve(self, name: str, mode: str) -> threading.Thread:
+    made = itertools.count()
+
+    def serve(self, mode: str) -> str:
+        """Starts a stand-in Discord on a pipe of its own; the pipe's name."""
         import ctypes
         import json as _json
         import struct
@@ -366,7 +371,8 @@ class RealPipeTests(unittest.TestCase):
 
         k32 = ctypes.windll.kernel32
         k32.CreateNamedPipeW.restype = wintypes.HANDLE
-        handle = k32.CreateNamedPipeW(rf"\\.\pipe\{name}", 3, 0, 1, 65536, 65536, 0, None)
+        name = rf"\\.\pipe\gdq-test-{os.getpid()}-{next(self.made)}"   # (two test runs at once met on a fixed one)
+        handle = k32.CreateNamedPipeW(name, 3, 0, 1, 65536, 65536, 0, None)
 
         def read(n: int) -> bytes:
             buf, got, out = ctypes.create_string_buffer(n), wintypes.DWORD(), b""
@@ -410,31 +416,27 @@ class RealPipeTests(unittest.TestCase):
                 k32.DisconnectNamedPipe(handle)
                 k32.CloseHandle(handle)
 
-        t = threading.Thread(target=run, daemon=True)
-        t.start()
-        return t
+        threading.Thread(target=run, daemon=True).start()
+        return name
 
     def client(self, name: str) -> rpc.DiscordRpc:
         creds = lambda: (APP_ID, SECRET, {"access_token": "t", "expires_at": time.time() + 9999})  # noqa: E731
         return rpc.DiscordRpc(creds, lambda t: None,
-                              opener=lambda: rpc.Pipe(open(rf"\\.\pipe\{name}", "r+b", buffering=0)))
+                              opener=lambda: rpc.Pipe(open(name, "r+b", buffering=0)))
 
     def stuck(self) -> int:
         return sum(1 for th in threading.enumerate() if th.name == "discord-rpc" and th.is_alive())
 
     def test_deafen_and_undeafen(self) -> None:
-        self.serve("gdq-test-ok", "ok")
-        c = self.client("gdq-test-ok")
+        c = self.client(self.serve("ok"))
         c.undeafen(c.deafen())
 
     def test_discord_quitting_mid_run_is_handled(self) -> None:
-        self.serve("gdq-test-drop", "drop")
-        c = self.client("gdq-test-drop")
+        c = self.client(self.serve("drop"))
         c.undeafen(c.deafen())   # (no raw OSError: Discord's own revert covers it)
 
     def test_a_silent_discord_cant_freeze_gd_quiet(self) -> None:
-        self.serve("gdq-test-hang", "hang")
-        c = self.client("gdq-test-hang")
+        c = self.client(self.serve("hang"))
         t0 = time.monotonic()
         with patch.object(rpc, "CALL_TIMEOUT_S", 0.5):
             with self.assertRaisesRegex(rpc.RpcError, "in time"):

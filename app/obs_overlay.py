@@ -99,6 +99,9 @@ button:hover{background:rgba(255,255,255,.13)}
 .hide-percent #percent,.hide-bar .meter,.hide-level #level-label,.hide-state #state,
 .hide-threshold .thresh-tick,.hide-threshold .zone,.hide-threshold .details,.hide-controls .controls{display:none}
 .hide-percent.hide-state .reading{display:none}
+/* GD Quiet's own preview of it (its OBS tab): in the middle of the room it gets there */
+.preview body{min-height:100vh;display:grid;align-content:center}
+.preview.on-light .panel{background-color:#212327}   /* (see-through, it's white on white there: this is the dark theme's panel) */
 </style>
 </head>
 <body>
@@ -134,8 +137,9 @@ let requestPending=false;
 let lastAlert=null;
 let toastTimer=null;
 let styleKey='';
-// ?preview=1 (GD Quiet's OBS tab): show sample numbers when nothing is being played.
-const preview=new URLSearchParams(location.search).has('preview');
+// ?preview=1 (GD Quiet's OBS tab; "light" in its light theme): show sample numbers when nothing is being played.
+const preview=new URLSearchParams(location.search).get('preview');
+if(preview)document.documentElement.classList.add('preview',preview==='light'?'on-light':'on-dark');
 function applyStyle(st){
   if(!st||typeof st!=='object')return;
   const key=JSON.stringify(st);

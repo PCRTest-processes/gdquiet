@@ -73,11 +73,14 @@ function bindEvents() {
   });
   $("problem-banner-hide").addEventListener("click", () => mutate((a) => a.dismiss_known_problems()));
   $("problem-banner-page").addEventListener("click", () => api() && api().open_status_page());
-  $("staff-banner-open").addEventListener("click", () => {
+  const openAddons = () => {
     if (typeof navOpen !== "undefined") navOpen.add("addons");
     showPage("addons");
     if (typeof navRender === "function") navRender();
-  });
+  };
+  $("staff-banner-open").addEventListener("click", openAddons);
+  $("tracker-banner-open").addEventListener("click", openAddons);
+  $("tracker-banner-hide").addEventListener("click", () => mutate((a) => a.set_setting("tracker_note", false)));
   $("staff-banner-hide").addEventListener("click", () => mutate((a) => a.dismiss_staff_banner()));
   $("gift-banner-hide").addEventListener("click", () => mutate((a) => a.dismiss_gift_banner()));
   $("gift-banner-theme").addEventListener("click", async () => { await mutate((a) => a.set_setting("theme", "booster")); flashSaved(); });

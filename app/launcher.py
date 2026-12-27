@@ -17,13 +17,15 @@ With automatic update checks turned off in Settings, step 2 only happens when
 open: GD Quiet isn't running yet, so nothing is muted that an update could
 bring back.
 
-While an update downloads (or the check takes a moment), a small window shows
-what's happening. Its bar is made of the steps that really happen: with no update
-it's only "Opening GD Quiet" (0 to 100%); with one, downloading (by the MB),
-installing, then opening. The timed steps follow how long they took on this PC
-last time, and 100% is the moment GD Quiet's own window appears. Then GD Quiet's
-window is brought to the front (the launcher had the focus, so closing it used to
-leave GD Quiet behind whatever was open before).
+One small window shows all of it, from the moment GD Quiet is opened until its own
+window is up: checking, downloading (by the MB) and installing when there's an update,
+then GD Quiet loading. GD Quiet says what it's loading itself (opening.py: its settings,
+each tab, each add-on), through a small piece of shared memory this launcher names to it
+in OPENING_ENV, so the bar follows what really happens. How long each step took on this
+PC last time decides how much of the bar it gets, and 100% is the moment GD Quiet's own
+window appears. Then that window is brought to the front (the launcher had the focus, so
+closing it used to leave GD Quiet behind whatever was open before). Started with Windows,
+or with "Start minimized" on, nothing pops up unless there's an update to install.
 
 GD Quiet (6.4.2+) updates this launcher itself: each app update carries the
 newest launcher, and the app swaps it in once this has closed. So a fix here
@@ -39,15 +41,19 @@ deliberately imports nothing from the app.
 Arguments: anything not listed is passed on to the app (e.g. --autostart).
   --relaunch-after PID   wait for that GD Quiet to close first (in-app "Install update")
   --target-tag TAG       install exactly that release, even an older one (downgrade)
+  --opening NAME PID     only the loading window, for a GD Quiet that's already starting: it
+                         asks for one when an older launcher, which has none, opened it
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -58,7 +64,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 # Raise this whenever this file changes: GD Quiet replaces an older launcher with the new one.
-LAUNCHER_VERSION = 10
+LAUNCHER_VERSION = 11
 
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=100"
@@ -83,34 +89,49 @@ API_DOWN_FILE = "helper-down.txt"
 APP_ASSET = "GDQuiet-App.zip"
 APP_EXE = "GDQuietApp.exe"
 VERSION_FILE = "version.txt"
-MUTEX_NAME = "Local\\GDQuiet.SingleInstance"   # held by a running GD Quiet (single_instance.py)
+# (Tests run whole copies next to a real GD Quiet: these names end differently there.)
+_NAMES = os.environ.get("GDQUIET_TEST_NAMES", "")
+MUTEX_NAME = "Local\\GDQuiet.SingleInstance" + _NAMES   # held by a running GD Quiet (single_instance.py)
+# GD Quiet Watcher (opt-in, background.py) runs from the app's folder: it holds this mutex
+# while it runs, and closes when this event is set.
+BACKGROUND_MUTEX = "Local\\GDQuiet.Background" + _NAMES
+BACKGROUND_STOP = "Local\\GDQuiet.Background.Stop" + _NAMES
+BACKGROUND_CLOSE_S = 10.0
 CHECK_TIMEOUT_S = 5.0
 DOWNLOAD_TIMEOUT_S = 30.0
-SHOW_WINDOW_AFTER_S = 0.7   # only show "Checking for updates" if it takes a while
 MAX_APP_BYTES = 300 * 1024 * 1024
 APP_WINDOW_TITLE = "GD Quiet"   # the app's main window
-APP_OPEN_WAIT_S = 20.0
+# How long GD Quiet may go without saying anything new before the loading window gives up on
+# it (only the window goes: GD Quiet carries on).
+APP_SILENT_S = 60.0
 FAILED_NOTICE_S = 2.5
 # Moving the app folder can fail for a moment right after GD Quiet closes or the
 # update is unpacked (Windows Defender scanning the new exe, a process finishing):
 # it's tried again for this long before giving up.
 SWAP_RETRY_S = 20.0
+START_AGAIN_S = (0.5, 1.5)   # GD Quiet didn't start: tried again after these (an antivirus may be looking at its new files)
 LOG_FILE = "launcher.log"
 LOG_MAX_BYTES = 64 * 1024
-# The bar: each step that happens gets a share of it. With no update there's only
-# opening, so it runs 0 to 100% while GD Quiet starts (it started at 88% before,
-# which looked random). With an update: downloading (by the MB), installing, opening.
-OPEN_ONLY_PLAN = {"open": (0.0, 1.0)}
-UPDATE_PLAN = {"download": (0.0, 0.75), "install": (0.75, 0.85), "open": (0.85, 1.0)}
-# A timed step (installing, opening) reaches TIMED_AT_USUAL of its share in the time it
-# usually takes here, then slows down; it stops at TIMED_CAP until the step really ends.
+# The bar: each step that happens gets a share of it (make_plan). First what the launcher does
+# itself, then GD Quiet opening, whose steps it says itself (opening.py), in this order, with
+# how many seconds each usually takes until this PC's own times are known.
+OPENING_STEPS = {"start": 4.0, "settings": 2.5, "window": 2.0, "tabs": 2.0, "addons": 0.5}
+CLOSE_END, CHECK_END = 0.02, 0.04
+DOWNLOAD_END, INSTALL_END = 0.56, 0.64
+# A timed step (installing, GD Quiet starting) reaches TIMED_AT_USUAL of its share in the time
+# it usually takes here, then slows down; it stops at TIMED_CAP until the step really ends.
 TIMED_AT_USUAL = 0.85
 TIMED_CAP = 0.97
-OPEN_TIME_FILE = "open_seconds.txt"
+OPENING_TIMES_FILE = "opening_times.json"
 INSTALL_TIME_FILE = "install_seconds.txt"
-DEFAULT_OPEN_S = 4.0
 DEFAULT_INSTALL_S = 4.0
-DONE_HOLD_S = 0.25   # show 100% for a moment before the window closes
+DONE_HOLD_S = 0.3   # show 100% for a moment before the window closes
+# What GD Quiet says while it opens (opening.py has the same): shared memory with a marker, a
+# number that's odd while it's being written, the length, and the news as JSON. Its last byte
+# is this launcher's: 1 once the loading window is on screen.
+OPENING_ENV = "GDQUIET_OPENING"
+OPENING_SIZE = 2048
+OPENING_MAGIC = b"GDQ1"
 
 _VERSION_RE = re.compile(r"^[vV]?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?$")
 
@@ -180,12 +201,16 @@ def read_version(folder: Path) -> str | None:
     return text if parse_version(text) and (folder / APP_EXE).is_file() else None
 
 
-def _setting(key: str, default: bool) -> bool:
+def _settings() -> dict[str, Any]:
     try:
         data = json.loads(settings_path().read_text(encoding="utf-8"))
-        return bool(data.get(key, default)) if isinstance(data, dict) else default
+        return data if isinstance(data, dict) else {}
     except Exception:
-        return default
+        return {}
+
+
+def _setting(key: str, default: bool) -> bool:
+    return bool(_settings().get(key, default))
 
 
 def wants_betas() -> bool:
@@ -409,6 +434,7 @@ def swap_in(new_folder: Path, live: Path) -> None:
     shutil.rmtree(old, ignore_errors=True)
     had_live = live.exists()
     if had_live:
+        stop_background()
         try:
             _rename_retrying(live, old)
         except OSError as exc:
@@ -457,6 +483,33 @@ def install_update(
 # ---------------------------------------------------------------------------
 
 
+def stop_background(timeout_s: float = BACKGROUND_CLOSE_S) -> bool:
+    """Close GD Quiet Watcher, if it's running, and wait until it has: it runs from the
+    app's folder, which can't be replaced meanwhile. (GD Quiet starts it again itself.)"""
+    try:
+        import ctypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        for name in ("OpenMutexW", "OpenEventW"):
+            getattr(k32, name).restype = ctypes.c_void_p
+        mutex = k32.OpenMutexW(0x00100000, False, BACKGROUND_MUTEX)   # SYNCHRONIZE
+        if not mutex:
+            return True   # not running
+        event = k32.OpenEventW(0x0002, False, BACKGROUND_STOP)   # EVENT_MODIFY_STATE
+        if event:
+            k32.SetEvent(ctypes.c_void_p(event))
+            k32.CloseHandle(ctypes.c_void_p(event))
+        # It holds the mutex until it ends: getting it (or finding it abandoned) means it has.
+        closed = k32.WaitForSingleObject(ctypes.c_void_p(mutex), int(timeout_s * 1000)) in (0, 0x80)
+        if closed:
+            k32.ReleaseMutex(ctypes.c_void_p(mutex))
+        k32.CloseHandle(ctypes.c_void_p(mutex))
+        log_line("closed GD Quiet Watcher for the update" if closed else "GD Quiet Watcher didn't close in time")
+        return closed
+    except Exception:
+        return False
+
+
 def app_is_running() -> bool:
     try:
         import ctypes
@@ -482,11 +535,22 @@ def wait_for_exit(pid: int, timeout_s: float = 60.0) -> None:
         pass
 
 
-def start_app(live: Path, args: list[str]) -> Any:
+def start_app(live: Path, args: list[str], opening: str = "") -> Any:
+    """Start GD Quiet. `opening`: where it says how far it's got (OpeningNews.name)."""
     # A PyInstaller exe started from another one must not inherit its unpack folder.
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))}
+    # (Nor where the last launcher was told: GD Quiet restarting passes its own on.)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI")) and k != OPENING_ENV}
     env["GDQUIET_LAUNCHER"] = str(Path(sys.executable).resolve()) if getattr(sys, "frozen", False) else ""
-    return subprocess.Popen([str(live / APP_EXE), *args], cwd=str(live), env=env, close_fds=True)
+    env["GDQUIET_LAUNCHER_VERSION"] = str(LAUNCHER_VERSION)
+    if opening:
+        env[OPENING_ENV] = opening
+    for wait in (*START_AGAIN_S, None):
+        try:
+            return subprocess.Popen([str(live / APP_EXE), *args], cwd=str(live), env=env, close_fds=True)
+        except OSError:
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def _child_pids(parent: int) -> set[int]:
@@ -526,18 +590,20 @@ def app_window_open(pid: int | None = None) -> bool:
 
 def app_window(pid: int | None = None) -> int:
     """GD Quiet's window (its handle) once the GD Quiet we started (process `pid`, or its
-    child) shows it, else 0.
+    child) shows it, else 0 (also without a `pid`: never another GD Quiet's).
 
     Only a visible window titled "GD Quiet" (the app takes that title once its page
     has loaded) from that process counts. Any window with that title used to count,
     from any program, hidden or not: something else with the title made the bar
     finish and close seconds before GD Quiet was on screen."""
+    if not pid:
+        return 0
     try:
         import ctypes
         from ctypes import wintypes
 
         user32 = ctypes.windll.user32
-        ours = {int(pid)} | _child_pids(int(pid)) if pid else set()
+        ours = {int(pid)} | _child_pids(int(pid))
         found = [0]
 
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -551,9 +617,14 @@ def app_window(pid: int | None = None) -> int:
             user32.GetWindowTextW(hwnd, title, length + 1)
             if title.value != APP_WINDOW_TITLE:
                 return True
+            # (A real one: opening.py shows older launchers a single dot with that title.)
+            room = wintypes.RECT()
+            user32.GetWindowRect(hwnd, ctypes.byref(room))
+            if room.right - room.left < 50 and not user32.IsIconic(hwnd):
+                return True
             owner = wintypes.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-            if not ours or int(owner.value) in ours:
+            if int(owner.value) in ours:
                 found[0] = int(hwnd or 0) or 1
                 return False
             return True
@@ -591,24 +662,61 @@ def bring_to_front(hwnd: int) -> bool:
         return False
 
 
-def wait_for_app_window(proc: Any, timeout_s: float = APP_OPEN_WAIT_S) -> bool:
-    """Keep the launcher window up until GD Quiet's window exists, so there's
-    no gap with nothing on screen while it starts, then put that window in front.
-    True if the window appeared."""
-    end = time.monotonic() + timeout_s
-    pid = getattr(proc, "pid", None)
-    while time.monotonic() < end:
-        hwnd = app_window(pid)
-        if hwnd:
-            bring_to_front(hwnd)
-            return True
+class Running:
+    """A process that's already running, by its id (what `poll` says, like Popen's)."""
+
+    def __init__(self, pid: int) -> None:
+        self.pid = int(pid)
+
+    def poll(self) -> int | None:
         try:
-            if proc is not None and proc.poll() is not None:
-                return False   # it closed (or handed over to a copy already running)
+            import ctypes
+
+            k32 = ctypes.WinDLL("kernel32")
+            k32.OpenProcess.restype = ctypes.c_void_p
+            handle = k32.OpenProcess(0x00100000, False, self.pid)   # SYNCHRONIZE
+            if not handle:
+                return 0
+            ended = k32.WaitForSingleObject(ctypes.c_void_p(handle), 0) == 0
+            k32.CloseHandle(ctypes.c_void_p(handle))
+            return 0 if ended else None
         except Exception:
-            return False
-        time.sleep(0.05)
-    return False
+            return None
+
+
+class OpeningNews:
+    """What GD Quiet says while it opens (opening.py writes it): a small piece of shared
+    memory. GD Quiet finds it by `name`."""
+
+    HEAD = struct.Struct("<4sII")   # the marker, a number (odd while it's being written), the length
+
+    def __init__(self, name: str = "") -> None:
+        import mmap
+
+        self.name = name or f"Local\\GDQuiet.Opening.{os.getpid()}"
+        self._mem = mmap.mmap(-1, OPENING_SIZE, tagname=self.name)
+
+    def read(self) -> dict[str, Any] | None:
+        """The newest news ({"step", "done", "total", "label"}), or None: nothing yet, or it's
+        being written at this very moment."""
+        try:
+            magic, number, length = self.HEAD.unpack_from(self._mem, 0)
+            if magic != OPENING_MAGIC or number % 2 or not 0 < length < OPENING_SIZE - self.HEAD.size:
+                return None
+            raw = bytes(self._mem[self.HEAD.size:self.HEAD.size + length])
+            if self.HEAD.unpack_from(self._mem, 0)[1] != number:
+                return None
+            data = json.loads(raw.decode("utf-8"))
+        except Exception:
+            return None
+        return data if isinstance(data, dict) else None
+
+    def window_up(self) -> None:
+        """The loading window is on screen (GD Quiet may be waiting to know)."""
+        try:
+            self._mem[OPENING_SIZE - 1] = 1
+        except Exception:
+            pass
 
 
 def read_seconds(base: Path, name: str, default: float) -> float:
@@ -632,22 +740,56 @@ def save_seconds(base: Path, name: str, default: float, seconds: float) -> None:
         pass
 
 
-def read_open_time(base: Path) -> float:
-    """How long GD Quiet usually takes to open on this PC (seconds)."""
-    return read_seconds(base, OPEN_TIME_FILE, DEFAULT_OPEN_S)
+def _opening_times(base: Path) -> dict[str, float]:
+    try:
+        data = json.loads((base / OPENING_TIMES_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    found = {}
+    for step in OPENING_STEPS:
+        value = data.get(step) if isinstance(data, dict) else None
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value == value:
+            found[step] = max(0.1, min(60.0, float(value)))
+    return found
 
 
-def save_open_time(base: Path, seconds: float) -> None:
-    save_seconds(base, OPEN_TIME_FILE, DEFAULT_OPEN_S, seconds)
+def read_opening_times(base: Path) -> dict[str, float]:
+    """How long each step of GD Quiet opening usually takes here (seconds)."""
+    return {**OPENING_STEPS, **_opening_times(base)}
+
+
+def save_opening_times(base: Path, took: dict[str, float]) -> None:
+    """Remember how long each step took (averaged with before)."""
+    known = _opening_times(base)
+    new = {step: 0.6 * known[step] + 0.4 * took[step] if step in known else took[step] for step in OPENING_STEPS if step in took}
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        (base / OPENING_TIMES_FILE).write_text(json.dumps({k: round(v, 2) for k, v in {**known, **new}.items()}), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def timed_share(elapsed: float, usual: float) -> float:
     """How far through a timed step the bar shows: TIMED_AT_USUAL at its usual time,
     then slower, never past TIMED_CAP (the step ending is what fills it)."""
-    import math
-
-    rate = -math.log(1.0 - TIMED_AT_USUAL) / max(0.5, usual)
+    rate = -math.log(1.0 - TIMED_AT_USUAL) / max(0.1, usual)
     return min(TIMED_CAP, 1.0 - math.exp(-rate * max(0.0, elapsed)))
+
+
+def make_plan(times: dict[str, float], update: bool) -> dict[str, tuple[float, float]]:
+    """Where each step sits on the bar (0 to 1). GD Quiet's own steps share what's left after
+    the launcher's, each by how long it usually takes, so the bar moves at an even pace."""
+    plan = {"close": (0.0, CLOSE_END), "check": (CLOSE_END, CHECK_END)}
+    at = CHECK_END
+    if update:
+        plan["download"], plan["install"] = (CHECK_END, DOWNLOAD_END), (DOWNLOAD_END, INSTALL_END)
+        at = INSTALL_END
+    left, total = 1.0 - at, sum(times[step] for step in OPENING_STEPS)
+    for step in OPENING_STEPS:
+        share = left * times[step] / total
+        plan[step] = (at, at + share)
+        at += share
+    return plan
 
 
 def remember_launcher(base: Path) -> None:
@@ -677,11 +819,106 @@ def parse_args(argv: list[str]) -> tuple[int, str, list[str]]:
     return relaunch_after, target_tag, passthrough
 
 
+# ---------------------------------------------------------------------------
+# What the window says
+# ---------------------------------------------------------------------------
+
+STEP_TEXT = {
+    "start": "Loading GD Quiet",
+    "settings": "Loading your settings",
+    "window": "Opening the window",
+    "tabs": "Getting your tabs ready",
+    "addons": "Getting your add-ons ready",
+}
+# In the language picked in GD Quiet's Settings. (What GD Quiet's page says comes translated.)
+WORDS = {
+    "es": {
+        "Starting GD Quiet": "Abriendo GD Quiet",
+        "Updating GD Quiet": "Actualizando GD Quiet",
+        "Setting up GD Quiet": "Preparando GD Quiet",
+        "Closing GD Quiet": "Cerrando GD Quiet",
+        "Checking for updates": "Buscando actualizaciones",
+        "Downloading {0}": "Descargando {0}",
+        "Installing {0}": "Instalando {0}",
+        "{0} of {1} MB": "{0} de {1} MB",
+        "Couldn't update. Opening {0} instead": "No se pudo actualizar. Se abrirá {0}",
+        "The first start after an update takes a little longer": "El primer inicio después de actualizar tarda un poco más",
+        "Loading GD Quiet": "Cargando GD Quiet",
+        "Loading your settings": "Cargando tus ajustes",
+        "Opening the window": "Abriendo la ventana",
+        "Getting your tabs ready": "Preparando tus pestañas",
+        "Getting your add-ons ready": "Preparando tus complementos",
+        "Settings": "Ajustes",
+        "Sound": "Sonido",
+        "Your levels": "Tus niveles",
+        "Runs and deaths": "Partidas y muertes",
+        "Your apps": "Tus apps",
+        "Ready": "Listo",
+        "GD Quiet couldn't be set up. Check your internet connection and open it again, or download it again from {0}":
+            "No se pudo preparar GD Quiet. Comprueba tu conexión a internet y ábrelo de nuevo, o descárgalo otra vez desde {0}",
+        "Windows or your antivirus didn't let GD Quiet open. Allow GD Quiet in your antivirus, then open it again.":
+            "Windows o tu antivirus no dejó que GD Quiet se abriera. Permite GD Quiet en tu antivirus y vuelve a abrirlo.",
+        "If that doesn't help, uninstall GD Quiet and install it again from {0}. Your levels and settings stay.":
+            "Si eso no ayuda, desinstala GD Quiet e instálalo de nuevo desde {0}. Tus niveles y ajustes se conservan.",
+    },
+    "pt": {
+        "Starting GD Quiet": "Abrindo o GD Quiet",
+        "Updating GD Quiet": "Atualizando o GD Quiet",
+        "Setting up GD Quiet": "Preparando o GD Quiet",
+        "Closing GD Quiet": "Fechando o GD Quiet",
+        "Checking for updates": "Procurando atualizações",
+        "Downloading {0}": "Baixando {0}",
+        "Installing {0}": "Instalando {0}",
+        "{0} of {1} MB": "{0} de {1} MB",
+        "Couldn't update. Opening {0} instead": "Não foi possível atualizar. Abrindo a {0}",
+        "The first start after an update takes a little longer": "O primeiro início depois de atualizar demora um pouco mais",
+        "Loading GD Quiet": "Carregando o GD Quiet",
+        "Loading your settings": "Carregando suas configurações",
+        "Opening the window": "Abrindo a janela",
+        "Getting your tabs ready": "Preparando suas abas",
+        "Getting your add-ons ready": "Preparando seus complementos",
+        "Settings": "Configurações",
+        "Sound": "Som",
+        "Your levels": "Suas fases",
+        "Runs and deaths": "Runs e mortes",
+        "Your apps": "Seus apps",
+        "Ready": "Pronto",
+        "GD Quiet couldn't be set up. Check your internet connection and open it again, or download it again from {0}":
+            "Não foi possível preparar o GD Quiet. Verifique sua conexão com a internet e abra de novo, ou baixe novamente em {0}",
+        "Windows or your antivirus didn't let GD Quiet open. Allow GD Quiet in your antivirus, then open it again.":
+            "O Windows ou seu antivírus não deixou o GD Quiet abrir. Permita o GD Quiet no seu antivírus e abra de novo.",
+        "If that doesn't help, uninstall GD Quiet and install it again from {0}. Your levels and settings stay.":
+            "Se isso não ajudar, desinstale o GD Quiet e instale de novo em {0}. Suas fases e configurações ficam.",
+    },
+}
+_language = ""
+
+
+def say(text: str, *parts: Any) -> str:
+    """`text` in the language picked in Settings, with {0}, {1} filled in."""
+    out = WORDS.get(_language, {}).get(text, text)
+    for i, part in enumerate(parts):
+        out = out.replace("{%d}" % i, str(part))
+    return out
+
+
+def use_language() -> None:
+    global _language
+    _language = str(_settings().get("language") or "")
+
+
+def opens_quietly(args: list[str]) -> bool:
+    """Started with Windows, or "Start minimized" is on: GD Quiet opens minimized, so no
+    loading window pops up either."""
+    return "--autostart" in args or _setting("start_minimized", False)
+
+
 class Updater:
     """The work, on a background thread; the window just shows its state.
 
-    `step` is what's happening ("check", "download", "install", "open", "done");
-    `display_fraction()` is where the bar is (see OPEN_ONLY_PLAN and UPDATE_PLAN).
+    `step` is what's happening: "close", "check", "download", "install", then GD Quiet's own
+    steps while it opens (OPENING_STEPS), then "done". `display_fraction()` is where the bar
+    is (see make_plan).
     """
 
     def __init__(
@@ -691,25 +928,34 @@ class Updater:
         target_tag: str = "",
         check: bool = True,
         launch: Callable[[], Any] | None = None,
+        relaunch_after: int = 0,
+        news: OpeningNews | None = None,
+        quiet: bool = False,
     ) -> None:
         self.base, self.bundle, self.target_tag, self.check = base, bundle, target_tag, check
-        self.launch = launch
-        self.status = "Checking for updates"
+        self.launch, self.relaunch_after, self.news, self.quiet = launch, relaunch_after, news, quiet
+        self.title = say("Starting GD Quiet")
+        self.status = say("Checking for updates")
         self.detail = ""
+        self.version = ""           # the version opening ("8.7.3"), or "8.7.3 → 8.8.0" while it updates
         # The step and when it started, set together (one assignment): the window reads
         # them from its own thread, and a new step with the old step's clock (or the
         # other way round) put the bar back to the start of a step for a moment.
         self.step_state: tuple[str, float] = ("check", time.monotonic())
-        self.plan = OPEN_ONLY_PLAN
+        # GD Quiet's count within its step (3 of 12 tabs) and when that came in, together too.
+        self.count: tuple[int, int, float] = (0, 0, 0.0)
+        self.times = read_opening_times(base)
+        self.plan = make_plan(self.times, update=False)
+        self.began: dict[str, float] = {}   # when each of GD Quiet's steps began
         self.done = 0
         self.total = 0
-        self.downloading = False
+        self.updating = False       # an update is being downloaded or installed right now
         self.failed = False
         self.shown = False          # set by the window once it's on screen
         self.launched = False
+        self.blocked = ""           # why Windows didn't start GD Quiet
         self.finished = threading.Event()
         self.problem = ""
-        self.expected_open_s = read_open_time(base)
         self.expected_install_s = read_seconds(base, INSTALL_TIME_FILE, DEFAULT_INSTALL_S)
 
     @property
@@ -725,22 +971,19 @@ class Updater:
         self.step_state = (self.step_state[0], value)
 
     def _go(self, step: str) -> None:
-        self.step_state = (step, time.monotonic())
+        now = time.monotonic()
+        if step in OPENING_STEPS or step == "done":
+            self.began.setdefault(step, now)
+        self.count = (0, 0, now)
+        self.step_state = (step, now)
 
     def _progress(self, done: int, total: int) -> None:
         self.done, self.total = done, total
-        if total > 0:
-            self.detail = f"Downloading: {_mb(done)} of {_mb(total)}"
-        else:
-            self.detail = f"Downloading: {_mb(done)}"
+        self.detail = say("{0} of {1} MB", _mb(done), _mb(total)) if total > 0 else f"{_mb(done)} MB"
 
     def _unpacking(self) -> None:
-        self.detail = "Installing"
+        self.status, self.detail = say("Installing {0}", self.version.split(" ")[-1]), ""
         self._go("install")
-
-    def showing_percent(self) -> bool:
-        """The % only means something once a step with a known length is under way."""
-        return self.step != "check" and not self.failed
 
     def display_fraction(self, now: float | None = None) -> float:
         """Where the bar is: the step's place in the plan, and how far into it."""
@@ -749,33 +992,143 @@ class Updater:
             return 1.0
         if step not in self.plan:
             return 0.0
+        now = time.monotonic() if now is None else now
         lo, hi = self.plan[step]
+        done, total, counted_at = self.count
         if step == "download":
             share = min(1.0, self.done / self.total) if self.total > 0 else 0.0
+        elif step in OPENING_STEPS and total > 0:
+            # Counted (3 of 12 tabs): there, and a little on toward the next while it's on that one.
+            on = timed_share(now - counted_at, self.times[step] / total) if done < total else 0.0
+            share = min(1.0, (min(done, total) + 0.9 * on) / total)
         else:
-            usual = self.expected_install_s if step == "install" else self.expected_open_s
-            share = timed_share((time.monotonic() if now is None else now) - since, usual)
+            usual = {"install": self.expected_install_s, "close": 1.0, "check": 1.0}.get(step) or self.times[step]
+            share = timed_share(now - since, usual)
         return lo + (hi - lo) * share
+
+    def wants_window(self) -> bool:
+        """Is there anything to show? Opened minimized, only an update being installed."""
+        return (not self.quiet or self.updating) and not self.finished.is_set()
+
+    # ---- GD Quiet opening ----
+
+    def heard(self, news: dict[str, Any]) -> None:
+        """GD Quiet said how far it's got (opening.py). Steps only ever go forward."""
+        step, order = str(news.get("step") or ""), list(OPENING_STEPS)
+        if step not in order or (self.step in order and order.index(step) < order.index(self.step)):
+            return
+        if step != self.step:
+            self._go(step)
+            self.status = say(STEP_TEXT[step])
+        try:
+            done, total = max(0, int(news.get("done") or 0)), max(0, int(news.get("total") or 0))
+        except (TypeError, ValueError):
+            done = total = 0
+        self.count = (done, total, time.monotonic())
+        self.detail = say(str(news.get("label") or "")[:80])
+
+    def follow(self, proc: Any) -> bool:
+        """Keep the loading window up while GD Quiet opens, showing what it says it's doing,
+        until its own window is up: then put that in front (unless GD Quiet says it's staying
+        behind the game). True once it is; False if it closed (or handed over to a copy already
+        running), or has said nothing for too long."""
+        if proc is None:
+            return False
+        pid = getattr(proc, "pid", None)
+        last: dict[str, Any] | None = None
+        heard_at = time.monotonic()
+        while True:
+            hwnd = app_window(pid)
+            if hwnd:
+                said = (self.news.read() if self.news is not None else None) or last or {}
+                if not said.get("behind"):   # (past your mute % in a level: it stays behind the game)
+                    bring_to_front(hwnd)
+                return True
+            try:
+                if proc.poll() is not None:
+                    return False
+            except Exception:
+                return False
+            news = self.news.read() if self.news is not None else None
+            if news is not None and news != last:
+                last, heard_at = news, time.monotonic()
+                self.heard(news)
+            if time.monotonic() - heard_at > APP_SILENT_S:
+                return False
+            time.sleep(0.04)
+
+    def _open(self, launch: Callable[[], Any], after_update: bool = False) -> None:
+        self.title = say("Starting GD Quiet")
+        self.status = say(STEP_TEXT["start"])
+        self.detail = say("The first start after an update takes a little longer") if after_update else ""
+        self._go("start")
+        let_app_come_forward()
+        try:
+            proc = launch()
+        except OSError as exc:
+            self.blocked = str(exc.strerror or exc)
+            return
+        self.launched = True
+        if self.quiet:
+            return   # (nothing on screen to keep up to date)
+        if self.follow(proc):   # (and puts GD Quiet's window in front)
+            self._go("done")
+            self._remember_times(keep=not after_update)
+        else:
+            self._go("done")
+        self.status, self.detail = say("Ready"), ""
+        time.sleep(DONE_HOLD_S)   # let the full bar show before the window closes
+
+    def _remember_times(self, keep: bool) -> None:
+        """How long each step took, for the bar next time. Not after an update: Windows checks
+        a new version's files the first time, so that start is slower than they usually are.
+        Nothing's known about a GD Quiet that never said how far it was."""
+        order = [step for step in OPENING_STEPS if step in self.began]
+        ends = [self.began[step] for step in order[1:]] + [self.began["done"]]
+        took = {step: max(0.0, end - self.began[step]) for step, end in zip(order, ends)}
+        log_line("opened in %.1f s (%s)" % (sum(took.values()), ", ".join(f"{k} {v:.1f}" for k, v in took.items())))
+        if keep and len(order) > 1:
+            save_opening_times(self.base, {step: took.get(step, 0.1) for step in OPENING_STEPS})
+
+    # ---- all of it ----
 
     def run(self) -> None:
         try:
             live = self.base / "app"
+            if self.relaunch_after:
+                self.status = say("Closing GD Quiet")
+                self._go("close")
+                wait_for_exit(self.relaunch_after)
+                if app_is_running() and read_version(live):
+                    # Still open: it can't be replaced while it runs, so just bring it forward.
+                    self.quiet = True
+                    if self.launch is not None:
+                        self._open(self.launch)
+                    return
+            if read_version(live) is None:
+                self.title = say("Setting up GD Quiet")
+            self.version = read_version(live) or ""
             try:
                 seed_from_bundle(self.bundle, live)
             except Exception as exc:
                 self.problem = str(exc)
             installed = read_version(live)
+            self.version = installed or ""
             update = None
             if self.check or installed is None:
+                self.status = say("Checking for updates")
+                self._go("check")
                 try:
                     update = pick_release(fetch_releases(), installed, wants_betas(), self.target_tag)
                 except Exception:
                     update = None   # offline, rate-limited or GitHub down: open what's installed
             if update is not None:
-                self.status = f"Updating to {update['version']}"
-                self.detail = ""
-                self.plan = UPDATE_PLAN
-                self.downloading = True
+                if installed:
+                    self.title = say("Updating GD Quiet")
+                self.version = f"{installed} → {update['version']}" if installed else update["version"]
+                self.status, self.detail = say("Downloading {0}", update["version"]), ""
+                self.plan = make_plan(self.times, update=True)
+                self.updating = True
                 self._go("download")
                 log_line(f"updating {installed or 'nothing'} -> {update['version']}")
                 try:
@@ -790,176 +1143,401 @@ class Updater:
             version = read_version(live)
             if self.launch is not None and version is not None:
                 if self.failed and self.shown:
-                    self.status = f"Couldn't update. Opening {version} instead"
+                    self.status = say("Couldn't update. Opening {0} instead", version)
                     self.detail = ""
                     time.sleep(FAILED_NOTICE_S)
-                self.status = "Opening GD Quiet"
-                self.detail = ""
-                self._go("open")
-                started = self.step_since
-                let_app_come_forward()
-                proc = self.launch()
-                self.launched = True
-                if self.shown:
-                    opened = wait_for_app_window(proc)   # (and puts GD Quiet's window in front)
-                    if opened:
-                        save_open_time(self.base, time.monotonic() - started)
-                    self._go("done")
-                    time.sleep(DONE_HOLD_S)   # let the full bar show before the window closes
+                self.version, self.failed, after = version, False, self.updating and not self.failed
+                self.updating = False
+                self._open(self.launch, after_update=after)
+        finally:
+            self.finished.set()
+
+    def run_opening(self, pid: int) -> None:
+        """Only the loading window, for a GD Quiet that's already starting (--opening)."""
+        try:
+            self.version = read_version(self.base / "app") or ""
+            self._open(lambda: Running(pid))
         finally:
             self.finished.set()
 
 
 def _mb(n: int) -> str:
-    return f"{n / (1024 * 1024):.1f} MB"
+    return f"{n / (1024 * 1024):.1f}"
 
 
 def _asset(name: str) -> Path:
     return Path(getattr(sys, "_MEIPASS", launcher_dir())) / "assets" / name
 
 
-def _show_window(updater: Updater) -> None:
-    """A small window in GD Quiet's own colors: logo, what's happening, and a
-    progress bar with the size and %. Only shown when the check takes a moment
-    or an update is downloading."""
-    import tkinter as tk
+# ---------------------------------------------------------------------------
+# The window
+# ---------------------------------------------------------------------------
 
-    try:   # sharp text and bar on scaled (125%, 150%...) screens
-        import ctypes
+# GD Quiet's own colors, dark and light (styles.css), for the theme picked in Settings.
+DARK = {"bg": "#1a1b1e", "line": "#2e3138", "ink": "#eceff4", "muted": "#a5abb8", "faint": "#767c8a",
+        "track": "#2a2d33", "fill": "#2d7e8f", "warn": "#d9a441"}
+LIGHT = {"bg": "#ffffff", "line": "#c2c7d0", "ink": "#1b1e24", "muted": "#4a5160", "faint": "#6b7282",
+         "track": "#e3e6eb", "fill": "#2d7e8f", "warn": "#a8740f"}
+WINDOW_W, WINDOW_H = 440, 136
+FADE_S = 0.12
+FRONT_S = 0.8   # kept in front this long as it appears, then it behaves like any window
 
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)
-    except Exception:
-        pass
 
-    bg, ink, muted, faint = "#1a1b1e", "#eceff4", "#a5abb8", "#767c8a"
-    track, accent, warn = "#2a2d33", "#2d7e8f", "#d9a441"
-
-    root = tk.Tk()
-    root.withdraw()
-    root.title("GD Quiet Updater")   # not "GD Quiet": that title is how the app's own window is found
-    root.configure(bg=bg)
-    root.resizable(False, False)
-    scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
-
-    def px(v: float) -> int:
-        return int(round(v * scale))
-
+def wants_light() -> bool:
+    """Settings > Look > Theme: light, or "same as Windows" with Windows light."""
+    theme = _settings().get("theme")
+    if theme != "system":
+        return theme == "light"
     try:
-        icon = _asset("gdquiet.ico")
-        if icon.is_file():
-            root.iconbitmap(str(icon))
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+            return winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 1
     except Exception:
-        pass
-    w, h = px(400), px(128)
-    root.geometry(f"{w}x{h}+{(root.winfo_screenwidth() - w) // 2}+{(root.winfo_screenheight() - h) // 2}")
-    try:   # dark title bar, like GD Quiet
+        return False
+
+
+class LoadingWindow:
+    """The one small window for all of it, in GD Quiet's own colors: its logo, what's
+    happening, a bar, what it's on and the %. No title bar (there's nothing in it to press):
+    it's dragged from anywhere on it, and has its button on the taskbar.
+
+    Drawn with Windows' own functions, not tkinter: that's 900 more files for the launcher to
+    unpack each time, and the window took 2 seconds to appear instead of half a second."""
+
+    def __init__(self, updater: Updater) -> None:
         import ctypes
+        from ctypes import wintypes
 
-        root.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(ctypes.c_int(1)), 4)
-    except Exception:
-        pass
+        self.updater, self.ct = updater, ctypes
+        self.look = LIGHT if wants_light() else DARK
+        self.u32, self.gdi, self.gdip = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32"), ctypes.WinDLL("gdiplus")
+        self._declare(ctypes, wintypes)
+        try:   # sharp text on scaled (125%, 150%...) screens
+            ctypes.WinDLL("shcore").SetProcessDpiAwareness(1)
+        except Exception:
+            pass
+        screen = self.u32.GetDC(None)
+        self.scale = max(1.0, self.gdi.GetDeviceCaps(screen, 88) / 96.0)   # LOGPIXELSX
+        self.u32.ReleaseDC(None, screen)
+        self.w, self.h = self.px(WINDOW_W), self.px(WINDOW_H)
+        self.bar = 0.0              # where the bar is drawn (it eases toward where it really is)
+        self.alpha = 0.0            # how see-through the window is while it appears and goes
+        self.shown_at = 0.0
+        self.closed_by_player = False
+        self.last = time.monotonic()
+        self.drawn: tuple[Any, ...] = ()
+        self._fonts = {name: self.gdi.CreateFontW(-self.px(size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, face)   # (ClearType)
+                       for name, size, weight, face in (("big", 16, 600, "Segoe UI Semibold"), ("plain", 12.5, 400, "Segoe UI"), ("small", 12, 400, "Segoe UI"))}
+        self._start_gdiplus(ctypes)
+        self.logo = ctypes.c_void_p()
+        self.gdip.GdipLoadImageFromFile(str(_asset("launcher_logo.png")), ctypes.byref(self.logo))
+        self.hwnd = self._create(ctypes)
 
-    logo_img = None
-    try:
-        logo_img = tk.PhotoImage(file=str(_asset("launcher_logo.png")))   # 80 px
-        if scale < 1.5:
-            logo_img = logo_img.subsample(2)                                 # 40 px
-    except Exception:
-        logo_img = None
-    text_x = px(20)
-    if logo_img is not None:
-        tk.Label(root, image=logo_img, bg=bg, bd=0).place(x=px(20), y=px(18))
-        text_x = px(20) + logo_img.width() + px(14)
+    def px(self, v: float) -> int:
+        return int(round(v * self.scale))
 
-    tk.Label(root, text="GD Quiet", bg=bg, fg=ink, font=("Segoe UI Semibold", 12), bd=0).place(x=text_x, y=px(18))
-    status = tk.Label(root, text=updater.status, bg=bg, fg=muted, font=("Segoe UI", 9), bd=0)
-    status.place(x=text_x, y=px(42))
+    # ---- Windows' side of it ----
 
-    bar_w, bar_h = w - px(40), max(2, px(4))
-    bar = tk.Canvas(root, width=bar_w, height=bar_h, bg=track, highlightthickness=0, bd=0)
-    bar.place(x=px(20), y=px(82))
-    fill = bar.create_rectangle(0, 0, 0, bar_h, fill=accent, width=0)
-    detail = tk.Label(root, text="", bg=bg, fg=faint, font=("Segoe UI", 8), bd=0)
-    detail.place(x=px(20), y=px(94))
-    percent = tk.Label(root, text="", bg=bg, fg=muted, font=("Segoe UI", 8), bd=0)
-    percent.place(x=w - px(20), y=px(94), anchor="ne")
+    def _declare(self, ct: Any, wt: Any) -> None:
+        """What the functions take and give back (handles are 64-bit: ctypes assumes 32)."""
+        p, i, u = ct.c_void_p, ct.c_int, wt.UINT
+        self.WNDPROC = ct.WINFUNCTYPE(ct.c_ssize_t, p, u, ct.c_size_t, ct.c_ssize_t)
 
-    started = time.monotonic()
-    shown_fraction = [0.0]
+        class WNDCLASSEX(ct.Structure):
+            _fields_ = [("cbSize", u), ("style", u), ("lpfnWndProc", self.WNDPROC), ("cbClsExtra", i), ("cbWndExtra", i), ("hInstance", p),
+                        ("hIcon", p), ("hCursor", p), ("hbrBackground", p), ("lpszMenuName", wt.LPCWSTR), ("lpszClassName", wt.LPCWSTR), ("hIconSm", p)]
 
-    def tick() -> None:
-        if updater.finished.is_set():
-            root.destroy()
+        class PAINTSTRUCT(ct.Structure):
+            _fields_ = [("hdc", p), ("fErase", wt.BOOL), ("rcPaint", wt.RECT), ("fRestore", wt.BOOL), ("fIncUpdate", wt.BOOL), ("rgbReserved", ct.c_byte * 32)]
+
+        self.WNDCLASSEX, self.PAINTSTRUCT, self.RECT, self.MSG = WNDCLASSEX, PAINTSTRUCT, wt.RECT, wt.MSG
+        for lib, name, back, takes in (
+            (self.u32, "GetDC", p, [p]), (self.u32, "ReleaseDC", i, [p, p]), (self.u32, "RegisterClassExW", wt.ATOM, [p]),
+            (self.u32, "CreateWindowExW", p, [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD, i, i, i, i, p, p, p, p]),
+            (self.u32, "DefWindowProcW", ct.c_ssize_t, [p, u, ct.c_size_t, ct.c_ssize_t]), (self.u32, "DestroyWindow", wt.BOOL, [p]),
+            (self.u32, "BeginPaint", p, [p, p]), (self.u32, "EndPaint", wt.BOOL, [p, p]), (self.u32, "InvalidateRect", wt.BOOL, [p, p, wt.BOOL]),
+            (self.u32, "SetTimer", ct.c_size_t, [p, ct.c_size_t, u, p]), (self.u32, "ShowWindow", wt.BOOL, [p, i]),
+            (self.u32, "SetWindowPos", wt.BOOL, [p, p, i, i, i, i, u]), (self.u32, "SetForegroundWindow", wt.BOOL, [p]),
+            (self.u32, "SetLayeredWindowAttributes", wt.BOOL, [p, wt.DWORD, wt.BYTE, wt.DWORD]), (self.u32, "SetWindowTextW", wt.BOOL, [p, wt.LPCWSTR]),
+            (self.u32, "DrawTextW", i, [p, wt.LPCWSTR, i, p, u]), (self.u32, "FillRect", i, [p, p, p]), (self.u32, "FrameRect", i, [p, p, p]),
+            (self.u32, "LoadCursorW", p, [p, p]), (self.u32, "LoadImageW", p, [p, wt.LPCWSTR, u, i, i, u]),
+            (self.u32, "GetMessageW", i, [p, p, u, u]), (self.u32, "DispatchMessageW", ct.c_ssize_t, [p]),
+            (self.gdi, "GetDeviceCaps", i, [p, i]), (self.gdi, "CreateCompatibleDC", p, [p]), (self.gdi, "CreateCompatibleBitmap", p, [p, i, i]),
+            (self.gdi, "SelectObject", p, [p, p]), (self.gdi, "DeleteObject", wt.BOOL, [p]), (self.gdi, "DeleteDC", wt.BOOL, [p]),
+            (self.gdi, "BitBlt", wt.BOOL, [p, i, i, i, i, p, i, i, wt.DWORD]), (self.gdi, "CreateSolidBrush", p, [wt.DWORD]),
+            (self.gdi, "SetTextColor", wt.DWORD, [p, wt.DWORD]), (self.gdi, "SetBkMode", i, [p, i]),
+            (self.gdi, "CreateFontW", p, [i] * 5 + [wt.DWORD] * 8 + [wt.LPCWSTR]),
+            (self.gdip, "GdiplusStartup", i, [p, p, p]), (self.gdip, "GdipLoadImageFromFile", i, [wt.LPCWSTR, p]), (self.gdip, "GdipCreateFromHDC", i, [p, p]),
+            (self.gdip, "GdipSetInterpolationMode", i, [p, i]), (self.gdip, "GdipSetPixelOffsetMode", i, [p, i]), (self.gdip, "GdipSetSmoothingMode", i, [p, i]),
+            (self.gdip, "GdipDrawImageRectI", i, [p, p, i, i, i, i]), (self.gdip, "GdipCreateSolidFill", i, [wt.DWORD, p]), (self.gdip, "GdipDeleteBrush", i, [p]),
+            (self.gdip, "GdipFillRectangle", i, [p, p] + [ct.c_float] * 4), (self.gdip, "GdipDeleteGraphics", i, [p]),
+        ):
+            function = getattr(lib, name)
+            function.restype, function.argtypes = back, takes
+
+    def _start_gdiplus(self, ct: Any) -> None:
+        class Input(ct.Structure):
+            _fields_ = [("version", ct.c_uint32), ("callback", ct.c_void_p), ("no_thread", ct.c_int), ("no_codecs", ct.c_int)]
+
+        self._token = ct.c_size_t()
+        if self.gdip.GdiplusStartup(ct.byref(self._token), ct.byref(Input(1, None, 0, 0)), None) != 0:
+            raise OSError("GDI+ didn't start")
+
+    def _create(self, ct: Any) -> int:
+        self._proc = self.WNDPROC(self._message)   # (kept: Windows calls it for as long as the window lives)
+        name = f"GDQuietLoading{id(self):x}"        # (its own kind of window: Windows keeps the function with the name)
+        icon = str(_asset("gdquiet.ico"))
+        big, little = (self.u32.LoadImageW(None, icon, 1, self.u32.GetSystemMetrics(m), self.u32.GetSystemMetrics(m), 0x10) for m in (11, 49))
+        kind = self.WNDCLASSEX(ct.sizeof(self.WNDCLASSEX), 0, self._proc, 0, 0, None, big, self.u32.LoadCursorW(None, ct.c_void_p(32512)), None, None,
+                               name, little)
+        rounded = sys.getwindowsversion().build >= 22000   # Windows 11: small rounded corners, a thin edge and a shadow
+        if not rounded:
+            kind.style = 0x20000                            # CS_DROPSHADOW
+        self.u32.RegisterClassExW(ct.byref(kind))
+        x = (self.u32.GetSystemMetrics(0) - self.w) // 2
+        y = (self.u32.GetSystemMetrics(1) - self.h) // 2
+        # On the taskbar; see-through while it appears. (Never titled just "GD Quiet": that's how the app's own window is found.)
+        hwnd = self.u32.CreateWindowExW(0x40000 | 0x80000, name, self.updater.title, 0x80000000, x, y, self.w, self.h, None, None, None, None)
+        if not hwnd:
+            raise OSError("no window")
+        self.framed = False
+        if rounded:
+            try:
+                dwm = ct.WinDLL("dwmapi").DwmSetWindowAttribute
+                dwm.argtypes = [ct.c_void_p, ct.c_uint, ct.c_void_p, ct.c_uint]
+                corner, edge = ct.c_int(3), ct.c_uint(self._color("line"))   # DWMWCP_ROUNDSMALL
+                self.framed = dwm(hwnd, 33, ct.byref(corner), 4) == 0 and dwm(hwnd, 34, ct.byref(edge), 4) == 0
+            except Exception:
+                pass
+        return int(hwnd)
+
+    def _color(self, name: str) -> int:
+        """A color as Windows has them: blue, green, red."""
+        r, g, b = (int(self.look[name][i:i + 2], 16) for i in (1, 3, 5))
+        return r | g << 8 | b << 16
+
+    def run(self) -> None:
+        self.u32.SetTimer(self.hwnd, 1, 15, None)
+        self._tick()
+        message = self.MSG()
+        while self.u32.GetMessageW(self.ct.byref(message), None, 0, 0) > 0:
+            self.u32.DispatchMessageW(self.ct.byref(message))
+
+    def _message(self, hwnd: int, what: int, wide: int, long: int) -> int:
+        try:
+            if what == 0x113:                   # WM_TIMER
+                self._tick()
+                return 0
+            if what == 0x0F:                    # WM_PAINT
+                paint = self.PAINTSTRUCT()
+                self._paint(self.u32.BeginPaint(hwnd, self.ct.byref(paint)))
+                self.u32.EndPaint(hwnd, self.ct.byref(paint))
+                return 0
+            if what == 0x14:                    # WM_ERASEBKGND: all of it is painted at once
+                return 1
+            if what == 0x84:                    # WM_NCHITTEST: like a title bar, everywhere
+                return 2
+            if what == 0xA3:                    # WM_NCLBUTTONDBLCLK: (which would maximize it)
+                return 0
+            if what == 0x10:                    # WM_CLOSE (Alt+F4): mid-update it would leave a half install
+                self.closed_by_player = self.updater.step in OPENING_STEPS
+                return 0
+            if what == 0x02:                    # WM_DESTROY
+                self.u32.PostQuitMessage(0)
+                return 0
+        except Exception:
+            pass
+        return int(self.u32.DefWindowProcW(hwnd, what, wide, long))
+
+    # ---- what it shows ----
+
+    def _appear(self, now: float) -> None:
+        self.shown_at = now
+        self.u32.SetLayeredWindowAttributes(self.hwnd, 0, 0, 2)
+        self.u32.ShowWindow(self.hwnd, 5)
+        self.u32.SetWindowPos(self.hwnd, self.ct.c_void_p(-1), 0, 0, 0, 0, 0x13)   # on top as it appears
+        # (The launcher is then the program in front, which may pass that on to GD Quiet.)
+        self.u32.SetForegroundWindow(self.hwnd)
+        self.updater.shown = True
+        if self.updater.news is not None:
+            self.updater.news.window_up()
+
+    def _tick(self) -> None:
+        up, now = self.updater, time.monotonic()
+        dt, self.last = min(0.1, now - self.last), now
+        wanted = up.wants_window() and not self.closed_by_player
+        before = self.alpha
+        if wanted and not self.shown_at:
+            self._appear(now)
+        elif self.shown_at:
+            self.alpha = max(0.0, min(1.0, self.alpha + (dt if wanted else -dt) / FADE_S))
+            if self.alpha != before:
+                self.u32.SetLayeredWindowAttributes(self.hwnd, 0, int(self.alpha * 255), 2)
+            if not wanted and self.alpha <= 0:
+                self.shown_at, up.shown = 0.0, False
+                self.u32.ShowWindow(self.hwnd, 0)
+            elif before and now - self.shown_at > FRONT_S and self.alpha == 1.0 and not getattr(self, "settled", False):
+                self.settled = True
+                self.u32.SetWindowPos(self.hwnd, self.ct.c_void_p(-2), 0, 0, 0, 0, 0x13)   # then like any window
+        if up.finished.is_set() and not self.shown_at:
+            self.u32.DestroyWindow(self.hwnd)
             return
-        if root.state() == "withdrawn" and (updater.downloading or time.monotonic() - started >= SHOW_WINDOW_AFTER_S):
-            root.deiconify()
-            updater.shown = True
-        status.config(text=updater.status, fg=warn if updater.failed else muted)
-        detail.config(text=updater.detail)
-        # Ease toward the real progress so the bar fills smoothly (fast enough
-        # that it's at 100% when GD Quiet opens, not catching up afterwards).
-        # Never backwards (a step starts where the last one ended).
-        target = max(shown_fraction[0], updater.display_fraction())
-        shown_fraction[0] += (target - shown_fraction[0]) * 0.5
-        if target - shown_fraction[0] < 0.004:
-            shown_fraction[0] = target
-        bar.coords(fill, 0, 0, bar_w * shown_fraction[0], bar_h)
-        percent.config(text=f"{int(shown_fraction[0] * 100)}%" if updater.showing_percent() else "")
-        root.after(30, tick)
+        # The bar eases toward where it really is, so it moves smoothly (and is full when GD
+        # Quiet opens, not catching up afterwards). Never backwards: a step starts where the
+        # last one ended.
+        target = max(self.bar, up.display_fraction(now))
+        self.bar += (target - self.bar) * (1.0 - math.exp(-(16.0 if up.step == "done" else 5.0) * dt))
+        if target - self.bar < 0.002:
+            self.bar = target
+        shows = (up.title, up.status, up.detail, up.version, up.failed, round(self.bar * self.w * 4))
+        if shows != self.drawn:
+            if not self.drawn or self.drawn[0] != up.title:
+                self.u32.SetWindowTextW(self.hwnd, up.title)
+            self.drawn = shows
+            self.u32.InvalidateRect(self.hwnd, None, False)
 
-    root.after(30, tick)
-    root.protocol("WM_DELETE_WINDOW", lambda: None)   # closing it mid-update would leave a half install
-    root.mainloop()
+    def _text(self, dc: int, text: str, font: str, color: str, x: int, y: int, right: int, to_the_right: bool = False) -> None:
+        """One line from `x` to `right`, cut short with "…" if it doesn't fit."""
+        if not text:
+            return
+        self.gdi.SelectObject(dc, self._fonts[font])
+        self.gdi.SetTextColor(dc, self._color(color))
+        room = self.RECT(x, y, right, y + self.px(26))
+        self.u32.DrawTextW(dc, text, -1, self.ct.byref(room), 0x8820 | (2 if to_the_right else 0))   # one line, "…", & as it is
+
+    def _paint(self, screen: int) -> None:
+        up, px, ct = self.updater, self.px, self.ct
+        dc = self.gdi.CreateCompatibleDC(screen)
+        sheet = self.gdi.CreateCompatibleBitmap(screen, self.w, self.h)
+        old = self.gdi.SelectObject(dc, sheet)
+        everything = self.RECT(0, 0, self.w, self.h)
+        for name, draw in (("bg", self.u32.FillRect), ("line", self.u32.FrameRect)):
+            if name == "line" and self.framed:
+                continue   # (Windows 11 draws its own thin edge)
+            brush = self.gdi.CreateSolidBrush(self._color(name))
+            draw(dc, ct.byref(everything), brush)
+            self.gdi.DeleteObject(brush)
+        pad, right = px(22), self.w - px(22)
+        bar_y, bar_h, logo = px(84), max(3, px(4)), px(40)
+        art = ct.c_void_p()
+        self.gdip.GdipCreateFromHDC(dc, ct.byref(art))
+        self.gdip.GdipSetInterpolationMode(art, 7)   # the best scaling
+        self.gdip.GdipSetPixelOffsetMode(art, 4)
+        self.gdip.GdipSetSmoothingMode(art, 4)       # (the end of the bar between two pixels)
+        if self.logo:
+            self.gdip.GdipDrawImageRectI(art, self.logo, pad, px(22), logo, logo)
+        for name, width in (("track", float(right - pad)), ("fill", (right - pad) * self.bar)):
+            brush = ct.c_void_p()
+            self.gdip.GdipCreateSolidFill(0xFF000000 | int(self.look[name][1:], 16), ct.byref(brush))
+            self.gdip.GdipFillRectangle(art, brush, float(pad), float(bar_y), width, float(bar_h))
+            self.gdip.GdipDeleteBrush(brush)
+        self.gdip.GdipDeleteGraphics(art)
+        self.gdi.SetBkMode(dc, 1)
+        x, under = pad + logo + px(14), bar_y + bar_h + px(9)
+        self._text(dc, up.title, "big", "ink", x, px(20), right - px(112))
+        self._text(dc, up.version, "small", "faint", right - px(130), px(24), right, True)
+        self._text(dc, up.status, "plain", "warn" if up.failed else "muted", x, px(43), right)
+        self._text(dc, up.detail, "small", "faint", pad, under, right - px(48))
+        self._text(dc, "" if up.failed else f"{int(self.bar * 100)}%", "small", "muted", right - px(48), under, right, True)
+        self.gdi.BitBlt(screen, 0, 0, self.w, self.h, dc, 0, 0, 0xCC0020)
+        self.gdi.SelectObject(dc, old)
+        self.gdi.DeleteObject(sheet)
+        self.gdi.DeleteDC(dc)
+
+
+def _show_window(updater: Updater) -> None:
+    LoadingWindow(updater).run()
 
 
 def _tell(text: str) -> None:
     try:
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(None, text, "GD Quiet", 0x30)
+        ctypes.windll.user32.MessageBoxW(None, text, "GD Quiet", 0x10030)   # MB_ICONWARNING, MB_SETFOREGROUND
     except Exception:
         pass
 
 
+def _say_blocked(why: str) -> int:
+    """Windows didn't start GD Quiet: say what to do about it."""
+    log_line(f"Windows didn't start GD Quiet: {why}")
+    _tell("\n\n".join((
+        say("Windows or your antivirus didn't let GD Quiet open. Allow GD Quiet in your antivirus, then open it again."),
+        say("If that doesn't help, uninstall GD Quiet and install it again from {0}. Your levels and settings stay.", DOWNLOAD_PAGE),
+        f"({why})")))
+    return 1
+
+
+def _start(live: Path, args: list[str]) -> int:
+    """Open GD Quiet with no loading window."""
+    let_app_come_forward()
+    try:
+        start_app(live, args)
+    except OSError as exc:
+        return _say_blocked(str(exc.strerror or exc))
+    return 0
+
+
+def _news(name: str = "") -> OpeningNews | None:
+    try:
+        return OpeningNews(name)
+    except Exception:
+        return None   # (the bar goes by the clock)
+
+
+def show_opening(name: str, pid: int) -> int:
+    """--opening: the loading window for a GD Quiet that's already starting."""
+    updater = Updater(data_dir(), launcher_dir() / "bundled", check=False, news=_news(name))
+    worker = threading.Thread(target=updater.run_opening, args=(pid,), daemon=True)
+    worker.start()
+    try:
+        _show_window(updater)
+    except Exception:
+        pass
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    relaunch_after, target_tag, passthrough = parse_args(list(sys.argv[1:] if argv is None else argv))
+    args = list(sys.argv[1:] if argv is None else argv)
+    use_language()
+    if len(args) >= 3 and args[0] == "--opening" and args[2].isdigit():
+        return show_opening(args[1], int(args[2]))
+    relaunch_after, target_tag, passthrough = parse_args(args)
     base = data_dir()
     live = base / "app"
     remember_launcher(base)
-    if relaunch_after:
-        wait_for_exit(relaunch_after)
-    if app_is_running() and read_version(live):
+    if not relaunch_after and app_is_running() and read_version(live):
         # It can't be replaced while it runs: just open it (it brings its window forward).
-        let_app_come_forward()
-        start_app(live, passthrough)
-        return 0
+        return _start(live, passthrough)
 
     # "Install update" in the app always updates; otherwise only with automatic checks on.
     check = bool(relaunch_after or target_tag) or wants_update_checks()
+    quiet = opens_quietly(passthrough)
+    news = None if quiet else _news()
     updater = Updater(
-        base, launcher_dir() / "bundled", target_tag, check=check, launch=lambda: start_app(live, passthrough)
+        base, launcher_dir() / "bundled", target_tag, check=check, relaunch_after=relaunch_after, news=news, quiet=quiet,
+        launch=lambda: start_app(live, passthrough, news.name if news is not None else ""),
     )
     worker = threading.Thread(target=updater.run, daemon=True)
     worker.start()
     try:
         _show_window(updater)
     except Exception:
-        pass   # no window (tkinter missing): just wait
+        pass   # no window: just wait
     worker.join()
 
     if updater.launched:
         return 0
+    if updater.blocked:
+        return _say_blocked(updater.blocked)
     if read_version(live) is None:
         _tell(
-            "GD Quiet couldn't be set up. Check your internet connection and open it again, "
-            f"or download it again from {DOWNLOAD_PAGE}" + (f"\n\n({updater.problem})" if updater.problem else "")
+            say("GD Quiet couldn't be set up. Check your internet connection and open it again, or download it again from {0}", DOWNLOAD_PAGE)
+            + (f"\n\n({updater.problem})" if updater.problem else "")
         )
         return 1
-    let_app_come_forward()
-    start_app(live, passthrough)
-    return 0
+    return _start(live, passthrough)
 
 
 if __name__ == "__main__":

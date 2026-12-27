@@ -154,7 +154,8 @@ class OwnerTests(unittest.TestCase):
 
 
 class ConsoleTests(unittest.TestCase):
-    """Creator tools > Console: the developer's commands, and py (full access) only on their PC."""
+    """Staff > Staff console (app_staff_console.py): the developer's commands, and py (full access)
+    only on their PC. Everyone's console is another one: test_console.py."""
 
     def setUp(self) -> None:
         self.web_ui, self.app, done = make_app()
@@ -171,7 +172,7 @@ class ConsoleTests(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def run_cmd(self, line: str) -> dict:
-        return self.api.owner_console(line)
+        return self.api.staff_console(line)
 
     def test_only_for_the_developer(self) -> None:
         self.assertFalse(self.run_cmd("help")["ok"])
@@ -212,7 +213,8 @@ class ConsoleTests(unittest.TestCase):
             self.assertIn(name, out)
         self.assertIn('"app"', self.run_cmd("version")["out"])
         self.assertEqual(self.run_cmd("state cfg.theme")["out"], '"dark"')
-        self.assertIn("Unknown command", self.run_cmd("nope")["out"])
+        self.assertEqual(self.run_cmd("nope"), {"ok": False, "out": "Unknown command: nope. Type help for the list."})
+        self.assertEqual(self.run_cmd("time nope"), self.run_cmd("nope"))
         self.assertIn("MainThread", self.run_cmd("threads")["out"])
         self.assertIn("loaded", self.run_cmd("addons")["out"])
 
@@ -265,8 +267,22 @@ class ConsoleTests(unittest.TestCase):
         (self.home / ".gdquiet-admin-key").write_text("k" * 40, encoding="utf-8")
         self.assertIn('"addons"', self.run_cmd("api get_addon_store")["out"])          # any page method, like the page
         self.assertIn("No page method", self.run_cmd("api _secret")["out"])
-        self.assertIn("Type the command itself", self.run_cmd("api owner_console \"help\"")["out"])   # (never hangs)
+        self.assertIn("Type the command itself", self.run_cmd("api staff_console \"help\"")["out"])   # (never hangs)
         self.assertIn("window isn't open", self.run_cmd("js 1+1")["out"])
+
+    def test_what_the_page_lists_beside_it(self) -> None:
+        self.assertEqual(self.api.get_staff_console(), {"on": False}, "nothing for anyone else")
+        self.sign_in("couskody")
+        listed = self.api.get_staff_console()
+        self.assertTrue(listed["on"])
+        forms = [use for group in listed["commands"] for use, _what in group["forms"]]
+        for use in ("status", "watch on", "watch off", "mute", "unmute", "cfg [key]", "cfg <key> = <value>", "py <python>"):
+            self.assertIn(use, forms, "each way to type it on its own, so it can be put in the box")
+        self.assertFalse([use for use in forms if "|" in use])
+        self.assertTrue(all(what for group in listed["commands"] for _use, what in group["forms"]))
+        helped = self.run_cmd("help")["out"]
+        for name in {use.split()[0] for use in forms}:
+            self.assertIn(name, helped)
 
     def test_log(self) -> None:
         self.sign_in("couskody")

@@ -133,8 +133,9 @@ VARIABLES: dict[str, tuple[str, str]] = {
     "heart.level_death": ("Average BPM at your deaths on this level", "number"),
     "game.open": ("Geometry Dash is open", "yes/no"),
     "sync.status": ("Level sync status (idle, syncing, synced, error, signed_out)", "text"),
-    "tracker.connected": ("Tracker connected to Google", "yes/no"),
-    "tracker.minutes_since_sync": ("Minutes since the Tracker last synced", "number"),
+    # (The Tracker add-on's: here, so a rule that reads them is kept while the add-on isn't.)
+    "tracker.connected": ("Tracker add-on: connected to Google", "yes/no"),
+    "tracker.minutes_since_sync": ("Tracker add-on: minutes since it last synced", "number"),
     "obs.connected": ("OBS answered the last time GD Quiet asked", "yes/no"),
     "obs.recording": ("GD Quiet has OBS recording", "yes/no"),
     "pulsoid.connected": ("Pulsoid connected", "yes/no"),
@@ -187,7 +188,6 @@ ACTIONS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
     "sound": ("Play a sound", [("sound", "sound", "sound")]),
     "watching": ("Turn watching on or off", [("on", "on/off", "")]),
     "app_volume": ("Set an app's mute level", [("app", "text", "app, like spotify.exe"), ("value", "number", "%")]),
-    "sync_tracker": ("Sync my Tracker sheet", []),
     "sync_levels": ("Sync my levels", []),
     "wait": ("Wait", [("value", "number", "seconds")]),
     # 7.2.0

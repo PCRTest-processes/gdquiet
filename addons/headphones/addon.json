@@ -15,7 +15,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.4",
+ "version": "1.0.5",
  "entry": "hp_addon",
  "tab": {
   "page": "headphones",
@@ -31,10 +31,8 @@
   "app-headphones.js"
  ],
  "notes": [
-  "They reconnect without the Headphones tab open",
-  "One missed answer from Sony headphones no longer blocks later changes",
-  "The noise mode goes back when you close GD Quiet",
-  "Soundcore speakers aren't listed as headphones any more",
-  "More of it is in Spanish and Portuguese"
+  "The 3D headphones keep still when Windows' animation effects are off, or with motion off in GD Quiet's Console",
+  "Its page says Beta next to its name, like the other beta add-ons",
+  "With bigger text, its page uses one column when there isn't room for two"
  ]
 }

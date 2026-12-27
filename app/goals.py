@@ -166,6 +166,22 @@ def check(goals: list[dict[str, Any]], src: Sources, now: float, only_level: str
     return out, reached
 
 
+def add_days(goals: list[dict[str, Any]], src: Sources, days: set[str]) -> list[dict[str, Any]]:
+    """Daily goals met on days gone by whose runs were only added now (GD Quiet Watcher):
+    those days count in the days in a row. Today is check()'s, and so is telling the player."""
+    out = []
+    for g in goals:
+        if g["kind"] == "runs":
+            met = {d for d in g.get("met_days") or [] if isinstance(d, str)}
+            since = time.strftime("%Y-%m-%d", time.localtime(float(g.get("created") or 0)))
+            new = {d for d in days if since <= d < src.today() and d not in met
+                   and src.runs_on(d, g.get("level") or "") >= float(g["target"]) - 1e-9}
+            if new:
+                g = {**g, "met_days": sorted(met | new)[-MAX_MET_DAYS:]}
+        out.append(g)
+    return out
+
+
 def describe(goal: dict[str, Any]) -> str:
     """One line: "Bloodbath: 80% from 0", "100 runs a day", "Bloodbath: 62-78% 5 times in a row"."""
     name = goal.get("name") or ""

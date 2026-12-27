@@ -68,7 +68,7 @@ class CommunityMixin(AppPart):
         while not self._closing:
             if time.monotonic() - self._community_last >= COMMUNITY_CHECK_S:
                 self._community_last = time.monotonic()
-                for check in (self._check_news, self._check_bug_answers):
+                for check in (self._check_news, self._check_bug_answers, self._check_terms):   # (_check_terms: app_terms.py)
                     try:
                         check()
                     except Exception as exc:

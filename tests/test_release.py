@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -39,6 +40,42 @@ class VersionTests(unittest.TestCase):
         for bad in ("8.5.0-beta.1", "installer", "8.4"):
             with self.assertRaises(rel.ReleaseError):
                 rel.parse(bad)
+
+
+class NotesTests(unittest.TestCase):
+    """8.7.3 went out with 8.7.2's patch notes: the version was bumped, the notes weren't."""
+
+    @staticmethod
+    def check(notes: dict[str, str], tags: str = "v8.7.2\nv8.7.3\nv1.4.4-savebackup\nv9.0.0-beta.1\ninstaller\n") -> None:
+        def fake_run(*args, **_kw):
+            if args[:2] == ("git", "tag"):
+                return tags
+            assert args[:2] == ("git", "show")
+            return 'APP_VERSION = "1"\nPATCH_NOTES = """\n%s\n""".strip()\n' % notes[args[2].split(":")[0]]
+
+        with patch.object(rel, "run", fake_run):
+            rel.check_notes()
+
+    def test_the_last_versions_notes_are_refused(self) -> None:
+        with self.assertRaisesRegex(rel.ReleaseError, "still has v8.7.3's patch notes"):
+            self.check({"HEAD": "- One thing\n- Another  ", "v8.7.3": "- One thing\n- Another"})
+        with self.assertRaisesRegex(rel.ReleaseError, "no patch notes"):
+            self.check({"HEAD": "", "v8.7.3": "- One thing"})
+        self.check({"HEAD": "- Something new", "v8.7.3": "- One thing"})
+        self.check({"HEAD": "- The first ever"}, tags="v1.0.0-lights\n")
+
+    def test_the_newest_version_by_its_numbers(self) -> None:
+        with patch.object(rel, "run", return_value="v8.9.9\nv10.0.0\nv9.1.0\nv11.0.0-mic\n"):
+            self.assertEqual(rel.last_stable(), "v10.0.0")
+
+    def test_only_the_stable_versions_release_asks(self) -> None:
+        asked = []
+        with patch.object(rel, "run", side_effect=lambda *a, **k: ""), patch.object(rel, "app_version", return_value="9.0.0"), \
+                patch.object(rel, "addon_version", return_value="1.0.1"), patch.object(rel, "check_notes", side_effect=lambda: asked.append(1)):
+            rel.check_repo(None, [("lights", "1.0.1")])
+            self.assertEqual(asked, [])
+            rel.check_repo("9.0.0", [])
+            self.assertEqual(asked, [1])
 
 
 class ArgTests(unittest.TestCase):

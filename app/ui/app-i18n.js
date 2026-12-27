@@ -14,17 +14,23 @@
 //       code, links...): <n>...</n> is the element's n-th inline child, kept as it is
 //       (its clicks and id) with its text translated; <n/> is an empty one (a <br>)
 //   "Attempt {0} · {1}"                         a pattern: {n} is any text, kept
+//
+// A text that's longer in that language than the button or label it's on has a second
+// entry, "Unmute & undeafen all|short": the same in fewer words. Settings > Language >
+// Long texts picks which ones show (the shorter ones, unless the player wants them whole).
 
 const I18N_ATTRS = ["placeholder", "title", "aria-label"];
 const I18N_INLINE = new Set(["B", "STRONG", "I", "EM", "CODE", "KBD", "A", "SPAN", "SMALL", "BUTTON", "BR", "U", "SUP"]);
 const I18N_SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA", "PRE", "svg"]);
+const I18N_SHORT = "|short";
 // The languages there are (Settings > Language): filled in from the app (languages.py).
 let I18N_LANGS = { en: "English", es: "Español", pt: "Português (Brasil)" };
 let I18N_LOCALES = { en: undefined, es: "es", pt: "pt-BR" };
-// Downloaded tables the page has loaded: code -> {version, strings}.
+// Downloaded tables the page has loaded: code -> {version, strings, shorter (it has shorter texts)}.
 const I18N_PACKS = {};
 
 let i18nLang = "en";
+let i18nShort = true;        // the shorter texts, where a language has them (Long texts)
 let i18nTable = null;        // { text: Map, rich: Map, pats: [{re, lit, out}] } for i18nLang
 let i18nObserver = null;
 const i18nText = new WeakMap();   // text node -> [english, what was set]
@@ -40,10 +46,11 @@ function i18nData(lang) {
   return pack && pack.strings ? pack.strings : null;
 }
 
-function i18nBuild(data) {
+function i18nBuild(data, short = false) {
   const text = new Map(), rich = new Map(), pats = [];
-  for (const [k, v] of Object.entries(data || {})) {
-    if (typeof v !== "string" || !v) continue;
+  for (const [k, whole] of Object.entries(data || {})) {
+    if (typeof whole !== "string" || !whole || k.endsWith(I18N_SHORT)) continue;
+    const v = (short && data[k + I18N_SHORT]) || whole;
     if (/\{\d+\}/.test(k)) {
       const parts = k.split(/(\{\d+\})/);
       const lit = parts.filter((p, i) => i % 2 === 0).join("");
@@ -192,7 +199,9 @@ function i18nWalk(root) {
   }
   if (root.nodeType !== 1 && root.nodeType !== 11) return;
   if (root.nodeType === 1) {
-    if (I18N_SKIP.has(root.tagName) || root.hasAttribute("data-no-i18n")) return;
+    if (root.hasAttribute("data-no-i18n")) return;
+    if (root.tagName === "TEXTAREA") i18nSetAttrs(root);   // (its hint, never what's typed in it)
+    if (I18N_SKIP.has(root.tagName)) return;
     i18nSetAttrs(root);
     if (i18nTryRich(root)) return;
   }
@@ -224,11 +233,18 @@ function i18nRestore(root) {
   });
 }
 
+// In a part that's kept as it is (data-no-i18n: names, what was typed, the console's answers)?
+function i18nKept(node) {
+  const el = node.nodeType === 1 ? node : node.parentElement;
+  return Boolean(el && el.closest("[data-no-i18n]"));
+}
+
 function i18nObserve() {
   if (i18nObserver) return;
   i18nObserver = new MutationObserver((list) => {
     if (i18nLang === "en") return;
     for (const m of list) {
+      if (i18nKept(m.target)) continue;
       if (m.type === "childList") {
         m.addedNodes.forEach((n) => i18nWalk(n));
         // Text added next to inline parts: the parent may be a whole sentence now.
@@ -249,8 +265,9 @@ function i18nApply(lang, force = false) {
   if (want === i18nLang && !force) return;
   if (i18nLang !== "en") i18nRestore(document.body);
   i18nLang = want;
-  i18nTable = want === "en" ? null : i18nBuild(i18nData(want));
+  i18nTable = want === "en" ? null : i18nBuild(i18nData(want), i18nShort);
   document.documentElement.lang = I18N_LOCALES[want] || want;
+  document.documentElement.classList.toggle("full-texts", want !== "en" && !i18nShort);
   try { localStorage.setItem("gdq-lang", want); } catch (_) {}
   if (want !== "en") {
     i18nWalk(document.body);
@@ -289,7 +306,8 @@ async function i18nLoadPack(lang, version) {
   try {
     const pack = await a.get_language_pack(lang);
     if (!pack || !pack.strings) return false;
-    I18N_PACKS[lang] = { version: pack.version || "", strings: pack.strings };
+    I18N_PACKS[lang] = { version: pack.version || "", strings: pack.strings,
+      shorter: Object.keys(pack.strings).some((k) => k.endsWith(I18N_SHORT)) };
     return true;
   } catch (_) {
     return false;
@@ -334,9 +352,13 @@ function renderLanguage(state) {
   const lang = typeof cfg.language === "string" ? cfg.language : "";
   const want = lang || "en";
   if (want !== "en" && info.status === "ready") {
-    i18nLoadPack(want, info.version || "").then((fresh) => { if (fresh) i18nApply(want, true); });
+    i18nLoadPack(want, info.version || "").then((fresh) => { if (fresh) { i18nApply(want, true); renderLongTexts(want); } });
   }
-  i18nApply(want);
+  const short = cfg.long_texts !== "full";
+  const changed = short !== i18nShort;
+  i18nShort = short;
+  i18nApply(want, changed);
+  renderLongTexts(want);
   const sel = $("set-language");
   if (sel && document.activeElement !== sel) sel.value = want;
   const status = $("lang-status");
@@ -366,9 +388,21 @@ function renderLanguage(state) {
   }
 }
 
+// Settings > Language > Long texts: only for a language that has shorter texts.
+function renderLongTexts(lang) {
+  const row = $("long-texts-row"), sel = $("set-long-texts");
+  if (!row || !sel) return;
+  row.hidden = !(I18N_PACKS[lang] && I18N_PACKS[lang].shorter);
+  if (document.activeElement !== sel) sel.value = i18nShort ? "short" : "full";
+}
+
 function languageBind() {
   $("set-language").addEventListener("change", async () => {
     await mutate((a) => a.set_setting("language", $("set-language").value));
+    flashSaved();
+  });
+  $("set-long-texts").addEventListener("change", async () => {
+    await mutate((a) => a.set_setting("long_texts", $("set-long-texts").value));
     flashSaved();
   });
   $("lang-retry").addEventListener("click", () => mutate((a) => a.retry_language_download()));

@@ -1,4 +1,4 @@
-"""Sign-in, updates, backups, clips, notifications, Tracker and the page: bugs found in the
+"""Sign-in, updates, backups, clips, notifications and the page: bugs found in the
 8.5.7 bug hunt (fixed in 8.5.8). Nothing here goes online."""
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "app"))
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _isolation  # noqa: E402,F401
-from _helpers import make_app  # noqa: E402
+from _helpers import make_app, own_sign_in_port  # noqa: E402
 
 import app_community  # noqa: E402
 import app_presence  # noqa: E402
@@ -36,7 +36,6 @@ import languages  # noqa: E402
 import launcher  # noqa: E402
 import obs_clips  # noqa: E402
 import online_api  # noqa: E402
-import sheets_sync  # noqa: E402
 
 UI = ROOT / "app" / "ui"
 
@@ -63,8 +62,8 @@ class AppCase(unittest.TestCase):
 
 class SignInTests(unittest.TestCase):
     def test_an_idle_connection_doesnt_hold_up_the_reply(self) -> None:
-        for made in (auth._CallbackHandler, sheets_sync._Callback):
-            self.assertTrue(made.timeout and made.timeout <= 60, made)
+        own_sign_in_port(self)
+        self.assertTrue(auth._CallbackHandler.timeout and auth._CallbackHandler.timeout <= 60)
         folder = Path(tempfile.mkdtemp())
         with patch.object(auth, "supabase_settings", lambda: ("https://x.example", "k")):
             account = auth.DiscordAuth(folder / "s.json", open_browser=lambda url: None)
@@ -84,7 +83,8 @@ class SignInTests(unittest.TestCase):
                 real = socket.create_connection((auth.CALLBACK_HOST, auth.CALLBACK_PORT), timeout=5)
                 with real:
                     real.sendall(f"GET {auth.CALLBACK_PATH}?error=x HTTP/1.1\r\nHost: a\r\n\r\n".encode())
-                    self.assertTrue(real.recv(100).startswith(b"HTTP/1."))
+                    reply = b"".join(iter(lambda: real.recv(4096), b""))   # (all of it: the server complains otherwise)
+                    self.assertTrue(reply.startswith(b"HTTP/1."))
             finally:
                 idle.close()
                 account.cancel_sign_in()
@@ -264,38 +264,6 @@ class CrashTests(AppCase):
         self.assertEqual(diagnostics.take_pending_crashes(), [])
 
 
-class TrackerTests(AppCase):
-    def test_reconnecting_google_turns_it_on_again(self) -> None:
-        app = self.app(tracker_enabled=True, tracker_sheet_id="S1")
-        app.tracker_disconnect_google()
-        self.assertFalse(app.cfg["tracker_enabled"])
-        with patch.object(app, "_set_secret"), patch.object(sheets_sync, "sign_in", return_value="r"):
-            app.tracker_connect_google()
-            self.assertTrue(wait_for(lambda: app._tracker_signing_in is None))
-        self.assertTrue(app.cfg["tracker_enabled"])
-        self.assertIn("keeps your sheet updated again", app._tracker_status)
-        other = self.app()
-        with patch.object(other, "_set_secret"), patch.object(sheets_sync, "sign_in", return_value="r"):
-            other.tracker_connect_google()
-            self.assertTrue(wait_for(lambda: other._tracker_signing_in is None))
-        self.assertFalse(other.cfg["tracker_enabled"])
-        self.assertIn("make a sheet", other._tracker_status)
-
-    def test_names_google_would_change_are_written_as_text(self) -> None:
-        for name in ("007", "1e5", "May 5", "TRUE", "false", "=1+1", "+1", "-", "3/4", "#N/A", "'quoted"):
-            self.assertEqual(sheets_sync._as_text(name), "'" + name)
-        for name in ("Bloodbath", "Sonic Wave", "Ночь"):
-            self.assertEqual(sheets_sync._as_text(name), name)
-        rows: list[list] = []
-        lv = {"key": "k", "name": "007", "level_id": "1", "best": 40.0, "sp_start": None, "attempts": 3,
-              "gd_attempts": None, "difficulty": None, "beaten": False}
-        opts = {"add": "played", "best": True, "startpos": False, "attempts": False, "difficulty": False}
-        plan = sheets_sync.plan_sync(["Level", "Best"], rows, [lv], opts, {}, "Sheet1")
-        self.assertEqual(plan["data"][0]["values"], [["'007"]])
-        # Read back (Google doesn't show the apostrophe): found, not added again.
-        self.assertEqual(sheets_sync.plan_sync(["Level", "Best"], [["007", "40"]], [lv], opts, plan["memory"], "Sheet1")["added"], 0)
-
-
 class PresenceTests(AppCase):
     def test_it_comes_back_after_discord_restarts(self) -> None:
         app = self.app(discord_presence=True)
@@ -383,7 +351,7 @@ class LanguageTests(unittest.TestCase):
             table = I.load_table(code)
             for text in ("Not in a level.", "Loading the level...", "Couldn't open Geometry Dash for reading.",
                          "Waiting for the % to show up...", "No open windows detected. Open an app and click Refresh windows.",
-                         "Your recording output isn't connected.", "Google signed GD Quiet out. Connect Google again."):
+                         "Your recording output isn't connected."):   # (the Tracker's: test_tracker.py)
                 self.assertIn(text, table, code)
 
     def test_every_add_on_entry_keeps_its_blanks(self) -> None:

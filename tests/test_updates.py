@@ -84,14 +84,19 @@ class LauncherSelfUpdateTests(unittest.TestCase):
         root = self.tmp / "repo"
         (root / "dist" / "launcher").mkdir(parents=True)
         (root / "app").mkdir()
-        (root / "dist" / "GDQuietApp.exe").write_bytes(b"MZ app")
+        app = root / "dist" / "GDQuietApp"
+        (app / "_internal" / "ui").mkdir(parents=True)
+        (app / "GDQuietApp.exe").write_bytes(b"MZ app")
+        (app / "GDQuietWatcher.exe").write_bytes(b"MZ background")
+        (app / "_internal" / "ui" / "index.html").write_text("page", encoding="utf-8")
         (root / "dist" / "launcher" / "GDQuiet.exe").write_bytes(b"MZ launcher")
         (root / "app" / "launcher.py").write_text("LAUNCHER_VERSION = 7\n", encoding="utf-8")
         with patch.object(release_tools, "ROOT", root):
             release_tools.package("6.4.2")
         with zipfile.ZipFile(root / "dist" / "GDQuiet-App.zip") as zf:
             self.assertEqual(sorted(zf.namelist()),
-                             ["GDQuietApp.exe", "launcher/GDQuiet.exe", "launcher/version.txt", "version.txt"])
+                             ["GDQuietApp.exe", "GDQuietWatcher.exe", "_internal/ui/index.html", "launcher/GDQuiet.exe",
+                              "launcher/version.txt", "version.txt"])
             self.assertEqual(zf.read("launcher/version.txt"), b"7")
         self.assertTrue((root / "dist" / "bundled" / "launcher" / "GDQuiet.exe").is_file())
 

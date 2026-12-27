@@ -8,6 +8,7 @@
  "Say when GD Quiet mutes": "Avisar quando o GD Quiet silencia",
  "Sign in with Twitch": "Entrar com a Twitch",
  "Twitch chat": "Chat da Twitch",
+ "Twitch chat <0>Beta</0>": "Chat da Twitch <0>Beta</0>",
  "Viewers type <0>!level</0>, <1>!best</1> or <2>!attempts</2> and GD Quiet answers, as you. Only your own channel.": "Os espectadores digitam <0>!level</0>, <1>!best</1> ou <2>!attempts</2> e o GD Quiet responde, como você. Só o seu próprio canal.",
  "Answers in your own Twitch chat": "Responde no seu próprio chat da Twitch",
  "Couldn't reach Twitch: {0}": "Não foi possível acessar a Twitch: {0}",

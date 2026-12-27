@@ -56,7 +56,8 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   section plus its link in the contents list), in the same piece of work as the app change:
   new tabs, settings, add-ons, behaviour changes, player-facing bot commands, and update what
   changed. Leave out only sensitive information: role permissions (who can see or do what),
-  the Staff/Developer/Status page/Creator parts and Console, admin endpoints and keys, secrets.
+  the Staff/Developer/Status page/Creator parts and the Staff console, admin endpoints and keys, secrets.
+  (The players' Console, under Settings, does go in.)
   Commit and push the docs when the app change is committed.
 - Never put the developer's full name in anything public (URLs, pages, docs).
   The online helper lives only at `gdquiet-api.plugtopower.com`; never use a
@@ -75,13 +76,37 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   one instead and reset the middle to 0 (after 6.9.x comes 7.0.0, not 6.10.0).
   Each add-on has its own version (1.0.0 and up) and follows the same rule.
   `scripts/release.py` refuses a version that breaks it.
+- Each stable version has its own `PATCH_NOTES` (next to `APP_VERSION` in `app/updater.py`): they're
+  shown in the app, on GitHub and in the Discord releases channel. `scripts/release.py` refuses the
+  last version's.
+- How it's built: the app is a folder, never one exe (that unpacked itself at every start, for seconds):
+  `scripts/app.spec` makes `GDQuietApp.exe` and `GDQuietWatcher.exe` sharing `_internal`;
+  `scripts/launcher.spec` makes the one-file launcher. `scripts/version_info.py` has the names Windows shows.
+- The loading window is the launcher's (`app/launcher.py`, `LoadingWindow`): one window from the update to
+  GD Quiet being ready. The app only tells it how far it is (`app/opening.py`: settings, window, tabs,
+  addons) and never has a loading window of its own. A change to it needs a higher `LAUNCHER_VERSION`.
+- GD Quiet Watcher (`app/background.py`, `gdquiet_background.py`; GD Quiet's side is `app/app_background.py`):
+  the opt-in program that notes what's played while GD Quiet is closed. It only ever reads the game and
+  writes its own file: it never mutes, presses keys, runs rules, shows windows or goes online (tests check
+  what it imports, `app.spec` leaves those modules out). If what it does changes, its terms change with it:
+  `#bgd-terms` in `app/ui/index.html` with a higher `data-version`, the same `TERMS_VERSION` in
+  `background.py` (everyone is then asked again), the website's privacy page and, if it makes a line of
+  `installer/TERMS.txt` wrong, an entry in the website's `gdquiet/terms.txt` (next rule).
+- Terms: what's added to the terms goes in the website's `gdquiet/terms.txt` (repo `plugtopower.com`), never
+  in `installer/TERMS.txt`: a change there rebuilds the permanent Setup, which then has to go to Microsoft
+  again. An entry is a line `--- 2027-01-05 | A short title` with its text under it (the top of the file says
+  how); the date is the day it applies from. GD Quiet (`app/app_terms.py`, `app/ui/app-terms.js`) reads the
+  file every half hour, shows players what's new and asks them to agree; it never blocks anything. A changed
+  date or title is asked about again, a changed text isn't. The page `gdquiet/terms.html` shows the same file:
+  its `readTerms()` and `parse_terms()` must read it the same way. What GD Quiet sends online goes on the
+  website's privacy page: the Setup's terms call that page the complete list, so keep it complete.
 - Shortcuts: "P-C" means commit and push the changes. "PCR" means commit,
   push, and make a new release the same way as previous releases.
 - Stable and add-ons: there is no beta channel any more. GD Quiet is the stable app,
   and extra features come as ADD-ONS, each its own download and its own release,
   picked by players on the Add-ons tab (a stable sidebar tab that lists them like
   Apps to mute lists apps: install, update, remove). Each installed add-on gets its
-  own sub-tab under Add-ons. Right now (26): breaks, callouts, daily, dimmer, focus, headphones, inputs, levelinfo, lights, mic, milestones, mini, nextlevel, notes, performance, phone, race, recordcheck, reel, rumble, savebackup, shots, streamtext, twitch, voice, warmup.
+  own sub-tab under Add-ons. Right now (27): breaks, callouts, daily, dimmer, focus, headphones, inputs, levelinfo, lights, mic, milestones, mini, nextlevel, notes, performance, phone, race, recordcheck, reel, rumble, savebackup, shots, streamtext, tracker, twitch, voice, warmup.
   Each add-on is a folder `addons/<id>/` (`addon.json` with its id, name,
   description, version, tab and icon; its own code in `app/`, page parts in `ui/`,
   translations in `ui/i18n/`). `"beta": true` in its `addon.json` makes it a beta
@@ -214,11 +239,15 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   sees the Status page (the status page's incidents and flags: the `/v1/admin/instatus*` and
   `/v1/admin/status` endpoints take that sign-in, never a role's name, which anyone who manages roles
   could make); the creator's account sees Creator tools as well. A higher role shows the lower ones'
-  parts. The Developer role (and the creator's account) also sees Staff > Console (`app/app_console.py`:
-  commands to look inside the running app, with quick buttons; `py`, `js`, `api` and `restart` still
+  parts. The Developer role (and the creator's account) also sees Staff > Staff console (`app/app_staff_console.py`:
+  commands to look inside the running app; `py`, `js`, `api` and `restart` still
   need the admin key file, so they only work on the developer's own PC). Right-click Inspect is read
   at start, so it's kept for the account the Developer role was last seen on (`dev_role_for`). `/challenge queue` lines up the next challenges (table `challenge_queue`):
   one starts by itself when the running one ends, by a guarded insert so it's only ever one.
+- The Console (Settings > Console, off until it's turned on; `app/app_console.py`) is for every player. It does only what
+  `COMMANDS` and `SETTINGS` there list: it never runs code, never shows a key, a sign-in or where files are, and never
+  changes what has terms to agree to first or what's sent online. `preload`, `front` and `motion` have no switch anywhere
+  else. Its texts are translated; the Staff console is English only. Both use the same page part, `app/ui/app-console.js`.
 - Supporters: boosting the GD Quiet Discord (Discord's `premium_since`), a "Supporter" role, or the
   team's roles (Developer, Staff, Beta Tester, never marked gifted) gives the perks. Roles that give perks
   go by ID, never name (`TEAM_ROLE_IDS` / `SUPPORTER_ROLE_IDS` in wrangler.toml; `GET /v1/admin/roles`

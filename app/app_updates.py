@@ -312,8 +312,27 @@ class UpdatesMixin(AppPart):
             if result != "busy":
                 return
 
+    def restart_app(self) -> str:
+        """Close GD Quiet and open it again, through the launcher (the consoles' restart).
+        "" when it's on its way, or why it can't be done."""
+        launcher = launcher_path()
+        if launcher is None:
+            return "This copy of GD Quiet has no launcher. Close it and open it yourself."
+        if self._updating:
+            return "An update is being installed right now."
+        self._updating = True
+        try:
+            self._save_cfg()
+            restart_through_launcher(launcher, os.getpid())
+        except Exception as exc:
+            self._updating = False
+            return f"Couldn't restart: {exc}"
+        threading.Timer(0.3, self._exit_for_update).start()   # (its answer is on the page first)
+        return ""
+
     def _exit_for_update(self) -> None:
         """Close GD Quiet (audio restored, settings saved) so the update can run."""
+        self._background_updating = True
         self._cleanup_sync()
         self._save_cfg()
         self._force_exit = True

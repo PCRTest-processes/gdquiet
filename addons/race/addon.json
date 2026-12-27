@@ -15,7 +15,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.1",
+ "version": "1.0.2",
  "entry": "rce_race",
  "tab": {
   "page": "race",
@@ -30,6 +30,7 @@
   "race.js"
  ],
  "notes": [
-  "Someone passing you, beating the level or the race ending also shows as a Windows notification when GD Quiet isn't in front"
+  "The \"Level\" and \"Lasts\" lists are wide enough to read what's picked",
+  "The race code starts on the left as you type it"
  ]
 }

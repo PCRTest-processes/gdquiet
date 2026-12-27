@@ -1,543 +1,755 @@
-"""Staff > Console: commands to look inside the running app and debug it.
+"""Settings > Console: a console for every player, off until it's turned on there.
 
-For the Developer role in the GD Quiet Discord and the developer's own account (the Staff tab's
-check, app_staff._staff_access "developer"); everything it shows is this PC's own GD Quiet.
-`py` (full access: Python run inside GD Quiet, with the app in reach) also needs the
-helper's admin key file on this PC (%USERPROFILE%\\.gdquiet-admin-key), so it only ever
-works on the developer's own PC, whatever account is signed in elsewhere. Settings that
-hold secrets are shown as "(hidden)" by `cfg`; nothing here is ever sent anywhere.
+Type a command, or a setting's name to see what it's set to and a value after it to change it
+("preload off"). It does what GD Quiet's own buttons and settings do, plus a few settings that are
+only here (preload, front and motion). What it can do is COMMANDS and SETTINGS below and nothing
+else: it never runs code, never shows a key, a sign-in or where files are, and never changes what
+has terms or a warning to agree to first (reading game memory, the heart rate, GD Quiet Watcher)
+or what's sent online. The Staff console (app_staff_console.py) is another one.
+
+An answer goes to the page in parts (a text, rows, a table...). Every text in it is English with
+its blanks kept apart, so the page can show it in the player's language (app-console.js); T() marks
+those texts, and a test checks the language tables have them all.
 
 Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
 
 from __future__ import annotations
 
-import contextlib
-import io
-import json
-import shlex
+import difflib
+import os
+import re
 import sys
 import threading
 import time
-import traceback
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 import addons
-import beta_overlay
 from app_helpers import AppPart
-from config import app_data_dir
-from diagnostics import log
-from updater import APP_VERSION
+from app_sidecard import SIDE_CARD_KINDS
+from config import DEFAULT_CONFIG, NUMERIC_BOUNDS, app_data_dir
+from diagnostics import log, scrub_paths
+from updater import APP_VERSION, launcher_path
 
-MAX_OUT = 60_000
-COMMANDS: dict[str, tuple[str, str]] = {
-    "help": ("help", "this list"),
-    "version": ("version", "the app, the stable version under it, its update pack and add-ons, Python, the launcher"),
-    "state": ("state [part.of.it]", "the page's state (all of it, or one part, like state remote or state cfg.theme)"),
-    "cfg": ("cfg [key] | cfg key = value", "settings (secrets hidden); with = sets one, checked like the page's"),
-    "log": ("log [lines] [text]", "the end of GD Quiet's log (40 lines), or only the lines with that text"),
-    "diag": ("diag", "the diagnostic info (Troubleshooting > Copy diagnostic info)"),
-    "reading": ("reading", "the last reading: the %, where it came from, muted or not"),
-    "mutes": ("mutes", "Why it muted: the last mutes and unmutes"),
-    "level": ("level", "the level being played, and what memory and the screen read"),
-    "memory": ("memory", "the game memory reader's report"),
-    "addons": ("addons", "the add-ons: on this PC, loaded or not and why, wanted, waiting for a restart"),
-    "packs": ("packs", "the update pack and add-on folders, as the loader saw them at start"),
-    "threads": ("threads", "GD Quiet's threads"),
-    "check": ("check", "check for updates now (and download add-on updates)"),
-    "mute": ("mute | unmute", "mute or unmute the apps now (like Unmute all)"),
-    "status": ("status", "the short version: watching, muted, the %, the level, Geometry Dash open"),
-    "watch": ("watch on | off", "turn watching on or off"),
-    "pct": ("pct <0-100>", "set the mute % (the level's own, when it has one)"),
-    "levels": ("levels [text]", "your saved levels (name, ID, %, best, attempts), or only those with that text"),
-    "rules": ("rules | rules run <name>", "your rules (on or off, when they run), or run one now"),
-    "profiles": ("profiles | profiles use <name>", "setup profiles, or switch to one"),
-    "goals": ("goals", "your goals and how far along they are"),
-    "apps": ("apps", "the apps GD Quiet mutes, and the apps making sound now"),
-    "audio": ("audio", "the audio side: outputs, the recording output, what's muted"),
-    "discord": ("discord", "Discord deafen: the mode, deafened now or not"),
-    "obs": ("obs", "OBS: connected, clips, GD Quiet's recording"),
-    "heart": ("heart", "heart rate: connected, the BPM now"),
-    "remote": ("remote", "the phone remote: on, its links"),
-    "account": ("account", "the Discord sign-in and level sync (never a token)"),
-    "sync": ("sync", "sync your levels now"),
-    "snapshot": ("snapshot | snapshots", "save a daily snapshot now, or list them"),
-    "perf": ("perf", "GD Quiet's CPU and memory, and Geometry Dash's FPS"),
-    "paths": ("paths", "where GD Quiet keeps its settings, log and app"),
-    "open": ("open data | local | log | launcher_log", "open one of those folders or files"),
-    "errors": ("errors [lines]", "the warnings and errors from the log (30)"),
-    "uptime": ("uptime", "how long GD Quiet has been open"),
-    "gc": ("gc", "free memory now, and how much GD Quiet uses"),
-    "alert": ("alert <text>", "show an alert in GD Quiet, like a new best does"),
-    "notify": ("notify", "send a test Windows notification"),
-    "sound": ("sound best | mute | unmute", "play one of the chimes"),
-    "theme": ("theme dark | light | system", "switch the look"),
-    "lang": ("lang en | es | pt", "switch the language"),
-    "copy": ("copy <text> | copy diag", "put text (or the diagnostic info) on the clipboard"),
-    "time": ("time <command>", "run a command and say how long it took"),
-    "addon": ("addon <id> <method> [json args]", "call an add-on's own page methods"),
-    "py": ("py <python>", "full access: run Python inside GD Quiet (app, cfg, config, log... are there; needs the admin key file)"),
-    "js": ("js <javascript>", "full access: run JavaScript in GD Quiet's page and show the result (needs the admin key file)"),
-    "api": ("api <method> [json args]", "full access: call any of the page's methods, like the page does (needs the admin key file)"),
-    "reload": ("reload", "reload GD Quiet's page (the app keeps running)"),
-    "restart": ("restart", "close and open GD Quiet again (through the launcher; needs the admin key file)"),
-    "staff": ("staff", "you in the GD Quiet Discord: roles, Staff tab parts, booster, perks"),
-    "perks": ("perks", "the supporter perks, and which you have"),
-    "server": ("server", "GD Quiet's online helper: is it up, how fast, the newest version it knows"),
-    "ping": ("ping [times]", "how long GD Quiet's helper takes to answer (5 tries)"),
-    "challenge": ("challenge", "the weekly challenge as GD Quiet sees it, and your numbers on it"),
-    "history": ("history", "the levels and settings history snapshots: what was sent, what's kept"),
-    "find": ("find <text>", "settings whose name or value has that text (secrets hidden)"),
-    "notifications": ("notifications [count]", "the latest notifications, shown or held back, and why"),
-    "clear": ("clear", "empty this console (Ctrl+L)"),
-}
-# Commands that can run anything: only on the developer's own PC (the admin key file).
-FULL_ACCESS = ("py", "js", "api", "restart")
-STARTED_AT = time.monotonic()
+PRELOAD = ("all", "tabs", "off")   # what's made ready while GD Quiet opens (app-preload.js)
+MAX_LINE = 400
+LEVEL_ROWS = 60
+WHY_ROWS = 12
+ERROR_LINES = 25
+LOG_TAIL = 400_000      # how much of the log's end `errors` looks through
+PERF_LOOK_S = 0.5
 
 
-def _json(value: Any) -> str:
-    return json.dumps(value, indent=1, default=str, ensure_ascii=False)
+def T(english: str) -> str:
+    """Marks a text the page shows in the player's language."""
+    return english
+
+
+@dataclass(frozen=True)
+class Setting:
+    """One setting you can type: its name, the setting it is (config.py) and what it does."""
+
+    name: str
+    key: str
+    what: str
+    words: tuple[tuple[str, Any], ...] = ()   # its choices: what you type -> what it's saved as
+    unit: str = ""
+    next_start: bool = False                  # GD Quiet reads it as it opens
+
+    @property
+    def number(self) -> bool:
+        return self.key in NUMERIC_BOUNDS
+
+    @property
+    def choices(self) -> tuple[str, ...]:
+        if self.number:
+            return ()
+        return tuple(word for word, _value in self.words) or ("on", "off")
+
+    def word(self, value: Any) -> str:
+        """A saved value, as you'd type it."""
+        if self.number:
+            return f"{float(value):g}" if isinstance(value, (int, float)) else str(value)
+        if self.words:
+            return next((word for word, saved in self.words if saved == value), str(value))
+        return "on" if value else "off"
+
+
+def same(*words: str) -> tuple[tuple[str, Any], ...]:
+    return tuple((word, word) for word in words)
+
+
+SETTINGS: tuple[tuple[str, tuple[Setting, ...]], ...] = (
+    (T("Opening GD Quiet"), (
+        Setting("preload", "preload", T("What loads while GD Quiet opens: every tab and add-on (on), only its own tabs (tabs), or nothing (off). "
+                                        "With nothing it opens sooner, and a tab loads when you go to it."),
+                (("on", "all"), ("tabs", "tabs"), ("off", "off")), next_start=True),
+        Setting("front", "front_on_open", T("GD Quiet comes in front of your other windows as it opens. Off: it opens behind them."), next_start=True),
+        Setting("start-with-windows", "start_with_windows", T("Open GD Quiet when you sign in to Windows.")),
+        Setting("start-minimized", "start_minimized", T("Open GD Quiet minimized."), next_start=True),
+        Setting("tray", "close_to_tray", T("Closing the window keeps GD Quiet running in the system tray.")),
+        Setting("update-check", "auto_check_updates", T("Look for new versions on its own.")),
+    )),
+    (T("Look"), (
+        Setting("theme", "theme", T("Dark, light, or the same as Windows."), same("dark", "light", "system")),
+        Setting("text-size", "text_size", T("How big everything in GD Quiet is."), same("100", "110", "125", "150"), unit="%"),
+        Setting("language", "language", T("The language GD Quiet is in."), same("en", "es", "pt")),
+        Setting("long-texts", "long_texts", T("Texts too long for their button in your language: a shorter version, or the full text on two lines."),
+                same("short", "full")),
+        Setting("motion", "page_motion", T("Things that move on their own, like the 3D heart. Off: they keep still."), next_start=True),
+        Setting("on-top", "always_on_top", T("Keep GD Quiet above your other windows.")),
+        Setting("level-card", "side_card_extra", T("What the level card in the sidebar adds."), same(*SIDE_CARD_KINDS)),
+    )),
+    (T("Muting your apps"), (
+        Setting("mute-at", "mute_at_percent", T("The % your apps are muted at. In a level with its own %, this is that level's."), unit="%"),
+        Setting("unmute-at", "mute_until_percent", T("The % they come back at. 0: they stay muted to the end."), unit="%"),
+        Setting("action", "audio_mode", T("Mute your apps, or only turn them down."), same("mute", "duck")),
+        Setting("duck-volume", "ducking_volume", T("How loud your apps are when they're turned down."), unit="%"),
+        Setting("fade", "fade_in_mode", T("Turn your apps down bit by bit before the %."), same("off", "slow", "fast")),
+        Setting("restore-delay", "missing_timeout_s", T("How long after a death, or leaving the level, the sound comes back."), unit="s"),
+        Setting("unmute-on-death", "unmute_on_death", T("Bring the sound back as soon as you die.")),
+        Setting("unmute-on-pause", "unmute_on_pause", T("Bring the sound back while the game is paused.")),
+        Setting("unmute-at-100", "unmute_at_100", T("Bring the sound back at 100%.")),
+        Setting("full-runs-only", "mute_only_full_runs", T("Never mute in practice mode or from a start position.")),
+        Setting("demons-only", "level_demons_only", T("Never mute on levels that aren't demons.")),
+        Setting("same-percent", "level_overall_mute", T("Mute every level at the same %, unless it has its own.")),
+        Setting("deafen", "auto_deafen", T("Deafen you on Discord while your apps are muted.")),
+        Setting("chime", "sound_feedback", T("Play a sound when your apps are muted or unmuted.")),
+        Setting("best-sound", "alert_new_best_sound", T("Play a sound on a new best.")),
+    )),
+    (T("Reading the game"), (
+        Setting("watch", "watch_enabled", T("Watch Geometry Dash. Off: nothing is muted.")),
+        Setting("scan-playing", "scan_interval_playing_ms", T("How often the screen is read while you play. Higher uses less of your PC."), unit="ms"),
+        Setting("scan-idle", "scan_interval_idle_ms", T("How often the screen is read in the menus."), unit="ms"),
+        Setting("auto-add", "level_auto_add", T("Add the levels you play to the Levels tab.")),
+    )),
+    (T("Notifications"), (
+        Setting("notify", "notify_enabled", T("Windows notifications from GD Quiet.")),
+        Setting("notify-best", "notify_best", T("A notification for new bests and levels beaten.")),
+        Setting("notify-goal", "notify_goal", T("A notification when you reach a goal.")),
+        Setting("notify-update", "notify_update", T("A notification when a new version is ready.")),
+        Setting("dnd", "dnd_while_muted", T("Turn on Windows' Do not disturb while your apps are muted.")),
+    )),
+)
+BY_NAME: dict[str, Setting] = {s.name: s for _group, some in SETTINGS for s in some}
+
+# (what you type, what it does): a command is the first word of the first one.
+COMMANDS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+    (T("Basics"), (
+        ("help", T("Everything you can type.")),
+        ("help <name>", T("More about a command or a setting.")),
+        ("settings", T("The settings you can change here, and what they're set to.")),
+        ("settings <text>", T("Only the ones with that text.")),
+        ("reset <setting>", T("Put a setting back to its default.")),
+        ("open <tab>", T("Go to a tab.")),
+        ("clear", T("Empty the console.")),
+    )),
+    (T("Muting your apps"), (
+        ("status", T("What GD Quiet is doing right now.")),
+        ("mute", T("Mute your apps now, until you type unmute.")),
+        ("unmute", T("Unmute your apps, and undeafen you on Discord.")),
+        ("pause", T("Stop watching Geometry Dash, so nothing is muted.")),
+        ("resume", T("Watch it again.")),
+        ("why", T("The last times your apps were muted or unmuted, and why.")),
+        ("apps", T("The apps GD Quiet mutes, and the open ones you could add.")),
+        ("apps add <app>", T("Mute that app too.")),
+        ("apps remove <app>", T("Stop muting that app.")),
+    )),
+    (T("Levels and rules"), (
+        ("level", T("The level you're playing.")),
+        ("levels", T("Your levels.")),
+        ("levels <text>", T("Only the ones with that text in their name.")),
+        ("rules", T("Your rules, and whether they're on.")),
+        ("rules run <rule>", T("Run a rule now.")),
+        ("rules on", T("Turn all your rules on.")),
+        ("rules off", T("Turn all your rules off.")),
+        ("profiles", T("Your setup profiles.")),
+        ("profiles use <profile>", T("Switch to a setup profile.")),
+    )),
+    ("GD Quiet", (
+        ("version", T("Which GD Quiet this is.")),
+        ("addons", T("Your add-ons, and whether they're running.")),
+        ("perf", T("How much of your PC GD Quiet uses.")),
+        ("errors", T("The last problems GD Quiet wrote down.")),
+        ("update", T("Look for a new version.")),
+        ("update install", T("Install the new version.")),
+        ("reload", T("Load GD Quiet's window again.")),
+        ("restart", T("Close GD Quiet and open it again.")),
+    )),
+)
+NAMES: tuple[str, ...] = tuple(dict.fromkeys(use.split()[0] for _group, forms in COMMANDS for use, _what in forms))
+ALIASES = {"?": "help", "commands": "help", "cls": "clear", "ver": "version", "add-ons": "addons", "find": "settings", "search": "settings",
+           "go": "open", "profile": "profiles", "rule": "rules", "app": "apps", "stats": "perf", "log": "errors", "preloading": "preload",
+           "lang": "language", "unpause": "resume", "watching": "watch", "updates": "update"}
+# (A setting can also be typed the way config.json has it: always_on_top.)
+ALIASES |= {key: s.name for s in BY_NAME.values() if (key := s.key.replace("_", "-")) not in NAMES and key not in BY_NAME}
+
+ON = ("on", "1", "true", "yes", "enable", "enabled")
+OFF = ("off", "0", "false", "no", "disable", "disabled")
+_NUMBER = re.compile(r"([-+]?\d+(?:[.,]\d+)?)\s*(?:%|ms|s|sec|secs|seconds)?")
+
+
+# ---- the parts of an answer ----
+
+def cmd(line: str) -> dict[str, str]:
+    """A command to click."""
+    return {"cmd": line}
+
+
+def tab(page: str) -> dict[str, str]:
+    """A tab to click."""
+    return {"page": page}
+
+
+def tr(text: str, *args: Any) -> dict[str, Any]:
+    """A value that's a text of GD Quiet's own (so it's translated), not a name or a number."""
+    return {"t": text, "a": list(args)}
+
+
+def when(at: float, day: bool = False) -> dict[str, Any]:
+    """A time, which the page writes the way the player's language does (`day`: its date too)."""
+    return {"at": at, "day": day}
+
+
+def lamp(on: bool, text: str = "") -> dict[str, Any]:
+    return {"on": bool(on), "t": text or (T("On") if on else T("Off"))}
+
+
+def say(text: str, *args: Any, tone: str = "") -> dict[str, Any]:
+    """A sentence. `tone`: "good" (something changed), "bad" (it couldn't be done) or "hint"."""
+    return {"kind": "text", "t": text, "a": list(args), "tone": tone}
+
+
+def rows(*pairs: tuple[str, Any]) -> dict[str, Any]:
+    return {"kind": "rows", "rows": [[label, value] for label, value in pairs]}
+
+
+def table(columns: tuple[str, ...], lines: list[list[Any]], right: tuple[int, ...] = ()) -> dict[str, Any]:
+    """`right`: the columns with numbers."""
+    return {"kind": "table", "columns": list(columns), "rows": lines, "right": list(right)}
+
+
+class ConsoleError(Exception):
+    """The command can't be done, and what to say."""
+
+    def __init__(self, *parts: dict[str, Any]) -> None:
+        super().__init__(parts[0].get("t", "") if parts else "")
+        self.parts = list(parts)
+
+
+def read_line(line: Any) -> tuple[str, str]:
+    """(the command or setting, what's after it) in what was typed. "preload = off", "set preload
+    off", "turn off preload" and "/preload off" are all "preload off"."""
+    text = " ".join(str(line or "")[:MAX_LINE].split()).lstrip("/>› ")
+    name, _, rest = re.sub(r"^([\w-]+) ?= ?", r"\1 ", text).partition(" ")
+    name, rest = name.lower(), rest.strip()
+    if name in ("set", "get", "show", "change") and rest:
+        return read_line(rest)
+    if name == "toggle" and rest:
+        return read_line(f"{rest} toggle")
+    if name in ("enable", "disable") and rest:
+        return read_line(f"{rest} {'on' if name == 'enable' else 'off'}")
+    turned = re.fullmatch(r"turn (?:(on|off) (.+)|(.+) (on|off))", text, re.IGNORECASE)
+    if turned:
+        return read_line(f"{turned[2] or turned[3]} {(turned[1] or turned[4]).lower()}")
+    name = name.replace("_", "-")
+    return ALIASES.get(name, name), rest
+
+
+def close_to(name: str, names: Any) -> list[str]:
+    """What was probably meant."""
+    names = list(names)
+    starts = [n for n in names if len(name) >= 2 and n.startswith(name)]
+    near = difflib.get_close_matches(name, names, n=3, cutoff=0.7)
+    inside = [n for n in names if len(name) >= 3 and name in n]
+    return list(dict.fromkeys(starts + near + inside))[:3]
 
 
 class ConsoleMixin(AppPart):
-    _console_scope: dict[str, Any] | None = None
-    _console_lock = threading.RLock()   # (re-entrant: time runs another command inside one)
+    _con_lock = threading.RLock()   # one command at a time
 
-    def owner_console(self, line: Any) -> dict[str, Any]:
-        """One console command: {"ok", "out"} (the page shows "out")."""
-        if not self._staff_access()["developer"]:
-            return {"ok": False, "out": "The console is for the Developer role in the GD Quiet Discord."}
-        text = str(line or "").strip()
-        if not text:
-            return {"ok": True, "out": ""}
-        name, _, rest = text.partition(" ")
-        name = name.lower()
-        if name in (">>>", "python"):
-            name = "py"
-        if name in FULL_ACCESS and not self._console_full_access():
-            return {"ok": False, "out": f"{name} needs the helper's admin key file on this PC (%USERPROFILE%\\.gdquiet-admin-key): "
-                                        "it only works on the developer's own PC."}
-        try:
-            with self._console_lock:
-                out = self._console_run(name, rest.strip())
-        except Exception:
-            out = "That failed:\n" + traceback.format_exc(limit=6)
-            log().info("Console: %s failed", name)
-            return {"ok": False, "out": out[-MAX_OUT:]}
-        if name == "py":
-            log().info("Console: py (%d characters)", len(rest))
-        return {"ok": True, "out": out if len(out) <= MAX_OUT else out[:MAX_OUT] + f"\n… ({len(out) - MAX_OUT} more characters)"}
-
-    # ---- the commands ----
-
-    def _console_run(self, name: str, rest: str) -> str:
-        # Checked here, so no command can run one of these for you (like "time py ...").
-        if name in FULL_ACCESS and not self._console_full_access():
-            return f"{name} needs the helper's admin key file on this PC: it only works on the developer's own PC."
-        if name == "help":
-            width = max(len(u) for u, _h in COMMANDS.values())
-            return "\n".join(f"{u.ljust(width)}  {h}" for u, h in COMMANDS.values())
-        if name == "version":
-            patch = beta_overlay.state.get("patch") or {}
-            return _json({
-                "app": APP_VERSION, "stable_under_it": beta_overlay.state.get("running_base") or beta_overlay.built_version(),
-                "built": beta_overlay.built_version(), "update_pack": patch.get("version") if patch.get("active") else "",
-                "add_ons": {e["id"]: e["version"] for e in addons.loaded},
-                "python": sys.version.split()[0], "frozen": bool(getattr(sys, "frozen", False)),
-                "launcher": self._owner_local().get("launcher"),
-            })
-        if name == "state":
-            value: Any = self.get_state(False, True)
-            for part in [p for p in rest.split(".") if p] if rest else []:
-                value = value.get(part) if isinstance(value, dict) else None
-            return _json(value)
-        if name == "cfg":
-            return self._console_cfg(rest)
-        if name == "log":
-            return self._console_log(rest)
-        if name == "diag":
-            return self.get_diagnostics()
-        if name == "reading":
-            with self.reading_lock:
-                r = self._latest_reading
-            if r is None:
-                return "No reading yet."
-            return _json({k: getattr(r, k) for k in ("percent", "raw_text", "should_mute", "is_playing", "status_text",
-                                                     "stalled", "paused", "confirming_mute", "scan_ms")}
-                         | {"muted_now": bool(self.current_want_mute)})
-        if name == "mutes":
-            return "\n".join(self._mute_log_text())
-        if name == "level":
-            watcher = getattr(self, "watcher", None)
-            return _json({"active": self._active_level_name, "key": self._active_level_key,
-                          "difficulty": self._active_level_difficulty,
-                          "memory_label": getattr(watcher, "memory_level_label", None),
-                          "platformer": getattr(watcher, "level_platformer", None),
-                          "start_positions": getattr(watcher, "start_positions_status", None)})
-        if name == "memory":
-            return self.get_memory_report()
-        if name == "addons":
-            return _json({"loaded": [{k: e[k] for k in ("id", "version")} | {"folder": str(e["folder"])} for e in addons.loaded],
-                          "running": sorted(self._addon_parts), "problems": addons.problems,
-                          "on_this_pc": [{k: e.get(k) for k in ("id", "version", "active", "reason")} for e in beta_overlay.state.get("addons") or []],
-                          "wanted": self._wanted_addons(), "removing": sorted(beta_overlay.removing()),
-                          "busy": self._addon_busy, "message": self._addon_message, "hooks": addons.HOOKS})
-        if name == "packs":
-            return _json({k: v for k, v in beta_overlay.state.items() if k != "files"}
-                         | {"failed": {k: sorted(beta_overlay.failed_versions(k)) for k in ["patch"] + [f"addon:{e['id']}" for e in beta_overlay.state.get("addons") or []]},
-                            "pack_busy": self._pack_busy, "pack_error": self._pack_error})
-        if name == "threads":
-            return "\n".join(sorted(f"{t.name}{' (daemon)' if t.daemon else ''}" for t in threading.enumerate()))
-        if name == "check":
-            threading.Thread(target=lambda: self._check_updates_sync(silent=False), daemon=True).start()
-            return "Checking for updates (the result shows at the bottom of the sidebar)."
-        if name in ("mute", "unmute"):
-            if name == "unmute":
-                self.force_restore_all()
-                return "Unmuted everything."
-            self._apply_mute_state(True, force_reapply=True, why="The console (Staff)")
-            return "Muted (until the next reading decides otherwise)."
-        if name == "py":
-            return self._console_py(rest)
-        more = self._console_more(name, rest)
-        if more is None:
-            more = self._console_staff(name, rest)
-        if more is not None:
-            return more
-        return f"Unknown command: {name}. Type help for the list."
-
-    def _console_staff(self, name: str, rest: str) -> str | None:
-        """The Staff tab's own commands: the GD Quiet Discord, perks, the online helper."""
-        if name == "staff":
-            status = self._discord_status()
-            return _json({"signed_in": bool(self.auth.user_id()), "in_the_server": status.get("member"),
-                          "roles": status.get("roles") or [], "staff_tab": self._staff_access(),
-                          "booster": bool(status.get("booster")), "gifted": bool(status.get("gifted")),
-                          "admin": bool(status.get("admin")), "perks": status.get("perks") or []})
-        if name == "perks":
-            have = set(self._discord_status().get("perks") or [])
-            what = {"online_saves": "Save backup's online copies (10, within 150 MB)", "history": "levels and settings history (Settings > Backup)",
-                    "accent": "your own accent colour (Settings > Look)", "overlay_styles": "the OBS overlay's Glass, Neon and Minimal looks",
-                    "profile_color": "the /profile card's colour", "big_races": "Friend races of 20, and 10 at once",
-                    "save_insights": "Save backup's What's in your save"}
-            return "\n".join(f"{'✓' if k in have else ' '} {k.ljust(15)} {v}" for k, v in what.items())
-        if name in ("server", "ping"):
-            import online_api
-
-            times = []
-            tries = 1 if name == "server" else max(1, min(20, int(rest) if rest.isdigit() else 5))
-            health: dict[str, Any] = {}
-            for _ in range(tries):
-                started = time.perf_counter()
-                try:
-                    health = online_api.get_json(f"{online_api.API_BASE}/health", f"GDQuiet/{APP_VERSION}") or {}
-                except Exception as exc:
-                    return f"GD Quiet's helper didn't answer: {exc}"
-                times.append((time.perf_counter() - started) * 1000)
-            if name == "ping":
-                return f"{len(times)} answers: fastest {min(times):.0f} ms, slowest {max(times):.0f} ms, average {sum(times) / len(times):.0f} ms"
-            return _json({"answered_in_ms": round(times[0]), "online_helper_on": online_api.allowed(), **health})
-        if name == "challenge":
-            return _json({"challenge": self._challenge, "shown": self._challenge_state()})
-        if name == "history":
-            with self.cfg_lock:
-                sent = dict(self.cfg.get("history_sent") or {})
-            return _json({"perk": self._history_on(), "sent": sent, "kept": self.history_list()})
-        if name == "find":
-            text = rest.lower()
-            if not text:
-                return "Type what to look for, like: find obs"
-            from app_dev import dev_settings_text
-
-            with self.cfg_lock:
-                shown = json.loads(dev_settings_text(dict(self.cfg)))
-            hits = {k: v for k, v in shown.items() if text in k.lower() or text in json.dumps(v, default=str).lower()}
-            return _json(hits) if hits else f"No settings with {rest!r} in them."
-        if name == "notifications":
-            count = max(1, min(50, int(rest) if rest.isdigit() else 10))
-            rows = (self.get_notifications().get("rows") or [])[:count]
-            return _json(rows) if rows else "No notifications yet."
-        return None
-
-    @staticmethod
-    def _console_full_access() -> bool:
-        import app_owner
-
-        return bool(app_owner.read_admin_key())
-
-    @staticmethod
-    def _console_args(rest: str) -> tuple[str, list[Any]]:
-        """"method [json args]": the method and its arguments (a JSON list, or one JSON value)."""
-        method, _, raw = rest.partition(" ")
-        raw = raw.strip()
-        if not raw:
-            return method, []
-        try:
-            value = json.loads(raw)
-        except ValueError:
-            value = raw
-        return method, value if isinstance(value, list) else [value]
-
-    def _console_more(self, name: str, rest: str) -> str | None:
-        """The rest of the commands (None: not one of them)."""
+    def _console_on(self) -> bool:
         with self.cfg_lock:
-            cfg = dict(self.cfg)
-        if name == "status":
-            with self.reading_lock:
-                r = self._latest_reading
-            return _json({"watching": cfg.get("watch_enabled"), "muted": bool(self.current_want_mute),
-                          "percent": r.percent if r else None, "level": self._active_level_name or None,
-                          "in_level": self._in_level_now(), "game_open": self._game_open(),
-                          "mute_at": self._current_mute_pct(), "reading_from": "game memory" if cfg.get("memory_read_percent") else "the screen",
-                          "add_ons": sorted(self._addon_parts)})
-        if name == "watch":
-            want = rest.lower() in ("on", "1", "true", "yes")
-            if rest.lower() not in ("on", "off", "1", "0", "true", "false", "yes", "no"):
-                return "watch on or watch off"
-            self.set_setting("watch_enabled", want)
-            return f"Watching {'on' if want else 'off'}."
-        if name == "pct":
+            return bool(self.cfg.get("console_on", False))
+
+    def get_console(self) -> dict[str, Any]:
+        """What the page lists beside the console, and finishes for you as you type."""
+        if not self._console_on():
+            return {"on": False}
+        return {
+            "on": True,
+            "commands": [{"group": group, "forms": [[use, what] for use, what in forms]} for group, forms in COMMANDS],
+            "settings": [{"group": group, "rows": [self._con_card(s) for s in some]} for group, some in SETTINGS],
+            "names": self._con_names(),
+        }
+
+    def console_run(self, line: Any) -> dict[str, Any]:
+        """One line typed in the console: {"ok", "parts", and "do" for the page itself}."""
+        if not self._console_on():
+            return {"ok": False, "on": False, "parts": [say(T("The console is off. Turn it on in Settings."), tone="bad")]}
+        name, rest = read_line(line)
+        if not name:
+            return {"ok": True, "parts": []}
+        extra: dict[str, Any] = {}
+        ok = True
+        with self._con_lock:
             try:
-                value = float(rest)
-            except ValueError:
-                return "pct needs a number, like pct 60"
-            self.set_threshold(value)
-            return f"Mute % now {self._current_mute_pct():g}."
-        if name == "levels":
-            rows = self._levels_state(cfg)
-            if rest:
-                rows = [r for r in rows if rest.lower() in r["name"].lower() or rest in r["level_id"]]
-            lines = [f"{'on ' if r['enabled'] else 'off'} {r['name'][:40]:40} {r['level_id']:>10} "
-                     f"{'' if r['threshold'] is None else format(r['threshold'], 'g') + '%':>6} best {r.get('best') or 0:g}% "
-                     f"{r.get('attempts') or 0} att" for r in rows[:200]]
-            return "\n".join(lines) + (f"\n({len(rows)} levels)" if lines else "No levels.")
-        if name == "rules":
-            rules = [r for r in cfg.get("rules") or [] if isinstance(r, dict)]
-            if rest.lower().startswith("run "):
-                wanted = rest[4:].strip().lower()
-                rule = next((r for r in rules if str(r.get("name") or "").lower() == wanted), None)
-                if rule is None:
-                    return f"No rule called {rest[4:].strip()}."
-                self.run_rule_now(str(rule.get("id")))
-                return f"Ran {rule.get('name')}."
-            return "\n".join(f"{'on ' if r.get('enabled', True) else 'off'} {r.get('name')}: when {(r.get('when') or {}).get('event')}"
-                             f" ({len(r.get('do') or [])} actions)" for r in rules) or "No rules."
-        if name == "profiles":
-            profiles = self._setups()
-            if rest.lower().startswith("use "):
-                wanted = rest[4:].strip().lower()
-                found = next((p for p in profiles if p["name"].lower() == wanted), None)
-                if found is None:
-                    return f"No setup profile called {rest[4:].strip()}."
-                self.use_setup_profile(found["id"])
-                return f"Switched to {found['name']}."
-            active = cfg.get("setup_profile_active")
-            return "\n".join(f"{'*' if p['id'] == active else ' '} {p['name']} ({len(p['settings'])} settings)" for p in profiles) or "No setup profiles."
-        if name == "goals":
-            return _json(self.get_goals())
-        if name == "apps":
-            sessions = []
-            try:
-                from audio_apps import list_mute_targets
-
-                sessions = sorted({str(getattr(t, "process_name", t)) for t in list_mute_targets(include_background_audio=True)})[:60]
-            except Exception as exc:
-                sessions = [f"(couldn't list them: {exc})"]
-            return _json({"muted_by_gd_quiet": sorted(cfg.get("selected_apps") or []), "making_sound_now": sessions})
-        if name == "audio":
-            try:
-                return "\n".join(self.audio_ctrl.report())
-            except Exception as exc:
-                return f"Couldn't read it: {exc}"
-        if name == "discord":
-            ctrl = self.discord_ctrl
-            return _json({"auto_deafen": cfg.get("auto_deafen"), "mode": cfg.get("discord_deafen_mode"),
-                          "deafened_by_gd_quiet": bool(getattr(ctrl, "deafened_by_us", False))})
-        if name == "obs":
-            return _json(self._obs_clip_state(cfg))
-        if name == "heart":
-            return _json(self.get_heart())
-        if name == "remote":
-            return _json(self._remote_state(cfg))
-        if name == "account":
-            return _json({"account": self.auth.to_state(), "level_sync": self.level_sync.to_state()})
-        if name == "sync":
-            self.sync_levels_now()
-            return "Syncing your levels (see Settings > Discord account)."
-        if name == "snapshot":
-            self.snapshot_now()
-            return "Saving a snapshot now."
-        if name == "snapshots":
-            return _json(self.get_snapshots())
-        if name == "perf":
-            return _json(self.get_performance())
-        if name == "paths":
-            from pathlib import Path as _P
-            import os as _os
-
-            local = _P(_os.environ.get("LOCALAPPDATA") or str(_P.home())) / "GDQuiet"
-            return _json({"settings": str(app_data_dir()), "log": str(app_data_dir() / "gdquiet.log"), "app_and_packs": str(local),
-                          "launcher_log": str(local / "launcher.log"), "beta_folder": str(beta_overlay.pack_dir()),
-                          "running_from": sys.executable})
-        if name == "open":
-            what = {"log": "app_log"}.get(rest, rest)
-            return "Opened." if self.owner_open(what) else "open data, local, log or launcher_log"
-        if name == "errors":
-            count = int(rest) if rest.isdigit() else 30
-            lines = [ln for ln in self._console_log("2000").splitlines()
-                     if any(mark in ln for mark in (" WARNING", " ERROR", " CRITICAL", "Traceback"))]
-            return "\n".join(lines[-count:]) or "No warnings or errors."
-        if name == "uptime":
-            secs = int(time.monotonic() - STARTED_AT)
-            return f"{secs // 3600}h {secs % 3600 // 60}m {secs % 60}s"
-        if name == "gc":
-            import gc
-
-            freed = gc.collect()
-            try:
-                import psutil
-
-                rss = psutil.Process().memory_info().rss // (1024 * 1024)
-            except Exception:
-                rss = -1
-            return f"Freed {freed} objects. GD Quiet uses {rss} MB."
-        if name == "alert":
-            self._raise_alert(rest or "Hello from the console")
-            return "Shown."
-        if name == "notify":
-            self.test_notification()
-            return "Sent a test notification."
-        if name == "sound":
-            return "Played." if self.test_sound(rest or "best") else "sound best, mute or unmute"
-        if name in ("theme", "lang"):
-            key = "theme" if name == "theme" else "language"
-            self.set_setting(key, "" if (key == "language" and rest == "en") else rest)
-            with self.cfg_lock:
-                return f"{key} = {self.cfg.get(key)!r}"
-        if name == "copy":
-            text = self.get_diagnostics() if rest == "diag" else rest
-            return "Copied." if text and self.copy_text(text) else "copy <text> or copy diag"
-        if name == "time":
-            sub, _, more = rest.partition(" ")
-            t0 = time.perf_counter()
-            out = self._console_run(sub.lower(), more.strip()) if sub else ""
-            return f"{out}\n({(time.perf_counter() - t0) * 1000:.1f} ms)"
-        if name == "addon":
-            addon_id, _, more = rest.partition(" ")
-            if addon_id not in self._addon_parts:
-                return f"No add-on called {addon_id or '(none)'} is running. Running: {', '.join(sorted(self._addon_parts)) or 'none'}."
-            method, args = self._console_args(more.strip())
-            return _json(self.addon_call(addon_id, method, args))
-        if name == "api":
-            import web_api
-
-            method, args = self._console_args(rest)
-            api = web_api.WebApi(self)
-            fn = getattr(api, method, None)
-            if method == "owner_console":
-                return "Type the command itself instead."
-            if not method or method.startswith("_") or not callable(fn):
-                return f"No page method called {method or '(none)'}."
-            result = fn(*args)
-            if isinstance(result, dict) and "cfg" in result and method == "get_state":
-                result = {k: v for k, v in result.items() if k != "cfg"} | {"cfg": "(left out: use cfg)"}
-            return _json(result)
-        if name in ("js", "reload"):
-            window = getattr(self, "window", None)
-            if window is None:
-                return "GD Quiet's window isn't open."
-            code = "location.reload(), 'reloading'" if name == "reload" else rest
-            if not code:
-                return "Type JavaScript after js, like: js document.title"
-            try:
-                return _json(window.evaluate_js(code))
-            except Exception as exc:
-                return f"The page said: {exc}"
-        if name == "restart":
-            from updater import launcher_path, restart_through_launcher
-            import os as _os
-
-            launcher = launcher_path()
-            if launcher is None:
-                return "Not the installed app (no launcher): close and open it yourself."
-            self._save_cfg()
-            restart_through_launcher(launcher, _os.getpid())
-            threading.Thread(target=self._exit_for_update, daemon=True).start()
-            return "Restarting..."
-        return None
-
-    def _console_cfg(self, rest: str) -> str:
-        import app_dev
-
-        secret = set(getattr(app_dev, "_SECRET_KEYS", ()))
-        with self.cfg_lock:
-            cfg = dict(self.cfg)
-        show = lambda k: "(hidden)" if k in secret or k.endswith("_enc") else cfg.get(k)   # noqa: E731
-        if "=" in rest:
-            key, _, raw = rest.partition("=")
-            key = key.strip()
-            try:
-                value = json.loads(raw.strip())
-            except ValueError:
-                value = raw.strip()
-            if key not in cfg:
-                return f"No setting called {key}."
-            self.set_setting(key, value)   # (checked like the page's: a wrong value is turned down)
-            with self.cfg_lock:
-                now = self.cfg.get(key)
-            return f"{key} = {'(hidden)' if key in secret or key.endswith('_enc') else _json(now)}"
-        if rest:
-            keys = [k for k in cfg if rest.lower() in k.lower()]
-            if rest in cfg:
-                return _json(show(rest))
-            return _json({k: show(k) for k in sorted(keys)}) if keys else f"No setting has {rest!r} in its name."
-        return _json({k: show(k) for k in sorted(cfg)})
-
-    def _console_log(self, rest: str) -> str:
-        try:
-            parts = shlex.split(rest)
-        except ValueError:
-            parts = rest.split()
-        count = 40
-        if parts and parts[0].isdigit():
-            count = max(1, min(2000, int(parts.pop(0))))
-        needle = " ".join(parts).lower()
-        try:
-            lines = (app_data_dir() / "gdquiet.log").read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
-            return "No log file (it's off while testing, or GD Quiet couldn't write it)."
-        if needle:
-            lines = [ln for ln in lines if needle in ln.lower()]
-        return "\n".join(lines[-count:]) or "Nothing."
-
-    def _console_py(self, code: str) -> str:
-        """Full access: `code` run inside GD Quiet. Only on the developer's own PC (the admin
-        key file there), as the console's docstring says."""
-        if not code:
-            return "Type Python after py, like: py app.current_want_mute"
-        if self._console_scope is None:
-            import config
-
-            self._console_scope = {"app": self, "config": config, "beta_overlay": beta_overlay, "addons": addons,
-                                   "log": log, "time": time, "json": json, "__name__": "gdquiet_console"}
-        scope = self._console_scope
-        with self.cfg_lock:
-            scope["cfg"] = self.cfg
-        out = io.StringIO()
-        result = None
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            try:
-                try:   # an expression shows its value; statements just run
-                    compiled, is_expr = compile(code, "<console>", "eval"), True
-                except SyntaxError:
-                    compiled, is_expr = compile(code, "<console>", "exec"), False
-                if is_expr:
-                    result = eval(compiled, scope)   # noqa: S307 (the developer's own console, on their own PC)
+                if name in BY_NAME:
+                    parts = self._con_setting(BY_NAME[name], rest)
+                elif name in NAMES:
+                    done = getattr(self, f"_con_{name}")(rest)
+                    parts, extra = done if isinstance(done, tuple) else (done, {})
                 else:
-                    exec(compiled, scope)   # noqa: S102
+                    raise ConsoleError(*self._con_unknown(name, rest))
+            except ConsoleError as exc:
+                ok, parts = False, exc.parts
             except Exception:
-                traceback.print_exc(limit=8)
-        if result is not None:
-            scope["_"] = result
-            print(repr(result), file=out)
-        return out.getvalue().rstrip("\n") or "(done)"
+                log().exception("Console: %s failed", name)
+                ok, parts = False, [say(T("That didn't work. It's in GD Quiet's log: {0}"), cmd("errors"), tone="bad")]
+        if name in NAMES or name in BY_NAME:
+            log().info("Console: %s", name)
+        return {"ok": ok, "parts": parts, "names": self._con_names(),
+                "values": {s.name: self._con_value(s) for s in BY_NAME.values()}, **extra}
+
+    def _con_names(self) -> dict[str, list[str]]:
+        """What can come after a command, for the ones that take a name."""
+        with self.cfg_lock:
+            mine = sorted(str(a) for a in self.cfg.get("selected_apps") or [])
+            rules = [str(r.get("name") or "") for r in self.cfg.get("rules") or [] if isinstance(r, dict)]
+        open_now = [t.process_name for t in self._all_targets if t.process_name.lower() not in mine]
+        return {
+            "help": [*NAMES, *BY_NAME], "reset": list(BY_NAME), "apps add": open_now, "apps remove": mine,
+            "rules run": [r for r in rules if r], "profiles use": [p["name"] for p in self._setups()] if self._setups_on() else [],
+        }
+
+    def _con_unknown(self, name: str, rest: str = "") -> list[dict[str, Any]]:
+        parts = [say(T("There's no command or setting called {0}."), name[:60], tone="bad")]
+        meant = close_to(name, [*NAMES, *BY_NAME])
+        if meant:
+            # (With what was typed after it, for a setting: "prelod off" is "preload off".)
+            parts.append({"kind": "try", "t": T("Did you mean:"), "cmds": [f"{m} {rest[:60]}" if rest and m in BY_NAME else m for m in meant]})
+        else:
+            parts.append(say(T("Everything you can type: {0}"), cmd("help"), tone="hint"))
+        return parts
+
+    # ---- settings ----
+
+    def _con_value(self, s: Setting) -> str:
+        """What a setting is set to now, as you'd type it."""
+        if s.key == "mute_at_percent":
+            return s.word(self._set_mute_pct())   # (in a level with its own %, that one; never a rule's for now)
+        with self.cfg_lock:
+            value = self.cfg.get(s.key, DEFAULT_CONFIG[s.key])
+        return s.word(value or "en") if s.key == "language" else s.word(value)
+
+    def _con_start(self, s: Setting) -> str:
+        """What it is when GD Quiet is new."""
+        return "en" if s.key == "language" else s.word(DEFAULT_CONFIG[s.key])
+
+    def _con_card(self, s: Setting) -> dict[str, Any]:
+        low, high, _whole = NUMERIC_BOUNDS.get(s.key, (None, None, False))
+        return {"kind": "setting", "name": s.name, "what": s.what, "value": self._con_value(s), "start": self._con_start(s),
+                "choices": list(s.choices), "unit": s.unit, "low": low, "high": high}
+
+    def _con_setting(self, s: Setting, typed: str) -> list[dict[str, Any]]:
+        by_rule = self._rule_threshold_override if s.key == "mute_at_percent" else None
+        for_now = [] if by_rule is None else [say(T("A rule is muting at {0} in this attempt. Yours counts again from the next one."),
+                                                 s.word(by_rule) + s.unit, tone="hint")]
+        if not typed:
+            return [self._con_card(s), *for_now]
+        before = self._con_value(s)
+        value = self._con_read(s, typed, before)
+        if s.word(value) == before:
+            return [say(T("{0} is {1} already: nothing changed."), s.name, before + s.unit), *for_now]
+        said, refusals = self._footer_message, self._refusals
+        self.set_setting(s.key, value)
+        now = self._con_value(s)
+        note = self._footer_message if self._footer_message != said or self._refusals > refusals else ""
+        if now == before:
+            raise ConsoleError(say(note or T("GD Quiet didn't change it."), tone="bad"))
+        parts = [say(T("{0} is now {1}. It was {2}."), s.name, now + s.unit, before + s.unit, tone="good")]
+        if note:
+            parts.append(say(note, tone="hint"))
+        if s.next_start:
+            parts.append(say(T("It counts from the next time GD Quiet opens: {0}"), cmd("restart"), tone="hint"))
+        parts += for_now
+        if s.name == "deafen" and now == "on" and not self._con_can_deafen():
+            parts.append(say(T("GD Quiet still needs to know how: set it up on {0}."), tab("deafen"), tone="hint"))
+        return parts
+
+    def _con_can_deafen(self) -> bool:
+        with self.cfg_lock:
+            return self.cfg.get("discord_deafen_mode") == "app" or isinstance(self.cfg.get("deafen_hotkey"), dict)
+
+    def _con_read(self, s: Setting, typed: str, now: str) -> Any:
+        """What was typed after a setting, as the value to save."""
+        word = typed.lower().removesuffix("%").strip() if not s.number else typed.lower()
+        if s.number:
+            found = _NUMBER.fullmatch(word)
+            low, high, whole = NUMERIC_BOUNDS[s.key]
+            value = float(found[1].replace(",", ".")) if found else None
+            if value is None:
+                raise ConsoleError(say(T("{0} needs a number, like {1}."), s.name, cmd(f"{s.name} {self._con_start(s)}"), tone="bad"))
+            if not low <= value <= high:
+                raise ConsoleError(say(T("{0} takes a number from {1} to {2}."), s.name, f"{low:g}", f"{high:g}{s.unit}", tone="bad"))
+            return int(round(value)) if whole else round(value, 3)
+        choices = dict(s.words) or {"on": True, "off": False}
+        if word not in choices and "on" in choices and word in ON:
+            word = "on"
+        elif word not in choices and "off" in choices and word in OFF:
+            word = "off"
+        elif word == "toggle" and "on" in choices and "off" in choices:
+            word = "off" if now != "off" else "on"
+        if word not in choices:
+            raise ConsoleError(say(T("{0} can't be {1}. Pick one of these:"), s.name, typed, tone="bad"),
+                               {"kind": "try", "t": "", "cmds": [f"{s.name} {c}" for c in choices]})
+        return choices[word]
+
+    # ---- basics ----
+
+    def _con_help(self, rest: str) -> list[dict[str, Any]]:
+        if not rest:
+            return [{"kind": "commands", "groups": [{"group": group, "forms": [[use, what] for use, what in forms]} for group, forms in COMMANDS]},
+                    say(T("Settings are typed by their name: {0} shows what it's set to, {1} changes it. All of them: {2}"),
+                        cmd("preload"), cmd("preload off"), cmd("settings"), tone="hint")]
+        name, _ = read_line(rest)
+        if name in BY_NAME:
+            return [self._con_card(BY_NAME[name])]
+        forms = [[use, what] for _group, some in COMMANDS for use, what in some if use.split()[0] == name]
+        if not forms:
+            raise ConsoleError(*self._con_unknown(name))
+        return [{"kind": "commands", "groups": [{"group": "", "forms": forms}]}]
+
+    def _con_settings(self, rest: str) -> list[dict[str, Any]]:
+        # (The page does the looking: a description can be in the player's language.)
+        return [{"kind": "settings", "find": rest, "groups": [{"group": group, "rows": [self._con_card(s) for s in some]} for group, some in SETTINGS]}]
+
+    def _con_reset(self, rest: str) -> list[dict[str, Any]]:
+        name, _ = read_line(rest)
+        if not name:
+            raise ConsoleError(say(T("Type which setting, like {0}. To put everything back, use Reset all settings in {1}."),
+                                   cmd("reset preload"), tab("settings"), tone="bad"))
+        if name not in BY_NAME:
+            meant = close_to(name, BY_NAME)
+            raise ConsoleError(say(T("There's no setting called {0}."), name, tone="bad"),
+                               *([{"kind": "try", "t": T("Did you mean:"), "cmds": [f"reset {m}" for m in meant]}] if meant else []))
+        return self._con_setting(BY_NAME[name], self._con_start(BY_NAME[name]))
+
+    def _con_open(self, rest: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        return [], {"do": "open", "arg": rest}   # (the page knows its tabs, and what they're called in your language)
+
+    def _con_clear(self, _rest: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        return [], {"do": "clear"}
+
+    def _con_reload(self, _rest: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        return [say(T("Loading the window again."))], {"do": "reload"}
+
+    # ---- muting ----
+
+    def _con_status(self, _rest: str) -> list[dict[str, Any]]:
+        values = self._rule_values()
+        cfg = self._snapshot_cfg()
+        percent = values["percent"]
+        zone = self._mute_zone_state(cfg)
+        name = str(values["level.name"] or "")
+        muted = bool(self.current_want_mute)
+        now = (T("Ducked") if cfg.get("audio_mode") == "duck" else T("Muted")) if muted else T("Not muted")
+        game = self._game_open()
+        in_level = self._in_level_now()
+        minutes = int(values["session.minutes"] or 0)
+        pairs: list[tuple[str, Any]] = [
+            (T("Watching"), lamp(bool(cfg.get("watch_enabled", True)))),
+            (T("Your apps"), lamp(muted, now)),
+        ]
+        if cfg.get("auto_deafen"):
+            deafened = bool(values["deafened"])
+            pairs.append((T("Discord"), lamp(deafened, T("Deafened") if deafened else T("Not deafened"))))
+        pairs += [
+            (T("Geometry Dash"), lamp(bool(game), T("It's open") if game else T("It's closed"))),
+            (T("Level"), name if name and in_level else tr(T("Not in a level right now"))),
+            (T("Percent"), f"{percent:.2f}%" if isinstance(percent, (int, float)) else tr(T("Nothing to read right now"))),
+        ]
+        if zone or in_level:
+            pairs.append((T("Mutes at"), f"{zone['from']:g}%" if zone else tr(T("This level doesn't mute"))))
+        pairs.append((T("This session"), tr(T("{0} attempts in {1} min"), str(values["session.attempts"] or 0), str(minutes))))
+        return [rows(*pairs)]
+
+    def _con_mute(self, rest: str) -> list[dict[str, Any]]:
+        if rest:   # ("mute 60": the % was meant, not muting now)
+            raise ConsoleError(say(T("{0} is typed on its own. The % your apps are muted at is another one: {1}"),
+                                   "mute", cmd(f"mute-at {rest}" if _NUMBER.fullmatch(rest.lower()) else "mute-at"), tone="bad"))
+        with self.cfg_lock:
+            apps = list(self.cfg.get("selected_apps") or [])
+            deafens = bool(self.cfg.get("auto_deafen", False))
+        if not apps and not deafens:
+            raise ConsoleError(say(T("There are no apps to mute yet. Add one: {0}"), cmd("apps"), tone="bad"))
+        self._override_by = T("From the console")
+        self._tray_audio_override = True
+        self._apply_mute_state(True, force_reapply=True, why=self._override_by)
+        return [say(T("Your apps are muted. They stay muted until you type {0}."), cmd("unmute"), tone="good")]
+
+    def _con_unmute(self, _rest: str) -> list[dict[str, Any]]:
+        self.force_restore_all()
+        return [say(T("Your apps are unmuted."), tone="good")]
+
+    def _con_pause(self, _rest: str) -> list[dict[str, Any]]:
+        self.set_setting("watch_enabled", False)
+        return [say(T("GD Quiet stopped watching. Nothing is muted until you type {0}."), cmd("resume"), tone="good")]
+
+    def _con_resume(self, _rest: str) -> list[dict[str, Any]]:
+        self.set_setting("watch_enabled", True)
+        return [say(T("GD Quiet is watching."), tone="good")]
+
+    def _con_why(self, _rest: str) -> list[dict[str, Any]]:
+        entries = self.get_mute_log()["entries"][:WHY_ROWS]
+        if not entries:
+            return [say(T("Nothing has been muted since GD Quiet opened."))]
+        return [table((T("When"), T("What"), "%", T("Why"), T("Level")), [[
+            when(e["at"]), lamp(e["muted"], e["what"]),
+            f"{e['percent']:g}" if e.get("percent") is not None else "", tr(e["why"]), e.get("level") or "",
+        ] for e in entries], right=(2,))]
+
+    def _con_apps(self, rest: str) -> list[dict[str, Any]]:
+        what, _, name = rest.partition(" ")
+        what, name = what.lower(), name.strip()
+        if what in ("add", "remove") and name:
+            return self._con_app(what, name)
+        if rest:
+            raise ConsoleError(say(T("Type {0} or {1} and the app's name."), cmd("apps add "), cmd("apps remove "), tone="bad"))
+        self._refresh_windows()
+        called = {t.process_name.lower(): t.display_name for t in self._all_targets}
+        with self.cfg_lock:
+            mine = sorted({str(a).lower() for a in self.cfg.get("selected_apps") or []})
+        lines = [[lamp(True, T("Yes")), app, called.get(app, ""), {"cmd": f"apps remove {app}", "t": T("Remove")}] for app in mine]
+        lines += [[lamp(False, T("No")), t.process_name, t.display_name, {"cmd": f"apps add {t.process_name}", "t": T("Add")}]
+                  for t in self._all_targets if t.process_name.lower() not in mine and not self._con_is_game(t.process_name)]
+        if not lines:
+            return [say(T("No apps yet. Open the one you want to mute, then type {0} again."), cmd("apps"))]
+        return [table((T("Muted"), T("App"), T("Name"), ""), lines)]
+
+    def _con_is_game(self, app: str) -> bool:
+        with self.cfg_lock:
+            return app.lower() in ("geometrydash.exe", str(self.cfg.get("target_process") or "").lower())
+
+    def _con_app(self, what: str, name: str) -> list[dict[str, Any]]:
+        wanted = name.lower().strip("\"'")
+        self._refresh_windows()
+        with self.cfg_lock:
+            mine = {str(a).lower() for a in self.cfg.get("selected_apps") or []}
+        known = {t.process_name.lower(): t.display_name.lower() for t in self._all_targets}
+        among = mine if what == "remove" else set(known)
+        exact = [a for a in among if wanted in (a, a.removesuffix(".exe"), known.get(a, ""))]
+        found = exact or sorted(a for a in among if wanted in a or wanted in known.get(a, ""))
+        if not found and what == "add" and re.fullmatch(r"[\w .+()&-]{1,80}\.exe", wanted):
+            found = [wanted]   # (not open now: muted once it is)
+        if not found:
+            if what == "remove":
+                raise ConsoleError(say(T("GD Quiet isn't muting an app called {0}. The ones it mutes: {1}"), name, cmd("apps"), tone="bad"))
+            raise ConsoleError(say(T("No open app is called {0}. Open it first, or type its file's name, like {1}."), name, "spotify.exe", tone="bad"))
+        if len(found) > 1:
+            raise ConsoleError(say(T("More than one app has {0} in its name. Which one?"), name, tone="bad"),
+                               {"kind": "try", "t": "", "cmds": [f"apps {what} {a}" for a in found[:6]]})
+        app = found[0]
+        if what == "add" and self._con_is_game(app):
+            raise ConsoleError(say(T("That's Geometry Dash itself: GD Quiet only mutes other apps."), tone="bad"))
+        if (what == "add") == (app in mine):
+            return [say(T("{0} is already muted by GD Quiet."), app)]
+        self.toggle_app(app)
+        return [say(T("GD Quiet now mutes {0} too.") if what == "add" else T("GD Quiet doesn't mute {0} any more."), app, tone="good")]
+
+    # ---- levels and rules ----
+
+    def _con_level(self, _rest: str) -> list[dict[str, Any]]:
+        key = self._active_level_key
+        level = next((r for r in self._levels_state(self._snapshot_cfg()) if key and r["key"] == key), None)
+        values = self._rule_values()
+        name = str((level or {}).get("name") or values["level.name"] or "")
+        if not name:
+            return [say(T("GD Quiet hasn't seen you in a level yet."))]
+        difficulty = str((level or {}).get("difficulty_name") or values["level.difficulty_name"] or "")
+        pairs: list[tuple[str, Any]] = [(T("Playing now") if self._in_level_now() else T("Last played"), name)]
+        if values["level.id"]:
+            pairs.append((T("Level ID"), str(values["level.id"])))
+        if difficulty:
+            pairs.append((T("Difficulty"), tr(difficulty)))
+        if level is None:
+            return [rows(*pairs), say(T("It isn't on your Levels tab yet."), tone="hint")]
+        pairs += [(T("Best"), f"{level['best']:g}%"), (T("Attempts"), int(level["attempts"])),
+                  (T("Mutes at"), self._con_level_pct(level) or tr(T("No % of its own"))), (T("Its settings"), lamp(level["enabled"]))]
+        return [rows(*pairs)]
+
+    @staticmethod
+    def _con_level_pct(level: dict[str, Any]) -> str:
+        pct = level["threshold"] if level["threshold"] is not None else level["cat_threshold"]
+        return "" if pct is None else f"{pct:g}%"
+
+    def _con_levels(self, rest: str) -> list[dict[str, Any]]:
+        every = self._levels_state(self._snapshot_cfg())
+        text = rest.casefold()
+        found = [r for r in every if text in r["name"].casefold() or (text and text == r["level_id"])]
+        if not every:
+            return [say(T("No levels yet. They're added as you play them."))]
+        if not found:
+            raise ConsoleError(say(T("None of your levels has {0} in its name."), rest, tone="bad"))
+        parts = [table((T("On"), T("Level"), T("Mutes at"), T("Best"), T("Attempts")), [[
+            lamp(r["enabled"], " "), r["name"], self._con_level_pct(r), f"{r['best']:g}%", int(r["attempts"]),
+        ] for r in found[:LEVEL_ROWS]], right=(2, 3, 4))]
+        if len(found) > LEVEL_ROWS:
+            parts.append(say(T("And {0} more. Type part of a name to find one: {1}"), str(len(found) - LEVEL_ROWS), cmd("levels "), tone="hint"))
+        return parts
+
+    def _con_rules(self, rest: str) -> list[dict[str, Any]]:
+        what, _, name = rest.partition(" ")
+        what, name = what.lower(), name.strip()
+        with self.cfg_lock:
+            mine = [r for r in self.cfg.get("rules") or [] if isinstance(r, dict)]
+            on = bool(self.cfg.get("rules_enabled", True))
+        if what in ("on", "off") and not name:
+            self.set_setting("rules_enabled", what == "on")
+            return [say(T("Your rules are on.") if what == "on" else T("Your rules are off."), tone="good")]
+        if what == "run" and name:
+            rule = next((r for r in mine if str(r.get("name") or "").lower() == name.lower()), None)
+            if rule is None:
+                raise ConsoleError(say(T("There's no rule called {0}. Yours: {1}"), name, cmd("rules"), tone="bad"))
+            if not self._rule_fire(rule, self._rule_values(), by_hand=True):
+                return [say(T("{0} had nothing to do: what it checks for isn't true right now."), str(rule.get("name")))]
+            return [say(T("Ran {0}."), str(rule.get("name")), tone="good")]
+        if rest:
+            raise ConsoleError(say(T("Type {0} and a rule's name, {1} or {2}."), cmd("rules run "), cmd("rules on"), cmd("rules off"), tone="bad"))
+        if not mine:
+            return [say(T("No rules yet. Make one on {0}."), tab("rules"))]
+        parts = [table((T("On"), T("Rule"), ""), [[lamp(r.get("enabled", True), " "), str(r.get("name") or ""),
+                                                   {"cmd": f"rules run {r.get('name')}", "t": T("Run now")}] for r in mine])]
+        if not on:
+            parts.append(say(T("They're all turned off: {0}"), cmd("rules on"), tone="hint"))
+        return parts
+
+    def _con_profiles(self, rest: str) -> list[dict[str, Any]]:
+        what, _, name = rest.partition(" ")
+        if not self._setups_on():
+            return [say(T("Setup profiles are off. Turn them on in {0}."), tab("settings"))]
+        mine = self._setups()
+        if what.lower() == "use" and name.strip():
+            found = next((p for p in mine if p["name"].lower() == name.strip().lower()), None)
+            if found is None:
+                raise ConsoleError(say(T("There's no setup profile called {0}. Yours: {1}"), name.strip(), cmd("profiles"), tone="bad"))
+            self.use_setup_profile(found["id"])
+            return [say(T("Switched to {0}."), found["name"], tone="good")]
+        if rest:
+            raise ConsoleError(say(T("Type {0} and a profile's name."), cmd("profiles use "), tone="bad"))
+        if not mine:
+            return [say(T("No setup profiles yet. Save one in {0}."), tab("settings"))]
+        with self.cfg_lock:
+            active = self.cfg.get("setup_profile_active")
+        return [table((T("In use"), T("Profile"), ""), [[lamp(p["id"] == active, " "), p["name"],
+                                                         {"cmd": f"profiles use {p['name']}", "t": T("Switch to it")}] for p in mine])]
+
+    # ---- GD Quiet ----
+
+    def _con_version(self, _rest: str) -> list[dict[str, Any]]:
+        launcher = ""
+        exe = launcher_path()
+        if exe is not None:
+            try:
+                launcher = (exe.parent / "launcher_version.txt").read_text(encoding="utf-8").strip()[:20]
+            except OSError:
+                pass
+        build = sys.getwindowsversion().build
+        pairs: list[tuple[str, Any]] = [("GD Quiet", APP_VERSION)]
+        if launcher:
+            pairs.append((T("Launcher"), launcher))
+        pairs += [(T("Add-ons running"), str(len(self._addon_parts))), ("Windows", f"{'11' if build >= 22000 else '10'} ({build})")]
+        return [rows(*pairs)]
+
+    def _con_addons(self, _rest: str) -> list[dict[str, Any]]:
+        running = {str(e["id"]): e for e in addons.loaded}
+        have = {**{i: str(e["version"]) for i, e in running.items()}, **self._installed_addons()}
+        if not have:
+            return [say(T("No add-ons yet. They're on {0}."), tab("addons"))]
+        lines = []
+        for addon_id, version in sorted(have.items()):
+            on = addon_id in self._addon_parts and addon_id not in addons.problems
+            entry = running.get(addon_id) or {}
+            name = str((entry.get("manifest") or {}).get("name") or addon_id)
+            why = tr(addons.problems[addon_id]) if addon_id in addons.problems else tr(T("Running") if on else T("After a restart"))
+            lines.append([lamp(on, " "), name, str(entry.get("version") or version), why])
+        return [table((T("On"), T("Add-on"), T("Version"), ""), lines)]
+
+    def _con_perf(self, _rest: str) -> list[dict[str, Any]]:
+        import psutil
+
+        me = psutil.Process()
+        try:
+            window = [p for p in me.children(recursive=True) if "webview" in p.name().lower()]
+        except psutil.Error:
+            window = []
+        for p in (me, *window):
+            try:
+                p.cpu_percent(None)
+            except psutil.Error:
+                pass
+        time.sleep(PERF_LOOK_S)
+
+        def used(some: list[Any]) -> tuple[str, str]:
+            cpu = memory = 0.0
+            for p in some:
+                try:
+                    cpu += p.cpu_percent(None)
+                    memory += p.memory_full_info().uss
+                except (psutil.Error, OSError):
+                    pass
+            return f"{cpu / (os.cpu_count() or 1):.1f}%", f"{memory / 1048576:,.0f} MB"
+
+        with self.reading_lock:
+            reading = self._latest_reading
+        speed = self.get_performance()
+        fps = speed.get("current_fps")
+        parts = [table(("", T("Processor"), T("Memory")), [["GD Quiet", *used([me])], [tr(T("Its window")), *used(window)]], right=(1, 2))]
+        pairs: list[tuple[str, Any]] = []
+        if reading is not None and reading.scan_ms:
+            pairs.append((T("Reading the % takes"), f"{reading.scan_ms:.1f} ms"))
+        pairs.append(("Geometry Dash", f"{fps:g} FPS" if fps is not None else tr(T("Its FPS shows while you play, with game memory on"))))
+        return [*parts, rows(*pairs)]
+
+    def _con_errors(self, _rest: str) -> list[dict[str, Any]]:
+        try:
+            with (app_data_dir() / "gdquiet.log").open("rb") as file:
+                file.seek(0, os.SEEK_END)
+                file.seek(max(0, file.tell() - LOG_TAIL))
+                text = file.read().decode("utf-8", errors="replace")
+        except OSError:
+            text = ""
+        found = re.findall(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (?:WARNING|ERROR|CRITICAL) *(.*)$", text, re.MULTILINE)[-ERROR_LINES:]
+        if not found:
+            return [say(T("No problems written down lately."))]
+        # (What it says is for a bug report: English, as in the log, without your folders.)
+        return [table((T("When"), T("What happened")), [[when(datetime.fromisoformat(at).timestamp(), day=True), scrub_paths(what.rstrip())[:300]]
+                                                        for at, what in reversed(found)]),
+                say(T("Something not working? Send a report from {0}."), tab("report"), tone="hint")]
+
+    def _con_update(self, rest: str) -> list[dict[str, Any]]:
+        if rest and rest.lower() != "install":
+            raise ConsoleError(say(T("Type {0} to look for a new version, or {1} to install it."), cmd("update"), cmd("update install"), tone="bad"))
+        if self._updating:
+            return [say(T("An update is being installed right now."))]
+        if rest:
+            info = self._pending_update
+            if info is None or not info.update_available:
+                raise ConsoleError(say(T("There's no new version to install. Look for one: {0}"), cmd("update"), tone="bad"))
+            self.install_pending_update()
+            return [say(T("Downloading GD Quiet {0}. It closes and opens again when it's ready."), info.latest_version, tone="good")]
+        self._check_updates_sync(silent=False)
+        info = self._pending_update
+        if info is not None and info.update_available:
+            return [say(T("GD Quiet {0} is out. You have {1}."), info.latest_version, APP_VERSION, tone="good"),
+                    say(T("Install it: {0}"), cmd("update install"), tone="hint")]
+        if self._footer_message.startswith(("Update check failed", "Couldn't check")):
+            raise ConsoleError(say(self._footer_message, tone="bad"))
+        return [say(T("You have the newest version: {0}."), APP_VERSION, tone="good")]
+
+    def _con_restart(self, _rest: str) -> list[dict[str, Any]]:
+        problem = self.restart_app()
+        if problem:
+            raise ConsoleError(say(problem, tone="bad"))
+        return [say(T("GD Quiet is closing, and opens again in a moment."), tone="good")]

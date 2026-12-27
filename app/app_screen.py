@@ -280,6 +280,19 @@ class ScreenMixin(AppPart):
             if key and key != self._active_level_key:
                 self._activate_level_profile(level_name, key)
 
+    def _level_key_for(self, name: str, level_id: Any, profiles: dict[str, Any]) -> str:
+        """The saved level a name and ID read from game memory belong to, or the key a new one
+        gets. Memory reads are exact: an ID only matches that ID, a name only the same name."""
+        level_id = clean_level_id(level_id)
+        if level_id:
+            return next((k for k, p in profiles.items()
+                         if isinstance(p, dict) and (k == f"id:{level_id}" or clean_level_id(p.get("level_id")) == level_id)),
+                        level_key(name, level_id))
+        wanted = profile_key(name)
+        if not wanted or isinstance(profiles.get(wanted), dict):
+            return wanted
+        return next((k for k, p in profiles.items() if isinstance(p, dict) and profile_key(str(p.get("name") or "")) == wanted), wanted)
+
     def _on_memory_level(self, label: str) -> None:
         """A level read from game memory: "name (id)", "Level <id> (id)" or just "name".
 
@@ -294,29 +307,7 @@ class ScreenMixin(AppPart):
         level_id = clean_level_id(level_id)
         with self.cfg_lock:
             profiles = dict(self.cfg.get("level_profiles") or {})
-        key: str | None = None
-        if level_id:
-            key = next(
-                (
-                    k for k, p in profiles.items()
-                    if isinstance(p, dict) and (k == f"id:{level_id}" or clean_level_id(p.get("level_id")) == level_id)
-                ),
-                level_key(name, level_id),
-            )
-        else:
-            wanted = profile_key(name)
-            if not wanted:
-                return
-            if isinstance(profiles.get(wanted), dict):
-                key = wanted
-            else:
-                key = next(
-                    (
-                        k for k, p in profiles.items()
-                        if isinstance(p, dict) and profile_key(str(p.get("name") or "")) == wanted
-                    ),
-                    wanted,
-                )
+        key = self._level_key_for(name, level_id, profiles)
         if not key:
             return
         stars = getattr(label, "stars", None)
@@ -486,12 +477,14 @@ class ScreenMixin(AppPart):
         }
         return self.get_state()
 
+    _override_by = "From the tray menu"   # who set _tray_audio_override (the console says so itself)
+
     def _mute_reason(self, muted: bool, reading: ScreenReading, threshold: float, testing: bool,
                      watch_enabled: bool, level_ok: bool, rule_mute: bool | None,
                      plat: dict[str, Any] | None = None) -> str:
         """Why the watch loop muted or unmuted, in words (Troubleshooting > Why it muted)."""
         if self._tray_audio_override is not None:
-            return "From the tray menu"
+            return self._override_by
         if rule_mute is not None and not testing and watch_enabled:
             return self._rule_audio_by or "A rule"
         if plat is not None and not testing and watch_enabled:
@@ -671,7 +664,7 @@ class ScreenMixin(AppPart):
             if event["type"] == "run_end":
                 self._on_run_end(event)
             elif event["type"] == "complete" and event.get("full") is False:
-                self._note_startpos_complete(key, event.get("start"))   # Tracker's StartPOS best
+                self._note_startpos_complete(key, event.get("start"))   # the Tracker add-on's StartPOS best
             elif event["type"] == "complete" and event.get("full") is not False:
                 self._announce(f"{self._level_display_name() or 'Level'} complete!", sound=True)
                 self._notify("best", "Level beaten!", "{0} complete!", self._level_display_name() or "Level")

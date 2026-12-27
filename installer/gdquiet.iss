@@ -83,6 +83,8 @@ Name: "{autodesktop}\GD Quiet"; Filename: "{app}\GDQuiet.exe"; IconFilename: "{a
 [Registry]
 ; "Start with Windows" (Settings) adds this value; remove it on uninstall.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "GD Quiet"; Flags: uninsdeletevalue
+; The same for GD Quiet Watcher (Settings, only if it was turned on).
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "GD Quiet Watcher"; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\GDQuiet.exe"; Description: "{cm:LaunchProgram,GD Quiet}"; Flags: nowait postinstall skipifsilent
@@ -93,6 +95,42 @@ Filename: "{app}\GDQuiet.exe"; Description: "{cm:LaunchProgram,GD Quiet}"; Flags
 // say so, and offer Microsoft's download page, instead of GD Quiet just not opening.
 const
   WebView2Client = 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+// GD Quiet Watcher (Settings, only if it was turned on) runs from the app's folder: ask it to
+// close, as the launcher does (app/launcher.py, stop_background), and wait until it has.
+function OpenEvent(Access: LongWord; Inherit: Boolean; Name: String): LongWord; external 'OpenEventW@kernel32.dll stdcall';
+function SetEvent(Event: LongWord): Boolean; external 'SetEvent@kernel32.dll stdcall';
+function CloseHandle(Handle: LongWord): Boolean; external 'CloseHandle@kernel32.dll stdcall';
+
+procedure CloseBackground();
+var
+  Event: LongWord;
+  Tries: Integer;
+begin
+  Event := OpenEvent($0002, False, 'Local\GDQuiet.Background.Stop');
+  if Event = 0 then
+    Exit;
+  SetEvent(Event);
+  CloseHandle(Event);
+  for Tries := 1 to 50 do
+  begin
+    if not CheckForMutexes('Local\GDQuiet.Background') then
+      Break;
+    Sleep(100);
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  CloseBackground();
+  Result := '';
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    CloseBackground();
+end;
 
 function WebView2At(RootKey: Integer): Boolean;
 var

@@ -117,6 +117,15 @@ class RunTracker:
         return events
 
 
+ADDED_KEPT = 50   # of GD Quiet Watcher's files, the ids remembered
+
+
+def added_ids(data: Any) -> list[str]:
+    """The ids of GD Quiet Watcher's files already added, as saved."""
+    ids = data.get("added") if isinstance(data, dict) else None
+    return [i for i in ids if isinstance(i, str)][-ADDED_KEPT:] if isinstance(ids, list) else []
+
+
 class DeathStats:
     """Deaths per level by %, from full runs only. Kept on this PC."""
 
@@ -124,7 +133,9 @@ class DeathStats:
 
     def __init__(self, path: Path) -> None:
         self._path = Path(path)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._saving = threading.Lock()
+        self._added: list[str] = []   # GD Quiet Watcher's files already in here (their ids)
         self._levels: dict[str, dict[str, Any]] = self._load()
         self._dirty = False
 
@@ -133,6 +144,7 @@ class DeathStats:
             data = json.loads(self._path.read_text(encoding="utf-8"))
         except Exception:
             return {}
+        self._added = added_ids(data)
         out = {}
         for key, value in (data.get("levels") or {}).items() if isinstance(data, dict) else []:
             bins = value.get("bins") if isinstance(value, dict) else None
@@ -144,21 +156,37 @@ class DeathStats:
                 out[str(key)] = {"name": str(value.get("name") or key), "bins": counts}
         return out
 
-    def save(self) -> None:
-        with self._lock:
-            if not self._dirty:
-                return
-            text = json.dumps({"levels": self._levels})   # a snapshot, taken while nothing can change it
-            self._dirty = False
-        try:
-            # Its own temp name: two saves at once (the watcher and the UI or shutdown) wrote
-            # one ".tmp" together, which could corrupt the file and lose everything in it.
-            tmp = self._path.with_name(f"{self._path.name}.{threading.get_ident()}.tmp")
-            tmp.write_text(text, encoding="utf-8")
-            tmp.replace(self._path)
-        except Exception:
+    def save(self) -> bool:
+        """True once everything is on disk (False: it couldn't be written, and is tried again next time)."""
+        with self._saving:   # (one at a time: "nothing new" is only true once the last one has worked)
             with self._lock:
-                self._dirty = True   # try again next time instead of losing these deaths
+                if not self._dirty:
+                    return True
+                text = json.dumps({"levels": self._levels, "added": self._added})   # a snapshot, taken while nothing can change it
+                self._dirty = False
+            try:
+                # Its own temp name: two saves at once (the watcher and the UI or shutdown) wrote
+                # one ".tmp" together, which could corrupt the file and lose everything in it.
+                tmp = self._path.with_name(f"{self._path.name}.{threading.get_ident()}.tmp")
+                tmp.write_text(text, encoding="utf-8")
+                tmp.replace(self._path)
+                return True
+            except Exception:
+                with self._lock:
+                    self._dirty = True   # try again next time instead of losing these deaths
+                return False
+
+    def add_file(self, file_id: str, rows: list[dict[str, Any]]) -> bool:
+        """Everything from one of GD Quiet Watcher's files (each row what `add` takes), noted
+        together with the file's id: False if it's in here already."""
+        with self._lock:
+            if file_id in self._added:
+                return False
+            for row in rows:
+                self.add(**row)
+            self._added = [*self._added, file_id][-ADDED_KEPT:]
+            self._dirty = True
+            return True
 
     def add(self, key: str, name: str, pct: float) -> None:
         if not key or not 0 <= pct < COMPLETE:

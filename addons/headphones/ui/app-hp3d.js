@@ -16,6 +16,8 @@ const HP3D = (() => {
   let current = null;        // { group, parts, info }
   let fx = null;             // the mode effect (waves, shields)
   let raf = 0, running = false, last = 0, clock = 0;
+  let drift = 0;             // the clock of what moves by itself: it stops when less motion is wanted
+  const lessMotion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   let mode = "off", level = 10, connected = false, onAction = null;
   let shown = { id: "", color: "" };
   // Earbuds open their case the first time each pair is shown: the lid swings open, then
@@ -1249,12 +1251,12 @@ const HP3D = (() => {
       // (Lighter round earbuds: a strong glow over something that small hid it.)
       const target = anc ? (s.userData.bud ? 0.32 : 0.75) * fxGate : 0;
       s.material.uniforms.uAlpha.value += (target - s.material.uniforms.uAlpha.value) * Math.min(1, dt * 4);
-      s.material.uniforms.uTime.value = clock;
+      s.material.uniforms.uTime.value = drift;
       s.visible = s.material.uniforms.uAlpha.value > 0.01;
     });
     fx.waves.forEach((w) => {
       const u = w.userData;
-      const p = (u.phase + clock * (anc ? 0.32 : 0.26)) % 1;
+      const p = (u.phase + drift * (anc ? 0.32 : 0.26)) % 1;
       const base = u.bud ? 1.4 : 1.8;
       if (anc) {
         // in from far away, fading as they reach the shield
@@ -1538,13 +1540,14 @@ const HP3D = (() => {
     const dt = Math.min(0.05, last ? (t - last) / 1000 : 0.016);
     last = t;
     clock += dt;
+    if (!lessMotion.matches) drift += dt;
     // Idle: a slow sway after a few seconds without touching it.
-    const idle = performance.now() - view.idleAt > 4000 && !pointer.down;
+    const idle = performance.now() - view.idleAt > 4000 && !pointer.down && !lessMotion.matches;
     if (!pointer.down) {
       view.tYaw += view.vYaw;
       view.vYaw *= 0.9;
       const home = current && current.def.view ? current.def.view.yaw : 0;
-      if (idle) view.tYaw += (home + Math.sin(clock * 0.35) * 0.22 - view.tYaw) * Math.min(1, dt * 0.8);
+      if (idle) view.tYaw += (home + Math.sin(drift * 0.35) * 0.22 - view.tYaw) * Math.min(1, dt * 0.8);
     }
     view.yaw += (view.tYaw - view.yaw) * Math.min(1, dt * 8);
     view.pitch += (view.tPitch - view.pitch) * Math.min(1, dt * 8);
@@ -1552,7 +1555,7 @@ const HP3D = (() => {
     placeCamera();
     if (current) {
       // a gentle float
-      current.group.position.y = (current.baseY || 0) + Math.sin(clock * 1.1) * 0.1;
+      current.group.position.y = (current.baseY || 0) + Math.sin(drift * 1.1) * 0.1;
       // pressed buttons pop back
       picks.forEach((p) => {
         if (p.userData.pressAt === undefined) return;

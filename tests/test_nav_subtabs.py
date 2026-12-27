@@ -1,6 +1,6 @@
 """Sidebar sub-tabs: Audio mixer under Apps to mute, Screen capture and Game memory under
 Detection, Start positions, Practice and Goals under Levels, and Recording, Backup, Report a bug and
-Developer under Settings (each behind an arrow that opens them)."""
+the Console under Settings (each behind an arrow that opens them)."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ GROUPS = {
     "detection": ["capture", "memory"],
     "levels": ["startpos", "practice", "goals", "platformer"],
     "addons": [],   # (each installed add-on's tab, put there by app-addons.js)
-    "settings": ["recording", "backup", "report"],
+    "settings": ["recording", "backup", "report", "console"],   # (console: only once it's turned on)
     "staff": ["staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "staffconsole", "owner"],   # (by the role in the GD Quiet Discord)
 }
 
@@ -58,7 +58,7 @@ class SubTabTests(unittest.TestCase):
         top = re.findall(r'^      <button type="button"[^>]*data-page="(\w+)"', NAV, re.M)
         grouped = re.findall(r'^        <button type="button" data-page="(\w+)"', NAV, re.M)
         tops = [p for p in top if not any(p in kids for kids in GROUPS.values())] + grouped
-        self.assertEqual(sorted(tops), sorted(["overview", "replay", "apps", "deafen", "levels", "heart", "tracker", "rules",
+        self.assertEqual(sorted(tops), sorted(["overview", "replay", "apps", "deafen", "levels", "heart", "rules",
                                                "processing", "obs", "addons", "settings", "staff"]))
         self.assertIn('id="nav-detection" data-open-group="detection"', NAV)   # (Detection: no page of its own)
 
@@ -108,6 +108,31 @@ class MovedNoteTests(unittest.TestCase):
         self.assertIn('a.set_setting("subtabs_note", false)', JS)
         caret = JS[JS.index('caret.addEventListener("click"'):JS.index('$("nav-note-x")')]
         self.assertIn("navNoteClose();", caret)
+
+
+class NarrowWindowTests(unittest.TestCase):
+    """The tabs and the page stay side by side however narrow the window is. (Up to 8.7.3, from 960 px
+    down the tabs filled the window and the page began under them, where nothing could scroll to it.)"""
+
+    css = re.sub(r"/\*.*?\*/", "", (UI / "styles.css").read_text(encoding="utf-8"), flags=re.S)
+
+    def narrow(self) -> list[tuple[str, str]]:
+        """Each `@media` and `@container page` with a `max-width`, and what's in it."""
+        found = []
+        for m in re.finditer(r"@(?:media|container page)[^{]*max-width[^{]*\{", self.css):
+            depth, at = 1, m.end()
+            while depth:
+                depth += {"{": 1, "}": -1}.get(self.css[at], 0)
+                at += 1
+            found.append((m.group(0), self.css[m.end():at - 1]))
+        return found
+
+    def test_no_rule_for_narrow_windows_moves_the_tabs_or_the_page(self) -> None:
+        self.assertGreater(len(self.narrow()), 5)
+        for query, inside in self.narrow():
+            selectors = {s.strip() for rule in re.findall(r"([^{}]+)\{", inside) for s in rule.split(",")}
+            self.assertEqual(selectors & {".app", ".sidebar", "main", "body", "nav"}, set(), query)
+        self.assertRegex(self.css, r"\.app\{display:grid;grid-template-columns:clamp\(188px,[^;]+,212px\) minmax\(0,1fr\);height:")
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ meanwhile stayed white and "Not responding" until it did."""
 
 from __future__ import annotations
 
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -160,6 +161,7 @@ class HandoverTests(unittest.TestCase):
                 app.window = MagicMock()
                 app._ui_ready = False
                 app._show_on_ready, app._minimize_on_ready = True, start_minimized
+                app._game_running = lambda: False   # (whatever is open on this PC)
                 app.ui_ready()
                 app.window.show.assert_called_once()     # drawn first...
                 self.assertEqual(app.window.minimize.called, start_minimized)   # ...then minimized if asked
@@ -195,7 +197,8 @@ class ReadyTitleTests(unittest.TestCase):
             # A second launch still finds it while it's starting.
             found = []
             u32 = type("U", (), {"FindWindowW": lambda self, _c, t: found.append(t) or (7 if "starting" in t else 0),
-                                 "ShowWindow": lambda self, h, n: None, "SetForegroundWindow": lambda self, h: None})()
+                                 "ShowWindow": lambda self, h, n: None, "SetForegroundWindow": lambda self, h: None,
+                                 "IsIconic": lambda self, h: False, "GetWindowLongW": lambda self, h, i: 0, "SetWindowPos": lambda self, *a: None})()
             single_instance.show_running_copy(u32)
             self.assertIn("GD Quiet (starting)", found)
         finally:
@@ -207,17 +210,20 @@ class InFrontTests(unittest.TestCase):
     """GD Quiet's window comes to the front when it's ready (it opened behind the windows
     that were open before the launcher), unless it starts minimized on purpose."""
 
-    def ready(self, minimized: bool) -> list[str]:
+    def ready(self, minimized: bool, **cfg) -> list[str]:
         web_ui, app, done = make_app()
         calls: list[str] = []
         try:
+            app.cfg.update(cfg)
             window = MagicMock()
             window.show.side_effect = lambda: calls.append("show")
             window.minimize.side_effect = lambda: calls.append("minimize")
             app.window = window
             app._ui_ready = False
             app._show_on_ready, app._minimize_on_ready = True, minimized
-            with patch.object(app, "_bring_to_front", lambda: calls.append("front") or True):
+            with patch.object(app, "_bring_to_front", lambda: calls.append("front") or True), \
+                    patch.object(app, "_show_behind", lambda: calls.append("behind") or True), \
+                    patch.object(app, "_game_running", return_value=False):
                 app.ui_ready()
         finally:
             app.window = None
@@ -229,6 +235,185 @@ class InFrontTests(unittest.TestCase):
 
     def test_left_minimized_when_it_starts_minimized(self) -> None:
         self.assertEqual(self.ready(minimized=True), ["show", "minimize"])
+
+    def test_behind_the_others_when_thats_what_you_picked(self) -> None:   # (the console's `front off`)
+        self.assertEqual(self.ready(minimized=False, front_on_open=False), ["behind"])
+        self.assertEqual(self.ready(minimized=False, front_on_open=False, always_on_top=True), ["show", "front"], "always on top wins")
+        self.assertEqual(self.ready(minimized=True, front_on_open=False), ["show", "minimize"])
+
+    def with_game(self, states, level="a level", **cfg):
+        """Opened with Geometry Dash running, and what's known of it being each of `states` in
+        turn: a % (read), "menu" (from its memory), "looked" (its screen was read, with no % on
+        it), None (nothing read: minimized, say), "searching" (its memory is), or a level's key
+        with a % ("id:7", 60). Gives what was done to the window."""
+        import memory_reader
+        from screen_reader import ScreenReading
+
+        web_ui, app, done = make_app()
+        calls: list = []
+        try:
+            app.window = MagicMock()
+            app.window.show.side_effect = lambda: calls.append("show")
+            app.cfg.update({"watch_enabled": True, "mute_at_percent": 50.0, "level_overall_mute": True, **cfg})
+            app._active_level_key = level
+            app._ui_ready, app._show_on_ready, app._minimize_on_ready = False, True, False
+            app.watcher = MagicMock(in_level=None, memory_status=None)
+            left, self.steps = list(states), 0
+
+            def step(_s=0):
+                self.steps += 1
+                now = left.pop(0) if len(left) > 1 else left[0]
+                if isinstance(now, tuple):
+                    app._active_level_key, now = now
+                percent = float(now) if isinstance(now, (int, float)) else None
+                app.watcher.in_level = False if now == "menu" else None
+                app.watcher.memory_status = ("unavailable", memory_reader.WAITING_FOR_WINDOW) if now == "searching" else None
+                app._latest_reading = None if now is None else ScreenReading(
+                    percent=percent, raw_text="", should_mute=False, is_playing=percent is not None, status_text="", preview_image=None,
+                    consecutive_missed_reads=5 if now in ("looked", "searching") else 0)
+                if percent is not None:
+                    app._last_percent_seen_at, app._last_percent_value = web_ui.time.monotonic(), percent
+
+            step()
+            with patch.object(app, "_game_running", return_value=True), patch.object(app, "_own_window", return_value=77), \
+                    patch.object(app, "_place_window", lambda h, after: calls.append(after) or True), \
+                    patch.object(web_ui.ctypes, "windll") as windll, \
+                    patch.object(app, "_bring_to_front", lambda: calls.append("front") or True), \
+                    patch.object(web_ui.threading, "Thread") as thread, patch.object(web_ui.time, "sleep", step), \
+                    patch.object(web_ui.opening, "report") as report, patch.object(app, "FRONT_WAIT_S", 0.5), \
+                    patch.object(app, "FRONT_LOOK_S", 0.05), patch.object(app, "FRONT_LEVEL_WAIT_S", 0.05), patch.object(app, "FRONT_BLIP_S", 0.02):
+                app.ui_ready()
+                report.assert_called_once_with("window", behind=True)   # the launcher leaves it there too
+                windll.user32.ShowWindow.assert_called_once_with(77, 8)   # (shown without the focus)
+                thread.call_args.kwargs["target"]()
+        finally:
+            app.window = None
+            done()
+        return calls
+
+    BEHIND = 1
+    IN_FRONT = [BEHIND, "front"]
+
+    def test_past_the_mute_percent_it_stays_behind_the_game(self) -> None:
+        self.assertEqual(self.with_game([None, None, 73, 80, 0]), [self.BEHIND])
+        self.assertEqual(self.with_game([50, 0]), [self.BEHIND])                   # (right at it, too)
+        self.assertEqual(self.with_game([*["searching"] * 40, 73]), [self.BEHIND])   # (the game's memory took a while)
+
+    def test_in_front_with_the_game_open_but_not_past_it(self) -> None:
+        for states in ([12], ["menu"], [None, None, 12], [100], [None], ["searching", "menu"], ["searching"]):   # (the last: it can't be read at all)
+            self.assertEqual(self.with_game(states), self.IN_FRONT, states)
+
+    def test_no_waiting_in_the_menus_where_there_is_no_percent_to_read(self) -> None:
+        self.assertEqual(self.with_game(["looked"]), self.IN_FRONT)   # (reading the screen, as most do: it waited 8 seconds)
+        self.assertEqual(self.steps, 1)
+        self.assertEqual(self.with_game([12, 73], watch_enabled=False), self.IN_FRONT)   # paused: there's never one
+        self.assertEqual(self.steps, 1)
+
+    def test_a_percent_hard_to_read_for_a_moment_still_counts(self) -> None:
+        self.assertEqual(self.with_game([73, "looked"], always_on_top=True), [self.BEHIND, -1])
+        web_ui, app, done = make_app()
+        try:
+            app.watcher = MagicMock(in_level=None, memory_status=None)
+            app._latest_reading = MagicMock(percent=None, consecutive_missed_reads=9)
+            app._last_percent_seen_at, app._last_percent_value = web_ui.time.monotonic(), 73.0
+            with patch.object(app, "_game_running", return_value=True):
+                self.assertEqual(app._where_you_are(), (True, 73.0))
+                app._last_percent_seen_at -= app.FRONT_BLIP_S
+                self.assertEqual(app._where_you_are(), (True, None))
+        finally:
+            done()
+
+    LEVELS = {"level_profiles": {"id:7": {"name": "Seven", "enabled": True, "mute_at_percent": 30.0},
+                                 "id:8": {"name": "Eight", "enabled": True, "mute_at_percent": 90.0},
+                                 "id:9": {"name": "Nine", "enabled": False, "mute_at_percent": 5.0}}}
+
+    def test_the_levels_own_percent_counts(self) -> None:
+        for own_only in (True, False):
+            cfg = {**self.LEVELS, "level_overall_mute": not own_only}
+            with self.subTest(own_only=own_only):
+                # (GD Quiet puts the level's own % in place as it finds the level.)
+                self.assertEqual(self.with_game([("id:7", 40), 0], mute_at_percent=30.0, level="", **cfg), [self.BEHIND])
+                self.assertEqual(self.with_game([("id:8", 73)], mute_at_percent=90.0, level="", **cfg), self.IN_FRONT)
+                # Which level it is isn't known yet: below every level's own %, it doesn't matter...
+                self.assertEqual(self.with_game([20], level="", **cfg), self.IN_FRONT)
+                self.assertEqual(self.steps, 1)
+                # ...otherwise its name is waited for.
+                self.assertEqual(self.with_game([60, 60, ("id:7", 60), 0], mute_at_percent=30.0, level="", **cfg), [self.BEHIND])
+        # Never found: by the overall %, if that's used on every level; otherwise nothing mutes there.
+        self.assertEqual(self.with_game([60], level="", **self.LEVELS), [self.BEHIND])
+        self.assertEqual(self.with_game([60], level="", **{**self.LEVELS, "level_overall_mute": False}), self.IN_FRONT)
+
+    def test_always_on_top_comes_back_after_the_run(self) -> None:
+        for after in (0, "menu", "looked"):
+            self.assertEqual(self.with_game([73, 80, 81, after], always_on_top=True), [self.BEHIND, -1], after)
+
+    def test_never_another_window_of_gd_quiets(self) -> None:
+        """The heart rate widget's (hidden), the mini window's and the dimmer's titles start like
+        its own: one of those was put in front instead, and GD Quiet's stayed behind."""
+        web_ui, app, done = make_app()
+        try:
+            there = {11: ("GD Quiet heart rate widget", "WindowsForms10.Window.8.app"), 12: ("GD Quiet mini", "WindowsForms10.Window.8.app"),
+                     13: ("GD Quiet dim", "GDQuietDim"), 14: ("GD Quiet", "Static"), 15: (app.WINDOW_TITLE, "WindowsForms10.Window.8.app")}
+
+            class User32:
+                def GetWindowThreadProcessId(self, _hwnd, pid):
+                    pid._obj.value = os.getpid()
+
+                def InternalGetWindowText(self, hwnd, buf, _n):
+                    buf.value = there[hwnd][0]
+
+                def GetClassNameW(self, hwnd, buf, n):
+                    buf.value = there[hwnd][1][:n - 1]
+
+                def EnumWindows(self, each, _l):
+                    for hwnd in there:
+                        if not each(hwnd, 0):
+                            break
+
+            with patch.object(web_ui.ctypes, "windll", MagicMock(user32=User32())):
+                self.assertEqual(app._own_window(), 15)
+                there[15] = (app.STARTING_TITLE, there[15][1])
+                self.assertEqual(app._own_window(), 15)   # (as it opens)
+                del there[15]
+                self.assertEqual(app._own_window(), 0)
+        finally:
+            done()
+
+    def test_held_in_front_only_for_a_moment(self) -> None:
+        web_ui, app, done = make_app()
+        try:
+            for iconic, on_top, want in ((False, False, [-1, -2]), (False, True, [-1]), (True, False, [])):
+                placed: list[int] = []
+                user32 = MagicMock()
+                user32.IsIconic.return_value = iconic
+                app.cfg["always_on_top"] = on_top
+                with patch.object(web_ui.ctypes, "windll", MagicMock(user32=user32)), patch.object(app, "_own_window", return_value=77), \
+                        patch.object(app, "_place_window", lambda h, after: placed.append(after) or True), \
+                        patch.object(web_ui.threading, "Timer") as timer:
+                    self.assertEqual(app._bring_to_front(), not iconic)
+                    if not iconic:
+                        self.assertEqual(timer.call_args.args[0], app.FRONT_S)
+                        timer.call_args.args[1](*timer.call_args.kwargs["args"])
+                self.assertEqual(placed, want)
+        finally:
+            done()
+
+
+class PageFlagsTests(unittest.TestCase):
+    """What the window's browser is started with (its environment: a restart hands it on)."""
+
+    def test_things_keep_still_only_when_you_turned_that_off(self) -> None:
+        self.assertEqual(web_ui.page_flags("", True), " ".join(web_ui.PAGE_FLAGS))
+        self.assertEqual(web_ui.page_flags("", False), " ".join([*web_ui.PAGE_FLAGS, web_ui.KEEP_STILL_FLAG]))
+
+    def test_after_a_restart_its_the_setting_of_now(self) -> None:
+        moving, still = web_ui.page_flags("", True), web_ui.page_flags("", False)
+        self.assertEqual(web_ui.page_flags(moving, False), still, "turned off, then restarted")
+        self.assertEqual(web_ui.page_flags(still, True), moving)
+        self.assertEqual(web_ui.page_flags(still, False), still, "not longer and longer")
+
+    def test_what_was_set_on_this_pc_stays(self) -> None:
+        self.assertEqual(web_ui.page_flags("--disable-gpu  --lang=es", True), " ".join(["--disable-gpu", "--lang=es", *web_ui.PAGE_FLAGS]))
 
 
 class StartupOrderTests(unittest.TestCase):

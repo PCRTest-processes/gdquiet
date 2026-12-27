@@ -278,6 +278,12 @@ function svbRender(d) {
   $("svb-clean-gd").classList.toggle("on", !!d.game_running);
   $("svb-clean-go").disabled = !!d.game_running;
   $("svb-clean-undo").disabled = !!d.game_running;
+  $("svb-folder").textContent = d.folder || "";
+  $("svb-folder").hidden = !d.folder;
+  $("svb-folder-default").hidden = !!d.folder;
+  $("svb-folder-own").hidden = !d.folder;
+  $("svb-folder-gone").hidden = !d.folder_missing;
+  addonText("svb-folder-msg", d.folder_message);
   addonText("svb-game", !d.save_found ? "No Geometry Dash save file on this PC yet." : d.game_running ? "Geometry Dash is open: backing up happens when it closes." : "");
   if (!document.querySelector("[data-svb-sure='1']")) {
     const all = d.backups || [];
@@ -302,13 +308,18 @@ function svbRender(d) {
     }
     $("svb-list").replaceChildren(...rows);
   }
-  if (!(d.backups || []).length) $("svb-list").replaceChildren(addonRow("No backups yet", "One is made when Geometry Dash closes, or with Back up now."));
+  if (!(d.backups || []).length) {
+    const none = document.createElement("p");
+    none.className = "sub-desc svb-none";
+    none.textContent = "No backups yet. One is made when Geometry Dash closes, or with Back up now.";
+    $("svb-list").replaceChildren(none);
+  }
   // Geometry Dash's own spare copy (CCGameManager2.dat).
   const spare = d.spare || {};
   $("svb-spare-note").hidden = !spare.at;
   if (!document.querySelector("[data-svb-sure='1']")) {
-    $("svb-spare").replaceChildren(...(spare.at ? [addonRow(`Geometry Dash's spare copy · ${svbWhen(spare.at)}`,
-      spare.ok ? `${spare.levels} levels` : "Damaged: can't be restored", spare.ok ? "Restore" : "", { svbSpare: "1" })] : []));
+    $("svb-spare").replaceChildren(...(spare.at ? [addonRow(svbWhen(spare.at),
+      `Geometry Dash's spare copy · ${spare.ok ? `${spare.levels} levels` : "Damaged: can't be restored"}`, spare.ok ? "Restore" : "", { svbSpare: "1" })] : []));
   }
   // Fill in: the list (kept as it is while you tick).
   const sig = JSON.stringify(d.preview || []);
@@ -349,9 +360,20 @@ function svbRender(d) {
   if (d.offer) addonText("svb-offer-when", `Newest online copy: ${svbWhen(d.offer.at)} · ${svbSize(d.offer.size)}`);
 }
 
+// Where the backups are kept: "pick_folder" (Windows' own folder window) or "own_folder", then they move.
+async function svbFolder(method) {
+  const btns = [$("svb-folder-pick"), $("svb-folder-own")];
+  btns.forEach((b) => { b.disabled = true; });
+  try { svbRender(await addonCall("savebackup", method)); } finally { btns.forEach((b) => { b.disabled = false; }); }
+}
+
+let svbAsking = false;   // (one look at a time: a folder on a network drive that's off can take a while to say no)
+
 GDQ_ADDONS.savebackup = {
   bind() {
     if (!$("view-savebackup")) return;
+    $("svb-folder-pick").addEventListener("click", () => svbFolder("pick_folder"));
+    $("svb-folder-own").addEventListener("click", () => svbFolder("own_folder"));
     $("svb-now").addEventListener("click", async () => svbRender(await addonCall("savebackup", "backup_now")));
     $("svb-hero-now").addEventListener("click", async () => svbRender(await addonCall("savebackup", "backup_now")));
     $("svb-ins-refresh").addEventListener("click", () => { svbInsSig = ""; svbInsLoad(true); });
@@ -451,7 +473,9 @@ GDQ_ADDONS.savebackup = {
     addonCall("savebackup", "online_refresh").then(svbRender).catch(() => {});
     addonCall("savebackup", "drive_refresh").then(svbRender).catch(() => {});
     addonLoop("savebackup", async () => {
-      svbRender(await addonCall("savebackup", "state"));
+      if (svbAsking) return;
+      svbAsking = true;
+      try { svbRender(await addonCall("savebackup", "state")); } finally { svbAsking = false; }
       if (svbInsUnknown) svbInsLoad();   // (until the perk check has an answer)
     }, 3000);
   },

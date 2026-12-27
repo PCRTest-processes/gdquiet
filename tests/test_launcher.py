@@ -40,6 +40,18 @@ def make_app(folder: Path, version: str) -> Path:
     return folder
 
 
+class Proc:
+    """A started GD Quiet: `code` None while it runs."""
+
+    pid = 777
+
+    def __init__(self, code: int | None) -> None:
+        self.code = code
+
+    def poll(self) -> int | None:
+        return self.code
+
+
 def release(tag: str, prerelease: bool = False, digest: str = "sha256:" + "a" * 64, with_app: bool = True) -> dict:
     assets: list[dict] = [{"name": "GDQuiet-Setup.exe", "browser_download_url": L.DOWNLOAD_PREFIX + f"{tag}/GDQuiet-Setup.exe"}]
     if with_app:
@@ -124,127 +136,165 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((self.base / "app.new").exists())
         self.assertFalse((self.base / "download" / L.APP_ASSET).exists())
 
-    def test_progress_reaches_100_then_gd_quiet_opens(self) -> None:
+    def _update(self, version: str = "6.0.1", sha256: str = "") -> dict:
+        data = app_zip(version)
+        return {"version": version, "url": self._serve(data), "sha256": sha256 or hashlib.sha256(data).hexdigest(),
+                "size": len(data)}
+
+    def test_an_update_is_installed_then_gd_quiet_opens(self) -> None:
         make_app(self.base / "app", "6.0.0")
-        data = app_zip("6.0.1")
-        update = {"version": "6.0.1", "url": self._serve(data), "sha256": hashlib.sha256(data).hexdigest(),
-                  "size": len(data)}
         at_launch = []
-        updater = L.Updater(self.base, self.base / "bundled",
-                            launch=lambda: at_launch.append((updater.step, updater.status, L.read_version(self.base / "app"))))
-        with patch.object(L, "fetch_releases", return_value=[]), patch.object(L, "pick_release", return_value=update):
+        updater = L.Updater(self.base, self.base / "bundled", quiet=True,
+                            launch=lambda: at_launch.append((updater.step, updater.title, updater.version, L.read_version(self.base / "app"))))
+        with patch.object(L, "fetch_releases", return_value=[]), patch.object(L, "pick_release", return_value=self._update()):
             updater.run()
         # Opened once, updated, with the bar not yet full: 100% is when GD Quiet's window shows.
-        self.assertEqual(at_launch, [("open", "Opening GD Quiet", "6.0.1")])
-        self.assertIs(updater.plan, L.UPDATE_PLAN)
-        self.assertTrue(updater.launched and updater.downloading and not updater.failed)
+        self.assertEqual(at_launch, [("start", "Starting GD Quiet", "6.0.1", "6.0.1")])
+        self.assertIn("download", updater.plan)
+        self.assertTrue(updater.launched and not updater.failed and not updater.updating)
 
-    def test_with_no_update_the_bar_is_only_opening_from_0_to_100(self) -> None:
-        # It started at 88% before (the share opening had after a download): it looked random.
+    def test_the_bar_follows_what_gd_quiet_says_while_it_opens(self) -> None:
         make_app(self.base / "app", "6.0.0")
-        updater = L.Updater(self.base, self.base / "bundled", check=False, launch=lambda: None)
-        updater.shown = True
-        updater.expected_open_s = 4.0
+        said = [{"step": "settings", "done": 0, "total": 5, "label": "Settings"}, {"step": "settings", "done": 4, "total": 5, "label": "Your apps"},
+                {"step": "window"}, {"step": "tabs", "done": 6, "total": 12, "label": "Goals"},
+                {"step": "settings", "done": 1, "total": 5, "label": "late"}, {"step": "something new", "done": 1, "total": 2},
+                {"step": "addons", "done": 1, "total": 2, "label": "Phone"}]
         seen = []
 
-        def opens(_proc, timeout_s=0):
-            start = updater.step_since
-            seen.append(updater.display_fraction(now=start))
-            seen.append(updater.display_fraction(now=start + 4.0))
-            seen.append(updater.display_fraction(now=start + 60.0))
-            self.assertTrue(updater.showing_percent())
-            return True
+        class News:
+            def read(self):
+                return said.pop(0) if said else None
 
-        saved = []
-        with (
-            patch.object(L, "wait_for_app_window", opens),
-            patch.object(L.time, "sleep"),
-            patch.object(L, "save_open_time", lambda base, secs: saved.append(secs)),
-        ):
+        updater = L.Updater(self.base, self.base / "bundled", check=False, launch=lambda: Proc(None), news=News())
+
+        def window(_pid):
+            seen.append((updater.step, updater.status, updater.detail, updater.display_fraction()))
+            return 0 if said else 4242
+
+        with patch.object(L, "app_window", window), patch.object(L, "bring_to_front"), patch.object(L.time, "sleep"):
             updater.run()
-        self.assertIs(updater.plan, L.OPEN_ONLY_PLAN)
-        self.assertEqual(seen[0], 0.0)
-        self.assertAlmostEqual(seen[1], L.TIMED_AT_USUAL, places=3)   # at the usual opening time
-        self.assertEqual(seen[2], L.TIMED_CAP)                         # never 100% before the window is there
-        self.assertEqual(updater.display_fraction(), 1.0)
-        self.assertEqual(len(saved), 1)   # how long it took is remembered for next time
+        self.assertEqual([s[0] for s in seen], ["start", "settings", "settings", "window", "tabs", "tabs", "tabs", "addons"])   # never back, unknown ones left out
+        self.assertEqual(seen[4][1:3], ("Getting your tabs ready", "Goals"))
+        bar = [s[3] for s in seen]
+        self.assertEqual(bar, sorted(bar))
+        plan = updater.plan
+        self.assertAlmostEqual(seen[4][3], sum(plan["tabs"]) / 2, places=2)   # 6 of 12 tabs: half of their part
+        self.assertEqual((updater.step, updater.display_fraction()), ("done", 1.0))
+        self.assertEqual(updater.status, "Ready")
 
-    def test_with_an_update_each_step_carries_on_from_the_last(self) -> None:
+    def test_every_step_carries_on_from_the_last(self) -> None:
+        for update in (False, True):
+            plan = L.make_plan(L.OPENING_STEPS, update)
+            order = ["close", "check", *(["download", "install"] if update else []), *L.OPENING_STEPS]
+            self.assertEqual(list(plan), order)
+            self.assertEqual(plan["close"][0], 0.0)
+            self.assertAlmostEqual(plan["addons"][1], 1.0)
+            for one, two in zip(order, order[1:]):
+                self.assertAlmostEqual(plan[one][1], plan[two][0])
+                self.assertLess(plan[one][0], plan[one][1])
+        # GD Quiet's own steps get as much of the bar as they usually take here.
+        slow = L.make_plan({**L.OPENING_STEPS, "tabs": 40.0}, False)["tabs"]
+        self.assertGreater(slow[1] - slow[0], 0.7)
+
         updater = L.Updater(self.base, self.base / "bundled")
-        updater.plan = L.UPDATE_PLAN
-        self.assertFalse(updater.showing_percent())          # checking: no % yet
-        reads = [updater.display_fraction()]
+        updater.plan = L.make_plan(updater.times, True)
+        updater._go("check")
+        reads = [updater.display_fraction(now=updater.step_since), updater.display_fraction(now=updater.step_since + 60)]
         updater._go("download")
         for done in (0, 25, 50, 100):
-            updater._progress(done, 100)
+            updater._progress(done * L.MAX_APP_BYTES // 300, 100 * L.MAX_APP_BYTES // 300)
             reads.append(updater.display_fraction())
-        self.assertIn("Downloading: ", updater.detail)
+        self.assertEqual(updater.detail, "100.0 of 100.0 MB")
+        self.assertAlmostEqual(reads[-1], L.DOWNLOAD_END)
+        updater.version = "6.0.0 → 6.0.1"
         updater._unpacking()
+        self.assertEqual((updater.status, updater.detail), ("Installing 6.0.1", ""))
         t0 = updater.step_since
         reads += [updater.display_fraction(now=t0), updater.display_fraction(now=t0 + 2), updater.display_fraction(now=t0 + 99)]
-        updater._go("open")
+        updater._go("start")
         t1 = updater.step_since
         reads += [updater.display_fraction(now=t1), updater.display_fraction(now=t1 + 99)]
         updater._go("done")
         reads.append(updater.display_fraction())
-        self.assertEqual(reads, sorted(reads), reads)          # never backwards, no jumps down
-        self.assertEqual(reads[4], 0.75)                       # downloaded: 75%
-        self.assertEqual(reads[5], 0.75)                       # installing starts there (it jumped to 86% before)
-        self.assertLess(reads[7], 0.85)                        # and stays within its share
+        self.assertEqual(reads, sorted(reads), reads)   # never backwards
         self.assertEqual(reads[-1], 1.0)
 
     def test_bar_never_dips_back_at_the_end(self) -> None:
         # The window reads display_fraction() from another thread at any moment,
         # so every step at the end must keep the bar where it is or move it up.
         make_app(self.base / "app", "6.0.0")
-        updater = L.Updater(self.base, self.base / "bundled", check=False, launch=lambda: None)
-        updater.shown = True
+        updater = L.Updater(self.base, self.base / "bundled", check=False, launch=lambda: Proc(None))
         reads: list[float] = []
         original = L.Updater.__setattr__
 
         def spy(obj, name, value):
             original(obj, name, value)
-            if obj is updater and name == "step_state" and updater.launched:
+            if obj is updater and name in ("step_state", "count") and updater.launched:
                 reads.append(updater.display_fraction())
 
-        def opened_after_a_while(_proc, timeout_s=0):
+        def opened_after_a_while(_proc):
             updater.step_since -= 10.0      # GD Quiet took 10 s: the bar is near its cap
             return True
 
-        with (
-            patch.object(L, "wait_for_app_window", opened_after_a_while),
-            patch.object(L.time, "sleep"),
-            patch.object(L, "save_open_time"),
-            patch.object(L.Updater, "__setattr__", spy),
-        ):
+        with patch.object(updater, "follow", opened_after_a_while), patch.object(L.time, "sleep"), \
+                patch.object(L.Updater, "__setattr__", spy):
             updater.run()
         self.assertEqual(reads[-1], 1.0)
         self.assertEqual(reads, sorted(reads), reads)
 
     def test_how_long_installing_took_is_remembered(self) -> None:
         make_app(self.base / "app", "6.0.0")
-        data = app_zip("6.0.1")
-        update = {"version": "6.0.1", "url": self._serve(data), "sha256": hashlib.sha256(data).hexdigest(),
-                  "size": len(data)}
         saved = []
-        updater = L.Updater(self.base, self.base / "bundled", launch=lambda: None)
-        with patch.object(L, "fetch_releases", return_value=[]), patch.object(L, "pick_release", return_value=update), \
+        updater = L.Updater(self.base, self.base / "bundled", launch=lambda: None, quiet=True)
+        with patch.object(L, "fetch_releases", return_value=[]), patch.object(L, "pick_release", return_value=self._update()), \
                 patch.object(L, "save_seconds", lambda base, name, default, secs: saved.append(name)):
             updater.run()
         self.assertEqual(saved, [L.INSTALL_TIME_FILE])
         self.assertEqual(L.read_seconds(self.base, L.INSTALL_TIME_FILE, 4.0), 4.0)   # nothing saved yet: the usual
 
+    def test_how_long_each_step_took_is_remembered_but_not_after_an_update(self) -> None:
+        make_app(self.base / "app", "6.0.0")
+        clock = [100.0]
+
+        def follow(updater):
+            def run(_proc):
+                for step, took in (("settings", 5.0), ("window", 2.0), ("tabs", 1.0)):
+                    clock[0] += took   # (how long the step before it took)
+                    updater.heard({"step": step})
+                clock[0] += 0.5
+                return True
+            return run
+
+        for update in (None, self._update()):
+            updater = L.Updater(self.base, self.base / "bundled", launch=lambda: Proc(None))
+            with patch.object(L.time, "monotonic", lambda: clock[0]), patch.object(L.time, "sleep"), \
+                    patch.object(updater, "follow", follow(updater)), \
+                    patch.object(L, "fetch_releases", return_value=[]), patch.object(L, "pick_release", return_value=update):
+                updater.run()
+            if update is None:
+                times = L.read_opening_times(self.base)
+                self.assertEqual((times["start"], times["settings"], times["window"], times["tabs"]), (5.0, 2.0, 1.0, 0.5))
+                self.assertEqual(times["addons"], 0.1)   # (none here)
+        self.assertEqual(L.read_opening_times(self.base), times)   # the first start after an update is slower: not learned from
+        L.save_opening_times(self.base, {"start": 10.0})
+        self.assertAlmostEqual(L.read_opening_times(self.base)["start"], 7.0)   # averaged
+        (self.base / L.OPENING_TIMES_FILE).write_text('{"start": "x", "tabs": NaN}')
+        self.assertEqual(L.read_opening_times(self.base), L.OPENING_STEPS)      # a damaged file: the usual
+
     def test_gd_quiet_is_let_forward_and_brought_to_the_front(self) -> None:
         make_app(self.base / "app", "6.0.0")
         order = []
-        updater = L.Updater(self.base, self.base / "bundled", check=False, launch=lambda: order.append("launch"))
-        updater.shown = True
+
+        def start():
+            order.append("launch")
+            return Proc(None)
+
+        updater = L.Updater(self.base, self.base / "bundled", check=False, launch=start)
         with (
             patch.object(L, "let_app_come_forward", lambda: order.append("allowed")),
             patch.object(L, "app_window", return_value=4242),
             patch.object(L, "bring_to_front", lambda hwnd: order.append(("front", hwnd))),
             patch.object(L.time, "sleep"),
-            patch.object(L, "save_open_time"),
         ):
             updater.run()
         self.assertEqual(order, ["allowed", "launch", ("front", 4242)])   # allowed before it starts
@@ -270,54 +320,45 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(fake.front, want)
         self.assertFalse(L.bring_to_front(0))
 
-    def test_open_time_is_remembered_and_averaged(self) -> None:
-        self.assertEqual(L.read_open_time(self.base), L.DEFAULT_OPEN_S)
-        L.save_open_time(self.base, 6.0)
-        self.assertEqual(L.read_open_time(self.base), 6.0)
-        L.save_open_time(self.base, 1.0)
-        self.assertAlmostEqual(L.read_open_time(self.base), 4.0)
-        L.save_open_time(self.base, 500.0)          # nonsense: ignored
-        self.assertAlmostEqual(L.read_open_time(self.base), 4.0)
-
     def test_a_failed_update_says_so_and_opens_the_installed_version(self) -> None:
         make_app(self.base / "app", "6.0.0")
-        data = app_zip("6.0.1")
-        update = {"version": "6.0.1", "url": self._serve(data), "sha256": "0" * 64, "size": len(data)}
         statuses = []
-        updater = L.Updater(self.base, self.base / "bundled", launch=lambda: statuses.append(updater.status))
+
+        def start():
+            statuses.append(updater.status)
+
+        updater = L.Updater(self.base, self.base / "bundled", launch=start)
         updater.shown = True
         with (
             patch.object(L, "fetch_releases", return_value=[]),
-            patch.object(L, "pick_release", return_value=update),
-            patch.object(L.time, "sleep", lambda _s: statuses.append(updater.status)),
-            patch.object(L, "wait_for_app_window"),
+            patch.object(L, "pick_release", return_value=self._update(sha256="0" * 64)),
+            patch.object(L.time, "sleep", lambda _s: statuses.append((updater.failed, updater.status))),
         ):
             updater.run()
-        self.assertTrue(updater.failed)
-        self.assertEqual(statuses[0], "Couldn't update. Opening 6.0.0 instead")
-        self.assertEqual(statuses[-1], "Opening GD Quiet")
+        self.assertEqual(statuses[0], (True, "Couldn't update. Opening 6.0.0 instead"))
+        self.assertEqual(statuses[1], "Loading GD Quiet")
+        self.assertEqual((updater.version, updater.failed), ("6.0.0", False))   # (from then on it's opening as usual)
         self.assertEqual(L.read_version(self.base / "app"), "6.0.0")
 
     def test_waits_for_the_app_window_but_not_if_it_closed(self) -> None:
-        class Proc:
-            def __init__(self, code):
-                self.code = code
-
-            def poll(self):
-                return self.code
-
-        # (app_window is patched: the real one would find a GD Quiet open on this PC.)
+        updater = L.Updater(self.base, self.base / "bundled")
+        self.assertFalse(updater.follow(None))
+        # (app_window is patched: the real one would look at this PC's windows.)
         with patch.object(L, "app_window", return_value=0):
             started = L.time.monotonic()
-            self.assertFalse(L.wait_for_app_window(Proc(0), timeout_s=5))       # exited: don't hang
-            self.assertLess(L.time.monotonic() - started, 1)
-            self.assertFalse(L.wait_for_app_window(Proc(None), timeout_s=0.3))  # still starting: up to the timeout
+            self.assertFalse(updater.follow(Proc(0)))           # exited: don't hang
+            with patch.object(L, "APP_SILENT_S", 0.3):
+                self.assertFalse(updater.follow(Proc(None)))    # still starting, but nothing heard for too long
+            self.assertLess(L.time.monotonic() - started, 10)   # (0.3 s; more on a busy PC, but never the full minute)
         fronted = []
         with patch.object(L, "app_window", return_value=4242), patch.object(L, "bring_to_front", fronted.append):
-            started = L.time.monotonic()
-            self.assertTrue(L.wait_for_app_window(Proc(None), timeout_s=5))
-            self.assertLess(L.time.monotonic() - started, 1)
-        self.assertEqual(fronted, [4242])                                        # and put in front
+            self.assertTrue(updater.follow(Proc(None)))
+        self.assertEqual(fronted, [4242])                       # and put in front
+        # ...unless GD Quiet says it's staying behind (past your mute % in a level).
+        updater.news = type("News", (), {"read": lambda self: {"step": "window", "behind": True}})()
+        with patch.object(L, "app_window", return_value=4242), patch.object(L, "bring_to_front", fronted.append):
+            self.assertTrue(updater.follow(Proc(None)))
+        self.assertEqual(fronted, [4242])
 
     def test_wrong_checksum_keeps_the_installed_version(self) -> None:
         make_app(self.base / "app", "6.0.0")
@@ -349,7 +390,7 @@ class InstallTests(unittest.TestCase):
                 raise OSError("locked")
             return real_rename(self_path, target)
 
-        with patch.object(Path, "rename", flaky), self.assertRaises(L.LaunchError):
+        with patch.object(Path, "rename", flaky), patch.object(L, "SWAP_RETRY_S", 0.3), self.assertRaises(L.LaunchError):
             L.swap_in(new, live)
         self.assertEqual(L.read_version(live), "6.0.0")
 
@@ -443,6 +484,49 @@ class RunTests(unittest.TestCase):
             self.assertEqual(args[0], [str(base / "app" / L.APP_EXE), "--autostart"])
             self.assertNotIn("_MEIPASS2", kwargs["env"])
             self.assertNotIn("_PYI_ARCHIVE_FILE", kwargs["env"])
+
+
+class BlockedTests(unittest.TestCase):
+    """Windows or an antivirus doesn't let GD Quiet start: it was Python's raw error box."""
+
+    def _main(self, popen, args: list[str] | None = None, running: bool = False, language: str = "") -> tuple[int, list[str], list[float]]:
+        told: list[str] = []
+        waits: list[float] = []
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            make_app(base / "app", "6.0.0")
+            with (
+                patch.object(L, "data_dir", return_value=base),
+                patch.object(L, "launcher_dir", return_value=base),
+                patch.object(L, "app_is_running", return_value=running),
+                patch.object(L, "fetch_releases", return_value=[]),
+                patch.object(L, "_settings", return_value={"language": language}),
+                patch.object(L, "_language", ""),
+                patch.object(L, "_show_window", lambda u: u.finished.wait(5)),
+                patch.object(L, "_tell", told.append),
+                patch.object(L, "app_window", return_value=1),
+                patch.object(L.time, "sleep", waits.append),
+                patch.object(L.subprocess, "Popen", side_effect=popen),
+            ):
+                code = L.main(args or [])
+            self.log = (base / L.LOG_FILE).read_text(encoding="utf-8") if (base / L.LOG_FILE).is_file() else ""
+        return code, told, waits
+
+    def test_blocked_for_a_moment_it_tries_again(self) -> None:
+        code, told, waits = self._main([PermissionError(13, "in use"), object()])
+        self.assertEqual((code, told, waits[:1]), (0, [], [L.START_AGAIN_S[0]]))
+
+    def test_blocked_for_good_it_says_what_to_do(self) -> None:
+        for running in (False, True):   # (also when it's already open, and only has to come forward)
+            code, told, waits = self._main(OSError(225, "the file contains a virus"), running=running)
+            self.assertEqual((code, len(told), waits), (1, 1, list(L.START_AGAIN_S)))
+            for part in ("didn't let GD Quiet open", L.DOWNLOAD_PAGE, "(the file contains a virus)"):
+                self.assertIn(part, told[0])
+            self.assertIn("Windows didn't start GD Quiet: the file contains a virus", self.log)
+
+    def test_in_the_players_language(self) -> None:
+        _code, told, _waits = self._main(OSError(225, "x"), language="es")
+        self.assertIn("Permite GD Quiet en tu antivirus", told[0])
 
 
 class HandOffTests(unittest.TestCase):

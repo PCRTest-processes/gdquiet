@@ -12,11 +12,12 @@ window.addEventListener("pywebviewready", async () => {
   languageBind();
   uiTabsBind();
   heartBind();
-  trackerBind();
   replayBind();
   rulesBind();
   bugBind();
   backupBind();
+  backgroundBind();
+  termsBind();
   startposBind();
   lookBind();
   practiceBind();
@@ -33,6 +34,7 @@ window.addEventListener("pywebviewready", async () => {
   featuresBind();
   setupsBind();
   ownerBind();
+  consoleBind();
   snapshotsBind();
   const addonsReady = addonsLoad();   // (the add-ons' tabs)
   try {
@@ -45,7 +47,8 @@ window.addEventListener("pywebviewready", async () => {
   } catch (_) {}
   // Every tab's data fetched and drawn (and the faces, the 3D heart, the Replay's slides) before the
   // window says it's ready, so nothing waits the first time it's opened. The launcher's bar waits
-  // for that: a little longer to open, at most 8 seconds.
+  // for that: a little longer to open, at most 8 seconds. (Less of it, or none, if the player typed
+  // "preload tabs" or "preload off" in the console.)
   try {
     await preloadAll(addonsReady);
   } catch (err) {

@@ -15,8 +15,8 @@ version with the same hooks, so a stable release goes out on its own: an add-on 
 released when it changes (its addon.json version bumped).
 
 1. Checks the versions: the middle and last numbers stay under 10, the stable one is what
-   app/updater.py says and each add-on's what its addon.json says, no tag exists yet, and
-   the working tree is clean.
+   app/updater.py says and each add-on's what its addon.json says, no tag exists yet, the
+   patch notes aren't still the last version's, and the working tree is clean.
 2. Runs the tests the way the release build does (the version written in first, from a
    copy of the committed files, with the page tests' jsdom if it's installed).
 3. Tags and pushes (main too) and waits for the builds: the stable version first, so new
@@ -31,8 +31,10 @@ released when it changes (its addon.json version bumped).
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -87,6 +89,28 @@ def app_version() -> str:
     return match.group(1) if match else ""
 
 
+def notes_at(commit: str) -> str:
+    """The patch notes in app/updater.py as committed there ("": none found)."""
+    match = re.search(r'^PATCH_NOTES = """(.*?)"""', run("git", "show", f"{commit}:app/updater.py"), re.M | re.S)
+    return "\n".join(line.strip() for line in match.group(1).strip().splitlines()) if match else ""
+
+
+def last_stable() -> str:
+    """The newest stable version's tag ("": none yet)."""
+    versions = [tuple(map(int, m.groups())) for m in map(re.compile(r"^v(\d+)\.(\d+)\.(\d+)$").match, run("git", "tag", "-l", "v*").split()) if m]
+    return "v" + ".".join(map(str, max(versions))) if versions else ""
+
+
+def check_notes() -> None:
+    """The notes are this version's own: 8.7.3 went out saying what was new in 8.7.2, in the
+    app, on GitHub and in the Discord server."""
+    notes, last = notes_at("HEAD"), last_stable()
+    if not notes:
+        raise ReleaseError("app/updater.py has no patch notes: write this version's (PATCH_NOTES) and commit them")
+    if last and notes == notes_at(last):
+        raise ReleaseError(f"app/updater.py still has {last}'s patch notes: write this version's (PATCH_NOTES) and commit them")
+
+
 def addon_ids() -> list[str]:
     """The add-ons in addons/ (each a folder named its id, with an addon.json)."""
     return [d.name for d in sorted((ROOT / "addons").glob("*")) if (d / "addon.json").is_file() and ID_RE.match(d.name)]
@@ -114,6 +138,8 @@ def check_repo(stable: str | None, addons: list[tuple[str, str]]) -> None:
         raise ReleaseError("The working tree has changes: commit them first")
     if stable and app_version() != stable:
         raise ReleaseError(f"app/updater.py says {app_version()!r}, not {stable!r}: commit the version and notes first")
+    if stable:
+        check_notes()
     for addon_id, version in addons:
         if addon_version(addon_id) != version:
             raise ReleaseError(f"addons/{addon_id}/addon.json says {addon_version(addon_id)!r}, not {version!r}: commit it first")
@@ -158,7 +184,16 @@ def run_tests(version: str) -> None:
             raise ReleaseError("The tests failed:\n" + "\n".join((done.stderr or "").splitlines()[-40:]))
         say(f"  {' '.join(line for line in tail if line.startswith(('Ran', 'OK')))}")
     finally:
-        shutil.rmtree(folder, ignore_errors=True)
+        shutil.rmtree(folder, onexc=_remove_read_only)
+
+
+def _remove_read_only(remove, path: str, _exc: BaseException) -> None:
+    """OneDrive marks its folders read-only, so the copies of them are, and those stayed behind."""
+    try:
+        os.chmod(path, stat.S_IWRITE)
+        remove(path)
+    except OSError:
+        pass
 
 
 # ---- tagging and waiting ----

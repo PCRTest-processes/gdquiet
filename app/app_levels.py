@@ -669,7 +669,7 @@ class LevelsMixin(AppPart):
             rows = self.cfg.get(name)
             if isinstance(rows, list):
                 self.cfg[name] = [{**r, "level": new} if isinstance(r, dict) and r.get("level") == old else r for r in rows]
-        for name in ("startpos_done", "tracker_memory"):
+        for name in ("startpos_done", "tracker_memory"):   # (tracker_memory: the Tracker add-on's)
             by_key = self.cfg.get(name)
             if isinstance(by_key, dict) and old in by_key:
                 kept = {k: v for k, v in by_key.items() if k != old}
@@ -824,7 +824,7 @@ class LevelsMixin(AppPart):
                 return self.get_state()
             if choice and choice != NOT_GROUPED and startpos_parents(profiles).get(choice):
                 # Under a level that's itself grouped under another: two levels under
-                # each other both vanished from the list and the Tracker's sheet.
+                # each other both vanished from the list and the Tracker add-on's sheet.
                 return self._refused("That level is grouped under another one. Pick the main level instead.")
             updated = dict(profile)
             if choice:
@@ -862,6 +862,24 @@ class LevelsMixin(AppPart):
         self._session_bests.pop(key, None)
         if key == self._active_level_key:
             self._run_best_before = 0.0
+
+    def _note_startpos_complete(self, key: str, start: Any) -> None:
+        """A run from part-way in reached 100%: remember the lowest start that has
+        (the Tracker add-on's StartPOS best; kept whether the add-on is here or not)."""
+        if not key or not isinstance(start, (int, float)) or start <= 3.0:
+            return
+        with self.cfg_lock:
+            profile = (self.cfg.get("level_profiles") or {}).get(key)
+            if not isinstance(profile, dict):
+                return
+            old = profile.get("sp_best_start")
+            if isinstance(old, (int, float)) and old <= start:
+                return
+            # A new dict, like every other change (it was changed in place).
+            profiles = dict(self.cfg.get("level_profiles") or {})
+            profiles[key] = {**profile, "sp_best_start": round(float(start), 2)}
+            self.cfg["level_profiles"] = profiles
+        self._save_cfg()
 
     def reset_level_stats(self, key: str) -> dict[str, Any]:
         """Clear a level's best % and attempts (e.g. a wrong best from an older version).

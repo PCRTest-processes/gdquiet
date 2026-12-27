@@ -118,8 +118,18 @@ class WebApi:
     def owner_open(self, what: Any = "") -> bool:
         return self._app.owner_open(_text(what))
 
-    def owner_console(self, line: Any = "") -> dict[str, Any]:
-        return self._app.owner_console(line if isinstance(line, str) else "")
+    def get_staff_console(self) -> dict[str, Any]:
+        return self._app.get_staff_console()
+
+    def staff_console(self, line: Any = "") -> dict[str, Any]:
+        return self._app.staff_console(line if isinstance(line, str) else "")
+
+    # ---- Settings > Console (every player's, once it's turned on) ----
+    def get_console(self) -> dict[str, Any]:
+        return self._app.get_console()
+
+    def console_run(self, line: Any = "") -> dict[str, Any]:
+        return self._app.console_run(line if isinstance(line, str) else "")
 
     def save_setup_profile(self, name: Any = "") -> dict[str, Any]:
         return self._app.save_setup_profile(name)
@@ -231,6 +241,27 @@ class WebApi:
 
     def get_replay(self) -> dict[str, Any]:
         return self._app.get_replay()
+
+    def get_background(self) -> dict[str, Any]:
+        return self._app.get_background()
+
+    def accept_background(self, terms: Any = None) -> dict[str, Any]:
+        return self._app.accept_background(terms if isinstance(terms, int) and not isinstance(terms, bool) else None)
+
+    def get_terms(self) -> dict[str, Any]:
+        return self._app.get_terms()
+
+    def accept_terms(self, ids: Any = None) -> dict[str, Any]:
+        return self._app.accept_terms(ids)
+
+    def turn_off_background(self) -> dict[str, Any]:
+        return self._app.turn_off_background()
+
+    def set_background_autostart(self, on: Any = False) -> dict[str, Any]:
+        return self._app.set_background_autostart(on is True)
+
+    def seen_background_summary(self) -> dict[str, Any]:
+        return self._app.seen_background_summary()
 
     def get_goals(self) -> dict[str, Any]:
         return self._app.get_goals()
@@ -453,44 +484,11 @@ class WebApi:
     def ui_ready(self) -> None:
         self._app.ui_ready()
 
-    def preload_progress(self, done: Any = 0, total: Any = 0, label: Any = "", title: Any = "") -> None:
-        self._app.preload_progress(done, total, _text(label), _text(title))
+    def preload_progress(self, step: Any = "", done: Any = 0, total: Any = 0, label: Any = "") -> None:
+        self._app.preload_progress(_text(step), done, total, _text(label))
 
     def get_heart(self, level_key: str = "") -> dict[str, Any]:
         return self._app.get_heart(_text(level_key))
-
-    def get_tracker(self) -> dict[str, Any]:
-        return self._app.get_tracker()
-
-    def tracker_connect_google(self) -> dict[str, Any]:
-        return self._app.tracker_connect_google()
-
-    def tracker_cancel_sign_in(self) -> dict[str, Any]:
-        return self._app.tracker_cancel_sign_in()
-
-    def tracker_disconnect_google(self) -> dict[str, Any]:
-        return self._app.tracker_disconnect_google()
-
-    def tracker_create_sheet(self, title: str = "") -> dict[str, Any]:
-        return self._app.tracker_create_sheet(title)
-
-    def tracker_use_sheet(self, link: str, tab: str = "") -> dict[str, Any]:
-        return self._app.tracker_use_sheet(link, tab)
-
-    def tracker_pick_tab(self, tab: str) -> dict[str, Any]:
-        return self._app.tracker_pick_tab(_text(tab))
-
-    def tracker_forget_sheet(self) -> dict[str, Any]:
-        return self._app.tracker_forget_sheet()
-
-    def tracker_open_sheet(self) -> dict[str, Any]:
-        return self._app.tracker_open_sheet()
-
-    def tracker_sync_now(self) -> dict[str, Any]:
-        return self._app.tracker_sync_now()
-
-    def tracker_preview(self) -> dict[str, Any]:
-        return self._app.tracker_preview()
 
     def get_heart_history(self, level_key: str = "", span: str = "24h") -> dict[str, Any]:
         return self._app.get_heart_history(_text(level_key), _text(span))

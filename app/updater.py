@@ -18,11 +18,26 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.7.3"
+APP_VERSION = "8.8.0"
 PATCH_NOTES = """
-- A small loading window when GD Quiet opens: it gets GD Quiet's own tabs ready first, then your add-ons, and GD Quiet opens with everything in it ready
-- Difficulty faces are sharp: kept at the game's full size (they were small and blurry), and they update by themselves without Geometry Dash having to be open
-- GD Replay runs smoother, the days played slide most of all, and the glow around its rings no longer shows a square edge
+- One window from start to finish when GD Quiet opens: the update if there is one, then everything it gets ready, with a bar that follows it all the way
+- GD Quiet opens much faster, most of all with a lot of saved levels
+- GD Quiet opens in front of your other windows. If you're past your mute % in a level, it stays behind the game
+- Opening GD Quiet when it's already open brings its window in front every time, and a maximized one stays maximized
+- New: GD Quiet Watcher (Settings, off until you agree to its terms). While GD Quiet is closed it keeps track of what you play, so your attempts, bests and runs are there the next time you open it. It never mutes anything, never runs your rules and never goes online
+- New: a Console (Settings, off until you turn it on), for typing what you want instead of looking for it: `preload off`, `theme light`, `why`. It finishes words as you type and lists everything it knows next to it. Ctrl and the key left of 1 opens it from any tab
+- In Spanish and Portuguese, texts that were cut off or stuck out of their button have a shorter version. Settings > Language > Long texts shows the full ones instead, on two lines
+- About 65 lines that were still in English are now in Spanish and Portuguese too, like the weekly challenge and your help questions
+- Long add-on names and their Beta tag aren't cut off in the tabs on the left any more, and a rule with a longer "if" shows all of it
+- The preview on the OBS tab is just the overlay now, without the monitor around it, so it's bigger and easier to read
+- With bigger text (Settings > Text size), pages use one column when there isn't room for two, and nothing sticks out of the window any more
+- The overlay's Neon and Minimal style buttons on the OBS tab aren't cut off any more, and a see-through overlay can be read there in the light theme too
+- The small print is small and grey on every page, the add-ons' too, instead of as big and white as the settings
+- Pale tags and notes are darker in the light theme, and searching your levels has room for the search box again
+- In a very narrow window GD Quiet showed only its tabs, with the page out of reach below them. Now you see both
+- The Tracker tab is an add-on now. If you had it connected, your sheet, your Google sign-in and its settings are all kept: open Add-ons to install it and carry on. A rule that syncs your sheet needs it too
+- When something is added to GD Quiet's terms, a note at the top shows you what. Settings > Troubleshooting > Terms opens all of them
+- Task Manager and Windows' list of startup apps show GD Quiet's programs by name
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
@@ -739,11 +754,12 @@ def restart_through_launcher(launcher: Path, current_pid: int, target_tag: str =
     """Start the launcher; it waits for this GD Quiet to close, updates (to
     `target_tag` if given, else the newest), then opens GD Quiet again.
 
-    The packaged app is two GDQuietApp.exe processes: PyInstaller's parent starts
-    this one and lives on a moment after it, still holding the exe in the app
-    folder. Waiting only for this process, the launcher (with a fast download)
-    tried to swap the folder while the parent held it, failed, and opened the old
-    version again. So it waits for the parent, which ends last."""
+    Before 8.8.0 the packaged app was one exe that unpacked itself, so two
+    GDQuietApp.exe processes: PyInstaller's parent started this one and lived on a
+    moment after it, still holding the exe in the app folder. Waiting only for this
+    process, the launcher (with a fast download) tried to swap the folder while the
+    parent held it, failed, and opened the old version again. So a parent like that
+    is waited for instead; the folder it's built as now has none."""
     parent = _resolve_bootloader_parent_pid(current_executable_path())
     args = [str(launcher), "--relaunch-after", str(int(parent or current_pid))]
     if target_tag:

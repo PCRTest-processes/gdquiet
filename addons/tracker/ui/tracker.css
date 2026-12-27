@@ -1,0 +1,119 @@
+/* GD Quiet's Tracker add-on. */
+.trk-step{padding:10px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:7px}
+.trk-step.off{opacity:.55}
+.trk-head{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink);font-weight:600}
+.trk-head .step-n{position:static;flex:none}
+#view-tracker .langrow{display:flex;flex-wrap:wrap}   /* (the pickers go under a text that would be squeezed) */
+#view-tracker .langrow > .l{flex:1 1 130px}
+#view-tracker .langrow > .val{flex:0 1 206px}
+#view-tracker .langrow > :empty{display:none}         /* (the third column's place: it would keep the pickers from the edge) */
+.trk-step .sub-desc{display:block;font-size:12px;color:var(--muted);line-height:1.5}
+.trk-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.trk-row .inp{flex:1;min-width:160px;text-align:left}
+.trk-sheet-name{flex:1;min-width:0;font-size:12.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trk-status{font-size:12px;color:var(--accent-ink);padding-top:8px;min-height:18px;line-height:1.45}
+.trk-status:empty{display:none}
+.trk-changes{display:flex;flex-direction:column;max-height:300px;overflow-y:auto}
+.trk-change{display:grid;grid-template-columns:56px minmax(0,40%) minmax(0,1fr);gap:8px;font-size:11.5px;padding:4px 0;border-bottom:1px solid var(--line);color:var(--muted)}
+.trk-change .n{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trk-change .r{color:var(--faint);font-variant-numeric:tabular-nums}
+.trk-note p{font-size:12px;color:var(--muted);line-height:1.55;margin:0 0 8px}
+.trk-note p:last-child{margin-bottom:0}
+/* ---- Tracker's top: your best levels as 3D bars on a spreadsheet board (drag to turn it) ---- */
+@property --trk-h{syntax:"<number>";inherits:true;initial-value:0}
+.trk-hero{position:relative;container:trk-hero / inline-size;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 26px;align-items:center;margin:0 0 18px;padding:14px 22px 14px 10px;
+  border:1px solid var(--line);border-radius:8px;overflow:hidden;
+  background:radial-gradient(110% 150% at 0% 100%,color-mix(in srgb,var(--trk-glow) 24%,transparent),transparent 58%),
+             radial-gradient(60% 90% at 100% 0%,color-mix(in srgb,var(--trk-glow) 10%,transparent),transparent 70%),
+             linear-gradient(180deg,var(--surface),var(--sunken));
+  --trk-glow:#0f9d58;--trk-ink:#6fdc9f;transition:background .5s ease}
+.trk-hero.none{--trk-glow:#767c8a;--trk-ink:#a5abb8}
+.trk-hero.ready{--trk-glow:#d9a441;--trk-ink:#f0c870}
+.trk-hero.busy{--trk-glow:#3a8ee6;--trk-ink:#8cc4ff}
+.trk-scene{position:relative;flex:none;width:280px;height:210px;perspective:760px;perspective-origin:50% 35%;cursor:grab;touch-action:none;user-select:none}
+.trk-scene.grab{cursor:grabbing}
+.trk-shadow{position:absolute;left:50%;top:60%;width:230px;height:70px;margin-left:-115px;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent);filter:blur(6px)}
+.trk-board{position:absolute;left:50%;top:50%;width:204px;height:144px;margin:-62px 0 0 -102px;transform-style:preserve-3d;
+  transform:rotateX(58deg) rotateZ(-36deg);border-radius:6px}
+.trk-grid{position:absolute;inset:0;border-radius:6px;overflow:hidden;
+  background:linear-gradient(var(--trk-glow),var(--trk-glow)) top/100% 22px no-repeat,
+             repeating-linear-gradient(90deg,rgba(255,255,255,.09) 0 1px,transparent 1px 46px) 20px 0/100% 100%,
+             repeating-linear-gradient(0deg,rgba(255,255,255,.07) 0 1px,transparent 1px 16px),
+             linear-gradient(160deg,#20252e,#14171d);
+  border:1px solid color-mix(in srgb,var(--trk-ink) 45%,transparent);
+  box-shadow:0 0 0 1px rgba(0,0,0,.4),0 0 28px color-mix(in srgb,var(--trk-glow) 35%,transparent),inset 0 0 22px rgba(0,0,0,.45)}
+.trk-grid span{position:absolute;top:4px;width:26px;text-align:center;font:700 10px/14px var(--mono,monospace);color:rgba(255,255,255,.9)}
+.trk-grid span:nth-child(1){left:20px}.trk-grid span:nth-child(2){left:66px}.trk-grid span:nth-child(3){left:112px}.trk-grid span:nth-child(4){left:158px}
+.trk-grid span:nth-child(1)::after{content:"A"}.trk-grid span:nth-child(2)::after{content:"B"}.trk-grid span:nth-child(3)::after{content:"C"}.trk-grid span:nth-child(4)::after{content:"D"}
+.trk-scan{position:absolute;left:0;right:0;top:22px;height:18px;opacity:0;border-radius:2px;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--trk-ink) 60%,transparent),transparent)}
+.trk-hero.busy .trk-scan{animation:trk-scan 1.3s ease-in-out infinite}
+@keyframes trk-scan{0%{opacity:0;transform:translateY(0)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateY(104px)}}
+.trk-bars{position:absolute;inset:0;transform-style:preserve-3d}
+.trk-bar{position:absolute;width:26px;height:26px;transform-style:preserve-3d;--trk-h:0;--c1:#4f8df0;--c2:#2a5bb0;transition:--trk-h .9s cubic-bezier(.2,.9,.25,1.15)}
+.trk-bar.teal{--c1:#2fc4c0;--c2:#178683}
+.trk-bar.green{--c1:#4ad07f;--c2:#1f8a4b}
+.trk-bar.gold{--c1:#ffd25e;--c2:#c08a17}
+.trk-bar.ghost{--c1:#4a505c;--c2:#2c3038}
+.trk-bar.ghost .trk-f{opacity:.6}   /* (on the faces: opacity on the bar would flatten it) */
+.trk-f{position:absolute;display:block;backface-visibility:visible}
+.trk-f.top{inset:0;transform:translateZ(calc(var(--trk-h) * 1px));background:var(--c1);border-radius:2px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 0 10px color-mix(in srgb,var(--c1) 60%,transparent)}
+.trk-f.front,.trk-f.back{left:0;width:26px;height:calc(var(--trk-h) * 1px);transform-origin:top center;transform:rotateX(90deg)}
+.trk-f.front{top:26px;background:linear-gradient(0deg,var(--c1),var(--c2))}
+.trk-f.back{top:0;background:var(--c2)}
+.trk-f.left,.trk-f.right{top:0;height:26px;width:calc(var(--trk-h) * 1px);transform-origin:center left;transform:rotateY(-90deg)}
+.trk-f.left{left:0;background:linear-gradient(90deg,color-mix(in srgb,var(--c2) 80%,#000),var(--c2))}
+.trk-f.right{left:26px;background:linear-gradient(90deg,var(--c2),var(--c1))}
+.trk-bar.gold .trk-f.top{box-shadow:inset 0 0 0 1px rgba(255,255,255,.6),0 0 16px #ffd25e}
+/* (A filter on the bar itself would flatten it: its faces light up instead.) */
+.trk-bar.hot .trk-f{filter:brightness(1.35)}
+.trk-bar.hot .trk-f.top{box-shadow:inset 0 0 0 1px #fff,0 0 18px var(--c1),0 0 4px #fff}
+.trk-hero-info{flex:1 1 260px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.trk-hero-k{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trk-hero-big{font-size:21px;font-weight:600;line-height:1.2;color:var(--ink)}
+.trk-rail{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--faint)}
+.trk-node{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.trk-node i{width:10px;height:10px;border-radius:50%;background:#3a3f49;border:1px solid rgba(255,255,255,.15)}
+.trk-node.done{color:var(--ink)}
+.trk-node.done i{background:var(--trk-ink);box-shadow:0 0 8px var(--trk-ink)}
+.trk-node.now{color:var(--trk-ink);font-weight:600}
+:root[data-theme="light"] .trk-hero{--trk-ink:#1c7a47}
+:root[data-theme="light"] .trk-hero.none{--trk-ink:#565d6b}
+:root[data-theme="light"] .trk-hero.ready{--trk-ink:#8a5f00}
+:root[data-theme="light"] .trk-hero.busy{--trk-ink:#2262a6}
+.trk-node.now i{background:transparent;border:2px solid var(--trk-ink);animation:trk-now 1.6s ease-in-out infinite}
+@keyframes trk-now{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--trk-ink) 25%,transparent)}}
+.trk-link{flex:0 1 46px;min-width:14px;height:2px;border-radius:1px;background:var(--line)}
+.trk-link.done{background:linear-gradient(90deg,var(--trk-ink),color-mix(in srgb,var(--trk-ink) 50%,transparent))}
+.trk-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.trk-stat{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:color-mix(in srgb,var(--sunken) 70%,transparent)}
+.trk-stat b{font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk-stat span{font-size:11px;color:var(--faint)}
+.trk-pick{font-size:12px;color:var(--muted);min-height:16px}
+@media (prefers-reduced-motion:reduce){.trk-hero.busy .trk-scan,.trk-node.now i{animation:none}.trk-bar{transition:none}}
+/* The light theme: a white model (white bars on a white board), the status a thin colour on each bar's top. */
+:root[data-theme="light"] .trk-grid{
+  background:linear-gradient(#d9dee5,#d9dee5) top/100% 22px no-repeat,
+             repeating-linear-gradient(90deg,rgba(20,30,50,.08) 0 1px,transparent 1px 46px) 20px 0/100% 100%,
+             repeating-linear-gradient(0deg,rgba(20,30,50,.06) 0 1px,transparent 1px 16px),
+             linear-gradient(160deg,#ffffff,#eef1f5);
+  border-color:#cdd3db;box-shadow:0 0 0 1px rgba(255,255,255,.8),0 14px 30px rgba(30,40,60,.14),inset 0 0 18px rgba(20,30,50,.05)}
+:root[data-theme="light"] .trk-grid span{color:#5d6470}
+:root[data-theme="light"] .trk-shadow{background:radial-gradient(closest-side,rgba(40,50,70,.22),transparent)}
+:root[data-theme="light"] .trk-bar,:root[data-theme="light"] .trk-bar.teal,:root[data-theme="light"] .trk-bar.green,
+:root[data-theme="light"] .trk-bar.gold,:root[data-theme="light"] .trk-bar.ghost{--c1:#ffffff;--c2:#dde2e8}
+:root[data-theme="light"] .trk-bar{--acc:#4f8df0}
+:root[data-theme="light"] .trk-bar.teal{--acc:#1fa9a5}
+:root[data-theme="light"] .trk-bar.green{--acc:#2fb36a}
+:root[data-theme="light"] .trk-bar.gold{--acc:#e0a526}
+:root[data-theme="light"] .trk-bar.ghost{--acc:#c3c9d1}
+:root[data-theme="light"] .trk-f.top,:root[data-theme="light"] .trk-bar.gold .trk-f.top{background:#fff;box-shadow:inset 0 0 0 1px rgba(20,30,50,.12),inset 0 0 0 3px var(--acc)}
+:root[data-theme="light"] .trk-f.front{background:linear-gradient(0deg,#f6f7f9,#e4e8ee)}
+:root[data-theme="light"] .trk-f.back{background:#d6dbe2}
+:root[data-theme="light"] .trk-f.left{background:linear-gradient(90deg,#c9cfd8,#d8dde4)}
+:root[data-theme="light"] .trk-f.right{background:linear-gradient(90deg,#e6eaef,#fbfcfd)}
+:root[data-theme="light"] .trk-bar.hot .trk-f{filter:none}
+:root[data-theme="light"] .trk-bar.hot .trk-f.top{box-shadow:inset 0 0 0 1px rgba(20,30,50,.2),inset 0 0 0 5px var(--acc),0 0 14px var(--acc)}
+@container trk-hero (max-width:800px){.trk-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -1,10 +1,13 @@
 GD QUIET — SOFTWARE LICENSE AGREEMENT & TERMS OF USE
 ================================================================================
 
+Version of December 27, 2026. What has been added since then is at
+https://plugtopower.com/gdquiet/terms (see section 11).
+
 Please read these terms carefully before installing, launching, or using
 GD Quiet ("the Software"). By clicking "I accept the agreement" and proceeding
 with installation, you acknowledge that you have read, understood, and agreed
-to be bound by all terms below.
+to be bound by all terms below, including the additional terms in section 11.
 
 
 1. LICENSE GRANT (MIT LICENSE)
@@ -41,6 +44,13 @@ distractions while playing Geometry Dash. When active, the Software:
   (e) Optionally reads the level name and level ID from a level label you add
       in the Eclipse mod menu, using the same local OCR, to load your
       per-level settings.
+  (f) Optionally, and only after you accept its own terms in Settings, keeps
+      a small separate program, GD Quiet Watcher, running after you close
+      GD Quiet. While GD Quiet is closed it reads the level, the percentage
+      and your attempts from Geometry Dash's memory (read only) and notes them
+      in a file on your PC, which GD Quiet adds to your stats the next time
+      you open it. It does not mute, deafen, press keys or go online. It is
+      off until you turn it on, and you can turn it off at any time.
 
 All screen capture, OCR text recognition, audio session control, and settings
 storage occur locally on your Windows PC.
@@ -93,19 +103,21 @@ stay signed in.
 
 4. NETWORK ACCESS
 --------------------------------------------------------------------------------
-GD Quiet makes these network requests:
+These are the main network requests GD Quiet makes. The complete list, kept
+up to date as features are added, is at
+https://plugtopower.com/gdquiet/privacy.
   - Update checks. When GD Quiet is opened, its launcher asks GD Quiet's
     update server (run by the developer on Cloudflare, at
-    gdquiet-api.plugtopower.com) for a newer version and, if
-    there is one, downloads it (GDQuiet-App.zip) before starting. The server
-    serves copies of this project's GitHub releases from Cloudflare R2; if it
-    can't answer, GD Quiet uses the GitHub Releases API instead. These
-    requests contain only the GD Quiet version (Cloudflare and GitHub see your
-    IP address, as any website does), and the update server keeps no record
-    of them. You can turn off automatic update checks in Settings; updates
-    then only install when you choose "Install update". Before installing an
-    update, GD Quiet verifies the file size and the SHA-256 checksum GitHub
-    published for it.
+    gdquiet-api.plugtopower.com) for a newer version and, if there is one,
+    downloads it (GDQuiet-App.zip) before starting. While it's open, GD Quiet
+    asks again every 5 minutes. The server serves copies of this project's
+    GitHub releases from Cloudflare R2; if it can't answer, GD Quiet uses the
+    GitHub Releases API instead. These requests contain only the GD Quiet
+    version (Cloudflare and GitHub see your IP address, as any website does),
+    and the update server keeps no record of them. You can turn off automatic
+    update checks in Settings; updates then only install when you choose
+    "Install update". Before installing an update, GD Quiet verifies the file
+    size and the SHA-256 checksum GitHub published for it.
   - Known problems. Every 5 minutes while it's open, GD Quiet asks the same
     server whether anything in GD Quiet is broken for everyone right now, to
     show a note at the top. The request contains only the GD Quiet version.
@@ -113,15 +125,20 @@ GD Quiet makes these network requests:
   - Only when you send a report: the report described in section 3, sent to
     GD Quiet's server on Cloudflare. For 60 days after a bug report, GD Quiet
     also asks that server every half hour whether it was answered.
-  - News: every half hour while it's open, GD Quiet asks the same server for
-    the newest posts in the GD Quiet Discord's announcements, to show them as
-    a notification. The request contains only the GD Quiet version. Turning
-    off "News from the GD Quiet Discord" stops the notifications, not the
-    check.
+  - News and the weekly challenge: every half hour while it's open, GD Quiet
+    asks the same server for the newest posts in the GD Quiet Discord's
+    announcements, to show them as a notification, and for that server's
+    weekly challenge, to show it on the Overview. The request contains only
+    the GD Quiet version (and your sign-in, if you are signed in with
+    Discord). Turning off "News from the GD Quiet Discord" stops the
+    notifications, not the check.
+  - Additional terms (section 11): every half hour while it's open, GD Quiet
+    reads the list of them from plugtopower.com, to show you new ones. The
+    request contains only the GD Quiet version.
   - Add-ons: the list of add-ons and the add-ons you install are downloaded
     from the same server or from GitHub. Some add-ons use other services
-    (such as Twitch, ntfy or Geometry Dash's server), only when you install
-    and use them.
+    (such as Twitch, ntfy, Google Drive or Geometry Dash's server), only when
+    you install and use them.
   - Only if you turn on "Share lag stats" (Settings, off by default): every
     5 minutes, anonymous performance numbers (screen/memory read times,
     GD Quiet's CPU use, Geometry Dash's FPS with game memory on, time in a
@@ -136,12 +153,12 @@ GD Quiet makes these network requests:
     GD Quiet, Windows and Python versions, sent to GD Quiet's server on
     Cloudflare like a bug report, for the developer only (at most 5 each time
     GD Quiet runs). No settings, levels, log or screen.
-  - Tracker (Google Sheets, only if you connect it in the Tracker tab): GD
-    Quiet asks Google for permission to see and edit your spreadsheets, and
-    uses it only to make or open the sheet you pick and write your levels
-    (name, best %, start-position best, attempts, difficulty) into it. It
-    talks to Google directly from your PC: nothing from your Google account
-    or sheets goes to GD Quiet's developer. The sign-in is kept on your PC,
+  - Tracker add-on (Google Sheets, only if you connect it): GD Quiet asks
+    Google for permission to see and edit your spreadsheets, and uses it
+    only to make or open the sheet you pick and write your levels (name,
+    best %, start-position best, attempts, difficulty) into it. It talks to
+    Google directly from your PC: nothing from your Google account or
+    sheets goes to GD Quiet's developer. The sign-in is kept on your PC,
     encrypted; Disconnect removes it. GD Quiet's use of information from
     Google APIs follows the Google API Services User Data Policy, including
     its Limited Use requirements.
@@ -151,8 +168,9 @@ GD Quiet makes these network requests:
     nothing is sent), from the heart-rate widget link you paste (the kind
     added to OBS: opened in a hidden window on this PC, which reads the
     number it shows; the link is kept encrypted on this PC), or from Pulsoid
-    (dev.pulsoid.net) with your Pulsoid token (kept encrypted on this PC). Readings are stored on this PC only
-    (heart_rate.db) with the level and % you were at, for 60 days. Only if
+    (dev.pulsoid.net) with your Pulsoid token (kept encrypted on this PC).
+    Readings are stored on this PC only (heart_rate.db) with the level and %
+    you were at, for 60 days. Only if
     you click "Save online" is a summary (per level: attempts, average and
     peak BPM, BPM at deaths, BPM by %, no individual readings) sent to
     GD Quiet's server, viewable by anyone with its link until you delete it.
@@ -263,6 +281,22 @@ are at: https://plugtopower.com/gdquiet
 The GD Quiet installer is not code-signed yet, so Windows may show a
 SmartScreen warning the first time you run it. See CODE_SIGNING_POLICY.md in
 the source repository for details.
+
+
+11. ADDITIONAL TERMS
+--------------------------------------------------------------------------------
+These terms can be added to after you install GD Quiet. What has been added,
+and the date each addition applies from, is on this page:
+https://plugtopower.com/gdquiet/terms
+
+The additional terms on that page are part of this agreement, as if they were
+written here. Where one of them says something different from the terms above,
+the additional one counts. An addition never applies to anything from before
+its date.
+
+GD Quiet shows you new additional terms and asks you to agree to them. If you
+do not agree, stop using GD Quiet and uninstall it (section 8). If you keep
+using GD Quiet after the date an additional term applies from, you accept it.
 
 By clicking "I accept the agreement" below, you confirm that you accept these
 terms and wish to install GD Quiet.

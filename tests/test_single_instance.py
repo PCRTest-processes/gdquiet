@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ctypes
 import json
 import sys
 import tempfile
@@ -28,12 +29,18 @@ class FakeKernel32:
 
 
 class FakeUser32:
-    def __init__(self, hwnd: int) -> None:
+    def __init__(self, hwnd: int, minimized: bool = False, always_on_top: bool = False) -> None:
         self.hwnd, self.calls = hwnd, []
         self.FindWindowW = lambda _c, _t: self.hwnd
+        self.IsIconic = lambda _h: minimized
+        self.GetWindowLongW = lambda _h, _i: 0x8 if always_on_top else 0
 
     def ShowWindow(self, hwnd, cmd):
         self.calls.append(("show", cmd))
+
+    def SetWindowPos(self, hwnd, after, x, y, w, h, flags):
+        assert flags == 0x13   # (never moved, resized, or made active by this)
+        self.calls.append(("place", ctypes.c_ssize_t(after.value).value))
 
     def SetForegroundWindow(self, hwnd):
         self.calls.append(("front", hwnd))
@@ -58,7 +65,14 @@ class SingleInstanceTests(unittest.TestCase):
     def test_running_copy_is_brought_forward_or_explained(self) -> None:
         u32 = FakeUser32(hwnd=7)
         single_instance.show_running_copy(u32)
-        self.assertIn(("front", 7), u32.calls)
+        # Above the others even if Windows keeps it from being the active one, then let go of.
+        self.assertEqual(u32.calls, [("show", 5), ("place", -1), ("place", -2), ("front", 7)])
+        u32 = FakeUser32(hwnd=7, minimized=True)
+        single_instance.show_running_copy(u32)
+        self.assertEqual(u32.calls[:2], [("show", 5), ("show", 9)])
+        u32 = FakeUser32(hwnd=7, always_on_top=True)
+        single_instance.show_running_copy(u32)
+        self.assertNotIn(("place", -2), u32.calls)
         u32 = FakeUser32(hwnd=0)
         single_instance.show_running_copy(u32)
         self.assertEqual(u32.calls, [("message",)])

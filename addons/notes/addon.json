@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.2",
+ "version": "1.0.3",
  "entry": "nts_levels",
  "tab": {
   "page": "notes",
@@ -29,8 +29,7 @@
   "notes.js"
  ],
  "notes": [
-  "You can edit the note of a deleted level",
-  "Notes stay with a level when you add its ID",
-  "More of it is in Spanish and Portuguese"
+  "What you write starts at the left of the box, not the right",
+  "The hint in the text box is in Spanish and Portuguese too"
  ]
 }

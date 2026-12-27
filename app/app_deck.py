@@ -160,6 +160,10 @@ class DeckMixin(AppPart):
         overall % jumped the level's own % to it. A rule's "mute at" comes before both."""
         if self._rule_threshold_override is not None:
             return float(self._rule_threshold_override)
+        return self._set_mute_pct()
+
+    def _set_mute_pct(self) -> float:
+        """The one the player set (what set_threshold changes), whatever a rule says right now."""
         with self.cfg_lock:
             cfg = dict(self.cfg)
         if self._own_level_pct_only(cfg):

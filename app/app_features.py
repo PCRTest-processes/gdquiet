@@ -30,7 +30,6 @@ FEATURE_SECTIONS: dict[str, tuple[str, ...]] = {
     "rules": ("rules",),
     "performance": ("processing",),
     "obs": ("obs",),
-    "tracker": ("tracker",),
 }
 # Tabs marked Beta (hidden when beta features are turned down).
 BETA_TABS = ("startpos",)

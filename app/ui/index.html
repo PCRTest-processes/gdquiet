@@ -90,7 +90,7 @@
       </div>
       <button type="button" class="nav-sub" data-page="startpos" data-parent="levels" id="nav-startpos" hidden>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 13.5h13"/><path d="M5 3.5l6 3.75L5 11z"/></svg>
-        <span>Startpos <span class="beta-tag">Beta</span></span>
+        <span>Startpos</span><span class="beta-tag">Beta</span>
       </button>
       <button type="button" class="nav-sub" data-page="practice" data-parent="levels" id="nav-practice" hidden>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="3"/><circle cx="8" cy="8" r=".6" fill="currentColor"/></svg>
@@ -107,10 +107,6 @@
       <button type="button" data-page="heart">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13.5S2 10 2 5.8A3 3 0 0 1 8 4.4a3 3 0 0 1 6 1.4C14 10 8 13.5 8 13.5z"/><path d="M3.5 8h2l1-1.5 1.5 3 1-1.5h3.5"/></svg>
         <span>Heart rate</span>
-      </button>
-      <button type="button" data-page="tracker">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M2 6h12M2 10h12M6.5 2v12"/></svg>
-        <span>Tracker</span>
       </button>
       <button type="button" data-page="rules">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="4" rx="1"/><rect x="9" y="10" width="5" height="4" rx="1"/><path d="M4.5 6v3.5a1 1 0 0 0 1 1H9"/><path d="M11.5 10V7.5"/><path d="M10 6.2l1.5-1.6 1.5 1.6"/></svg>
@@ -155,6 +151,11 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2l6 11H2z"/><path d="M8 6.5v3M8 11.3v.2"/></svg>
         <span>Report a bug</span>
       </button>
+      <!-- (Hidden until it's turned on in Settings > Console.) -->
+      <button type="button" data-page="console" id="nav-console" data-parent="settings" class="nav-sub" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M4.8 6.5L6.8 8l-2 1.5M8.5 10h2.7"/></svg>
+        <span>Console</span>
+      </button>
       <!-- Staff: by the role in the GD Quiet Discord (app_staff.py, app-staff.js). -->
       <div class="nav-group" data-group="staff">
         <button type="button" data-page="staff" id="nav-staff" hidden>
@@ -187,7 +188,7 @@
       </button>
       <button type="button" data-page="staffconsole" id="nav-staffconsole" class="nav-sub" data-parent="staff" data-no-i18n hidden>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M4.8 6.5L6.8 8l-2 1.5M8.5 10h2.7"/></svg>
-        <span>Console</span>
+        <span>Staff console</span>
       </button>
       <button type="button" data-page="owner" id="nav-owner" class="nav-sub" data-parent="staff" data-no-i18n hidden>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12.5l1.2-6.5 2.8 2.6L8 3.5l1.5 5.1 2.8-2.6 1.2 6.5z"/><path d="M2.5 12.5h11"/></svg>
@@ -274,6 +275,29 @@
         </div>
       </div>
 
+      <!-- Something new in the terms (app_terms.py): here until it's agreed to. -->
+      <div class="banner update" id="terms-banner">
+        <div class="pb-body">
+          <span class="pb-title">New in GD Quiet's terms</span>
+          <span id="terms-banner-what" data-no-i18n></span>
+        </div>
+        <div class="banner-actions">
+          <button type="button" class="btn primary sm" id="terms-banner-read">Read them</button>
+        </div>
+      </div>
+
+      <!-- The Tracker tab became an add-on (8.8.0): said once, to who had connected it. -->
+      <div class="banner update" id="tracker-banner">
+        <div class="pb-body">
+          <span class="pb-title">The Tracker is an add-on now</span>
+          <span>Your sheet, your Google sign-in and your settings are all kept. To carry on, open Add-ons: press Install on the Tracker if it isn't there yet, then Restart now.</span>
+        </div>
+        <div class="banner-actions">
+          <button type="button" class="btn primary sm" id="tracker-banner-open">Open Add-ons</button>
+          <button type="button" class="btn ghost sm" id="tracker-banner-hide">Got it</button>
+        </div>
+      </div>
+
       <div class="banner level" id="downgrade-banner">
         <span id="downgrade-banner-txt"></span>
         <div class="banner-actions">
@@ -335,6 +359,14 @@
             <span class="ov-hero-sub" id="ov-hero-sub">Past 50% your apps go quiet, and come back when the attempt ends.</span>
             <div class="ov-hero-chips" id="ov-hero-chips"></div>
           </div>
+        </div>
+
+        <div class="ov-away" id="ov-away" hidden>
+          <div class="ov-away-head">
+            <div><b>While GD Quiet was closed</b><span id="ov-away-sub"></span></div>
+            <button type="button" class="btn ghost sm" id="ov-away-ok">Got it</button>
+          </div>
+          <div class="ov-away-rows" id="ov-away-rows"></div>
         </div>
 
         <div class="cols">
@@ -462,7 +494,7 @@
           <div class="panel pad chal">
             <div class="chal-head"><b id="chal-level" data-no-i18n></b><span class="chal-id" id="chal-id"></span></div>
             <div class="chal-you" id="chal-you"></div>
-            <ol class="chal-list" id="chal-list" data-no-i18n></ol>
+            <ol class="chal-list" id="chal-list"></ol>
             <p class="sub-desc chal-note" id="chal-note"></p>
           </div>
         </div>
@@ -1251,93 +1283,6 @@
         </div>
       </section>
 
-      <section class="view" id="view-tracker">
-        <div class="page-head">
-          <div class="head-meta"><h1>Tracker</h1><span class="cap-note">Your levels in a Google Sheet</span></div>
-          <span class="saved"><span class="saved-txt">Saved</span></span>
-        </div>
-        <div class="tk-hero none" id="tk-hero">
-          <div class="tk-scene" id="tk-scene" title="Drag to turn it, double-click to set it straight">
-            <div class="tk-shadow"></div>
-            <div class="tk-board" id="tk-board">
-              <div class="tk-grid"><span></span><span></span><span></span><span></span></div>
-              <div class="tk-scan"></div>
-              <div class="tk-bars" id="tk-bars"></div>
-            </div>
-          </div>
-          <div class="tk-hero-info">
-            <span class="tk-hero-k" id="tk-hero-k">Your levels in Google Sheets</span>
-            <span class="tk-hero-big" id="tk-hero-big">Connect Google to start your sheet</span>
-            <div class="tk-rail" id="tk-rail">
-              <span class="tk-node" data-n="1"><i></i>Connect</span><span class="tk-link"></span>
-              <span class="tk-node" data-n="2"><i></i>Sheet</span><span class="tk-link"></span>
-              <span class="tk-node" data-n="3"><i></i>Sync</span>
-            </div>
-            <div class="tk-stats">
-              <div class="tk-stat"><b id="tk-stat-levels">—</b><span>levels saved</span></div>
-              <div class="tk-stat"><b id="tk-stat-rows">—</b><span>would get a row</span></div>
-              <div class="tk-stat"><b id="tk-stat-beaten">—</b><span>beaten</span></div>
-              <div class="tk-stat"><b id="tk-stat-sync">—</b><span>last synced</span></div>
-            </div>
-            <span class="tk-pick" id="tk-pick" role="status">Your best levels, as bars: point at one to see it.</span>
-          </div>
-        </div>
-        <div class="cols-cap">
-          <div class="stack">
-            <div class="panel-group">
-              <div class="panel-title">Google Sheets</div>
-              <div class="panel pad-rows">
-                <div class="togrow"><div><span>Keep my sheet updated</span><span class="sub-desc">GD Quiet fills in your levels: name, best from 0, start-position best, attempts and difficulty. Off until you turn it on.</span></div>
-                  <button type="button" class="toggle" data-bool-key="tracker_enabled" aria-label="Keep my sheet updated"></button></div>
-                <div class="tk-step" id="tk-google"></div>
-                <div class="tk-step" id="tk-sheet"></div>
-                <div class="tk-step" id="tk-sync"></div>
-                <div class="tk-status" id="tk-status" role="status"></div>
-              </div>
-            </div>
-            <div class="panel-group">
-              <div class="panel-title">Last changes</div>
-              <div class="panel pad"><div class="tk-changes" id="tk-changes"></div></div>
-            </div>
-          </div>
-          <div class="stack">
-            <div class="panel-group">
-              <div class="panel-title">What it fills in</div>
-              <div class="panel pad-rows">
-                <div class="togrow"><div><span>Best from 0</span><span class="sub-desc">Your best % from the start. Only ever goes up: a higher number you typed stays.</span></div>
-                  <button type="button" class="toggle" data-bool-key="tracker_fill_best" aria-label="Best from 0"></button></div>
-                <div class="togrow"><div><span>StartPOS best</span><span class="sub-desc">The lowest % you've reached 100 from with a start position, like "34-100". Practice runs from a checkpoint count too.</span></div>
-                  <button type="button" class="toggle" data-bool-key="tracker_fill_startpos" aria-label="StartPOS best"></button></div>
-                <div class="togrow"><div><span>Attempts</span><span class="sub-desc">Geometry Dash's own count when game memory reads it; otherwise GD Quiet adds its new attempts to the number in your sheet.</span></div>
-                  <button type="button" class="toggle" data-bool-key="tracker_fill_attempts" aria-label="Attempts"></button></div>
-                <div class="togrow"><div><span>Difficulty</span><span class="sub-desc">Only filled in when it's empty, so your own pick stays.</span></div>
-                  <button type="button" class="toggle" data-bool-key="tracker_fill_difficulty" aria-label="Difficulty"></button></div>
-              </div>
-            </div>
-            <div class="panel-group">
-              <div class="panel-title">Adding levels</div>
-              <div class="panel pad-rows">
-                <div class="setrow langrow"><span class="l">Which levels get a row<span class="sub-desc">Levels already in your sheet are always kept up to date.</span></span>
-                  <div class="val"><div class="select-sm"><select class="inp" id="tk-add" aria-label="Which levels get a row">
-                    <option value="played">Every level I've played</option><option value="demons">Demons only</option><option value="beaten">Only levels I've beaten</option><option value="none">None (only update rows I added)</option>
-                  </select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><span></span></div>
-                <div class="setrow langrow"><span class="l">When to update<span class="sub-desc">Only when something changed.</span></span>
-                  <div class="val"><div class="select-sm"><select class="inp" id="tk-when" aria-label="When to update">
-                    <option value="after_level">After I leave a level</option><option value="every_10">Every 10 minutes</option><option value="manual">Only when I press Sync now</option>
-                  </select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div><span></span></div>
-              </div>
-            </div>
-            <div class="panel-group">
-              <div class="panel-title">What it never changes</div>
-              <div class="panel pad tk-note">
-                <p>GD Quiet only writes the Level, Best from 0, StartPOS best, Attempts and Difficulty columns, and adds new rows under your last level. It never deletes rows, never lowers a number, and leaves Status, Rated, links, notes and every other column alone.</p>
-                <p>GD Quiet can edit spreadsheets in your Google account only to do this, only while connected. Nothing about your sheets goes to GD Quiet's developer. Disconnect any time here, or in your Google account's security settings.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <section class="view" id="view-rules">
         <div class="page-head">
           <div class="head-meta"><h1>Rules</h1><span class="cap-note">When something happens, if something's true, do something</span></div>
@@ -1414,7 +1359,7 @@
             </div>
             <div class="panel-group">
               <div class="panel-title">Good to know</div>
-              <div class="panel pad tk-note">
+              <div class="panel pad rl-note">
                 <p><b>matches</b> compares text loosely: capitals, spaces and symbols don't matter, nor do the characters screen reading mixes up (0 and O, 1, l and I, 5 and S), and it can be anywhere in the text. So <b>level.name matches Straight Fly</b> is true for "straight fly", "StraightFly" and "Straight-Fly Startpos". Use <b>*</b> for anything (<b>straight*2</b>) and <b>|</b> between choices (<b>straight fly|bloodbath</b>). <b>doesn't match</b> is the opposite.</p>
                 <p>"This attempt" actions (mute, unmute, mute at a %) last until the attempt ends or you leave the level. Then your normal settings take over again.</p>
                 <p>Rules only do what GD Quiet already does. None of them presses keys or sends anything to Geometry Dash, so they can't play for you (that's against Pointercrate's and AREDL's rules).</p>
@@ -1607,19 +1552,13 @@
                 <span class="ov-hint" id="ov-preview-hint">Live: this is what OBS shows</span>
               </div>
               <div class="panel pad">
-                <div class="ov-monitor">
-                  <div class="ov-monitor-screen">
-                    <div class="ov-stage" id="ov-stage">
-                      <iframe id="ov-frame" title="OBS overlay preview" tabindex="-1" hidden></iframe>
-                      <div class="ov-off" id="ov-off">
-                        <b>The overlay is off</b>
-                        <p>Turn it on to see the preview here and use it in OBS.</p>
-                        <button type="button" class="btn primary sm" id="ov-start-btn">Turn on the overlay</button>
-                      </div>
-                    </div>
+                <div class="ov-stage" id="ov-stage">
+                  <iframe id="ov-frame" title="OBS overlay preview" tabindex="-1" hidden></iframe>
+                  <div class="ov-off" id="ov-off">
+                    <b>The overlay is off</b>
+                    <p>Turn it on to see the preview here and use it in OBS.</p>
+                    <button type="button" class="btn primary sm" id="ov-start-btn">Turn on the overlay</button>
                   </div>
-                  <div class="ov-monitor-neck" aria-hidden="true"></div>
-                  <div class="ov-monitor-base" aria-hidden="true"></div>
                 </div>
                 <p class="cap-note ov-howto">In OBS: <b>Sources</b> &rsaquo; <b>+</b> &rsaquo; <b>Browser</b>, paste the URL, and set the size shown under Size. Right-click it &rsaquo; <b>Interact</b> to use its buttons.</p>
               </div>
@@ -2107,6 +2046,7 @@
               <div class="panel-title" data-icon="globe">Language</div>
               <div class="panel pad-rows">
                 <div class="setrow langrow"><span class="l"><span>Language</span><span class="sub-desc lang-status" id="lang-status" role="status"></span><button type="button" class="link-btn" id="lang-retry" hidden>Try again</button></span><div class="val"><div class="select-sm"><select class="inp" id="set-language" aria-label="Language" data-no-i18n><option value="en">English</option><option value="es">Español</option><option value="pt">Português (Brasil)</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="setrow langrow" id="long-texts-row" hidden><span class="l">Long texts<span class="sub-desc">Some texts are longer in this language than the button they're on. Short version: says the same in fewer words. Full text: all of it, on two lines where it needs them.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-long-texts" aria-label="Long texts"><option value="short">Short version</option><option value="full">Full text</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
               </div>
             </div>
             <div class="panel-group">
@@ -2211,7 +2151,7 @@
                   <div><span>Show me on the leaderboard</span><span class="sub-desc">The bot's /leaderboard in the GD Quiet Discord lists you with your demons and levels beaten (from your synced levels). Needs the Discord sign-in.</span></div>
                   <button type="button" class="toggle" data-bool-key="leaderboard_public" aria-label="Show me on the leaderboard"></button>
                 </div>
-                <div class="setrow" id="set-profile-color-row" hidden><span class="l">My /profile card colour<span class="sub-desc">A booster perk: the colour of your card when someone uses /profile in the GD Quiet Discord.</span></span><div class="val perk-color"><input type="color" id="set-profile-color" aria-label="My /profile card colour" /><button type="button" class="btn ghost sm" id="set-profile-color-reset">Reset</button></div></div>
+                <div class="setrow langrow" id="set-profile-color-row" hidden><span class="l">My /profile card colour<span class="sub-desc">A booster perk: the colour of your card when someone uses /profile in the GD Quiet Discord.</span></span><div class="val perk-color"><input type="color" id="set-profile-color" aria-label="My /profile card colour" /><button type="button" class="btn ghost sm" id="set-profile-color-reset">Reset</button></div></div>
                 <div class="togrow">
                   <div><span>My demon role from my levels</span><span class="sub-desc">In the GD Quiet Discord, you get the role of the hardest demon you've beaten here (Easy Demon to Extreme Demon), and it moves up as you beat harder ones. It's flair from your own levels, not a verified record. Needs the Discord sign-in, and being in the server.</span></div>
                   <button type="button" class="toggle" data-bool-key="discord_demon_role" aria-label="My demon role from my levels"></button>
@@ -2288,6 +2228,24 @@
                   <button type="button" class="btn ghost sm" id="settings-downgrade-btn" style="display:none">Downgrade to latest stable</button>
                 </div>
                 <p class="set-note" id="settings-beta-note" style="display:none"></p>
+              </div>
+            </div>
+            <div class="panel-group" id="bgd-group">
+              <div class="panel-title" data-icon="moon">GD Quiet Watcher</div>
+              <div class="panel pad-rows">
+                <div class="togrow">
+                  <div><span>Keep track while GD Quiet is closed</span><span class="sub-desc">A small program of its own, off until you agree to its terms. While GD Quiet is closed it notes the levels you play, your attempts, bests and where you die, and GD Quiet adds them the next time you open it. It never mutes, deafens or runs your rules.</span><span class="sub-desc bgd-state" id="bgd-state" role="status" hidden></span></div>
+                  <button type="button" class="toggle" id="bgd-toggle" aria-label="Keep track while GD Quiet is closed"></button>
+                </div>
+                <div class="togrow" id="bgd-auto-row" hidden>
+                  <div><span>Start it with Windows</span><span class="sub-desc">So it's there before you've opened GD Quiet.</span></div>
+                  <button type="button" class="toggle" id="bgd-auto" aria-label="Start GD Quiet Watcher with Windows"></button>
+                </div>
+                <div class="togrow" id="bgd-last-row" hidden>
+                  <div><span>Last time</span><span class="sub-desc" id="bgd-last"></span></div>
+                </div>
+                <div class="panel-foot-inner"><button type="button" class="btn ghost sm" id="bgd-read">Read its terms</button></div>
+                <p class="set-note bgd-warn">It reads Geometry Dash's memory, which many lists count as hacking. Turn it off before runs you plan to submit.</p>
               </div>
             </div>
             <div class="panel-group">
@@ -2393,12 +2351,23 @@
               <div class="panel-title" data-icon="wrench">Troubleshooting</div>
               <div class="panel pad-rows">
                 <div class="setrow trouble-row"><span class="l">Help &amp; FAQ<span class="sub-desc">Answers to common questions: Windows' warning, apps not muting, game memory and list rules, and more.</span></span><button type="button" class="btn ghost sm" id="trouble-help-btn">Open</button></div>
+                <div class="setrow trouble-row"><span class="l">Terms<span class="sub-desc">What you agreed to when you installed GD Quiet, and what's been added since.</span></span><button type="button" class="btn ghost sm" id="trouble-terms-btn">Open</button></div>
                 <div class="setrow trouble-row"><span class="l">Why it muted<span class="sub-desc">The last 50 times GD Quiet muted or unmuted, and why: the % it read and where from, the level and the apps.</span></span><button type="button" class="btn ghost sm" id="trouble-mutes-btn">Show</button></div>
                 <div class="setrow trouble-row"><span class="l">Copy diagnostic info<span class="sub-desc">GD Quiet's settings, your levels and recent events, for a bug report. Folder paths and sign-ins are left out.</span></span><button type="button" class="btn ghost sm" id="trouble-diag-btn">Copy</button></div>
                 <div class="setrow trouble-row"><span class="l">Setup guide<span class="sub-desc">The steps GD Quiet showed when it was first opened: Geometry Dash's settings, the apps to quiet, when to mute, and a test.</span></span><button type="button" class="btn ghost sm" id="trouble-guide-btn">Show</button></div>
                 <div class="setrow trouble-row"><span class="l">Keyboard shortcuts<span class="sub-desc">GD Quiet's hotkeys and the keys that work in its window. Press <kbd>Ctrl</kbd> + <kbd>/</kbd> anywhere.</span></span><button type="button" class="btn ghost sm" id="trouble-keys-btn">Show</button></div>
                 <div class="setrow trouble-row"><span class="l">Reset all settings<span class="sub-desc">Back to how GD Quiet starts. Your levels, rules, goals, practice parts, categories and accounts are kept, and you can undo it for 30 seconds.</span></span><button type="button" class="btn danger sm" id="trouble-reset-btn">Reset</button></div>
                 <p class="sub-desc trouble-note" id="trouble-msg" role="status"></p>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title" data-icon="terminal">Console</div>
+              <div class="panel pad-rows">
+                <div class="togrow">
+                  <div><span>Console</span><span class="sub-desc">For typing what you want instead of looking for it: change a setting, see why your apps were muted, find a level. A few settings are only there, like what's made ready while GD Quiet opens.</span></div>
+                  <button type="button" class="toggle" data-bool-key="console_on" aria-label="Console"></button>
+                </div>
+                <div class="setrow trouble-row" id="console-open-row" hidden><span class="l">Go to the console<span class="sub-desc">It's a tab under Settings now. <kbd>Ctrl</kbd> + <kbd>`</kbd> (the key left of 1) opens it from any tab, and takes you back.</span></span><button type="button" class="btn ghost sm" id="console-open-btn">Open</button></div>
               </div>
             </div>
             <div class="panel-group">
@@ -2588,7 +2557,7 @@
 
         <div class="apps-bar">
           <span><b id="ad-count">0 add-ons</b> &middot; <span id="ad-installed">none installed</span></span>
-          <span id="ad-busy" data-no-i18n></span>
+          <span id="ad-busy"></span>
         </div>
 
         <div class="list ad-store">
@@ -2656,7 +2625,7 @@
                   <input class="inp" id="suggest-title" maxlength="90" placeholder="Your idea, in a few words" aria-label="Your idea, in a few words" />
                   <textarea class="inp" id="suggest-text" rows="3" maxlength="1800" placeholder="What it would do, and why it would help" aria-label="More about it"></textarea>
                   <div class="dc-row">
-                    <div class="select-sm" id="suggest-tag-wrap" hidden><select class="inp" id="suggest-tag" aria-label="Kind of idea" data-no-i18n></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
+                    <div class="select-sm" id="suggest-tag-wrap" hidden><select class="inp" id="suggest-tag" aria-label="Kind of idea"></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div>
                     <button type="button" class="btn primary sm" id="suggest-send">Suggest</button>
                   </div>
                 </div>
@@ -2727,29 +2696,24 @@
         </div>
       </section>
 
-      <!-- ==================== STAFF (app-staff.js) ==================== -->
-      <!-- Staff > Console: the Developer role and the developer's account (app_console.py). English only. -->
-      <section class="view" id="view-staffconsole" data-no-i18n>
+      <!-- ==================== CONSOLE (app-console.js, app_console.py) ==================== -->
+      <!-- For everyone, once it's turned on in Settings. What's in it: #con-parts, below. -->
+      <section class="view" id="view-console">
         <div class="page-head">
           <h1>Console</h1>
-          <span class="saved"><span class="saved-txt">Saved</span></span>
+          <div class="row-btns"><button type="button" class="btn ghost sm" data-con-do="copy">Copy</button><button type="button" class="btn ghost sm" data-con-do="clear">Clear</button></div>
         </div>
-        <div class="panel-group own-console-group">
-          <div class="panel-head-row">
-            <div class="panel-title">Console</div>
-            <div class="row-btns"><button type="button" class="btn ghost sm" id="own-console-copy">Copy output</button><button type="button" class="btn ghost sm" id="own-console-clear">Clear</button></div>
-          </div>
-          <div class="con-quick" id="con-quick"><button type="button" class="btn ghost sm" data-con="status">status</button><button type="button" class="btn ghost sm" data-con="staff">staff</button><button type="button" class="btn ghost sm" data-con="server">server</button><button type="button" class="btn ghost sm" data-con="errors">errors</button><button type="button" class="btn ghost sm" data-con="addons">addons</button><button type="button" class="btn ghost sm" data-con="perf">perf</button><button type="button" class="btn ghost sm" data-con="version">version</button><button type="button" class="btn ghost sm" data-con="help">help</button></div>
-          <div class="panel own-console">
-            <pre class="own-console-out" id="own-console-out" aria-live="polite">Type help for the commands. py runs Python inside GD Quiet (full access, on this PC only).</pre>
-            <div class="own-console-line">
-              <span class="own-console-prompt">&gt;</span>
-              <textarea class="own-console-in" id="own-console-in" rows="1" spellcheck="false" autocomplete="off" aria-label="Console command"></textarea>
-              <button type="button" class="btn ghost sm" id="own-console-run">Run</button>
-            </div>
-          </div>
-          <p class="sub-desc own-note">Enter runs it, Shift+Enter adds a line, Tab finishes a command's name, Up and Down go through what you ran, Ctrl+L clears. py, js, api and restart only work on the developer's own PC (the admin key file).</p>
+        <div class="con"></div>
+      </section>
+
+      <!-- ==================== STAFF (app-staff.js) ==================== -->
+      <!-- Staff > Staff console: the Developer role and the developer's account (app_staff_console.py). English only. -->
+      <section class="view" id="view-staffconsole" data-no-i18n>
+        <div class="page-head">
+          <h1>Staff console</h1>
+          <div class="row-btns"><button type="button" class="btn ghost sm" data-con-do="copy">Copy</button><button type="button" class="btn ghost sm" data-con-do="clear">Clear</button></div>
         </div>
+        <div class="con"></div>
       </section>
 
       <section class="view" id="view-staff">
@@ -2774,7 +2738,7 @@
                   <li><b>Applications</b>: Staff and Beta Tester applications, approved or denied as in the server.</li>
                   <li><b>Beta testing</b>: each beta add-on's tests and confidence, and what it needs to leave beta.</li>
                   <li id="staff-li-dev" hidden><b>Developer</b>: GD Quiet's log, its settings file and what it's reading right now.</li>
-                  <li id="staff-li-console" hidden><b>Console</b>: commands to look inside GD Quiet and debug it.</li>
+                  <li id="staff-li-console" hidden><b>Staff console</b>: commands to look inside GD Quiet and debug it.</li>
                   <li id="staff-li-status" hidden><b>Status page</b>: post and update incidents on the public status page.</li>
                   <li id="staff-li-owner" hidden><b>Creator tools</b>: releases, installs and the online helper.</li>
                 </ul>
@@ -3027,6 +2991,7 @@
         <div class="keys-list">
           <div class="keys-row"><span>Show this list</span><span><kbd>Ctrl</kbd> + <kbd>/</kbd></span></div>
           <div class="keys-row"><span>Search settings</span><span><kbd>Ctrl</kbd> + <kbd>F</kbd></span></div>
+          <div class="keys-row"><span>To the console and back, once it's on in Settings</span><span><kbd>Ctrl</kbd> + <kbd>`</kbd></span></div>
           <div class="keys-row"><span>Close a menu or dialog</span><span><kbd>Esc</kbd></span></div>
           <div class="keys-row"><span>Save a box you're typing in</span><span><kbd>Enter</kbd></span></div>
           <div class="keys-row"><span>Audio mixer: move the fader you picked</span><span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd></span></div>
@@ -3081,6 +3046,74 @@
     </div>
   </div>
 </div>
+<!-- GD Quiet Watcher's own terms. When they change: raise TERMS_VERSION in app/background.py and
+     the version below, so everyone is asked again (it stays closed until they've agreed). -->
+<!-- The additional terms this player hasn't agreed to yet (app_terms.py, app-terms.js) -->
+<div class="modal-scrim" id="terms-modal" hidden>
+  <div class="modal bgd-modal" role="dialog" aria-modal="true" aria-labelledby="terms-title">
+    <div class="modal-head">
+      <h2 id="terms-title">New in GD Quiet's terms</h2>
+      <button type="button" class="modal-x" id="terms-x" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body bgd-terms" id="terms-list" tabindex="0"></div>
+    <div class="modal-foot bgd-foot">
+      <span class="bgd-agreed">If you keep using GD Quiet, they apply from the date shown. If you don't agree, you can uninstall it.</span>
+      <div class="bgd-actions">
+        <button type="button" class="btn ghost sm" id="terms-all">See all the terms</button>
+        <button type="button" class="btn ghost sm" id="terms-later">Not now</button>
+        <button type="button" class="btn primary sm" id="terms-ok">I agree</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-scrim" id="bgd-modal" hidden>
+  <div class="modal bgd-modal" role="dialog" aria-modal="true" aria-labelledby="bgd-title">
+    <div class="modal-head">
+      <h2 id="bgd-title">GD Quiet Watcher: terms and conditions</h2>
+      <button type="button" class="modal-x" id="bgd-x" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body bgd-terms" id="bgd-terms" data-version="1" tabindex="0">
+      <p class="bgd-ver">Version 1, December 25, 2026. GD Quiet's own terms of use apply as well.</p>
+      <div class="bgd-box">
+        <p><b>Reading game memory may count as hacking.</b></p>
+        <p>Many lists and their moderators treat any tool that reads Geometry Dash's memory as a hack, and this one does it while GD Quiet looks closed. <b>Records made while it's on may not be approved.</b> Turn it off before runs you plan to submit.</p>
+      </div>
+      <h3>1. What it is</h3>
+      <p>GD Quiet Watcher is a small program that comes with GD Quiet. It's off until you agree to these terms. Once it's on, it goes on running after you close GD Quiet: you'll find it in Task Manager as GD Quiet Watcher. It also starts with Windows, unless you turn that off.</p>
+      <h3>2. What it looks at</h3>
+      <p>Only while GD Quiet is closed and Geometry Dash is open, it reads these from the game's memory, and never changes anything there:</p>
+      <ul>
+        <li>the level you're in: its name, ID, stars and difficulty;</li>
+        <li>your %;</li>
+        <li>the attempts and best % Geometry Dash keeps for that level.</li>
+      </ul>
+      <p>To know when Geometry Dash is open, it looks for its name among the programs running, every few seconds. It also reads GD Quiet's settings, to know it's still turned on. It doesn't look at your screen, keyboard, microphone, sound, files or other programs.</p>
+      <h3>3. What it keeps</h3>
+      <p>One file on this PC, in GD Quiet's own folder: each attempt (the level, where it started and ended, and when), how long you were in each level, and the level's numbers above. The next time you open GD Quiet, it adds them to your levels, runs, Where you die, goals and GD Replay, and deletes that file.</p>
+      <p>From then on they're part of your GD Quiet stats, and treated like the rest of them. For example, your levels sync if you're signed in with Discord.</p>
+      <h3>4. What it never does</h3>
+      <p>It never mutes or deafens anything, runs your rules, saves clips, shows windows or messages, presses keys, or changes Geometry Dash or your progress. It never goes online: it doesn't send anything anywhere.</p>
+      <h3>5. Your part</h3>
+      <p>Lists have their own rules about tools like this one. It's up to you to check them, and to turn this off when you need to. You don't need it to use GD Quiet: everything else works the same without it.</p>
+      <h3>6. Turning it off</h3>
+      <p>You can turn it off any time, in Settings. It closes right away, doesn't start with Windows any more, its file is deleted once GD Quiet has added what was in it, and your agreement ends. Uninstalling GD Quiet removes it too.</p>
+      <h3>7. If something goes wrong</h3>
+      <p>Like GD Quiet, it's provided as it is, without a warranty. It can miss attempts, or stop working after a Geometry Dash update. As far as the law allows, GD Quiet's developer isn't responsible for records that aren't approved or stats that are lost.</p>
+      <h3>8. If these terms change</h3>
+      <p>It stops, and stays off until you've read the new ones and agreed to them.</p>
+    </div>
+    <div class="modal-foot bgd-foot">
+      <label class="mem-check" id="bgd-agree-row"><input type="checkbox" id="bgd-agree" /><span>I've read these terms and agree to them, and I understand that records made while it's on may not be approved.</span></label>
+      <span class="bgd-agreed" id="bgd-agreed" hidden></span>
+      <div class="bgd-actions">
+        <button type="button" class="btn ghost sm" id="bgd-cancel">Cancel</button>
+        <button type="button" class="btn primary sm" id="bgd-ok" disabled>Agree and turn on</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal-scrim feat-scrim" id="feat-modal" hidden>
   <div class="modal feat-modal" role="dialog" aria-modal="true" aria-labelledby="feat-title">
     <div class="modal-head">
@@ -3102,7 +3135,6 @@
           <label class="feat-sec"><input type="checkbox" value="rules" /><span><b>Rules</b><span class="sub-desc">Your own “when this happens, do that” automations.</span></span></label>
           <label class="feat-sec"><input type="checkbox" value="performance" /><span><b>Performance</b><span class="sub-desc">FPS and lag while you play.</span></span></label>
           <label class="feat-sec"><input type="checkbox" value="obs" /><span><b>OBS and clips</b><span class="sub-desc">An overlay for OBS and clips of your best runs.</span></span></label>
-          <label class="feat-sec"><input type="checkbox" value="tracker" /><span><b>Tracker</b><span class="sub-desc">Your progress in a Google Sheet.</span></span></label>
         </div>
       </div>
       <div class="feat-q">
@@ -3183,6 +3215,27 @@
   </div>
 </div>
 
+<!-- What's in the console, and in the Staff console: app-console.js puts one in each. -->
+<template id="con-parts">
+  <div class="con-main">
+    <div class="con-out" role="log" tabindex="0" data-no-i18n></div>
+    <div class="con-line">
+      <ul class="con-hints" role="listbox" data-no-i18n hidden></ul>
+      <span class="con-mark" aria-hidden="true">›</span>
+      <div class="con-box">
+        <div class="con-ghost" aria-hidden="true" data-no-i18n></div>
+        <textarea class="con-in" rows="1" wrap="off" maxlength="8000" spellcheck="false" autocomplete="off" autocapitalize="off" aria-autocomplete="list" aria-label="Type a command" placeholder="Type a command"></textarea>
+      </div>
+      <button type="button" class="btn ghost sm con-run">Run</button>
+    </div>
+  </div>
+  <aside class="con-side">
+    <div class="tab-bar con-tabs"><button type="button" data-con-side="commands">Commands</button><button type="button" data-con-side="settings">Settings</button></div>
+    <div class="search con-find"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><input type="search" class="con-find-in" placeholder="Search" aria-label="Search" autocomplete="off" spellcheck="false" /></div>
+    <div class="con-list" data-no-i18n></div>
+  </aside>
+</template>
+
 <!-- The page script, in parts that share one scope: keep this order (app-start.js last). -->
 <div class="ctx-menu" id="side-ctx" role="menu" aria-label="Level card shows" hidden><button type="button" role="menuitemradio" data-kind="runs">Latest runs</button><button type="button" role="menuitemradio" data-kind="session">This session</button><button type="button" role="menuitemradio" data-kind="controls">Quick controls</button><button type="button" role="menuitemradio" data-kind="days">Best over time</button><button type="button" role="menuitemradio" data-kind="goal">Goal progress</button><button type="button" role="menuitemradio" data-kind="deaths">Where you die</button><button type="button" role="menuitemradio" data-kind="none">Nothing more</button></div>
 <div class="undo-toast" id="undo-toast" role="status" hidden><span id="undo-text"></span><button type="button" class="btn sm" id="undo-btn">Undo</button></div>
@@ -3196,7 +3249,6 @@
 <script src="app-loops.js"></script>
 <script src="app-charts.js"></script>
 <script src="app-heart.js"></script>
-<script src="app-tracker.js"></script>
 <script src="app-replay-world.js"></script>
 <script src="app-preload.js"></script>
 <script src="app-replay.js"></script>
@@ -3205,6 +3257,7 @@
 <script src="app-look.js"></script>
 <script src="app-bug.js"></script>
 <script src="app-backup.js"></script>
+<script src="app-background.js"></script>
 <script src="app-practice.js"></script>
 <script src="app-goals.js"></script>
 <script src="app-dev.js"></script>
@@ -3220,6 +3273,8 @@
 <script src="app-addons.js"></script>
 <script src="app-setups.js"></script>
 <script src="app-owner.js"></script>
+<script src="app-terms.js"></script>
+<script src="app-console.js"></script>
 <script src="app-start.js"></script>
 </body>
 </html>

@@ -499,6 +499,7 @@ SEARCH_PAUSE_EVERY = 4096   # reads between short pauses during a big search
 # "Not responding" for a while when GD Quiet was opened with a level already playing.
 SEARCH_ALLOWED = threading.Event()
 SEARCH_ALLOWED.set()
+WAITING_FOR_WINDOW = "Waiting for GD Quiet's window to open..."   # (the reader's message until its first search is done)
 
 # Finding Geometry Dash means going through every process Windows has. With the game
 # closed, the screen watcher's readers each did that on every pass (dozens of times a
@@ -767,7 +768,7 @@ class GameLevelReader:
             return None
         if self._gm_static is None:
             if not SEARCH_ALLOWED.is_set():
-                self.status, self.message = "unavailable", "Waiting for GD Quiet's window to open..."
+                self.status, self.message = "unavailable", WAITING_FOR_WINDOW
                 return None
             if self._failures and time.monotonic() - self._failed_at < retry_delay(self._failures, self.RETRY_S):
                 return None

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import re
+import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -157,6 +160,73 @@ class OverlayStyleTests(unittest.TestCase):
                 self.assertEqual(json.loads(resp.read()), {"style": {}})
         finally:
             server.stop()
+
+
+class PreviewTests(unittest.TestCase):
+    """The preview on the OBS tab: the overlay and nothing else. (Up to 8.7.3 it was in the corner of a 3D monitor.)"""
+
+    UI = APP_DIR / "ui"
+    js = (UI / "app-obs.js").read_text(encoding="utf-8")
+    css = (UI / "styles.css").read_text(encoding="utf-8")
+
+    def test_nothing_is_around_it(self) -> None:
+        page = (self.UI / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("ov-monitor", page + self.css + self.js)
+        self.assertRegex(page, r'<div class="panel pad">\s*<div class="ov-stage" id="ov-stage">\s*<iframe id="ov-frame"')
+        self.assertEqual(re.findall(r"[^\n]*\.ov-stage\{([^}]*)\}", self.css), ["position:relative"])   # (no box, no backdrop)
+
+    def test_the_overlay_puts_itself_in_the_middle_there_and_only_there(self) -> None:
+        html = obs_overlay.OVERLAY_HTML
+        self.assertIn(".preview body{min-height:100vh;display:grid;align-content:center}", html)
+        self.assertIn("const preview=new URLSearchParams(location.search).get('preview');", html)
+        self.assertIn("if(preview)document.documentElement.classList.add('preview',", html)               # (OBS's own page, without ?preview, is as it was)
+        self.assertNotIn("<html class", html)
+
+    def test_a_see_through_one_can_be_read_in_the_light_theme(self) -> None:
+        """Its text is white: with the background turned down it was white on the light theme's white page."""
+        html = obs_overlay.OVERLAY_HTML
+        self.assertIn('const light = document.documentElement.dataset.theme === "light";', self.js)
+        self.assertIn('`${obs.url}?preview=${light ? "light" : "1"}`', self.js)
+        self.assertIn("preview==='light'?'on-light':'on-dark'", html)
+        behind = [int(c, 16) / 255 for c in some(re.search(r"\.preview\.on-light \.panel\{background-color:#(..)(..)(..)\}", html)).groups()]
+        self.assertIn("--surface:#" + "".join(f"{round(c * 255):02x}" for c in behind) + ";", self.css)   # (the dark theme's panel)
+        faint = [int(c, 16) / 255 for c in some(re.search(r"--faint:#(..)(..)(..);", html)).groups()]
+        on, off = (sum(w * (c / 12.92 if c <= .03928 else ((c + .055) / 1.055) ** 2.4) for w, c in zip((.2126, .7152, .0722), x)) for x in (faint, behind))
+        self.assertGreater((on + .05) / (off + .05), 4.5)                   # (its palest text on it: what small text needs)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js isn't installed")
+    def test_its_size(self) -> None:
+        """As wide as the overlay or the panel, whichever is less; in the middle; and as tall for both sizes, so
+        the settings under it stay where they are."""
+        code = self.js[self.js.index("const OV_SIZES"):self.js.index("function renderOverlay")] + """
+          const stage = { clientWidth: 0, style: {} }, frame = { hidden: false, style: {} };
+          const $ = (id) => (id === "ov-stage" ? stage : frame);
+          let latestState = null; const out = [];
+          for (const [room, size, hidden] of [[373, "full"], [373, "compact"], [654, "full"], [654, "compact"], [300, "full"], [300, "compact"], [373, "full", true], [0, "full"]]) {
+            stage.clientWidth = room; frame.hidden = Boolean(hidden); latestState = { overlay_style: { size } }; ovScale();
+            const [, x, y, scale] = frame.style.transform.match(/translate\\((.+)px, (.+)px\\) scale\\((.+)\\)/).map(Number);
+            out.push({ tall: stage.style.height, x, y, scale, w: parseFloat(frame.style.width), h: parseFloat(frame.style.height) });
+          }
+          console.log(JSON.stringify(out));"""
+        run = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        full, compact, wide, wide_compact, small, small_compact, off, closed = json.loads(run.stdout)
+        for a, b in ((full, compact), (wide, wide_compact), (small, small_compact)):
+            self.assertEqual(a["tall"], b["tall"])
+        self.assertEqual((wide["scale"], compact["scale"], wide_compact["scale"]), (1, 1, 1))              # never bigger than it is
+        for room, one in ((373, full), (373, compact), (654, wide), (654, wide_compact), (300, small), (300, small_compact)):
+            left, wide_now = one["x"] + 12 * one["scale"], (one["w"] - 24) * one["scale"]                 # (its page keeps 12px around it)
+            self.assertGreaterEqual(left, -0.5)
+            self.assertAlmostEqual(left, room - left - wide_now, delta=1)                                 # as much room left and right
+            self.assertGreaterEqual(one["h"] * one["scale"], float(one["tall"][:-2]))                     # all of it is seen
+        self.assertEqual((off["tall"], closed["tall"]), ("", ""))                                         # off, it's as tall as what it says
+
+    def test_the_sizes_are_the_overlays_own(self) -> None:
+        full, compact = map(int, some(re.search(r"OV_SIZES = \{ full: \[(\d+), \d+\], compact: \[(\d+), \d+\] \}", self.js)).groups())
+        self.assertIn(f"max-width:{full}px;padding:12px 16px", obs_overlay.OVERLAY_HTML)
+        self.assertIn(f".panel.compact{{max-width:{compact}px;", obs_overlay.OVERLAY_HTML)
+        self.assertIn("body{margin:0;padding:12px;", obs_overlay.OVERLAY_HTML)
+        self.assertIn("const OV_EDGE = 12;", self.js)
 
 
 if __name__ == "__main__":

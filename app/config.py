@@ -92,12 +92,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "heart_ble_name": "",
     "heart_widget_url_enc": "",     # a heart-rate widget link (OBS browser-source kind), DPAPI
     "heart_widget_host": "",
-    # Tracker (Google Sheets): off until turned on and connected. GD Quiet fills in your
-    # levels (name, best from 0, start-position best, attempts, difficulty) in a sheet.
     # Tabs hidden from the sidebar (Settings > Sidebar). Overview and Settings always show.
-    # The Tracker starts hidden: turn it on in Settings > Sidebar to use it (7.1.0).
-    "hidden_tabs": ["tracker"],
-    "tracker_tab_hidden_once": False,   # the 7.1.0 switch above was applied to this config
+    "hidden_tabs": [],
+    # 8.8.0: the Tracker tab became an add-on (see load_config). Its settings are the add-on's
+    # own now, under the names they had (tracker_..., google_refresh_enc).
+    "tracker_moved": False,
+    "tracker_note": False,   # say so once, to who had it connected (until "Got it", or the add-on's in use)
     # Rules tab: "when / if / do" rules the player makes (see rules.py). Off switch for all of them.
     "rules": [],
     "rules_enabled": True,
@@ -107,19 +107,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # random key in them that pause watching, save a clip, run a rule or read your stats.
     "deck_enabled": False,
     "deck_token": "",
-    "tracker_enabled": False,
-    "google_refresh_enc": "",       # Google sign-in, encrypted to this Windows account (DPAPI)
-    "tracker_sheet_id": "",
-    "tracker_sheet_title": "",
-    "tracker_tab": "",
-    "tracker_add": "played",        # which levels get a row: played | demons | beaten | none
-    "tracker_fill_best": True,
-    "tracker_fill_startpos": True,
-    "tracker_fill_attempts": True,
-    "tracker_fill_difficulty": True,
-    "tracker_when": "after_level",  # after_level | every_10 | manual
-    "tracker_memory": {},           # per level: the attempt count last written (new ones are added)
-    "tracker_last_sync": 0.0,
     "heart_online_id": "",          # "Save online": the copy's ID...
     "heart_online_key_enc": "",     # ...and the key to update or delete it (DPAPI)
     # Levels tab: list startpos copies under the level they're a copy of (off until turned on).
@@ -139,6 +126,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "notify_news": True,      # posts in the GD Quiet Discord's #announcements (app_community.py)
     "notify_bug": True,       # the staff answered a bug report you sent
     "news_seen": "",          # the newest #announcements post already seen (its id)
+    # The additional terms agreed to (plugtopower.com/gdquiet/terms): {"2027-01-05 A title": when}. Only
+    # app_terms.py sets it, never set_setting. Each PC's own (backup.THIS_PC_KEYS).
+    "terms_agreed": {},
     # Settings > Discord & levels: post levels beaten in the GD Quiet Discord's #completions, and
     # show up on its /leaderboard (both off until turned on; app_community.py).
     "share_completions": False,
@@ -267,6 +257,17 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "close_to_tray": False,
     # Start GD Quiet (minimized) when you sign in to Windows.
     "start_with_windows": False,
+    # GD Quiet Watcher (background.py): keeps track of what you play while GD Quiet is closed.
+    # Off until its terms are agreed to: background_terms is the version of them agreed to (0: none),
+    # background_agreed_at when. Only app_background.py sets these, never set_setting. Each PC's own
+    # (backup.THIS_PC_KEYS). background_last: what it kept track of last time, for the page;
+    # background_added: which of its files are in the levels already (their ids).
+    "background_on": False,
+    "background_terms": 0,
+    "background_agreed_at": 0,
+    "background_autostart": True,
+    "background_last": {},
+    "background_added": [],
     # The "You're staff" banner (Staff role in the GD Quiet Discord): the account it was hidden for ("Got it").
     "staff_banner_hidden": "",
     # Don't mute on runs that start part-way into a level (practice checkpoints,
@@ -285,6 +286,17 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # The page's language (Settings > Language): "" (not picked: English, with a one-time
     # offer when Windows is in a language GD Quiet has), "en", "es" or "pt".
     "language": "",
+    # Settings > Language > Long texts: a text that's longer than its button in that language
+    # shows a shorter version of it ("short") or all of it, on two lines ("full").
+    "long_texts": "short",
+    # Settings > Console (app_console.py): off until turned on there. Three settings only it changes:
+    # what's made ready while GD Quiet opens ("all": every tab and add-on, "tabs": its own tabs,
+    # "off": nothing), whether its window comes in front of the others as it opens, and whether
+    # things that move on their own do (all three read as GD Quiet opens).
+    "console_on": False,
+    "preload": "all",
+    "front_on_open": True,
+    "page_motion": True,
     # Settings > Sidebar > UI tabs: "default" (the usual tabs) or "ultimate" (adds the
     # Practice and Goals tabs).
     "ui_tabs": "default",
@@ -409,14 +421,16 @@ def load_config() -> dict[str, Any]:
     for key, old in _OLD_SCAN_DEFAULTS.items():
         if data.get(key) == old:
             data[key] = DEFAULT_CONFIG[key]
-    # 7.1.0: the Tracker tab is hidden until turned on in Settings > Sidebar. Once, and
-    # not for someone who already has a sheet connected (it stays where they use it).
-    if not data.get("tracker_tab_hidden_once"):
-        hidden = [t for t in data.get("hidden_tabs") or [] if isinstance(t, str)]
-        if "tracker" not in hidden and not data.get("tracker_sheet_id"):
-            hidden.append("tracker")
-        data["hidden_tabs"] = hidden
-        data["tracker_tab_hidden_once"] = True
+    # 8.8.0: the Tracker tab is an add-on. Whoever had connected it gets the add-on (their sheet,
+    # sign-in and settings are the ones it uses) and is told once. "Hidden" was about the old tab:
+    # the add-on's own would be hidden with it. Settings from 7.1.0 to 8.7.3 all have
+    # tracker_tab_hidden_once, so ones brought in later (a backup, the online copy) are moved too.
+    if data.pop("tracker_tab_hidden_once", None) is not None or not data.get("tracker_moved"):
+        data["hidden_tabs"] = [t for t in data.get("hidden_tabs") or [] if isinstance(t, str) and t != "tracker"]
+        if data.get("tracker_sheet_id") or data.get("google_refresh_enc"):
+            data["addons_wanted"] = sorted({*(a for a in data.get("addons_wanted") or [] if isinstance(a, str)), "tracker"})
+            data["tracker_note"] = True
+        data["tracker_moved"] = True
     # 7.2.1: the new-best sound is off by default. Saved settings still had it on
     # (every setting is saved), so it's switched off once; turning it on sticks.
     if not data.get("new_best_sound_off_once"):

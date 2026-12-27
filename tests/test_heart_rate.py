@@ -244,14 +244,16 @@ class WidgetSpeedTests(unittest.TestCase):
             mon = hr.HeartRateMonitor(store, lambda: ("widget", "https://x.example/w"), lambda: True,
                                       lambda: ("", "", None, False), open_page=lambda url: Page())
             with patch.object(hr.WidgetHeartRate, "READ_S", 0.05), patch.object(hr, "READER_POLL_S", 0.05):
+                started = time.monotonic()
                 mon.start()
                 time.sleep(2.2)
                 mon.stop()
                 time.sleep(0.2)
+                took = time.monotonic() - started         # (longer than that on a busy PC)
             rows = store.recent(60)
-            self.assertGreaterEqual(len(rows), 2)
-            self.assertLessEqual(len(rows), 3)            # ~40 readings came in: saved once a second
             store.close()
+            self.assertGreaterEqual(len(rows), 2)
+            self.assertLessEqual(len(rows), int(took) + 1)   # ~40 readings came in: saved once a second
 
     def test_run_web_app_turns_off_hidden_page_throttling(self) -> None:
         src = (APP_DIR / "web_ui.py").read_text(encoding="utf-8")

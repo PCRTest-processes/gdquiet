@@ -234,7 +234,8 @@ class RulesMixin(AppPart):
             out[name] = stats.get(name)
         out["game.open"] = self._rule_edges.get("game")
         safe("sync.status", lambda: str(self.level_sync.to_state().get("status") or ""))
-        safe("tracker.connected", lambda: bool(self._secret("google_refresh_enc")))
+        # (The Tracker add-on's: no while the add-on isn't in use, even if its sign-in is still here.)
+        safe("tracker.connected", lambda: self._addon_parts.get("tracker") is not None and bool(self._secret("google_refresh_enc")))
         out["tracker.minutes_since_sync"] = (
             round((time.time() - float(last_sync)) / 60.0, 1)
             if isinstance(last_sync, (int, float)) and not isinstance(last_sync, bool) and last_sync > 0 else None
@@ -408,11 +409,6 @@ class RulesMixin(AppPart):
         if kind == "app_volume":
             self.set_app_mute_volume(str(action.get("app") or ""), action.get("value"), "")
             return f"{action.get('app')} at {R.show_value(action.get('value'))}%"
-        if kind == "sync_tracker":
-            if not self._secret("google_refresh_enc"):
-                return "Tracker isn't connected"
-            self.tracker_sync_now()
-            return "Tracker syncing"
         if kind == "sync_levels":
             self.sync_levels_now()
             return "levels syncing"

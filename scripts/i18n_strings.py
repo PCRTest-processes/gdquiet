@@ -11,6 +11,10 @@ Three sources:
 
 The tables are languages/<code>.json: {English: translation}. They don't come with GD Quiet:
 the page downloads the one picked in Settings > Language (app/languages.py).
+
+A translation that's longer than the button or label it's on gets a second, shorter entry:
+"<the same English>|short" (Settings > Language > Long texts picks which ones show). A tab's or
+a button's short name also goes in the other texts that call it by its name.
 """
 
 from __future__ import annotations
@@ -106,12 +110,14 @@ def html_strings(path: Path = UI / "index.html") -> dict[str, set[str]]:
     out: dict[str, set[str]] = {"text": set(), "rich": set(), "attr": set()}
 
     def walk(node: Node) -> None:
-        if node.tag in SKIP or "data-no-i18n" in node.attrs:
+        if "data-no-i18n" in node.attrs or (node.tag in SKIP and node.tag != "textarea"):
             return
         for a in ATTRS:
             v = norm(node.attrs.get(a, ""))
             if v and has_letter(v):
                 out["attr"].add(v)
+        if node.tag == "textarea":   # (its hint, never what's in it)
+            return
         key = rich_key(node)
         if key:
             out["rich"].add(key)
@@ -197,7 +203,7 @@ def js_strings() -> set[str]:
 
 # ---- the app's messages ----
 
-PY_FILES = ["memory_reader.py", "window_audio.py", "sheets_sync.py", "gd_save.py", "discord_hotkey.py", "demon_lists.py",
+PY_FILES = ["memory_reader.py", "window_audio.py", "gd_save.py", "discord_hotkey.py", "demon_lists.py",
             "settings_cloud.py", "web_ui.py", "rules.py", "goals.py", "backup.py", "app_*.py", "screen_reader.py", "profiles.py",
             "heart_rate.py", "level_sync.py", "auth.py", "obs_clips.py", "perf_monitor.py", "updater.py"]
 

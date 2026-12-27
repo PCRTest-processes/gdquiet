@@ -15,7 +15,7 @@ from unittest.mock import patch
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access)
-from _helpers import some  # noqa: E402
+from _helpers import own_sign_in_port, some  # noqa: E402
 
 import auth  # noqa: E402
 
@@ -58,6 +58,7 @@ class AuthTests(unittest.TestCase):
         settings = patch.object(auth, "supabase_settings", return_value=(FAKE_URL, FAKE_KEY))
         settings.start()
         self.addCleanup(settings.stop)
+        own_sign_in_port(self)
 
     def test_pkce_challenge_is_s256_of_verifier(self) -> None:
         verifier, challenge = auth.make_pkce_pair()

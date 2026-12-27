@@ -186,15 +186,31 @@ function clipBind() {
 const OV_PARTS = ["show_percent", "show_bar", "show_level", "show_difficulty", "show_best", "show_attempts",
   "show_state", "show_threshold", "show_controls"];
 let ovBgDragging = false;
+const OV_SIZES = { full: [536, 138], compact: [336, 112] };   // the overlay with everything on it
+const OV_EDGE = 12;   // the room its page keeps around it
 
+// The preview is the overlay and nothing else: as big as it is, or as wide as the panel when that's narrower.
+// It's as tall whichever size is picked and whatever is hidden (the overlay's page puts itself in the middle),
+// so the settings under it don't move while they're clicked.
 function ovScale() {
   const stage = $("ov-stage");
   const frame = $("ov-frame");
   if (!stage || !frame) return;
+  const room = stage.clientWidth;
+  if (frame.hidden || !room) {
+    stage.style.height = "";
+    return;
+  }
   const compact = latestState && latestState.overlay_style && latestState.overlay_style.size === "compact";
-  const natural = compact ? 360 : 560;   // (the overlay page: 336 or 536 wide, plus 12 each side)
-  const scale = Math.min(1, (stage.clientWidth - 16) / natural);
-  frame.style.transform = `translate(8px, 8px) scale(${scale.toFixed(3)})`;
+  const fit = ([w]) => Math.min(1, room / w);
+  const size = OV_SIZES[compact ? "compact" : "full"];
+  const scale = fit(size);
+  const tall = Math.max(...Object.values(OV_SIZES).map((s) => s[1] * fit(s)));
+  const left = (room - size[0] * scale) / 2 - OV_EDGE * scale;
+  frame.style.width = `${size[0] + 2 * OV_EDGE}px`;
+  frame.style.height = `${Math.ceil(tall / scale) + 2 * OV_EDGE}px`;
+  frame.style.transform = `translate(${left.toFixed(1)}px, ${(-OV_EDGE * scale).toFixed(1)}px) scale(${scale.toFixed(3)})`;
+  stage.style.height = `${Math.ceil(tall)}px`;
 }
 
 function renderOverlay(state) {
@@ -231,7 +247,8 @@ function renderOverlay(state) {
   $("ov-preview-hint").textContent = running ? "Live: this is what OBS shows" : "";
   // Only load the preview while the OBS tab is open (it polls the overlay twice a second).
   const visible = $("view-obs").classList.contains("on");
-  const want = running && visible ? `${obs.url}?preview=1` : "";
+  const light = document.documentElement.dataset.theme === "light";   // (its texts are white: it needs something behind them)
+  const want = running && visible ? `${obs.url}?preview=${light ? "light" : "1"}` : "";
   if (frame.dataset.src !== want) {
     frame.dataset.src = want;
     frame.src = want || "about:blank";

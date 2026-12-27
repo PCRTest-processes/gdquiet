@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.2",
+ "version": "1.0.3",
  "entry": "dim_screens",
  "tab": {
   "page": "dimmer",
@@ -27,8 +27,6 @@
   "dimmer.js"
  ],
  "notes": [
-  "Screens no longer stay dark after you change \"When\"",
-  "\"Try it\" no longer ends a real dim",
-  "More of it is in Spanish and Portuguese"
+  "The \"When\" list is wide enough to read what's picked"
  ]
 }

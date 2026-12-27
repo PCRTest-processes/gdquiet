@@ -19,6 +19,8 @@ Its entry module may have (all optional):
   PROFILE_KEYS    settings kept in setup profiles
   PAGE_NEVER_SETS settings only the add-on changes (never as a plain setting from the page)
   THIS_PC_KEYS    settings kept on this PC only (not in backups or the online backup)
+  RESET_KEEPS     settings "Reset all settings" leaves as they are (a sign-in, where your files are;
+                  8.8.0 and later)
   RULE_ACTIONS    {id: (label, [(param, kind, label)])}: actions for rules (kind "choice":
                   RULE_CHOICES[id][param] is [(value, label)])
   make(app)       its part of the app: an object that may have
@@ -41,6 +43,7 @@ from pathlib import Path
 from typing import Any
 
 import addon_kit  # noqa: F401  (packed with the app for add-ons to use)
+import sheets_sync  # noqa: F401  (this one too: the Google client that Save backup and the Tracker sign in with)
 
 HOOKS = 3   # 3 (8.4.8): any number of add-ons, each with one tab under Add-ons, tick(), addon_kit
 FORMAT = 2
@@ -50,6 +53,7 @@ DEV_DIR_ENV = "GDQUIET_ADDON_DIR"   # (running from source, or a test: add-ons' 
 loaded: list[dict[str, Any]] = []      # [{"id", "version", "manifest", "module", "folder"}]
 choices: dict[str, tuple[Any, ...]] = {}
 page_never_sets: set[str] = set()
+reset_keeps: set[str] = set()
 rule_choices: dict[str, dict[str, list[tuple[str, str]]]] = {}
 problem = ""                           # why an add-on in place couldn't load (the last one)
 problems: dict[str, str] = {}          # {id: why it couldn't load}
@@ -110,6 +114,7 @@ def prepare() -> list[dict[str, Any]]:
                     _added["defaults"].append(key)
             choices.update(getattr(module, "CHOICES", None) or {})
             page_never_sets.update(getattr(module, "PAGE_NEVER_SETS", None) or ())
+            reset_keeps.update(getattr(module, "RESET_KEEPS", None) or ())
             this_pc = tuple(k for k in (getattr(module, "THIS_PC_KEYS", None) or ()) if k not in backup.THIS_PC_KEYS)
             if this_pc:
                 backup.THIS_PC_KEYS = tuple(backup.THIS_PC_KEYS) + this_pc
@@ -155,6 +160,7 @@ def reset() -> None:
     loaded.clear()
     choices.clear()
     page_never_sets.clear()
+    reset_keeps.clear()
     rule_choices.clear()
     problem = ""
     problems.clear()

@@ -4,10 +4,12 @@ several over the app at start, the move from beta updates, and the release build
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import importlib
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -441,6 +443,49 @@ class BetaAddonTests(StoreBase):
         self.assertIn("api().addon_beta(true, agreed)", js)
         self.assertIn('<span class="beta-tag">Beta</span>', js)
 
+    def test_boxes_fit_what_is_in_them(self) -> None:
+        """A list to pick from gets the wide box: a level's or a power plan's name was cut off in the small one."""
+        seen = []
+        for folder in sorted((ROOT / "addons").iterdir()):
+            if not (folder / "ui" / "view.html").is_file():
+                continue
+            for row in (folder / "ui" / "view.html").read_text(encoding="utf-8").split('<div class="setrow')[1:]:
+                pick = re.search(r'<select class="inp" id="([^"]+)"', row.split('<div class="togrow', 1)[0])
+                if pick:
+                    seen.append(pick.group(1))
+                    self.assertRegex(row.split('"', 1)[0], "langrow|nts-pick", f"{folder.name}: {pick.group(1)}")   # (nts-pick: its own wide one)
+                color = re.search(r'<input type="color" class="ad-color" id="([^"]+)"', row.split('<div class="togrow', 1)[0])
+                if color:                                                    # (lines up with the edge too)
+                    seen.append(color.group(1))
+                    self.assertIn("langrow", row.split('"', 1)[0], f"{folder.name}: {color.group(1)}")
+        for name in ("rce-level", "rce-hours", "wrm-level", "dim-when", "prf-plan", "lab-focus-sound", "lab-lights-mute", "lab-lights-best"):
+            self.assertIn(name, seen)
+        for addon, box in (("lights", "lab-lights-host"), ("race", "rce-code")):    # (words start at the left; only numbers at the right)
+            self.assertIn(f'<input class="inp txt" id="{box}"', (ROOT / "addons" / addon / "ui" / "view.html").read_text(encoding="utf-8"))
+        notes = (ROOT / "addons" / "notes" / "ui" / "notes.css").read_text(encoding="utf-8")
+        self.assertIn("text-align:left", notes[notes.index(".nts-text{"):].split("}", 1)[0])
+
+    def test_every_beta_add_on_says_beta_in_its_title(self) -> None:
+        for folder in sorted((ROOT / "addons").iterdir()):
+            if not (folder / "ui" / "view.html").is_file():
+                continue
+            meta = json.loads((folder / "addon.json").read_text(encoding="utf-8"))
+            title = re.search(r"<h1>(.*?)</h1>", (folder / "ui" / "view.html").read_text(encoding="utf-8")).group(1)
+            self.assertEqual(title.endswith(' <span class="beta-tag">Beta</span>'), bool(meta.get("beta")), folder.name)
+            if meta.get("beta"):
+                name = title.split(" <span", 1)[0]
+                for lang in ("es", "pt"):
+                    table = json.loads((folder / "ui" / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
+                    self.assertTrue(table[f"{name} <0>Beta</0>"].endswith(" <0>Beta</0>"), f"{folder.name} {lang}")
+
+    def test_the_small_print_on_an_add_ons_page_is_small_and_grey(self) -> None:
+        """Outside a setting's row it was as big and white as the settings themselves."""
+        css = (ROOT / "app" / "ui" / "styles.css").read_text(encoding="utf-8")
+        self.assertIn(":where(section.view) .sub-desc{font-size:11.5px;color:var(--muted)}", css)            # (every page's: test_ui_look.py)
+        for folder in sorted((ROOT / "addons").iterdir()):                   # (the page is marked as an add-on's)
+            if (folder / "ui" / "view.html").is_file():
+                self.assertRegex((folder / "ui" / "view.html").read_text(encoding="utf-8"), r'<section class="view[^>]* data-addon="', folder.name)
+
 
 class BetaProgressTests(StoreBase):
     """The "?" by the Beta tag (why, and what it needs), the steps to losing the tag, and the
@@ -810,7 +855,7 @@ class BuildTests(unittest.TestCase):
         ids = sorted(d.name for d in (ROOT / "addons").iterdir() if (d / "addon.json").is_file())
         self.assertEqual(ids, sorted(["callouts", "focus", "headphones", "levelinfo", "lights", "mic", "mini", "reel", "twitch", "voice",
                                       "recordcheck", "inputs", "breaks", "phone", "dimmer", "rumble", "daily", "milestones", "notes", "shots",
-                                      "streamtext", "warmup", "performance", "nextlevel", "race", "savebackup"]))
+                                      "streamtext", "warmup", "performance", "nextlevel", "race", "savebackup", "tracker"]))
         real = beta_overlay._bundled_module
         for addon_id in ids:
             with self.subTest(addon=addon_id):
@@ -844,6 +889,36 @@ class BuildTests(unittest.TestCase):
                 self.assertNotIn(path.stem, seen, f"{folder.name} and {seen.get(path.stem)}")
                 seen[path.stem] = folder.name
                 self.assertFalse((ROOT / "app" / path.name).exists(), path.name)
+
+    def test_add_ons_only_import_what_the_app_has(self) -> None:
+        """An add-on is only its own files: what else it imports has to be in GD Quiet's .exe, which holds what its own
+        code imports. Anything more works here (Python on this PC has it all) and loads on nobody's PC."""
+        def imports(path: Path) -> set[str]:
+            found: set[str] = set()
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Import):
+                    found.update(a.name for a in node.names)
+                elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                    found.add(node.module)
+            return found
+
+        has: set[str] = {"gdquiet", "web_ui"}
+        todo = sorted(has)
+        while todo:   # (from the program's own start: not every file in app/ is part of it)
+            for name in imports(ROOT / "app" / f"{todo.pop()}.py") - has:
+                has.add(name)
+                if (ROOT / "app" / f"{name}.py").is_file():
+                    todo.append(name)
+        self.assertIn("sheets_sync", has)
+        self.assertNotIn("launcher", has)
+        # In it all the same: Python's own that others there use, and what scripts/app.spec packs whole.
+        has |= {"calendar", "inspect", "random"}
+        whole = ("winrt.", "bleak.", "av.")
+        for folder in sorted((ROOT / "addons").iterdir()):
+            own = {p.stem for p in (folder / "app").glob("*.py")}
+            for path in sorted((folder / "app").glob("*.py")):
+                missing = {n for n in imports(path) - has - own if not n.startswith(whole)}
+                self.assertEqual(missing, set(), f"{path.name}: GD Quiet's .exe hasn't got this")
 
     def test_the_check_says_which_add_ons_loaded(self) -> None:
         text = (ROOT / "app" / "gdquiet.py").read_text(encoding="utf-8")

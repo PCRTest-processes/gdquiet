@@ -841,7 +841,7 @@ function hr3dDraw(now) {
     // Beats missed while the tab wasn't showing (or the BPM just sped up) are skipped, never all
     // rung at once: one shockwave, and only for a beat that's just happened.
     HR3D.beatAt += Math.floor(gap / period) * period;
-    if (HR3D.live && gap < period * 2) HR3D.rings.push(t);
+    if (HR3D.live && gap < period * 2 && !hrReduce.matches) HR3D.rings.push(t);
     if (HR3D.rings.length > 6) HR3D.rings.splice(0, HR3D.rings.length - 6);
   }
   const phase = (t - HR3D.beatAt) / period;
@@ -897,7 +897,7 @@ function hr3dDraw(now) {
     const ny = p[4] * cosX - nz1 * sinX, nz = p[4] * sinX + nz1 * cosX;
     const lit = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
     const near = nz < 0;   // (toward you, or the far side seen through it)
-    const tw = 0.85 + 0.15 * Math.sin(t * 3 + p[6] * 40);
+    const tw = 0.85 + 0.15 * Math.sin((still ? 0 : t * 3) + p[6] * 40);
     const b = (0.18 + 0.82 * lit) * (near ? 1 : 0.35) * tw;
     const level = paper ? Math.min(1, (0.1 + 0.9 * lit) * tw) : b;
     const r = (0.7 + 1.5 * b) * dpr * f * (depth < 0 ? 1.1 : 0.9);

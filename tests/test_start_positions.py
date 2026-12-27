@@ -393,7 +393,7 @@ class PageTests(unittest.TestCase):
     def test_a_beta_sub_tab_under_levels(self) -> None:
         nav = HTML[HTML.index("<nav>"):HTML.index("</nav>")]
         self.assertIn('data-page="startpos" data-parent="levels" id="nav-startpos" hidden', nav)
-        self.assertIn('<span>Startpos <span class="beta-tag">Beta</span></span>', nav)   # (fits the sidebar)
+        self.assertIn('<span>Startpos</span><span class="beta-tag">Beta</span>', nav)   # (fits the sidebar)
         self.assertIn('<h1>Start positions <span class="beta-tag">Beta</span></h1>', HTML)
         self.assertIn('<script src="app-startpos.js"></script>', HTML)
         self.assertIn("startposBind();", (UI / "app-start.js").read_text(encoding="utf-8"))

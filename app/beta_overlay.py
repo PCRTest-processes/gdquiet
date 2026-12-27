@@ -732,6 +732,25 @@ def activate() -> bool:
                 state["reason"] = f"The packs couldn't be used: {exc}"
 
 
+def follow_patch() -> str:
+    """For GD Quiet Watcher (gdquiet_background.py), which shares the app's files: use the
+    update pack GD Quiet uses, so both read the game the same way. Only that: nothing is moved,
+    noted or written (all of that is GD Quiet's own start). Its version, or "" without one."""
+    if not getattr(sys, "frozen", False) and not os.environ.get(PATCH_DIR_ENV):
+        return ""
+    try:
+        folder = patch_dir()
+        if (read_manifest(folder) or {}).get("kind") != "patch":
+            return ""
+        manifest, _why = check_pack(folder, built_version())
+        if manifest is None:
+            return ""
+        sys.meta_path.insert(0, PackFinder([(folder, set(_pack_info(manifest)["modules"]))]))
+        return str(manifest.get("version") or "")
+    except Exception:
+        return ""
+
+
 def _activate_beta(base: str) -> tuple[Path, dict[str, Any]] | None:
     if not os.environ.get(PACK_DIR_ENV):
         try:

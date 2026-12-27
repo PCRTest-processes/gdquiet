@@ -137,6 +137,26 @@ def level_name_similarity(a: str, b: str) -> float:
     return ratio
 
 
+def name_letters(name: str) -> tuple[int, int]:
+    """How long a level name is once normalised, and which letters and digits are in it
+    (one bit each), for names_could_match."""
+    key = normalize_level_name(name)
+    bits = 0
+    for ch in key:
+        bits |= 1 << (ord(ch) - 48)  # only 0-9 and a-z are left
+    return len(key), bits
+
+
+def names_could_match(a: tuple[int, int], b: tuple[int, int], cutoff: float) -> bool:
+    """False when level_name_similarity of two names (as name_letters) can't be `cutoff`
+    or more, without comparing them: a letter only one of them has can't match anything.
+    Many times faster than comparing them, for going through every pair of levels."""
+    if not a[0] or not b[0]:
+        return False
+    alike = min(a[0] - (a[1] & ~b[1]).bit_count(), b[0] - (b[1] & ~a[1]).bit_count())
+    return 2.0 * alike / (a[0] + b[0]) >= cutoff
+
+
 @dataclass
 class OcrLine:
     """One OCR line with the left/top/height of its first word, in source-image pixels."""

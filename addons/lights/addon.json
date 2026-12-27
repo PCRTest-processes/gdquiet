@@ -15,7 +15,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.3",
+ "version": "1.0.4",
  "entry": "lab_lights",
  "tab": {
   "page": "lights",
@@ -28,10 +28,8 @@
   "lights.js"
  ],
  "notes": [
-  "Lights go back when you turn the add-on off or close GD Quiet",
-  "Philips Hue: pick a room, and each lamp goes back to its own color",
-  "Govee lights go back to how they were",
-  "A light that's offline no longer delays the others",
-  "More of it is in Spanish and Portuguese"
+  "The color boxes line up with the rest of the page",
+  "A light's address starts on the left as you type it",
+  "Its page says Beta next to its name, like the other beta add-ons"
  ]
 }

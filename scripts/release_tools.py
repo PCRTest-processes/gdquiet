@@ -6,9 +6,9 @@
       changes, the workflow builds a new permanent GDQuiet-Setup.exe.
 
   python scripts/release_tools.py package VERSION
-      From dist/GDQuietApp.exe, makes dist/GDQuiet-App.zip (what the launcher
-      downloads) and dist/bundled/ (the app copy inside the installer), each
-      with a version.txt.
+      From dist/GDQuietApp/ (the app's folder, app.spec), makes dist/GDQuiet-App.zip
+      (what the launcher downloads) and dist/bundled/ (the app copy inside the
+      installer), each with a version.txt.
 
   python scripts/release_tools.py patch-pack VERSION BASE_TAG OUT_DIR
       A stable update pack: what changed since the stable release BASE_TAG, for
@@ -55,6 +55,7 @@ INSTALLER_INPUTS = (
     "app/assets/wizard_small.bmp",
 )
 TEXT_SUFFIXES = {".py", ".iss", ".txt"}
+APP_EXES = ("GDQuietApp.exe", "GDQuietWatcher.exe")   # what app.spec builds, sharing one _internal folder
 
 
 def fingerprint() -> str:
@@ -81,22 +82,25 @@ def package(version: str) -> None:
     """dist/GDQuiet-App.zip and dist/bundled/: the app, its version, and (so GD
     Quiet can update the launcher itself) launcher/GDQuiet.exe with its version."""
     dist = ROOT / "dist"
-    exe = dist / "GDQuietApp.exe"
+    folder = dist / "GDQuietApp"
     launcher = dist / "launcher" / "GDQuiet.exe"
-    if not exe.is_file():
-        raise SystemExit("dist/GDQuietApp.exe is missing")
+    for exe in APP_EXES:
+        if not (folder / exe).is_file():
+            raise SystemExit(f"dist/GDQuietApp/{exe} is missing")
     if not launcher.is_file():
         raise SystemExit("dist/launcher/GDQuiet.exe is missing (build the launcher first)")
     lver = str(launcher_version())
-    with zipfile.ZipFile(dist / "GDQuiet-App.zip", "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.write(exe, "GDQuietApp.exe")
+    files = sorted(path for path in folder.rglob("*") if path.is_file())
+    with zipfile.ZipFile(dist / "GDQuiet-App.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for path in files:
+            zf.write(path, path.relative_to(folder).as_posix())
         zf.writestr("version.txt", version)
         zf.write(launcher, "launcher/GDQuiet.exe")
         zf.writestr("launcher/version.txt", lver)
     bundled = dist / "bundled"
     shutil.rmtree(bundled, ignore_errors=True)
-    (bundled / "launcher").mkdir(parents=True)
-    shutil.copy2(exe, bundled / "GDQuietApp.exe")
+    shutil.copytree(folder, bundled)
+    (bundled / "launcher").mkdir()
     (bundled / "version.txt").write_text(version, encoding="utf-8")
     shutil.copy2(launcher, bundled / "launcher" / "GDQuiet.exe")
     (bundled / "launcher" / "version.txt").write_text(lver, encoding="utf-8")
@@ -123,7 +127,7 @@ def bake_version(tag: str) -> str:
 
 # Files a pack can't replace: the start-up file and the pack loader run before any pack
 # could, and the launcher isn't part of the app.
-PACK_NEVER = {"app/gdquiet.py", "app/beta_overlay.py"}
+PACK_NEVER = {"app/gdquiet.py", "app/gdquiet_background.py", "app/beta_overlay.py"}
 PACK_SKIP = {"app/launcher.py"}
 PACK_ALWAYS = ("app/updater.py",)   # (its version is the beta's)
 

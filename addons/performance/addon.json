@@ -14,7 +14,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.0",
+ "version": "1.0.1",
  "entry": "prf_power",
  "tab": {
   "page": "performance",
@@ -27,6 +27,6 @@
   "performance.js"
  ],
  "notes": [
-  "First version"
+  "The \"Power plan\" list is wide enough to read what's picked"
  ]
 }

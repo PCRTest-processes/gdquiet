@@ -215,11 +215,13 @@ class StaffPageTests(unittest.TestCase):
         for page in ("staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "staffconsole", "owner"):
             self.assertRegex(nav, rf'<button[^>]*data-page="{page}"[^>]*data-parent="staff"[^>]*\bhidden\b')
         self.assertRegex(nav, r'<button[^>]*data-page="staff"[^>]*\bhidden\b')
-        for view in ("view-staff", "view-staffbugs", "view-staffapps", "view-stafftests", "view-staffstatus", "view-dev", "view-owner"):
+        for view in ("view-staff", "view-staffbugs", "view-staffapps", "view-stafftests", "view-staffstatus", "view-dev", "view-staffconsole", "view-owner"):
             self.assertIn(f'id="{view}"', self.html)
         nav_js = (UI / "app-nav.js").read_text(encoding="utf-8")
         self.assertIn('staff: ["staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "staffconsole", "owner"]', nav_js)
-        self.assertIn('settings: ["recording", "backup", "report"]', nav_js)
+        self.assertIn('settings: ["recording", "backup", "report", "console"]', nav_js)
+        its_button = nav[nav.index('data-page="staffconsole"'):].split("</button>")[0]
+        self.assertIn("<span>Staff console</span>", its_button, "not to be taken for everyone's Console")
 
     def test_no_right_click_switch_any_more(self) -> None:
         self.assertNotIn('"contextmenu"', self.js)

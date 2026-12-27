@@ -25,7 +25,6 @@ function showPage(page) {
   });
   if (page === "processing") perfLoop();
   if (page === "heart") heartLoop();
-  if (page === "tracker") trackerLoop();
   if (page === "replay") replayOpen();
   if (page === "rules") rulesLoop();
   if (page === "mixer") mixerLoop();
@@ -48,9 +47,11 @@ function showPage(page) {
   staffPage(page);   // (the Staff tab's bug reports: app-staff.js)
   if (page === "rules" || page === "settings") balanceShown();
   if (page === "settings") ntLoad();   // (Recent notifications: its count)
+  if (page === "settings") bgdLoop();
   navRender();
   if (page === "addons") adLoop();
   if (page === "owner") ownerLoad(false);
+  conPage(page);   // (the console, and the Staff console: app-console.js)
   if (page === "backup") { snapSig = ""; if (latestState) renderSnapshots(latestState); historyLoad(); }
   if (page === "dev") {
     if (latestState) renderDev(latestState);

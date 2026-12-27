@@ -38,6 +38,7 @@ from start_positions import StartPosStore
 from run_tracker import DeathStats, RunTracker
 import autostart
 import online_api
+import opening
 from level_sync import LevelSync
 from config import (
     DEFAULT_CONFIG, app_data_dir, checked_setting, clean_app_list, clean_app_volumes, clean_overlay_style, clean_stages, config_path,
@@ -129,7 +130,6 @@ from app_helpers import (  # noqa: F401 (also used by tests as web_ui.X)
 )
 from app_heart import HeartMixin, _WidgetPage  # noqa: F401
 from app_telemetry import TelemetryMixin
-from app_tracker import TrackerMixin
 from app_obs import ObsMixin
 from app_updates import UpdatesMixin
 from app_levels import LevelsMixin
@@ -165,10 +165,13 @@ from app_features import FeaturesMixin
 from app_addons import AddonsMixin
 from app_community import CommunityMixin, DISCORD_INVITE
 from app_replay import ReplayMixin
+from app_background import BackgroundMixin
+from app_terms import TERMS_PAGE, TermsMixin
 from app_discord_link import DiscordLinkMixin
 from app_staff import StaffMixin
 from app_history import HistoryMixin
-from app_console import ConsoleMixin
+from app_console import PRELOAD, ConsoleMixin
+from app_staff_console import StaffConsoleMixin
 import addons
 import languages
 from web_api import WebApi  # noqa: F401 (web_ui.WebApi: tests and run_web_app)
@@ -180,6 +183,7 @@ from app_categories import LevelCategoriesMixin, categories_of, category_setting
 
 
 UI_LANGUAGES = ("", *languages.LANGUAGES)   # (only English comes with GD Quiet: languages.py)
+LONG_TEXTS = ("short", "full")
 UI_TABS = ("default", "ultimate")
 THEMES = ("dark", "light", "system", "booster")   # (booster: shown as Dark for anyone not boosting)
 TEXT_SIZES = ("100", "110", "125", "150")
@@ -226,12 +230,12 @@ class GDQuietWebApp(
     ScreenMixin,
     RunsMixin,
     WorkerMixin,
-    HeartMixin, TelemetryMixin, TrackerMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
+    HeartMixin, TelemetryMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
     DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
     LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
-    MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin, ConsoleMixin, CommunityMixin,
-    DiscordLinkMixin, StaffMixin, HistoryMixin, ReplayMixin,
+    MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin, ConsoleMixin, StaffConsoleMixin, CommunityMixin,
+    DiscordLinkMixin, StaffMixin, HistoryMixin, ReplayMixin, BackgroundMixin, TermsMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -245,6 +249,7 @@ class GDQuietWebApp(
         self._gui_up = threading.Event()     # the main window is up: other windows can open
         self._maximized = False
 
+        opening.report("settings", 0, 5, "Settings")   # (the launcher's loading window)
         setup_logging(app_data_dir())
         install_crash_logging(None if os.environ.get("GDQUIET_NO_LOG_FILE") else app_data_dir())
         log().info("GD Quiet %s starting", APP_VERSION)
@@ -261,6 +266,7 @@ class GDQuietWebApp(
         self._tray_audio_override: bool | None = None
         self.tray_icon: Any | None = None
 
+        opening.report("settings", 1, 5, "Sound")
         self.audio_ctrl = AudioController(
             marker_path=app_data_dir() / "device_mute.json",
             route_marker_path=app_data_dir() / "route_mute.json",
@@ -405,6 +411,7 @@ class GDQuietWebApp(
         self._stats_pending: dict[str, dict[str, float]] = {}
         self._stats_last_flush = 0.0
 
+        opening.report("settings", 2, 5, "Your levels")
         self.difficulty_icons = DifficultyIcons(app_data_dir())
         # Difficulty and stars by level ID, for levels not read from game memory.
         self.level_lookup = LevelLookup(app_data_dir())
@@ -436,6 +443,7 @@ class GDQuietWebApp(
         # Runs, deaths and alerts: set up before the OBS overlay server and the screen
         # watcher start below, whose threads use them from their first reading (5.4.0
         # restarted the watcher with "no attribute '_last_menu_at'" when it was after).
+        opening.report("settings", 3, 5, "Runs and deaths")
         self.runs = RunTracker()
         self._rules_init()
         self._addons_init()
@@ -488,6 +496,7 @@ class GDQuietWebApp(
         elif self.cfg.get("deck_enabled", False) and self.cfg.get("deck_token"):
             self._sync_local_server()   # Stream Deck links on their own
 
+        opening.report("settings", 4, 5, "Your apps")
         self._apply_watch_toggle_hotkey()
         self._apply_mute_here_hotkey()
         self._refresh_windows()
@@ -505,7 +514,6 @@ class GDQuietWebApp(
         self.perf.start()
         threading.Thread(target=self._stats_loop, daemon=True, name="GDQuiet-LagStats").start()
         threading.Thread(target=self._crash_loop, daemon=True, name="GDQuiet-CrashReports").start()
-        threading.Thread(target=self._tracker_loop, daemon=True, name="GDQuiet-Tracker").start()
         threading.Thread(target=self._rules_loop, daemon=True, name="GDQuiet-Rules").start()
         # Settings > Best % and attempts > Save file: read when Geometry Dash saves it.
         threading.Thread(target=self._savefile_loop, daemon=True, name="GDQuiet-SaveFile").start()
@@ -520,6 +528,7 @@ class GDQuietWebApp(
         if self._stats_source() == "save_file":
             self._stats_source_changed("save_file")
 
+        self._background_begin()   # (what you played while GD Quiet was closed: app_background.py)
         self._start_tray_icon()
         atexit.register(self._cleanup_sync)
 
@@ -541,10 +550,6 @@ class GDQuietWebApp(
     # bar finished and closed and GD Quiet showed up ~5 s later.
     WINDOW_TITLE = "GD Quiet"
     STARTING_TITLE = "GD Quiet (starting)"
-    # The small loading window (ui/splash.html) while the page gets every tab ready. Never titled
-    # "GD Quiet": that title is how the launcher knows GD Quiet's own window is up.
-    SPLASH_TITLE = "Starting GD Quiet"
-    _splash: Any = None
     UI_READY_FALLBACK_S = 20.0
 
     def attach_window(self, window: webview.Window) -> None:
@@ -567,27 +572,15 @@ class GDQuietWebApp(
         threading.Thread(target=fallback, daemon=True).start()
         threading.Thread(target=self._ui_watchdog, daemon=True, name="window watchdog").start()
 
-    def preload_progress(self, done: Any = 0, total: Any = 0, label: Any = "", title: Any = "") -> None:
-        """The loading window: how far the page has got getting every tab ready, and what it's on."""
-        splash = self._splash
-        if splash is None:
+    def preload_progress(self, step: Any = "", done: Any = 0, total: Any = 0, label: Any = "") -> None:
+        """The page getting every tab, then every add-on, ready (app-preload.js): shown in the
+        launcher's loading window (opening.py)."""
+        if step not in ("tabs", "addons") or getattr(self, "_ui_ready", False):
             return
         try:
-            d, t = max(0, int(done)), max(0, int(total))
+            opening.report(step, max(0, int(done)), max(0, int(total)), str(label or "")[:80])
         except (TypeError, ValueError):
-            return
-        try:
-            splash.evaluate_js(f"setProgress({d},{t},{json.dumps(str(label or '')[:80])},{json.dumps(str(title or '')[:80])},{json.dumps(APP_VERSION)})")
-        except Exception:
-            pass   # (its page not loaded yet: the next one shows)
-
-    def _close_splash(self) -> None:
-        splash, self._splash = self._splash, None
-        if splash is not None:
-            try:
-                splash.destroy()
-            except Exception:
-                pass
+            pass
 
     def ui_ready(self) -> None:
         """The page has loaded and shown its first state: take the real title."""
@@ -595,7 +588,7 @@ class GDQuietWebApp(
             return
         self._ui_ready = True
         self._gui_up.set()
-        opening = getattr(self, "_window_opening_at", None)
+        opened_at = getattr(self, "_window_opening_at", None)
         # The title is set by the window itself: how long that takes is how long the window
         # was busy (white, "Not responding") while its page was already up.
         asked = time.monotonic()
@@ -606,16 +599,19 @@ class GDQuietWebApp(
         if getattr(self, "_show_on_ready", False):
             self._show_on_ready = False
             try:
-                self.window.show()   # (made hidden: see run_web_app)
                 if getattr(self, "_minimize_on_ready", False):
+                    self.window.show()   # (made hidden: see run_web_app)
                     self.window.minimize()
+                elif not self.cfg.get("front_on_open", True) and not self._stays_on_top() and self._show_behind():
+                    pass   # (the console's `front off`: it opens behind the other windows)
+                elif self._game_running() and self._show_behind():
+                    # Geometry Dash is open: behind it until it's known you aren't past your mute %.
+                    threading.Thread(target=self._front_unless_past, daemon=True, name="window to the front").start()
                 else:
-                    # In front: it used to open behind whatever was open before the
-                    # launcher (the launcher had the focus, and gives it to GD Quiet).
+                    self.window.show()
                     self._bring_to_front()
             except Exception:
                 pass
-        self._close_splash()   # (after GD Quiet's window is up: never a moment with neither)
         busy = time.monotonic() - asked
         memory_reader.SEARCH_ALLOWED.set()   # (the heavy first search of the game can start now)
         try:
@@ -626,16 +622,30 @@ class GDQuietWebApp(
                 ok()
         except Exception:
             pass
-        if opening is not None:
-            took = time.monotonic() - opening
+        if opened_at is not None:
+            took = time.monotonic() - opened_at
             if took >= 8.0 or busy >= 2.0:
                 log().warning("The window took %.1f s to open (it didn't respond for %.1f s of that)", took, busy)
             else:
                 log().info("Window ready in %.1f s", took)
 
+    # ---- in front as it opens, unless you're past your mute % ----
+
+    FRONT_S = 0.8              # held above every window this long (as the launcher's), then like any window
+    FRONT_WAIT_S = 8.0         # with Geometry Dash open, it's behind the game at most this long without a % to go by
+    FRONT_LOOK_S = 1.5         # ...and this long once it can be looked for (the game may be minimized, or covered)
+    FRONT_LOOKS = 3            # its screen read this many times in a row with no % on it: you're in the menus
+    FRONT_BLIP_S = 2.0         # a % gone for less than this is only hard to read for a moment
+    FRONT_LEVEL_WAIT_S = 4.0   # how long the level's name gets (it may have its own %)
+
+    def _place_window(self, hwnd: int, after: int) -> bool:
+        """SetWindowPos without moving, resizing or giving it the focus. `after`: -1 above
+        every window and kept there, -2 no longer kept there, 1 behind them all."""
+        return bool(ctypes.windll.user32.SetWindowPos(wintypes.HWND(hwnd), ctypes.c_void_p(after), 0, 0, 0, 0, 0x13))
+
     def _bring_to_front(self) -> bool:
-        """Put GD Quiet's window in front of the others (Windows allows it when the
-        launcher said it may, or GD Quiet was just opened by you). True if it moved."""
+        """Put GD Quiet's window above all the others for a moment; after that it's like any
+        window (unless "Always on top" is on). Never one that's minimized. True if it moved."""
         hwnd = self._own_window()
         if not hwnd:
             return False
@@ -643,9 +653,139 @@ class GDQuietWebApp(
             user32 = ctypes.windll.user32
             if user32.IsIconic(hwnd):
                 return False
-            return bool(user32.SetForegroundWindow(hwnd))
+            self._place_window(hwnd, -1)
+            user32.SetForegroundWindow(hwnd)
         except Exception:
             return False
+        timer = threading.Timer(self.FRONT_S, self._let_go_of_front, args=(hwnd,))
+        timer.daemon = True
+        timer.start()
+        return True
+
+    def _let_go_of_front(self, hwnd: int) -> None:
+        if self._stays_on_top() or self._closing:
+            return
+        try:
+            self._place_window(hwnd, -2)
+        except Exception:
+            pass
+
+    def _show_behind(self) -> bool:
+        """Show the window behind the others, without taking the focus from the game."""
+        hwnd = self._own_window()
+        if not hwnd:
+            return False
+        opening.report("window", behind=True)   # (the launcher then doesn't put it in front either)
+        try:
+            self._place_window(hwnd, 1)
+            # (Not SetWindowPos' own "show": the page isn't told about that one, and stays blank.)
+            ctypes.windll.user32.ShowWindow(hwnd, 8)   # SW_SHOWNA: where it is, without the focus
+            return True
+        except Exception:
+            return False
+
+    def _game_running(self) -> bool:
+        with self.cfg_lock:
+            name = str(self.cfg.get("target_process") or "geometrydash.exe")
+        return memory_reader.find_game_pid(name) is not None
+
+    def _where_you_are(self) -> tuple[bool, float | None]:
+        """(is it known?, the % you're at in a level: None when you aren't in one)."""
+        with self.cfg_lock:
+            watching = bool(self.cfg.get("watch_enabled", True))
+        with self.reading_lock:
+            reading = self._latest_reading
+        try:
+            in_level = self.watcher.in_level   # (from the game's memory: None when that isn't read)
+        except Exception:
+            in_level = None
+        if not watching or in_level is False:
+            return True, None
+        if reading is not None and reading.percent is not None:
+            return True, reading.percent
+        if not self._game_running():
+            return True, None
+        seen_at = getattr(self, "_last_percent_seen_at", None)
+        if seen_at is not None and time.monotonic() - seen_at < self.FRONT_BLIP_S:
+            return True, self._last_percent_value
+        if reading is not None and reading.consecutive_missed_reads >= self.FRONT_LOOKS and not self._memory_not_read_yet():
+            return True, None
+        return False, None
+
+    def _memory_not_read_yet(self) -> bool:
+        """The % is read from Geometry Dash's memory, and the first look through that (held back
+        until this window is up) isn't done."""
+        try:
+            status = self.watcher.memory_status
+        except Exception:
+            return False
+        return status is not None and (status[0] == "idle" or status[1] == memory_reader.WAITING_FOR_WINDOW)
+
+    def _lowest_mute_percent(self, cfg: dict[str, Any]) -> float:
+        """The lowest % anything is muted at, whichever level it is."""
+        levels = (effective_profile(cfg, p) for p in (cfg.get("level_profiles") or {}).values())
+        found = [profile_threshold(p) for p in levels if isinstance(p, dict) and profile_enabled(p)]
+        if not self._own_level_pct_only(cfg):
+            found.append(float(cfg.get("mute_at_percent", 50.0)))
+        return min((pct for pct in found if pct is not None), default=100.0)
+
+    def _past_mute_percent(self, any_level: bool = False) -> bool | None:
+        """Past the set % in a level right now (the level's own %, if it has one)? None: can't
+        tell yet, as there's nothing to go by, or it depends on which level it is (`any_level`:
+        then by the % it would mute at as things are). A finished level (100%) isn't "past":
+        there's no run to disturb."""
+        known, percent = self._where_you_are()
+        if not known:
+            return None
+        if percent is None or percent >= 100.0:
+            return False
+        cfg = self._snapshot_cfg()
+        if cfg.get("level_label_enabled", False) and not self._active_level_key and not any_level:
+            return False if percent < self._lowest_mute_percent(cfg) else None
+        zone = self._mute_zone_state(cfg)
+        return zone is not None and zone["from"] <= percent
+
+    def _front_unless_past(self) -> None:
+        """Geometry Dash is open: bring the window forward once it's known you aren't past
+        your mute %. If you are, it stays where it is, behind the game."""
+        opened = looking_since = time.monotonic()
+        level_end = None
+        past = None
+        while not self._closing:
+            now = time.monotonic()
+            past = self._past_mute_percent()
+            if past is not None:
+                break
+            if self._where_you_are()[0]:   # in a level, and it matters which one
+                level_end = now + self.FRONT_LEVEL_WAIT_S if level_end is None else level_end
+                if now >= level_end:
+                    past = self._past_mute_percent(any_level=True)
+                    break
+            else:
+                if self._memory_not_read_yet():
+                    looking_since = now
+                if now - looking_since >= self.FRONT_LOOK_S or now - opened >= self.FRONT_WAIT_S:
+                    break
+            time.sleep(0.05)
+        if self._closing:
+            return
+        if not past:
+            self._bring_to_front()
+            return
+        log().info("The window stays behind Geometry Dash: you're past your mute %")
+        # "Always on top" was let go of to stay behind: back on once the run is over.
+        while self._stays_on_top() and self._past_mute_percent(any_level=True) is not False:
+            time.sleep(0.5)
+        hwnd = self._own_window() if self._stays_on_top() else 0
+        if hwnd:
+            try:
+                self._place_window(hwnd, -1)
+            except Exception:
+                pass
+
+    def _stays_on_top(self) -> bool:
+        with self.cfg_lock:
+            return bool(self.cfg.get("always_on_top", False)) and not self._closing
 
     # ---- if the window ever stops responding, say what GD Quiet was doing ----
 
@@ -666,7 +806,11 @@ class GDQuietWebApp(
             if pid.value == own:
                 buf = ctypes.create_unicode_buffer(64)
                 user32.InternalGetWindowText(hwnd, buf, 64)   # (doesn't ask the window: safe if it's stuck)
-                if buf.value.startswith(self.WINDOW_TITLE):
+                kind = ctypes.create_unicode_buffer(16)
+                user32.GetClassNameW(hwnd, kind, 16)
+                # Exactly its title: the heart rate widget's, the mini window's and the dimmer's start
+                # the same. (And not opening.py's dot, a plain "Static" there for a second with this one.)
+                if buf.value in (self.WINDOW_TITLE, self.STARTING_TITLE) and kind.value.lower() != "static":
                     found.append(hwnd)
                     return False
             return True
@@ -779,8 +923,8 @@ class GDQuietWebApp(
             return None
         return {"from": start, "to": self._mute_zone_end(cfg)}
 
-    def _save_cfg(self) -> None:
-        """Save the config. A failed write is logged, never raised: it's called
+    def _save_cfg(self) -> bool:
+        """Save the config: True once it's on disk. A failed write is logged, never raised: it's called
         from the watcher and sync threads too, and the settings stay in memory
         (the next save writes them).
 
@@ -797,13 +941,15 @@ class GDQuietWebApp(
             snapshot = dict(self.cfg)
         with self._save_lock:
             if seq < self._saved_seq:
-                return   # a newer copy is already on disk
+                return True   # a newer copy is already on disk
             try:
                 save_config(snapshot)
                 self._saved_seq = seq
+                return True
             except Exception as exc:
                 log().error("Couldn't save settings: %s", exc)
                 self._footer_message = f"Couldn't save settings: {exc}"
+                return False
 
     # ---- Window actions ----
 
@@ -818,7 +964,9 @@ class GDQuietWebApp(
     PAGE_SKIPS_CFG = ("level_profiles", "goals", "practice_sections", "recording_output_history", "routed_apps_history", "obs_ws_password_enc",
                       "pulsoid_token_enc", "heart_online_key_enc", "heart_widget_url_enc", "google_refresh_enc",
                       "tracker_memory", "rules", "rules_webhook_enc", "deck_token",
-                      "discord_app_secret_enc", "discord_app_tokens_enc", "setup_profiles", "remote_token")   # (the Rules tab asks for its rules itself)
+                      "discord_app_secret_enc", "discord_app_tokens_enc", "setup_profiles", "remote_token",
+                      "background_last", "background_added")   # (the Rules tab asks for its rules itself)
+    # (google_refresh_enc and tracker_memory are the Tracker add-on's: left out while it isn't there too.)
 
     def get_state(self, want_preview: bool = True, slim: bool = False, levels_sig: str = "") -> dict[str, Any]:
         """Everything the page shows. `want_preview`: the Screen capture page (the only
@@ -1053,7 +1201,9 @@ class GDQuietWebApp(
             "levels": levels,
             "levels_sig": lsig,
             "replay_year": self._replay_year(),   # (GD Replay's tab and banner: in its weeks only)
+            "background": self._background_summary(cfg_copy),   # (Overview: while GD Quiet was closed)
             "staff_banner": self._staff_banner(),
+            "terms_new": [t["title"] for t in self._terms_to_agree()],
             "discord_member": self._discord_member(),   # (in the GD Quiet Discord; None: not known)
             "discord_rank": self._discord_rank(),       # (the sidebar's badge by your name)
             "discord_invite": DISCORD_INVITE,
@@ -1247,7 +1397,11 @@ class GDQuietWebApp(
             return self.get_state()
         if key == "language" and value not in UI_LANGUAGES:
             return self.get_state()
+        if key == "long_texts" and value not in LONG_TEXTS:
+            return self.get_state()
         if key == "ui_tabs" and value not in UI_TABS:
+            return self.get_state()
+        if key == "preload" and value not in PRELOAD:
             return self.get_state()
         if key == "theme" and value not in THEMES:
             return self.get_state()
@@ -1296,6 +1450,10 @@ class GDQuietWebApp(
             isinstance(value, str) and value.startswith("cat:") and 4 < len(value) <= 44
         ):
             return self.get_state()
+        if key in ("background_on", "background_terms", "background_agreed_at", "background_autostart", "background_last", "background_added"):
+            return self.get_state()   # only GD Quiet Watcher's own actions set these (its terms are agreed to there)
+        if key == "terms_agreed":
+            return self.get_state()   # only accept_terms() does, for terms that were on screen
         if key == "memory_reading_accepted":
             if value:
                 # Only accept_memory_reading() turns this on (after the warning is read).
@@ -1665,7 +1823,7 @@ class GDQuietWebApp(
 
     # Links the page may open in the browser (Pulsoid's pages, the online copy).
     OPEN_URL_PREFIXES = ("https://pulsoid.net/", f"{online_api.API_BASE}/heart/", "https://discord.com/developers/applications",
-                         "https://plugtopower.com/gdquiet/help", "https://discord.gg/",
+                         "https://plugtopower.com/gdquiet/help", TERMS_PAGE, "https://discord.gg/",
                          # (a question's thread in the GD Quiet Discord's #help forum: app_discord_link.py)
                          "https://discord.com/channels/1585122650479665274/")
 
@@ -1709,11 +1867,12 @@ class GDQuietWebApp(
         with self.apply_lock:
             self.audio_ctrl.restore()
 
+        keeps = (*RESET_KEEPS_KEYS, *addons.reset_keeps)
         with self.cfg_lock:
             # Levels are kept: they aren't settings, and with sync on, clearing
             # them here would delete them from the cloud and every other PC.
             # The renamed-output record is kept so the rename can still be undone.
-            kept = {k: deepcopy(self.cfg.get(k)) for k in RESET_KEEPS_KEYS if self.cfg.get(k) is not None}
+            kept = {k: deepcopy(self.cfg.get(k)) for k in keeps if self.cfg.get(k) is not None}
             self.cfg.clear()
             self.cfg.update(deepcopy(DEFAULT_CONFIG))
             self.cfg.update(kept)
@@ -1731,10 +1890,10 @@ class GDQuietWebApp(
             # (Runs with cfg_lock held: the settings now, then everything they change, after it's let go.)
             # What the reset kept (levels, rules, goals, progress...) stays as it is now: a level
             # added or a goal reached since the reset isn't lost (or deleted from level sync).
-            kept_now = {k: deepcopy(self.cfg[k]) for k in RESET_KEEPS_KEYS if k in self.cfg}
+            kept_now = {k: deepcopy(self.cfg[k]) for k in keeps if k in self.cfg}
             self.cfg.clear()
             self.cfg.update(before)
-            for key in RESET_KEEPS_KEYS:
+            for key in keeps:
                 if key in kept_now:
                     self.cfg[key] = kept_now[key]
                 else:
@@ -1757,6 +1916,10 @@ class GDQuietWebApp(
                 self._sync_autostart()
             except Exception:
                 log().exception("Couldn't update the Windows startup entry after reset")
+        try:
+            self._background_follow_settings()   # (GD Quiet Watcher: a reset turns it off, undoing it on again)
+        except Exception:
+            log().exception("Couldn't start or stop GD Quiet Watcher after reset")
 
         with self.cfg_lock:
             cooldown = float(self.cfg.get("discord_cooldown_ms", DEFAULT_CONFIG["discord_cooldown_ms"]))
@@ -1886,6 +2049,10 @@ class GDQuietWebApp(
                 self.tray_icon.stop()
             except Exception:
                 pass
+        try:
+            self._background_at_close()
+        except Exception:
+            pass
         mark_clean_exit()   # closed normally: next start doesn't report a crash
 
 
@@ -1919,6 +2086,22 @@ def wait_for_old_webview(storage: str, timeout_s: float = WEBVIEW_HANDOVER_MAX_S
         if not busy or waited >= timeout_s:
             return waited
         sleep(0.25)
+
+
+PAGE_FLAGS_ENV = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
+# A hidden page (the heart-rate widget link) has its timers slowed to once a second by WebView2,
+# so a widget's number reached GD Quiet up to a second late (and the page was only read that
+# often). Off for GD Quiet's pages: its own window already slows its loops while hidden (see
+# pageHidden in app/ui/app.js).
+PAGE_FLAGS = ("--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows")
+KEEP_STILL_FLAG = "--force-prefers-reduced-motion"   # (the console's `motion off`: as Windows' own setting for it)
+
+
+def page_flags(existing: str, motion: bool) -> str:
+    """What the window's browser is started with. `existing`: what was set for it already, which
+    after a restart has the last GD Quiet's own flags in it."""
+    others = [flag for flag in existing.split() if flag not in (*PAGE_FLAGS, KEEP_STILL_FLAG)]
+    return " ".join([*others, *PAGE_FLAGS, *(() if motion else (KEEP_STILL_FLAG,))])
 
 
 def thread_stacks() -> str:
@@ -1971,28 +2154,9 @@ def run_web_app() -> None:
     )
     if window is not None:
         app.attach_window(window)
-    # The loading window while the page gets every tab ready (app-preload.js): made after GD Quiet's
-    # own window, so closing it never ends the app (the first window is the app's). Not when GD
-    # Quiet starts minimized (with Windows, say): then nothing pops up.
-    splash_page = _resource_path("ui/splash.html")
-    if window is not None and not starts_minimized and splash_page.is_file():
-        try:
-            app._splash = webview.create_window(
-                GDQuietWebApp.SPLASH_TITLE, url=str(splash_page), width=440, height=150, resizable=False,
-                frameless=True, easy_drag=True, on_top=True, background_color="#1a1b1e")
-        except Exception as exc:
-            log().info("No loading window: %s", exc)
-            app._splash = None
+    os.environ[PAGE_FLAGS_ENV] = page_flags(os.environ.get(PAGE_FLAGS_ENV, ""), bool(app.cfg.get("page_motion", True)))
 
-    # A hidden page (the heart-rate widget link) has its timers slowed to once a second
-    # by WebView2, so a widget's number reached GD Quiet up to a second late (and the
-    # page was only read that often). Off for GD Quiet's pages: its own window already
-    # slows its loops while hidden (see pageHidden in app/ui/app.js).
-    flags = "--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
-    existing = os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")
-    if "--disable-background-timer-throttling" not in existing:
-        os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"{existing} {flags}".strip()
-
+    opening.report("window")
     storage = str(app_data_dir() / "webview")
     waited = wait_for_old_webview(storage)
     if waited >= 0.5:

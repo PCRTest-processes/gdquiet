@@ -13,13 +13,50 @@
   (tests that mock GitHub see only GitHub; online_api tests turn it back on).
 - GDQUIET_TEST_RUN_KEY: Start with Windows looks in a registry key that doesn't exist,
   so no test adds, changes or removes the real startup entry.
+- The temporary folder is this run's own too, and goes again at the end: two runs at once
+  met on the same files there, and what the tests leave would pile up on the PC. What an
+  earlier run couldn't remove (a file still open as it ended) goes at the start of the next.
 """
 
+import atexit
 import os
+import shutil
+import stat
 import tempfile
+import time
+from typing import Any
+
+PREFIX = "gdquiet-tests-"
+OVER_S = 6 * 3600.0   # a test folder this old: the run that made it ended long ago
+
+
+def _clean_up(folder: str) -> None:
+    def unlock(remove: Any, path: str, _exc: BaseException) -> None:
+        try:
+            os.chmod(path, stat.S_IWRITE)   # (read-only: a git repo's files)
+            remove(path)
+        except OSError:
+            pass   # still open: it stays
+
+    shutil.rmtree(folder, onexc=unlock)
+
+
+def _clean_up_old(temp: str) -> None:
+    try:
+        old = [e.path for e in os.scandir(temp) if e.name.startswith(PREFIX) and e.is_dir(follow_symlinks=False)
+               and time.time() - e.stat().st_mtime > OVER_S]
+    except OSError:
+        return   # (another run is removing them)
+    for folder in old:
+        _clean_up(folder)
+
 
 if not os.environ.get("GDQUIET_TEST_APPDATA"):
-    os.environ["GDQUIET_TEST_APPDATA"] = tempfile.mkdtemp(prefix="gdquiet-tests-")
+    _clean_up_old(tempfile.gettempdir())
+    _folder = os.environ["GDQUIET_TEST_APPDATA"] = tempfile.mkdtemp(prefix=PREFIX)
+    atexit.register(_clean_up, _folder)
+    tempfile.tempdir = os.environ["TEMP"] = os.environ["TMP"] = os.path.join(_folder, "Temp")
+    os.mkdir(tempfile.tempdir)
 os.environ["APPDATA"] = os.environ["GDQUIET_TEST_APPDATA"]
 # The launcher keeps its files (the app, "helper-down.txt") in LOCALAPPDATA.
 os.environ["LOCALAPPDATA"] = os.path.join(os.environ["GDQUIET_TEST_APPDATA"], "Local")

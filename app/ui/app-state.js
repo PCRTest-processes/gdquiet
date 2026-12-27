@@ -45,6 +45,8 @@ function applyState(state) {
 
   renderOvLevel(state);
   replayState(state);
+  bgdAway(state);
+  termsNote(state);
   // Backup's status row: which kinds of backup are on.
   const snapTile = $("bk-tile-snap"), cloudTile = $("bk-tile-cloud");
   if (snapTile) snapTile.classList.toggle("on", Boolean(cfg.auto_snapshots));
@@ -135,6 +137,8 @@ function applyState(state) {
   $("staff-banner").classList.toggle("show", Boolean(state.staff_banner));
   // The booster perks given without boosting (until "Got it", for that account).
   $("gift-banner").classList.toggle("show", Boolean(state.gift_banner));
+  // The Tracker is an add-on now (to who had it connected, until "Got it" or the add-on's in use).
+  $("tracker-banner").classList.toggle("show", cfg.tracker_note === true);
 
   // Update banner
   const uBanner = $("update-banner");
@@ -175,6 +179,7 @@ function applyState(state) {
   renderGuide(state);
   renderSetups(state);
   renderOwnerNav(state);
+  renderConsole();
   renderSounds(state);
   renderSnapshots(state);
   renderPresence(state);

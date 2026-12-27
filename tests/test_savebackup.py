@@ -204,7 +204,9 @@ class RealSaveTests(unittest.TestCase):
         self.assertEqual(REAL_SAVE.read_bytes()[:64], raw[:64], "the real one was only read")
 
 
-class AddonTests(unittest.TestCase):
+class AddonCase(unittest.TestCase):
+    """The add-on in a GD Quiet of its own, with a small save to back up."""
+
     def setUp(self) -> None:
         self.gd = Path(tempfile.mkdtemp()) / "GeometryDash"
         self.gd.mkdir()
@@ -230,6 +232,8 @@ class AddonTests(unittest.TestCase):
         (self.gd / "CCGameManager.dat").write_bytes(svb_save.encode(save_xml()))
         (self.gd / "CCLocalLevels.dat").write_bytes(b"my own levels")
 
+
+class AddonTests(AddonCase):
     def test_whats_in_your_save_is_a_supporter_perk(self) -> None:
         signed_in = patch.object(self.app.auth, "user_id", return_value="acct")
         with patch.object(self.app.auth, "user_id", return_value=""):
@@ -307,6 +311,30 @@ class AddonTests(unittest.TestCase):
             table = {**I.load_table(code), **json.loads((FOLDER / "ui" / "i18n" / f"{code}.json").read_text(encoding="utf-8"))}
             self.assertEqual(sorted(w for w in h["text"] | h["attr"] | h["rich"] if w not in table), [], code)
         self.assertIsInstance(self.web_ui.WebApi(self.app).addon_call("savebackup", "state", []), dict)
+
+    def test_its_rows_and_messages_are_translated_too(self) -> None:
+        import ast
+        import re
+
+        js = (FOLDER / "ui" / "savebackup.js").read_text(encoding="utf-8")
+
+        def names(const: str) -> list[str]:
+            return re.findall(r': "([^"]+)"', re.search(rf"const {const} = \{{(.*?)\}};", js, re.S).group(1))
+
+        reasons = names("SVB_REASONS")
+        want = {*names("SVB_PARTS"), *(f"{r} · {{0}}" for r in reasons), *(f"{{0}} · {r}" for r in reasons if r != "Damaged"),
+                *(f"{k}: {{0}} → {{1}}" for k in names("SVB_KEYS"))}
+        self.assertGreater(len(want), 25)
+        # What it says after each thing you do.
+        for node in ast.walk(ast.parse((FOLDER / "app" / "svb_backup.py").read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Assign) and any("message" in ast.unparse(t) for t in node.targets):
+                want |= {c.value for c in ast.walk(node.value) if isinstance(c, ast.Constant) and isinstance(c.value, str)
+                         and c.value.endswith(".") and c.value[:1].isupper() and not isinstance(node.value, (ast.JoinedStr, ast.BinOp))}
+        for code in ("es", "pt"):
+            own = json.loads((FOLDER / "ui" / "i18n" / f"{code}.json").read_text(encoding="utf-8"))
+            self.assertEqual(sorted(w for w in want if w not in own), [], code)
+            for english, theirs in own.items():
+                self.assertEqual(sorted(re.findall(r"\{\d\}", english)), sorted(re.findall(r"\{\d\}", theirs)), english)
 
     def test_backing_up_and_restoring(self) -> None:
         st = self.part.backup_now()
@@ -530,6 +558,234 @@ class AddonTests(unittest.TestCase):
             self.assertIn("less progress", self.part.message)
             self.part._backup("manual")
             self.assertIn(("PUT", str(4128 + 600 + 2210 + 9 + 50)), sent, "by hand it's sent, with its progress")
+
+
+class FolderTests(AddonCase):
+    """Where the backups are kept: the folder the player picks, or GD Quiet's own."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.usb = Path(tempfile.mkdtemp())   # (a drive of the player's, with their own things on it)
+        (self.usb / "homework.zip").write_bytes(b"mine")
+        self.there = self.usb / svb_drive.FOLDER
+        self.own = svb_backup.backup_dir()
+
+    def pick(self, folder: Path | str) -> dict:
+        with patch.object(self.app, "_file_dialog", return_value=str(folder)) as asked:
+            st = self.part.pick_folder()
+        self.assertEqual(asked.call_args.kwargs["file_types"], ())
+        self.said(st["folder_message"])
+        return st
+
+    def said(self, text: str) -> None:
+        """Whatever it says is in Spanish and Portuguese too."""
+        import re
+
+        for code in ("es", "pt"):
+            own = json.loads((FOLDER / "ui" / "i18n" / f"{code}.json").read_text(encoding="utf-8"))
+            self.assertTrue(not text or any(re.fullmatch(re.sub(r"\\\{\d\\\}", ".+", re.escape(k)), text) for k in own), f"{code}: {text}")
+
+    @staticmethod
+    def zips(folder: Path) -> list[str]:
+        return sorted(p.name for p in folder.glob("*")) if folder.is_dir() else []
+
+    def test_picking_a_folder_moves_them_and_new_ones_go_there(self) -> None:
+        self.part.backup_now()
+        before = self.part.backup_now()["backups"]
+        self.assertEqual(self.part.state()["folder"], "", "GD Quiet's own, until one is picked")
+        st = self.pick(self.usb)
+        self.assertEqual((st["folder"], st["folder_missing"]), (str(self.there), False))
+        self.assertEqual(st["folder_message"], "Moved 2 backups there. New ones go there too.")
+        self.assertEqual(st["backups"], before, "the same ones, in the same order")
+        self.assertEqual(self.zips(self.there), sorted(b["name"] for b in before))
+        self.assertEqual(self.zips(self.own), [])
+        self.assertEqual(self.app.cfg["svb_folder"], str(self.there))
+        # A new one goes there, and any of them is put back from there.
+        self.part.backup_now()
+        self.assertEqual((len(self.zips(self.there)), self.zips(self.own)), (3, []))
+        (self.gd / "CCLocalLevels.dat").write_bytes(b"oops, broken")
+        self.assertEqual(self.part.restore(before[0]["name"])["message"], "Restored.")
+        self.assertEqual((self.gd / "CCLocalLevels.dat").read_bytes(), b"my own levels")
+        with patch.object(svb_backup.os, "startfile") as opened:
+            self.part.open_folder()
+        opened.assert_called_once_with(str(self.there))
+
+    def test_cancelling_changes_nothing(self) -> None:
+        self.part.backup_now()
+        st = self.pick("")
+        self.assertEqual((st["folder"], st["folder_message"], len(self.zips(self.own))), ("", "", 1))
+        self.assertEqual(sorted(p.name for p in self.usb.iterdir()), ["homework.zip"])
+
+    def test_nothing_else_in_the_folder_is_ever_touched(self) -> None:
+        self.there.mkdir()
+        others = {"my notes.txt": b"a", "backup.zip": b"b", "2026-01-01_120000123_auto.zip.bak": b"c", "2026-01-01 save.zip": b"d"}
+        for name, data in others.items():
+            (self.there / name).write_bytes(data)
+        self.part.backup_now()
+        self.assertEqual(len(self.pick(self.usb)["backups"]), 1, "only GD Quiet's own backups are in the list")
+        for _ in range(svb_backup.KEEP + 3):
+            self.part._backup("manual")
+        self.assertEqual(len(self.part.backups()), svb_backup.KEEP)
+        self.assertEqual({n: (self.there / n).read_bytes() for n in others}, others)
+        self.assertEqual((self.usb / "homework.zip").read_bytes(), b"mine")
+        # Back to GD Quiet's own folder: the one it made stays, with what isn't its.
+        self.assertEqual(self.part.own_folder()["folder"], "")
+        self.assertEqual(self.zips(self.there), sorted(others))
+        self.assertEqual(len(self.zips(self.own)), svb_backup.KEEP)
+
+    def test_back_to_its_own_folder(self) -> None:
+        self.part.backup_now()
+        self.pick(self.usb)
+        st = self.part.own_folder()
+        self.said(st["folder_message"])
+        self.assertEqual((st["folder"], st["folder_message"]), ("", "Moved 1 backup there. New ones go there too."))
+        self.assertEqual((len(self.zips(self.own)), self.there.exists()), (1, False), "the folder it made is gone again, empty")
+        st = self.part.own_folder()
+        self.assertEqual((st["folder_message"], len(st["backups"])), ("They're kept there already.", 1))
+
+    def test_a_drive_thats_unplugged(self) -> None:
+        self.part.backup_now()
+        self.pick(self.usb)
+        away = self.usb.with_name(self.usb.name + "-away")
+        self.usb.rename(away)
+        st = self.part.state()
+        self.assertEqual((st["folder"], st["folder_missing"], st["backups"]), (str(self.there), True, []))
+        self.assertEqual(self.part.backup_now()["message"], "Backed up.")
+        self.assertEqual(len(self.zips(self.own)), 1, "in GD Quiet's own folder meanwhile")
+        self.assertFalse(self.usb.exists(), "nothing is made where the drive was")
+        away.rename(self.usb)
+        self.assertEqual(len(self.part.state()["backups"]), 2, "both are in the list, wherever they are")
+        self.part.backup_now()
+        self.assertEqual((len(self.zips(self.there)), self.zips(self.own)), (3, []), "and the one from meanwhile moves over")
+
+    def test_another_folder_while_that_drive_is_unplugged(self) -> None:
+        self.part.backup_now()
+        self.pick(self.usb)
+        away = self.usb.with_name(self.usb.name + "-away")
+        self.usb.rename(away)
+        self.part.backup_now()
+        other = Path(tempfile.mkdtemp())
+        st = self.pick(other)
+        self.assertIn(f"The ones in {self.there} stayed", st["folder_message"])
+        self.assertEqual(len(self.zips(other / svb_drive.FOLDER)), 1, "the one made meanwhile")
+        self.assertEqual(len(self.zips(away / svb_drive.FOLDER)), 1, "still there, on the drive")
+
+    def test_a_move_that_fails_changes_nothing(self) -> None:
+        self.part.backup_now()
+        before = self.part.backup_now()["backups"]
+        real, calls = svb_backup.shutil.copyfile, []
+
+        def full(src, dst):   # (the drive is full: the second copy stops half way)
+            calls.append(dst)
+            if len(calls) == 2:
+                Path(dst).write_bytes(b"half")
+                raise OSError(28, "No space left on device")
+            return real(src, dst)
+
+        with patch.object(svb_backup.shutil, "copyfile", side_effect=full):
+            st = self.pick(self.usb)
+        self.assertEqual((st["folder"], st["folder_message"]), ("", "Nothing changed: No space left on device."))
+        self.assertEqual(st["backups"], before)
+        self.assertFalse(self.there.exists(), "nothing is left behind there")
+        # Settings that can't be saved: the same.
+        with patch.object(self.app, "_save_cfg", side_effect=OSError(13, "Permission denied")):
+            self.assertIn("Nothing changed", self.pick(self.usb)["folder_message"])
+        self.assertEqual((len(self.zips(self.own)), self.zips(self.there)), (2, []))
+
+    def test_the_same_folder_by_another_way_in(self) -> None:
+        import _winapi
+
+        links = Path(tempfile.mkdtemp())
+        name = self.part.backup_now()["backups"][0]["name"]
+        _winapi.CreateJunction(str(self.own), str(links / svb_drive.FOLDER))   # (a link to GD Quiet's own folder)
+        self.assertEqual(self.pick(links)["folder_message"], "They're kept there already.")
+        self.assertEqual((self.zips(self.own), self.app.cfg["svb_folder"]), ([name], ""))
+        self.pick(self.usb)
+        _winapi.CreateJunction(str(self.usb), str(links / "usb"))
+        self.assertEqual(self.pick(links / "usb")["folder_message"], "They're kept there already.")
+        self.assertEqual((self.zips(self.there), self.app.cfg["svb_folder"]), ([name], str(self.there)), "the only copy is still there")
+
+    def test_folders_it_cant_use(self) -> None:
+        name = self.part.backup_now()["backups"][0]["name"]
+        for folder in (self.gd, self.gd / "Resources"):
+            self.assertIn("Geometry Dash's own folder", self.pick(folder)["folder_message"])
+        with patch.object(Path, "touch", side_effect=PermissionError(13, "Permission denied")):
+            self.assertEqual(self.pick(self.usb)["folder_message"], "GD Quiet can't keep them there: Permission denied. Pick another folder.")
+        self.assertFalse(self.there.exists(), "a folder it can't write in isn't left behind")
+        self.assertEqual((self.app.cfg["svb_folder"], self.zips(self.own)), ("", [name]))
+
+    def test_a_folder_that_stops_taking_them(self) -> None:
+        self.pick(self.usb)
+        real = svb_backup.write_zip
+
+        def full(path, files, reason):
+            if path.parent == self.there:
+                raise OSError(28, "No space left on device")
+            return real(path, files, reason)
+
+        with patch.object(svb_backup, "write_zip", side_effect=full):
+            st = self.part.backup_now()
+        self.said(st["folder_message"])
+        self.assertEqual((st["message"], st["folder_message"]), ("Backed up.", "The last backup is in GD Quiet's own folder: No space left on device."))
+        self.assertEqual((self.zips(self.there), len(self.zips(self.own))), ([], 1))
+        st = self.part.backup_now()
+        self.assertEqual((st["folder_message"], len(self.zips(self.there)), self.zips(self.own)), ("", 2, []), "there's room again: both are there")
+
+    def test_two_different_backups_with_the_same_name(self) -> None:
+        name = self.part.backup_now()["backups"][0]["name"]
+        mine = (self.own / name).read_bytes()
+        self.there.mkdir()
+        (self.there / name).write_bytes(b"another PC's")
+        self.assertEqual(len(self.pick(self.usb)["backups"]), 2)
+        self.assertEqual({p.read_bytes() for p in self.there.iterdir()}, {mine, b"another PC's"}, "neither replaced the other")
+        # The very same one there already (a move that was stopped): not twice.
+        (self.own / name).write_bytes(b"another PC's")
+        self.part.backup_now()
+        self.assertEqual((len(self.zips(self.there)), self.zips(self.own)), (3, []))
+
+    def test_a_folder_two_pcs_share_goes_down_bit_by_bit(self) -> None:
+        self.there.mkdir()
+        for day in range(1, 29):
+            (self.there / f"2026-01-{day:02d}_120000123_auto.zip").write_bytes(b"x")
+        for day in range(1, 11):
+            (self.there / f"2026-02-{day:02d}_120000123_auto.zip").write_bytes(b"x")
+        self.assertEqual(len(self.pick(self.usb)["backups"]), 38, "picking a folder deletes nothing")
+        self.part.backup_now()
+        self.assertEqual(len(self.part.backups()), 37, "one more, and the two oldest went")
+        self.assertFalse((self.there / "2026-01-02_120000123_auto.zip").exists())
+        self.assertTrue((self.there / "2026-01-03_120000123_auto.zip").exists())
+
+    def test_the_list_says_when_and_why_from_the_name(self) -> None:
+        import time
+
+        self.own.mkdir(parents=True)
+        self.part.backup_now()
+        (self.own / "2026-03-04_050607089_auto.zip").write_bytes(b"not a zip")
+        rows = self.part.backups()
+        self.assertEqual([b["reason"] for b in rows], ["manual", "damaged"])
+        self.assertAlmostEqual(rows[0]["at"], time.time(), delta=5)
+        # One that's only in the cloud so far isn't opened: that would download it.
+        stat = type("S", (), {"st_mtime_ns": 1, "st_size": 9, "st_file_attributes": 0x400000})()
+        cloud = type("P", (), {"name": "2026-03-04_050607089_before-restore.zip", "stat": lambda s: stat})()
+        with patch.object(svb_backup, "read_manifest", side_effect=AssertionError("opened")):
+            _stamp, row = self.part._look(cloud)
+        self.assertEqual((row["reason"], row["size"], time.localtime(row["at"])[:6]), ("before-restore", 9, (2026, 3, 4, 5, 6, 7)))
+
+    def test_only_the_folder_picker_changes_it_and_a_reset_keeps_it(self) -> None:
+        import backup
+
+        self.part.backup_now()
+        self.pick(self.usb)
+        self.app._set_secret("svb_drive_refresh_enc", "refresh-1")
+        self.web_ui.WebApi(self.app).set_setting("svb_folder", str(self.gd))
+        self.assertEqual(self.app.cfg["svb_folder"], str(self.there))
+        self.assertIn("svb_folder", backup.THIS_PC_KEYS, "another PC's settings don't bring a folder that isn't there")
+        with self.app.cfg_lock:
+            self.app.cfg["svb_auto"] = False
+        self.app.reset_defaults()
+        self.assertEqual((self.app.cfg["svb_folder"], self.app.cfg["svb_auto"]), (str(self.there), True))
+        self.assertEqual(self.app._secret("svb_drive_refresh_enc"), "refresh-1", "the accounts are kept, as it says")
+        self.assertEqual(len(self.part.backups()), 1, "and the backups are still in the list")
 
 
 class FakeGoogle:

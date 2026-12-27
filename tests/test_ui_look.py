@@ -40,7 +40,95 @@ class LookTests(unittest.TestCase):
         self.assertLess(side.index('class="side-scroll"'), side.index("<nav>"))
         self.assertIn('id="sidebar-restore-btn"', side[side.index('class="sidebar-bottom"'):])
         self.assertIn('id="acct-signin-btn"', view("settings"))             # (sign-in is on Settings)
-        self.assertIn(".app{display:grid;grid-template-columns:188px", CSS)
+        self.assertIn(".app{display:grid;grid-template-columns:clamp(188px,", CSS)
+
+    def test_an_add_ons_name_and_its_beta_tag_are_whole(self) -> None:
+        """The tabs get up to 212px, for both on one line, but never by taking room a page needs:
+        no layout is ever narrower than it was at its narrowest with the 188px there were before."""
+        low, page, high = map(int, re.search(
+            r"\.app\{display:grid;grid-template-columns:clamp\((\d+)px,calc\(100vw / var\(--zoom, 1\) - (\d+)px\),(\d+)px\)", CSS).groups())
+        self.assertEqual((low, high), (188, 212))
+        self.assertEqual(page, max(map(int, re.findall(r"@container page \(max-width:(\d+)px\)", CSS))) + 1)
+        self.assertIn("nav button > .beta-tag{flex:none;", CSS)              # (never squeezed or cut off)
+        self.assertIn(":not(.beta-tag){white-space:nowrap;", CSS)
+        name = CSS[CSS.index("nav button.nav-sub[data-addon] > span:first-of-type{"):]
+        self.assertIn("white-space:normal", name[:name.index("}")])          # (too long for one line: on two)
+        self.assertRegex(CSS, r"\.side-scroll\{[^}]*;scrollbar-gutter:stable\}")   # (the scrollbar takes no room from them)
+
+    def test_a_pages_layout_goes_by_the_room_it_has(self) -> None:
+        """Bigger text (Settings > Text size) leaves a page less room, which the window's own width doesn't
+        show: up to 8.7.3 there were still two columns, too narrow for what's in them."""
+        self.assertIn(".main-scroll{container:page / inline-size;", CSS)
+        self.assertNotRegex(CSS, r"@media[^{]*(max|min)-width")
+        # (Older WebView2s place what's `fixed` inside a container by it, not by the window: there's nothing like that in a page.)
+        pages = HTML[HTML.index("<main>"):HTML.index("</main>")]
+        for name in re.findall(r"^\.([\w-]+)\{[^}]*position:fixed", CSS, flags=re.M):
+            self.assertNotRegex(pages, rf'class="(?:[^"]* )?{name}[ "]', name)
+
+    def test_nothing_sticks_out_with_the_biggest_text(self) -> None:
+        """In the smallest window a page then has 425px: rows that don't fit go on two lines."""
+        little = CSS[CSS.index("@container page (max-width:640px){"):]
+        self.assertIn(".step-top,.dc-row,.urlrow{flex-wrap:wrap}", little)
+        self.assertIn(".prow-top,.sound-row,.ad-row,.ad-add:has(> .select-sm){flex-wrap:wrap}", little)
+        self.assertIn(".lvl-filter{display:flex;flex-wrap:wrap;", CSS)       # (this one whatever the room: its search box was squeezed)
+        self.assertIn(".lvl-row,.lvl-cols{flex-wrap:wrap;", little)
+        used = HTML + JS + "".join(p.read_text(encoding="utf-8") for p in (UI.parent.parent / "addons").glob("*/ui/view.html"))
+        for name in sorted(set(re.findall(r"\.([a-z][\w-]+)", little)) - {"inp"}):   # (still what they're called)
+            self.assertRegex(used, rf"[\"' ]{name}[\"' $]", name)
+
+    def test_two_columns_only_with_room_for_both(self) -> None:
+        """The panels side by side need about 420px each: under that their settings were squeezed."""
+        one = "@container page (max-width:860px){"
+        self.assertRegex(CSS, re.escape(one) + r"\s*\.cols,\.test,\.cols-deafen,\.cols-cap,\.grid,\.cols-even\{grid-template-columns:1fr\}")
+        self.assertIn(one + "#view-report .page-narrow > .stack{grid-template-columns:1fr}", CSS)
+
+    def test_add_ons_pages_go_by_their_own_room(self) -> None:
+        """Not by the window's width, which bigger text doesn't change, and not by the app's `page` container:
+        an add-on goes to players whose GD Quiet doesn't have that one yet."""
+        for path in sorted((UI.parent.parent / "addons").glob("*/ui/*.css")):
+            css = path.read_text(encoding="utf-8")
+            self.assertNotRegex(css, r"@media[^{]*(max|min)-width", path.name)
+            for name in set(re.findall(r"@container ([\w-]*)", css)):
+                self.assertRegex(css, rf"container:{name} / inline-size", f"{path.name}: {name or 'no name'}")
+
+    def test_the_overlays_style_buttons_are_whole(self) -> None:
+        """The line about the booster perk was beside them and left no room for Neon and Minimal."""
+        self.assertRegex(view("obs"), r'(?s)id="ov-skin"[^<]*>(\s*<button [^<]*</button>){4}\s*</div>\s*<span class="sub-desc ov-perk-note"')
+        self.assertIn(".ov-row:has(> .ov-perk-note:not([hidden])){flex-wrap:wrap}", CSS)
+        self.assertRegex(CSS, r"\.ov-perk-note\{flex:1 1 100%;")            # (a line of its own, under them)
+        self.assertRegex(CSS, r"\.ov-row \.seg\{[^}]*flex-wrap:wrap")       # (and when even that isn't enough, on two lines)
+
+    def test_tags_can_be_read_in_the_light_theme(self) -> None:
+        light = CSS[CSS.index(':root[data-theme="light"]{'):]
+        back = dict(re.findall(r"--(sidebar|surface):#([0-9a-f]{6});", light))
+
+        def bright(color: str) -> float:
+            parts = [int(color[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+            return sum(w * (c / 12.92 if c <= .03928 else ((c + .055) / 1.055) ** 2.4) for w, c in zip((.2126, .7152, .0722), parts))
+        ranks = sorted(set(re.findall(r"^\.side-acct-text \.side-rank\.([\w-]+)\{", CSS, flags=re.M)))
+        self.assertGreaterEqual(len(ranks), 5)
+        for name in ranks + ["beta"]:
+            rule = r"nav button\.on > \.beta-tag,[^{]*" if name == "beta" else rf"\.side-rank\.{name}"
+            found = re.search(r':root\[data-theme="light"\] ' + rule + r"\{color:#([0-9a-f]{6})", CSS)
+            assert found, name
+            for ground in back.values():
+                self.assertGreaterEqual((bright(ground) + .05) / (bright(found[1]) + .05), 4.5, name)
+
+    def test_the_troubleshooting_buttons_reach_the_edge(self) -> None:
+        self.assertIn(".setrow.trouble-row{grid-template-columns:minmax(0,1fr) 108px;", CSS)
+        self.assertIn('<div class="setrow langrow" id="set-profile-color-row"', HTML)   # (and the /profile card colour's Reset)
+
+    def test_the_small_print_is_small_and_grey_on_every_page(self) -> None:
+        small = ":where(section.view) .sub-desc{font-size:11.5px;color:var(--muted)}"
+        self.assertIn(small, CSS)
+        self.assertLess(CSS.index(small), CSS.index("/* ---------- titlebar"))   # (before the others: what has its own size or color keeps it)
+        self.assertIn(':where(section.view p:not([role="status"])).sub-desc{color:var(--faint)}', CSS)
+        self.assertIn(".bk-confirm .sub-desc,.cb-restore-note{font-size:12px;color:var(--ink)}", CSS)     # (what importing or restoring does isn't small print)
+
+    def test_a_rule_shows_all_its_words(self) -> None:
+        words = CSS[CSS.index(".rl-step > span{"):]
+        self.assertNotRegex(words[:words.index("}")], "nowrap|ellipsis|max-width")
+        self.assertIn(".rl-card-btns{grid-column:2;", CSS)                   # (its buttons are under it, not beside it)
 
     def test_overview_shows_the_run_and_the_test_is_on_screen_capture(self) -> None:
         overview = view("overview")
