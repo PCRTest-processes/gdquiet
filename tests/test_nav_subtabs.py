@@ -29,7 +29,7 @@ GROUPS = {
     "detection": ["capture", "memory"],
     "levels": ["startpos", "practice", "goals", "platformer"],
     "addons": [],   # (each installed add-on's tab, put there by app-addons.js)
-    "settings": ["recording", "backup", "report", "console"],   # (console: only once it's turned on)
+    "settings": ["recording", "preload", "backup", "report", "console"],   # (console: only once it's turned on)
     "staff": ["staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "staffconsole", "owner"],   # (by the role in the GD Quiet Discord)
 }
 
@@ -132,7 +132,7 @@ class NarrowWindowTests(unittest.TestCase):
         for query, inside in self.narrow():
             selectors = {s.strip() for rule in re.findall(r"([^{}]+)\{", inside) for s in rule.split(",")}
             self.assertEqual(selectors & {".app", ".sidebar", "main", "body", "nav"}, set(), query)
-        self.assertRegex(self.css, r"\.app\{display:grid;grid-template-columns:clamp\(188px,[^;]+,212px\) minmax\(0,1fr\);height:")
+        self.assertRegex(self.css, r"\.app\{display:grid;grid-template-columns:188px minmax\(0,1fr\);height:")
 
 
 if __name__ == "__main__":

@@ -42,6 +42,7 @@ function showPage(page) {
   if (page === "practice") practiceLoop();
   if (page === "goals") goalsLoop();
   if (page === "overview") ovlLoop();
+  if (page === "overview") ptLoop();
   if (page === "deafen") dappFillLoop();
   if (page === "report") communityPage();   // (your questions' answers, fresh: app-community.js)
   staffPage(page);   // (the Staff tab's bug reports: app-staff.js)

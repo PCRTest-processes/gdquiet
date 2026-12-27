@@ -4,12 +4,13 @@ it on in Settings and agree to its terms).
 It's a program of its own (GDQuietWatcher.exe, gdquiet_background.py), so Task Manager shows
 it by name. While GD Quiet is open it stands by; while GD Quiet is closed and Geometry Dash is
 open it reads the level, the % and Geometry Dash's own attempts and best from the game's memory
-(memory_reader.py: read only), the way GD Quiet does, and writes one file with them:
+(memory_reader.py: read only), the way GD Quiet does, and notes when Geometry Dash was opened and
+closed. It writes one file with them:
 
-    %APPDATA%\\GDQuiet\\background\\played.jsonl      one line for each run and level
+    %APPDATA%\\GDQuiet\\background\\played.jsonl      one line for each run, level and time it was open
 
-When GD Quiet opens it takes that file and adds it to your levels, runs, deaths, goals and GD
-Replay (app_background.py). That's all it does: this file, and everything it imports, has nothing
+When GD Quiet opens it takes that file and adds it to your levels, runs, deaths, goals, play time
+and GD Replay (app_background.py). That's all it does: this file, and everything it imports, has nothing
 that mutes, deafens, presses keys, runs rules, shows windows or goes online.
 
 `allowed()` is asked before anything else, each time it starts and whenever the settings change:
@@ -27,6 +28,7 @@ from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
 from memory_reader import LevelInfo
+from play_time import FIRST_AT, LAST_AT, LONGEST_S, Watching
 from run_tracker import RunTracker
 
 # Raised when the terms change (background-terms in app/ui/index.html): it then stays closed
@@ -55,6 +57,7 @@ LOOK_FOR_GAME_S = 4.0       # Geometry Dash closed: is it open now?
 STAND_BY_S = 1.5            # GD Quiet open: has it closed?
 LOOK_AROUND_S = 0.5         # while playing: was GD Quiet opened, or this turned off?
 NUMBERS_EVERY_S = 60.0      # a level's own numbers, while it's being played
+OPEN_EVERY_S = 120.0        # Geometry Dash still open: written now and then, for when the PC is switched off
 JUST_ENTERED_S = 5.0        # (as app_screen._follow_runs)
 
 
@@ -121,7 +124,12 @@ def clean_line(line: str) -> dict[str, Any] | None:
         return None
     if not isinstance(raw, dict):
         return None
-    what, at = raw.get("what"), _number(raw.get("at"), 1.6e9, 1e11)
+    what, at = raw.get("what"), _number(raw.get("at"), FIRST_AT, LAST_AT)
+    if what == "open":
+        start, end = _number(raw.get("from"), FIRST_AT, LAST_AT), _number(raw.get("to"), FIRST_AT, LAST_AT)
+        if at is None or start is None or end is None or not 0 < end - start <= LONGEST_S:
+            return None
+        return {"what": what, "at": int(at), "from": int(start), "to": int(end)}
     level_id, name = _number(raw.get("id"), 0, 2e9), _text(raw.get("level"))
     if what not in ("run", "level", "time") or at is None or level_id is None or not (name or level_id):
         return None
@@ -242,8 +250,9 @@ def waiting_runs(where: Path | None = None) -> int:
 
 
 class Recorder:
-    """Turns what's read from Geometry Dash into lines: each run, each level's own numbers, and
-    how long you were in it. The same RunTracker as GD Quiet decides what a run is."""
+    """Turns what's read from Geometry Dash into lines: each run, each level's own numbers, how
+    long you were in it, and from when to when Geometry Dash was open. The same RunTracker as
+    GD Quiet decides what a run is."""
 
     def __init__(self, write: Callable[[dict[str, Any]], None] = write_line, wall: Callable[[], float] = time.time,
                  clock: Callable[[], float] = time.monotonic) -> None:
@@ -254,6 +263,8 @@ class Recorder:
         self._menu_at = -1e9
         self._numbers: tuple[Any, ...] = ()
         self._numbers_at = 0.0
+        self.session = Watching()
+        self._open_at = 0.0
 
     @staticmethod
     def _same(a: LevelInfo | None, b: LevelInfo | None) -> bool:
@@ -320,6 +331,19 @@ class Recorder:
         # attempts are counted from the first number in it.
         self._numbers = ()
         self.runs = RunTracker()   # (the run cut short isn't one)
+
+    def game(self, is_open: bool) -> None:
+        """Is Geometry Dash open, as just looked at? Written as from when to when: once it isn't
+        (or GD Quiet was opened, or the PC slept), and every now and then while it is."""
+        now, clock = self._wall(), self._clock()
+        if is_open and not self.session.going:
+            self._open_at = clock
+        ended = self.session.open(now) if is_open else self.session.closed()
+        if ended is None and clock - self._open_at >= OPEN_EVERY_S:
+            ended = self.session.so_far()
+        if ended is not None:
+            self._open_at = clock
+            self._write({"at": int(now), "what": "open", "from": ended[0], "to": ended[1]})
 
 
 # ---- Windows ----
@@ -461,6 +485,7 @@ class Background:
         self._settings: dict[str, Any] = {}
         self._level_read_at = 0.0
         self._level_misses = 0   # reads in a row that didn't give the level
+        self._game_seen_at = 0.0
         self._launcher_noted = Path(os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")) / "GDQuiet" / "launcher.txt"
         self._launcher_seen = self._launcher_started_at()
 
@@ -544,6 +569,7 @@ class Background:
 
     def _stop_reading(self) -> None:
         self.recorder.leave()
+        self.recorder.game(False)
         if self.reader is not None:
             self.reader.close()
             self.reader = None
@@ -582,11 +608,18 @@ class Background:
             self.say("standby")
             return STAND_BY_S
         game = str(self._settings.get("target_process") or "geometrydash.exe")
-        if self.reader is None or self.reader.process_name != game.lower():
-            self._stop_reading()
-            if find_process(game) is None:
+        other = self.reader is None or self.reader.process_name != game.lower()
+        now = time.monotonic()
+        if other or now - self._game_seen_at >= LOOK_FOR_GAME_S:
+            is_open = find_process(game) is not None
+            if other or not is_open:
+                self._stop_reading()
+            if not is_open:
                 self.say("waiting")
                 return LOOK_FOR_GAME_S
+            self._game_seen_at = now
+            self.recorder.game(True)
+        if other:
             from memory_reader import GameLevelReader
 
             self.reader = GameLevelReader(game, version=str(self._settings.get("memory_gd_version") or "auto"))

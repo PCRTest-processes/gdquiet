@@ -54,10 +54,10 @@ button:disabled{opacity:.46;cursor:not-allowed}
 .tb-controls button.close:hover{background:#c42b1c;color:#fff}
 
 /* ---------- app shell ---------- */
-/* (Divided by the zoom: Settings > Text size draws the page bigger, and 100vh and 100vw with it.)
-   The tabs get up to 212px, room for an add-on's name and its Beta tag on one line, as long as that
-   leaves the page the 913px its widest layout starts at. With less, they keep to 188px. */
-.app{display:grid;grid-template-columns:clamp(188px,calc(100vw / var(--zoom, 1) - 913px),212px) minmax(0,1fr);height:calc(100vh / var(--zoom, 1) - 32px)}
+/* (Divided by the zoom: Settings > Text size draws the page bigger, and 100vh with it.)
+   The tabs keep to 188px in every window: 8.8.0 to 8.8.2 gave them up to 212px, which was too wide.
+   An add-on's name that doesn't fit beside its Beta tag goes on two lines. */
+.app{display:grid;grid-template-columns:188px minmax(0,1fr);height:calc(100vh / var(--zoom, 1) - 32px)}
 
 /* ---------- navigation rail ---------- */
 .sidebar{height:100%;display:flex;flex-direction:column;gap:10px;padding:12px 9px 10px;background:var(--sidebar);border-right:1px solid var(--line);overflow:hidden}
@@ -1501,6 +1501,9 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 .ovl-die-head{display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:6px}
 .ovl-die-head span:last-child{color:var(--faint)}
 .ovl-chart{height:70px}
+.ovp-stats{margin-top:0}
+.hr-cbox.ovp-chart{min-height:120px;margin-top:12px}
+.ovp-chart ~ .sub-desc{margin:8px 0 0}
 
 /* Sidebar: the level card in the space under the tabs (hidden when the tabs need it). */
 .side-scroll{display:flex;flex-direction:column}
@@ -2176,7 +2179,14 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .plat-mode:has(input:checked){border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px rgba(130,209,224,.22)}
 .plat-mode:has(input:checked)::before{background:var(--accent-ink)}
 .plat-mode:has(input:focus-visible){outline:2px solid var(--accent-ink);outline-offset:2px}
-@container page (max-width:572px){.plat-modes,.gl-kinds{grid-template-columns:1fr}}
+@container page (max-width:572px){.plat-modes,.plat-modes.pre-modes,.gl-kinds{grid-template-columns:1fr}}
+/* (Settings > Preloading: the same cards, four of them) */
+.pre-modes{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pre-modes + .sub-desc{margin:8px 2px 0}
+.pre-modes .plat-mode:nth-child(1){--pm-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='7' height='7' rx='1'/%3E%3Crect x='13' y='4' width='7' height='7' rx='1'/%3E%3Crect x='4' y='13' width='7' height='7' rx='1'/%3E%3Crect x='13' y='13' width='7' height='7' rx='1'/%3E%3C/svg%3E")}
+.pre-modes .plat-mode:nth-child(2){--pm-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='7' height='7' rx='1'/%3E%3Crect x='13' y='4' width='7' height='7' rx='1'/%3E%3Crect x='4' y='13' width='7' height='7' rx='1'/%3E%3C/svg%3E")}
+.pre-modes .plat-mode:nth-child(3){--pm-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='7' height='7' rx='1'/%3E%3Crect x='13' y='4' width='7' height='7' rx='1'/%3E%3C/svg%3E")}
+.pre-modes .plat-mode:nth-child(4){--pm-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M6.5 6.5l11 11'/%3E%3C/svg%3E")}
 
 /* ---- Report a bug: the whole width, a card each (bug, question, idea) with its icon ---- */
 #view-report .page-narrow{max-width:none}

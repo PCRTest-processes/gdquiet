@@ -17,6 +17,7 @@ window.addEventListener("pywebviewready", async () => {
   bugBind();
   backupBind();
   backgroundBind();
+  preloadBind();
   termsBind();
   startposBind();
   lookBind();
@@ -47,13 +48,14 @@ window.addEventListener("pywebviewready", async () => {
   } catch (_) {}
   // Every tab's data fetched and drawn (and the faces, the 3D heart, the Replay's slides) before the
   // window says it's ready, so nothing waits the first time it's opened. The launcher's bar waits
-  // for that: a little longer to open, at most 8 seconds. (Less of it, or none, if the player typed
-  // "preload tabs" or "preload off" in the console.)
+  // for that: a little longer to open, at most 8 seconds. (How much of it: Settings > Preloading.)
   try {
     await preloadAll(addonsReady);
   } catch (err) {
     console.error("Preload:", err);   // (never in the way of starting: the tabs fetch their own when opened)
   }
+  clearTimeout(ptTimer);
+  ptTimer = setTimeout(ptLoop, ptData ? PT_EVERY_MS : 0);   // (the Overview's play time, kept fresh from here)
   try {
     await paintUnseen();
   } catch (_) { /* (it's drawn as the window shows, then) */ }

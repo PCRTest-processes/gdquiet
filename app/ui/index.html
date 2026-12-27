@@ -143,6 +143,10 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/></svg>
         <span>Recording</span>
       </button>
+      <button type="button" data-page="preload" data-parent="settings" class="nav-sub">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><rect x="2.5" y="2.5" width="4.6" height="4.6" rx=".8"/><rect x="8.9" y="2.5" width="4.6" height="4.6" rx=".8"/><rect x="2.5" y="8.9" width="4.6" height="4.6" rx=".8"/><rect x="8.9" y="8.9" width="4.6" height="4.6" rx=".8"/></svg>
+        <span>Preloading</span>
+      </button>
       <button type="button" data-page="backup" data-parent="settings" class="nav-sub">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M2.5 11v2.5h11V11"/></svg>
         <span>Backup</span>
@@ -482,6 +486,23 @@
                 <div class="death-axis"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- How long Geometry Dash was open (app_play_time.py, app-overview.js): there once it was. -->
+        <div class="panel-group" id="ovp-group" style="margin-top:14px" hidden>
+          <div class="panel-title">Time in Geometry Dash</div>
+          <div class="panel ovl">
+            <div class="ovl-stats ovp-stats">
+              <div><span>Today</span><b id="ovp-today">—</b></div>
+              <div><span>Yesterday</span><b id="ovp-yesterday">—</b></div>
+              <div><span>Last 7 days</span><b id="ovp-week">—</b></div>
+              <div><span>Last 30 days</span><b id="ovp-month">—</b></div>
+              <div><span>Longest session</span><b id="ovp-longest">—</b></div>
+            </div>
+            <div class="hr-cbox ovp-chart" id="ovp-chart"></div>
+            <p class="sub-desc" id="ovp-before" hidden>Grey days are from before GD Quiet noted when Geometry Dash opens and closes: they're counted from your runs.</p>
+            <p class="sub-desc" id="ovp-watcher" hidden>Time while GD Quiet is closed isn't counted. GD Quiet Watcher can do that: turn it on in <button type="button" class="link-btn" data-nav="settings">Settings</button>.</p>
           </div>
         </div>
 
@@ -2234,7 +2255,7 @@
               <div class="panel-title" data-icon="moon">GD Quiet Watcher</div>
               <div class="panel pad-rows">
                 <div class="togrow">
-                  <div><span>Keep track while GD Quiet is closed</span><span class="sub-desc">A small program of its own, off until you agree to its terms. While GD Quiet is closed it notes the levels you play, your attempts, bests and where you die, and GD Quiet adds them the next time you open it. It never mutes, deafens or runs your rules.</span><span class="sub-desc bgd-state" id="bgd-state" role="status" hidden></span></div>
+                  <div><span>Keep track while GD Quiet is closed</span><span class="sub-desc">A small program of its own, off until you agree to its terms. While GD Quiet is closed it notes the levels you play, your attempts, bests, where you die and how long Geometry Dash was open, and GD Quiet adds them the next time you open it. It never mutes, deafens or runs your rules.</span><span class="sub-desc bgd-state" id="bgd-state" role="status" hidden></span></div>
                   <button type="button" class="toggle" id="bgd-toggle" aria-label="Keep track while GD Quiet is closed"></button>
                 </div>
                 <div class="togrow" id="bgd-auto-row" hidden>
@@ -2384,6 +2405,28 @@
 
 
       </section>
+      <section class="view" id="view-preload">
+        <div class="page-head">
+          <h1>Preloading</h1>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">What's ready when GD Quiet opens</div>
+              <div class="panel pad-rows plat-modes pre-modes" id="preload-modes" role="radiogroup" aria-label="What's ready when GD Quiet opens">
+                <label class="plat-mode"><input type="radio" name="preload-mode" value="full" /><span><b>Every tab and sub-tab</b><span class="sub-desc">Opens each one behind the loading window, add-ons too, so all of them are ready the moment you click. GD Quiet takes a few seconds longer to open.</span></span></label>
+                <label class="plat-mode"><input type="radio" name="preload-mode" value="all" /><span><b>Most of it <span class="opt-tag">Default</span></b><span class="sub-desc">Loads what most tabs and your add-ons show. A few, like Levels and Rules, finish loading when you open them.</span></span></label>
+                <label class="plat-mode"><input type="radio" name="preload-mode" value="tabs" /><span><b>Only GD Quiet's own tabs</b><span class="sub-desc">Your add-ons' tabs load when you open them.</span></span></label>
+                <label class="plat-mode"><input type="radio" name="preload-mode" value="off" /><span><b>Nothing</b><span class="sub-desc">GD Quiet opens the quickest, and each tab loads when you open it.</span></span></label>
+              </div>
+              <p class="sub-desc">It counts from the next time GD Quiet opens.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="view" id="view-recording">
         <div class="page-head">
           <h1>Recording</h1>
@@ -2443,7 +2486,7 @@
             <div class="panel-group">
               <div class="panel-title">Back up and move</div>
               <div class="panel pad bk">
-                <p class="sub-desc">Save your settings, levels, rules, goals, runs, deaths, FPS stats and heart-rate history in one file. Import it on another PC, or after reinstalling Windows. Sign-ins, passwords and audio devices stay on each PC.</p>
+                <p class="sub-desc">Save your settings, levels, rules, goals, runs, deaths, play time, FPS stats and heart-rate history in one file. Import it on another PC, or after reinstalling Windows. Sign-ins, passwords and audio devices stay on each PC.</p>
                 <div class="row-btns">
                   <button type="button" class="btn primary sm" id="bk-export">Export backup</button>
                   <button type="button" class="btn ghost sm" id="bk-import">Import backup</button>
@@ -3090,8 +3133,8 @@
       </ul>
       <p>To know when Geometry Dash is open, it looks for its name among the programs running, every few seconds. It also reads GD Quiet's settings, to know it's still turned on. It doesn't look at your screen, keyboard, microphone, sound, files or other programs.</p>
       <h3>3. What it keeps</h3>
-      <p>One file on this PC, in GD Quiet's own folder: each attempt (the level, where it started and ended, and when), how long you were in each level, and the level's numbers above. The next time you open GD Quiet, it adds them to your levels, runs, Where you die, goals and GD Replay, and deletes that file.</p>
-      <p>From then on they're part of your GD Quiet stats, and treated like the rest of them. For example, your levels sync if you're signed in with Discord.</p>
+      <p>One file on this PC, in GD Quiet's own folder: when Geometry Dash was opened and closed, each attempt (the level, where it started and ended, and when), how long you were in each level, and the level's numbers above. The next time you open GD Quiet, it adds them to your levels, runs, Where you die, goals, time in Geometry Dash and GD Replay, and deletes that file.</p>
+      <p>From then on they're part of your GD Quiet stats, and treated like the rest of them. For example, your levels sync if you're signed in with Discord. When Geometry Dash was opened and closed isn't sent anywhere.</p>
       <h3>4. What it never does</h3>
       <p>It never mutes or deafens anything, runs your rules, saves clips, shows windows or messages, presses keys, or changes Geometry Dash or your progress. It never goes online: it doesn't send anything anywhere.</p>
       <h3>5. Your part</h3>

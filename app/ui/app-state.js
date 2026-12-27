@@ -46,6 +46,7 @@ function applyState(state) {
   renderOvLevel(state);
   replayState(state);
   bgdAway(state);
+  preloadRender(cfg);
   termsNote(state);
   // Backup's status row: which kinds of backup are on.
   const snapTile = $("bk-tile-snap"), cloudTile = $("bk-tile-cloud");

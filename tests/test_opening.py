@@ -7,6 +7,7 @@ import ctypes
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -93,6 +94,75 @@ class SaidTests(unittest.TestCase):
                 self.assertEqual(re.findall(r"\{\d\}", english), re.findall(r"\{\d\}", text), text)
         with patch.object(L, "_language", "es"):
             self.assertEqual(L.say("Downloading: {0} of {1}", "1.0 MB", "2.0 MB"), "Descargando: 1.0 MB de 2.0 MB")
+
+
+class PaceTests(unittest.TestCase):
+    """Settings > Preloading changed: the bar fits the next opening too, not only the ones after it."""
+
+    USUAL = {"start": 0.49, "settings": 0.33, "window": 1.24, "tabs": 0.12, "addons": 0.63}
+
+    def setUp(self) -> None:
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder, True)
+
+    def part_of_the_bar(self, *steps: str) -> float:
+        plan = L.make_plan(L.read_opening_times(self.folder), update=False)
+        return sum(plan[s][1] - plan[s][0] for s in steps)
+
+    def test_the_tabs_get_their_part_from_the_first_time_on(self) -> None:
+        L.save_opening_times(self.folder, self.USUAL)
+        self.assertLess(self.part_of_the_bar("tabs"), 0.1)
+        O.preload_changed("all", "full", 2, self.folder)
+        times = L.read_opening_times(self.folder)
+        self.assertEqual({k: times[k] for k in ("start", "settings", "window")}, {k: self.USUAL[k] for k in ("start", "settings", "window")})
+        self.assertGreater(self.part_of_the_bar("tabs"), 0.4)
+        few = times["addons"]
+        # What it really took is learned from then on; each choice keeps its own.
+        L.save_opening_times(self.folder, {**self.USUAL, "tabs": 4.0, "addons": 0.2})
+        learned = L.read_opening_times(self.folder)
+        self.assertGreater(learned["tabs"], times["tabs"])
+        O.preload_changed("full", "all", 2, self.folder)
+        self.assertEqual(L.read_opening_times(self.folder), self.USUAL)
+        O.preload_changed("all", "full", 2, self.folder)
+        self.assertEqual(L.read_opening_times(self.folder), learned)
+        O.preload_changed("full", "full", 2, self.folder)
+        self.assertEqual(L.read_opening_times(self.folder), learned)
+        self.assertGreater(O.guess("full", 1.24, 27)["addons"], 4 * few)
+        self.assertGreater(O.guess("full", 5.0, 2)["tabs"], O.guess("full", 1.24, 2)["tabs"], "a slower PC takes longer")
+
+    def test_what_isnt_loaded_gets_next_to_nothing(self) -> None:
+        for choice, steps in (("off", ("tabs", "addons")), ("tabs", ("addons",))):
+            with self.subTest(choice=choice):
+                L.save_opening_times(self.folder, self.USUAL)
+                O.preload_changed("all", choice, 5, self.folder)
+                self.assertLess(self.part_of_the_bar(*steps), 0.1)
+                O.preload_changed(choice, "all", 5, self.folder)
+                self.assertGreater(self.part_of_the_bar("addons"), 0.15)
+
+    def test_missing_or_damaged_files(self) -> None:
+        O.preload_changed("all", "full", 2, self.folder / "not there")
+        self.assertFalse((self.folder / "not there").exists())
+        for text in (None, "{", "[1]", '{"tabs": "x", "window": true, "addons": -4}'):
+            with self.subTest(text=text):
+                for name in (O.TIMES_FILE, O.CHOICE_TIMES_FILE):
+                    (self.folder / name).unlink(missing_ok=True)
+                    if text is not None:
+                        (self.folder / name).write_text(text, encoding="utf-8")
+                O.preload_changed("all", "full", 2, self.folder)
+                self.assertGreater(L.read_opening_times(self.folder)["tabs"], 1.5)
+                self.assertEqual(sorted(p.name for p in self.folder.iterdir()), sorted([O.TIMES_FILE, O.CHOICE_TIMES_FILE]))
+
+    def test_only_the_real_gd_quiet_writes_it_where_its_launcher_looks(self) -> None:
+        self.assertEqual(O.TIMES_FILE, L.OPENING_TIMES_FILE)
+        self.assertEqual(O.USUAL_WINDOW_S, L.OPENING_STEPS["window"])
+        with patch.dict(os.environ, {"LOCALAPPDATA": str(self.folder)}):
+            base = L.data_dir()
+            base.mkdir(parents=True, exist_ok=True)
+            O.preload_changed("all", "full", 2)
+            self.assertEqual(list(base.iterdir()), [])
+            with patch.object(sys, "frozen", True, create=True):
+                O.preload_changed("all", "full", 2)
+            self.assertIn("tabs", json.loads((base / L.OPENING_TIMES_FILE).read_text(encoding="utf-8")))
 
 
 class AskForAWindowTests(unittest.TestCase):

@@ -93,9 +93,7 @@ try {
   await key(con.box, "Tab");
   saw.finished = con.box.value;
   saw.choices = con.hints();
-  await key(con.box, "ArrowDown");
-  await key(con.box, "ArrowDown");
-  await key(con.box, "ArrowDown");
+  for (let i = 0; i < 4; i++) await key(con.box, "ArrowDown");
   await key(con.box, "Enter");   // (takes the picked one: run by the next Enter)
   saw.picked = [con.box.value, con.entries()];
   await key(con.box, "Enter");

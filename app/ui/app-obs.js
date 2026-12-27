@@ -245,8 +245,9 @@ function renderOverlay(state) {
   $("ov-off").hidden = running;
   frame.hidden = !running;
   $("ov-preview-hint").textContent = running ? "Live: this is what OBS shows" : "";
-  // Only load the preview while the OBS tab is open (it polls the overlay twice a second).
-  const visible = $("view-obs").classList.contains("on");
+  // Only load the preview while the OBS tab is open. With every tab and sub-tab preloaded it stays
+  // (it asks for nothing while it isn't on screen: obs_overlay.py).
+  const visible = $("view-obs").classList.contains("on") || (Boolean(frame.dataset.src) && (state.cfg || {}).preload === "full");
   const light = document.documentElement.dataset.theme === "light";   // (its texts are white: it needs something behind them)
   const want = running && visible ? `${obs.url}?preview=${light ? "light" : "1"}` : "";
   if (frame.dataset.src !== want) {

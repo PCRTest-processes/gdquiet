@@ -3,7 +3,7 @@
 The program itself (background.py, GDQuietWatcher.exe) keeps track of what you play while GD
 Quiet is closed and writes it to one file. Here: the agreement to its terms, starting and
 stopping it, its entry in Windows' startup list, and adding what it wrote to your levels, runs,
-deaths and goals when GD Quiet opens.
+deaths, goals and play time when GD Quiet opens.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from typing import Any
 
 import autostart
 import background
+import play_time
 from app_helpers import AppPart, _memory_level_on
 from diagnostics import log
 from profiles import new_auto_added_profile
@@ -226,6 +227,13 @@ class BackgroundMixin(AppPart):
         with self.cfg_lock:
             profiles = dict(self.cfg.get("level_profiles") or {})
             done = list(self.cfg.get("background_added") or [])
+        # When Geometry Dash was open: kept as times that don't overlap, so one added again changes nothing.
+        opened: list[play_time.Span] = []
+        for batch, e in [(b, e) for b in batches for e in b.entries if e["what"] == "open"]:
+            self.play_time.add(e["from"], e["to"])
+            if batch.id not in done:
+                play_time.join(opened, e["from"], e["to"])
+        batches = [b._replace(entries=[e for e in b.entries if e["what"] != "open"]) for b in batches]
         keys = {id(e): self._level_key_for(e["level"], e["id"], profiles) for b in batches for e in b.entries}
         # The runs, the deaths and the levels are three files, each saved with the ids of what's
         # in it: added again after being cut short (or not saved), each only takes what it lacks.
@@ -237,8 +245,8 @@ class BackgroundMixin(AppPart):
             self.run_stats.add_file(batch.id, [{"key": keys[id(e)], "name": e["level"], "start": e["from"], "end": e["to"],
                                                 "completed": e["done"], "at": e["at"]} for e in runs])
             self.deaths.add_file(batch.id, [{"key": keys[id(e)], "name": e["level"], "pct": e["to"]} for e in runs if e["full"] and not e["done"]])
-        summary = self._background_add_levels(fresh, entries, keys, before)
-        saved = [self.run_stats.save(), self.deaths.save(), self._save_cfg()]
+        summary = self._background_add_levels(fresh, entries, keys, before, play_time.seconds(opened))
+        saved = [self.run_stats.save(), self.deaths.save(), self.play_time.save(), self._save_cfg()]
         if not all(saved):
             log().warning("GD Quiet Watcher: what it kept track of couldn't all be saved, so its file stays for next time")
         elif not background.taken(found):
@@ -256,8 +264,9 @@ class BackgroundMixin(AppPart):
         return self._saved_best(key) if listed else float(self.run_stats.best_from_0(key) or 0.0)
 
     def _background_add_levels(self, fresh: list[background.Batch], entries: list[dict[str, Any]], keys: dict[int, str],
-                               before: dict[str, float]) -> dict[str, Any] | None:
-        """The Levels list's part of it, and what there is to say about it on the Overview."""
+                               before: dict[str, float], open_for: int = 0) -> dict[str, Any] | None:
+        """The Levels list's part of it, and what there is to say about it on the Overview
+        (`open_for`: how long Geometry Dash was open, in seconds)."""
         levels: dict[str, dict[str, Any]] = {}
         for e in entries:
             key = keys[id(e)]
@@ -295,7 +304,7 @@ class BackgroundMixin(AppPart):
             if entries:
                 self.cfg["level_profiles"] = profiles
                 try:
-                    summary = self._background_sum_up(entries, levels, before)
+                    summary = {**self._background_sum_up(entries, levels, before), "open": open_for}
                 except Exception:
                     self.cfg["level_profiles"] = old
                     raise

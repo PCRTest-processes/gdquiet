@@ -103,6 +103,41 @@ def entries(where: Path | None = None) -> list[dict]:
     return [e for batch in B.take(where) for e in batch.entries]
 
 
+class OpenTests(unittest.TestCase):
+    """When Geometry Dash was open: from when to when, in lines of their own."""
+
+    def look(self, rec: B.Recorder, clock: Clock, seconds: int, is_open: bool = True) -> None:
+        for _ in range(0, seconds, 4):
+            clock.t += 4
+            rec.game(is_open)
+
+    def spans(self, lines: list[dict]) -> list[tuple[int, int]]:
+        self.assertEqual([line for line in lines if B.clean_line(json.dumps(line)) is None], [])
+        return [(line["from"] - 1_766_000_000, line["to"] - 1_766_000_000) for line in lines if line["what"] == "open"]
+
+    def test_from_when_its_opened_to_when_its_closed(self) -> None:
+        rec, lines, clock = recorder()
+        rec.game(False)
+        self.look(rec, clock, 100)
+        self.assertEqual(lines, [])
+        rec.game(False)
+        rec.game(False)
+        self.assertEqual(self.spans(lines), [(1004, 1100)])
+
+    def test_written_now_and_then_for_when_the_pc_is_switched_off(self) -> None:
+        rec, lines, clock = recorder()
+        self.look(rec, clock, 400)
+        self.assertEqual(self.spans(lines), [(1004, 1124), (1004, 1244), (1004, 1364)])
+
+    def test_the_pc_asleep_with_it_open(self) -> None:
+        rec, lines, clock = recorder()
+        self.look(rec, clock, 60)
+        clock.t += 30_000
+        self.look(rec, clock, 60)
+        rec.game(False)
+        self.assertEqual(self.spans(lines), [(1004, 1060), (31_064, 31_120)])
+
+
 class FileTests(unittest.TestCase):
     def test_it_looks_in_gd_quiets_own_folder(self) -> None:
         self.assertEqual((B.data_folder(), B.settings_path()), (config.app_data_dir(), config.config_path()))
@@ -129,7 +164,9 @@ class FileTests(unittest.TestCase):
         good = json.dumps(self.line())
         bad = ["", "{", "[1]", json.dumps(self.line(at=5)), json.dumps(self.line(id=-3)), json.dumps(self.line(level="", id=0)),
                json.dumps(self.line(**{"from": 50, "to": 20})), json.dumps(self.line(to="far")), json.dumps(self.line(what="mute")),
-               json.dumps(self.line(id=True)), '{"at":NaN,"what":"run"}']
+               json.dumps(self.line(id=True)), '{"at":NaN,"what":"run"}',
+               *(json.dumps({"at": 1_766_000_000, "what": "open", "from": a, "to": b})
+                 for a, b in ((1_766_000_000, 1_766_000_000), (1_766_000_009, 1_766_000_000), (5, 1_766_000_000), (1_766_000_000, 1_776_000_000), ("a", 1)))]
         self.where.mkdir(parents=True)
         (self.where / B.PLAYED_FILE).write_text("\n".join([*bad, good, good[:40]]), encoding="utf-8")
         self.assertEqual([(e["level"], e["to"]) for e in entries(self.where)], [("Clubstep", 30.5)])
@@ -241,7 +278,7 @@ class ProgramTests(unittest.TestCase):
             return clock.t
 
         with patch("memory_reader.GameLevelReader", Made), patch.object(program, "wait", wait), patch.object(B.time, "monotonic", tick):
-            program.recorder = B.Recorder(clock=tick)
+            program.recorder = B.Recorder(clock=tick, wall=lambda: 1_766_000_000 + clock.t)
             program.run()
         self.reader, self.waits = reader, waits[0]
         return program
@@ -260,8 +297,38 @@ class ProgramTests(unittest.TestCase):
         self.go(["menu"] * 5 + [float(p) for p in run_to(25.0)] + [float(p) for p in run_to(8.0)] + ["menu"] * 20)
         runs = [(r["from"], r["to"]) for r in self.written() if r["what"] == "run"]
         self.assertEqual(runs, [(0.0, 25.0)])
-        self.assertEqual({r["what"] for r in self.written()}, {"run", "level", "time"})
+        self.assertEqual({r["what"] for r in self.written()}, {"run", "level", "time", "open"})
         self.assertTrue(self.reader.closed)
+
+    def opened(self) -> list[int]:
+        """How long each "open" line says it was."""
+        return [r["to"] - r["from"] for r in self.written() if r["what"] == "open"]
+
+    def test_notes_when_geometry_dash_is_open_also_in_its_menus(self) -> None:
+        def closed_after_a_while(n: int, program: B.Background) -> None:
+            if n == 150:
+                self.assertEqual((self.opened(), program.recorder.session.going), ([], True))
+                self.game = None                         # Geometry Dash is closed...
+            if n == 250:
+                self.assertEqual((len(self.opened()), program.reader, program.recorder.session.going), (1, None, False))
+                self.game = 43                           # ... and opened again
+
+        self.go(["menu"] * 400, closed_after_a_while)
+        self.assertEqual(len(self.opened()), 2)
+        self.assertEqual({r["what"] for r in self.written()}, {"open"})
+        self.assertTrue(all(length > 3 for length in self.opened()), self.opened())
+
+    def test_gd_quiet_notes_it_once_its_opened(self) -> None:
+        def opened(n: int, program: B.Background) -> None:
+            if n == 150:
+                self.open = True
+            if n == 152:
+                self.assertEqual((len(self.opened()), program.recorder.session.going), (1, False))
+                self.reader_script.clear()
+
+        self.reader_script = ["menu"] * 400
+        self.go(self.reader_script, opened)
+        self.assertEqual(len(self.opened()), 1)
 
     def test_stands_by_while_gd_quiet_is_open(self) -> None:
         self.open = True
@@ -409,6 +476,34 @@ class AddedToGDQuietTests(unittest.TestCase):
         self.assertEqual(self.app.get_state()["background"]["runs"], 5)
         self.assertIsNone(self.app.seen_background_summary()["background"])         # closed on the Overview: not there again
         self.assertEqual(self.app.get_background()["last"]["runs"], 5)             # (Settings still says it)
+
+    def open_(self, start: int, end: int) -> dict:
+        return {"what": "open", "from": self.AT + start, "to": self.AT + end}
+
+    def test_when_geometry_dash_was_open(self) -> None:
+        self.app.play_time.add(self.AT - 600, self.AT - 30)                 # (GD Quiet's own, until it was closed)
+        self.wrote(self.open_(0, 300), self.run_(0, 30.5), {"what": "time", "seconds": 200}, self.open_(0, 1500), self.open_(9000, 9600))
+        got = self.app._background_take_in()
+        self.assertEqual((got["runs"], got["seconds"], got["open"]), (1, 200, 1500 + 600))
+        kept = [[self.AT - 600, self.AT + 1500], [self.AT + 9000, self.AT + 9600]]
+        self.assertEqual(self.app.play_time.spans(), kept)
+        self.assertEqual(json.loads((config.app_data_dir() / "play_time.json").read_text(encoding="utf-8")), {"sessions": kept})
+        self.assertFalse(B.something_waiting())
+
+    def test_only_the_menus_were_open(self) -> None:
+        self.wrote(self.open_(0, 1800))
+        self.assertIsNone(self.app._background_take_in())                   # (no runs: nothing to say on the Overview's card)
+        self.assertEqual((self.app.play_time.spans(), self.app._background_summary(self.app.cfg)), ([[self.AT, self.AT + 1800]], None))
+        self.assertFalse(B.something_waiting())
+
+    def test_when_it_was_open_stays_there_until_its_saved(self) -> None:
+        self.wrote(self.open_(0, 1800), self.run_(0, 30.5))
+        with patch.object(self.app.play_time, "save", lambda: False):
+            self.app._background_take_in()
+        self.assertTrue(B.something_waiting())
+        self.app._background_take_in()
+        self.assertEqual((self.app.play_time.spans(), len(self.app.run_stats.runs_of("id:14"))), ([[self.AT, self.AT + 1800]], 1))
+        self.assertFalse(B.something_waiting())
 
     def test_added_once_even_if_gd_quiet_closed_in_the_middle(self) -> None:
         self.wrote(self.run_(0, 30))
@@ -686,7 +781,7 @@ class NothingElseInItTests(unittest.TestCase):
                         todo.append(other)
                     elif not (name == "memory_reader" and other == "psutil"):   # (an empty stand-in there: gdquiet_background.py)
                         self.assertNotIn(other, self.NEVER, f"{name}.py imports {other}")
-        self.assertEqual(seen, {"gdquiet_background", "background", "beta_overlay", "memory_reader", "run_tracker"})
+        self.assertEqual(seen, {"gdquiet_background", "background", "beta_overlay", "memory_reader", "play_time", "run_tracker"})
 
     def test_the_real_thing_loads_without_them(self) -> None:
         code = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import gdquiet_background as g; print(g.main()); "

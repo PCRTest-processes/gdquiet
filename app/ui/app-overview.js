@@ -1,6 +1,6 @@
 // GD Quiet page script: the Overview's level details (under the controls). The level
 // you're playing, else the one you played last: its best, attempts, where it mutes and
-// where you die.
+// where you die. And how long you've played each day.
 
 let ovlKey = "";
 let ovlTimer = null;
@@ -387,4 +387,53 @@ async function ovlLoop() {
     }
   } catch (_) {}
   ovlTimer = setTimeout(ovlLoop, 5000);
+}
+
+// ---- Time in Geometry Dash (app_play_time.py): today, the last week and month, and each day as a bar ----
+
+const PT_EVERY_MS = 30_000;
+let ptData = null;
+let ptTimer = null;
+
+const ptLong = (seconds) => hrMinutes(Math.round(seconds / 60));
+
+function ptRender(d) {
+  if (!d || !d.days) return;
+  ptData = d;
+  const days = d.days;
+  const last = (n) => days.slice(-n).reduce((sum, [, seconds]) => sum + seconds, 0);
+  const some = last(days.length) >= 60;
+  $("ovp-group").hidden = !some;
+  if (!some) return;
+  $("ovp-today").textContent = ptLong(last(1));
+  $("ovp-yesterday").textContent = ptLong(last(2) - last(1));
+  $("ovp-week").textContent = ptLong(last(7));
+  $("ovp-month").textContent = ptLong(last(days.length));
+  $("ovp-longest").textContent = ptLong(d.longest);
+  const before = (day) => !d.since || day < d.since;   // (only its runs are known)
+  $("ovp-before").hidden = !days.some(([day, seconds]) => seconds && before(day));
+  $("ovp-watcher").hidden = d.watcher !== false;
+  const inHours = Math.max(...days.map(([, seconds]) => seconds)) >= 5400;
+  hrCard("ovp-chart", [days, d.since, CH_ACCENT, CH_TEXT, i18nLang], (box) => chBars(box, {
+    label: "Time in Geometry Dash each day", height: 120, left: 44, yTickCount: 3,
+    yFmt: (v) => (inHours ? `${v} h` : `${v} min`),
+    xTicks: [[0.5, 0, "start"], [15.5, 15], [29.5, 29, "end"]].map(([x, i, anchor]) => [x, hrDayLabel(days[i][0]), anchor]),
+    series: [{ color: CH_ACCENT }],
+    rows: days.map(([day, seconds]) => ({ values: [seconds / (inHours ? 3600 : 60)], colors: [before(day) ? CH_TEXT : CH_ACCENT],
+      tip: [hrDayLabel(day), ptLong(seconds)] })),
+  }));
+}
+
+async function ptLoad() {
+  if (api() && api().get_play_time) ptRender(await api().get_play_time());
+}
+
+async function ptLoop() {
+  clearTimeout(ptTimer);
+  if (!$("view-overview").classList.contains("on")) return;
+  try {
+    if (!pageHidden()) await ptLoad();
+  } catch (_) { /* (asked again in a moment) */ }
+  clearTimeout(ptTimer);
+  ptTimer = setTimeout(ptLoop, PT_EVERY_MS);
 }

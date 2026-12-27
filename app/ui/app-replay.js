@@ -182,7 +182,7 @@ function rpSlideList(s) {
     // (All your attempts, as the Levels tab counts them; the time is only from what GD Quiet saw this year.)
     el.append(rain, rpLine("p", "rp-kicker", "You've hit play", 0.2), rpCount(s.attempts || s.runs, "rp-huge", 0.55),
       rpLine("p", "rp-big", "attempts", 0.9),
-      rpLine("p", "rp-sub", s.seconds ? `About ${rpHours(s.seconds)} in levels this year with GD Quiet open, over ${rpN(s.sittings)} sittings.` : "", 1.6),
+      rpLine("p", "rp-sub", s.seconds ? `GD Quiet saw about ${rpHours(s.seconds)} of Geometry Dash this year, over ${rpN(s.sittings)} sittings.` : "", 1.6),
       rpLine("p", "rp-sub dim", s.longest_sitting > 1800 ? `Your longest sitting: ${rpHours(s.longest_sitting)} straight.` : "", 2.3));
   });
   if (s.days_played) add("days", 7200, "aurora", (el) => rpCalendar(el, s));
@@ -531,7 +531,7 @@ function rpOutro(el, s) {
   const cell = (label, value, cls = "") => { const c = rpEl("div", `rp-card-cell ${cls}`); c.append(rpEl("b", "", value), rpEl("span", "", label)); return c; };
   card.append(
     cell("attempts", rpN(s.attempts || s.runs), "big"),
-    cell("in levels", s.seconds ? rpHours(s.seconds) : "-"),
+    cell("played", s.seconds ? rpHours(s.seconds) : "-"),
     cell("levels played", rpN(s.levels_played)),
     cell("levels beaten", rpN(s.beaten.length)),
     cell("demons", rpN(s.demons_beaten)),

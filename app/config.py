@@ -293,10 +293,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Settings > Language > Long texts: a text that's longer than its button in that language
     # shows a shorter version of it ("short") or all of it, on two lines ("full").
     "long_texts": "short",
-    # Settings > Console (app_console.py): off until turned on there. Three settings only it changes:
-    # what's made ready while GD Quiet opens ("all": every tab and add-on, "tabs": its own tabs,
-    # "off": nothing), whether its window comes in front of the others as it opens, and whether
-    # things that move on their own do (all three read as GD Quiet opens).
+    # Settings > Console (app_console.py): off until turned on there. Settings it changes:
+    # what's made ready while GD Quiet opens ("full": every tab and sub-tab opened once, "all": every
+    # tab's data and the add-ons', "tabs": its own tabs, "off": nothing; also Settings > Preloading), and
+    # only there, whether its window comes in front of the others as it opens and whether things that
+    # move on their own do (all three read as GD Quiet opens).
     "console_on": False,
     "preload": "all",
     "front_on_open": True,

@@ -242,6 +242,9 @@ class WebApi:
     def get_replay(self) -> dict[str, Any]:
         return self._app.get_replay()
 
+    def get_play_time(self) -> dict[str, Any]:
+        return self._app.get_play_time()
+
     def get_background(self) -> dict[str, Any]:
         return self._app.get_background()
 

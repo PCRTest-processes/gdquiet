@@ -18,16 +18,19 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.8.2"
+APP_VERSION = "8.8.3"
 PATCH_NOTES = """
-- The updater window looks like it did before 8.8.0 again: the same size, title bar, minimize and X. GD Quiet loading now shows in that same window, with the same bar
-- That window is there every time you open GD Quiet yourself. It was missing if you had closed GD Quiet a few seconds before, and right after an update with "Start minimized" on
-- GD Quiet's own window opens complete. Your account, with your role, tags and picture, was only loaded once the window was already open, and so was the first drawing of the page
-- Opening GD Quiet twice in a row (a double-click on its pin) shows one updater window, not two, and no longer brings up GD Quiet before it's ready
+- New on the Overview: Time in Geometry Dash. How long it was open today, yesterday and in the last 7 and 30 days, your longest session, and each day as a bar. The menus, practice and the editor count too, and GD Replay uses the same times
+- GD Quiet Watcher now also notes when Geometry Dash opens and closes, so the time you play with GD Quiet closed counts too. That's new in its terms: if you use it, turn it on again in Settings and agree to them
+- New page: Settings > Preloading. Pick how much is loaded before GD Quiet opens: every tab and sub-tab, most of it (as it was), only GD Quiet's own tabs, or nothing. "Every tab and sub-tab" takes a few seconds longer to open, and then nothing has to load when you click it
+- The sidebar is as narrow again as it was before 8.8.0
+- What GD Quiet says about reading the game's memory is clearer: each list decides for itself what it allows, and may count it as a hack
+- When an update brings a new updater window, you have it from the next start, also if you close GD Quiet right after updating
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. (A new installer is said there on its own: scripts/release_tools.py.)
 MORE_INFO = """
+- **GD Quiet Watcher has new terms.** If you use it, it's off after this update until you turn it on again in Settings and agree to them.
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

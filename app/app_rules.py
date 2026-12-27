@@ -628,9 +628,12 @@ class RulesMixin(AppPart):
             with self.cfg_lock:
                 target = str(self.cfg.get("target_process") or "geometrydash.exe").lower()
             try:
-                running = memory_reader.find_game_pid(target, strict=True) is not None
+                pid = memory_reader.find_game_pid(target, strict=True)
+                running = pid is not None
             except Exception:
                 running = edges["game"]
+            else:
+                self._play_look(pid)   # (how long it's open: app_play_time.py)
             if game_rules and edges["game"] is not None and running is not None and running != edges["game"]:
                 self._rules_event("game_opens" if running else "game_closes")
             edges["game"] = running

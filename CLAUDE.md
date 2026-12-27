@@ -96,6 +96,10 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   `#bgd-terms` in `app/ui/index.html` with a higher `data-version`, the same `TERMS_VERSION` in
   `background.py` (everyone is then asked again), the website's privacy page and, if it makes a line of
   `installer/TERMS.txt` wrong, an entry in the website's `gdquiet/terms.txt` (next rule).
+- Time in Geometry Dash (the Overview's bars, GD Replay's hours): from when to when Geometry Dash was open, noted by GD Quiet
+  (`app/app_play_time.py`, with the rules' game check) and, while it's closed, by the Watcher (its "open" lines). Kept in
+  `play_time.json` (`app/play_time.py`: times that never overlap, so adding one twice is fine), on this PC only: the
+  Watcher's terms and the privacy page say it's never sent anywhere, so it never goes into anything online.
 - Terms: what's added to the terms goes in the website's `gdquiet/terms.txt` (repo `plugtopower.com`), never
   in `installer/TERMS.txt`: a change there rebuilds the permanent Setup, which then has to go to Microsoft
   again. An entry is a line `--- 2027-01-05 | A short title` with its text under it (the top of the file says
@@ -251,8 +255,8 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   one starts by itself when the running one ends, by a guarded insert so it's only ever one.
 - The Console (Settings > Console, off until it's turned on; `app/app_console.py`) is for every player. It does only what
   `COMMANDS` and `SETTINGS` there list: it never runs code, never shows a key, a sign-in or where files are, and never
-  changes what has terms to agree to first or what's sent online. `preload`, `front` and `motion` have no switch anywhere
-  else. Its texts are translated; the Staff console is English only. Both use the same page part, `app/ui/app-console.js`.
+  changes what has terms to agree to first or what's sent online. `front` and `motion` have no switch anywhere
+  else (`preload` has its own page, Settings > Preloading). Its texts are translated; the Staff console is English only. Both use the same page part, `app/ui/app-console.js`.
 - Supporters: boosting the GD Quiet Discord (Discord's `premium_since`), a "Supporter" role, or the
   team's roles (Developer, Staff, Beta Tester, never marked gifted) gives the perks. Roles that give perks
   go by ID, never name (`TEAM_ROLE_IDS` / `SUPPORTER_ROLE_IDS` in wrangler.toml; `GET /v1/admin/roles`

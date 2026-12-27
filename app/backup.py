@@ -8,6 +8,7 @@ A backup is a zip (".gdqbackup") holding:
     runs.json         Levels > Runs
     deaths.json       Levels > Where you die
     performance.json  Processing (FPS and lag)
+    play_time.json    when Geometry Dash was open (the Overview's play time, GD Replay)
     heart_rate.db     Heart rate history (a consistent copy of the SQLite file)
 
 Importing never writes over files GD Quiet has open: the checked backup is put
@@ -38,7 +39,7 @@ PENDING_LEVELS_WIN = "restore-pending.levels-win"
 RESTORED_WINS_FLAG = "level_sync_restored_wins.flag"
 KEEP_SAFETY_COPIES = 3
 
-JSON_FILES = ("runs.json", "deaths.json", "performance.json")
+JSON_FILES = ("runs.json", "deaths.json", "performance.json", "play_time.json")
 HEART_DB = "heart_rate.db"
 MAX_BYTES = {
     "manifest.json": 64 * 1024,
@@ -46,6 +47,7 @@ MAX_BYTES = {
     "runs.json": 64 * 1024 * 1024,
     "deaths.json": 16 * 1024 * 1024,
     "performance.json": 16 * 1024 * 1024,
+    "play_time.json": 4 * 1024 * 1024,
     HEART_DB: 1024 * 1024 * 1024,
 }
 MAX_FILE_BYTES = sum(MAX_BYTES.values()) + 1024 * 1024
@@ -201,7 +203,7 @@ def _readable(path: Path) -> bool:
 
 def damaged_note(info: dict[str, Any]) -> str:
     """What to say about a backup's parts that couldn't be read, or ""."""
-    names = {"runs.json": "your runs", "deaths.json": "your deaths", "performance.json": "the performance history"}
+    names = {"runs.json": "your runs", "deaths.json": "your deaths", "performance.json": "the performance history", "play_time.json": "your play time"}
     parts = [names.get(n, n) for n in info.get("damaged") or []]
     if not parts:
         return ""

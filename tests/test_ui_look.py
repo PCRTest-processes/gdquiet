@@ -40,15 +40,10 @@ class LookTests(unittest.TestCase):
         self.assertLess(side.index('class="side-scroll"'), side.index("<nav>"))
         self.assertIn('id="sidebar-restore-btn"', side[side.index('class="sidebar-bottom"'):])
         self.assertIn('id="acct-signin-btn"', view("settings"))             # (sign-in is on Settings)
-        self.assertIn(".app{display:grid;grid-template-columns:clamp(188px,", CSS)
+        self.assertIn(".app{display:grid;grid-template-columns:188px minmax(0,1fr);", CSS)   # (the same in every window: never wider)
 
     def test_an_add_ons_name_and_its_beta_tag_are_whole(self) -> None:
-        """The tabs get up to 212px, for both on one line, but never by taking room a page needs:
-        no layout is ever narrower than it was at its narrowest with the 188px there were before."""
-        low, page, high = map(int, re.search(
-            r"\.app\{display:grid;grid-template-columns:clamp\((\d+)px,calc\(100vw / var\(--zoom, 1\) - (\d+)px\),(\d+)px\)", CSS).groups())
-        self.assertEqual((low, high), (188, 212))
-        self.assertEqual(page, max(map(int, re.findall(r"@container page \(max-width:(\d+)px\)", CSS))) + 1)
+        """In the 188px there are for the tabs: a name that doesn't fit beside its tag goes on two lines."""
         self.assertIn("nav button > .beta-tag{flex:none;", CSS)              # (never squeezed or cut off)
         self.assertIn(":not(.beta-tag){white-space:nowrap;", CSS)
         name = CSS[CSS.index("nav button.nav-sub[data-addon] > span:first-of-type{"):]

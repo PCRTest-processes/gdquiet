@@ -174,6 +174,46 @@ def tracker_data(folder: Path) -> dict:
     return json.loads(json.dumps(data, default=str))
 
 
+def add_ons_page(folder: Path) -> dict:
+    """Every add-on (addons/<id>) on the page, as app-addons.js puts them there: `folder`/ui is the page
+    with each add-on's files in ui/addons/<id>/, like beta_overlay makes. And what they and the Add-ons
+    tab's list get from the app."""
+    import addons
+    import beta_overlay
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_addons_tab import release
+
+    folders = sorted(d for d in (ROOT / "addons").iterdir() if (d / "addon.json").is_file())
+    shutil.copytree(APP_DIR / "ui", folder / "ui")
+    for d in folders:
+        shutil.copytree(d / "ui", folder / "ui" / "addons" / d.name)
+    os.environ[addons.DEV_DIR_ENV] = os.pathsep.join(str(d) for d in folders)
+    addons.reset()
+    try:
+        web_ui, app, done = make_app()
+        try:
+            state = json.loads(json.dumps(app.get_state(True, True), default=str))
+            parts = app.get_addons()
+            hp = app._addon_parts["headphones"]
+            hp.headphones_demo("sony-classic")
+            answers = {"headphones.get_headphones": hp.get_headphones(), "headphones.headphones_demo": hp.get_headphones(),
+                       "levelinfo.level_details": {"on": True, "details": {}}}
+            for addon_id, part in app._addon_parts.items():
+                if "state" in getattr(part, "PAGE_METHODS", ()):
+                    answers[f"{addon_id}.state"] = part.state()
+            app._beta_releases = [release("lights", "1.0.1"), release("weather", "1.0.0")]
+            app._beta_releases_at = 10 ** 9
+            with patch.dict(beta_overlay.state, {"addons": [{"id": "lights", "version": "1.0.0", "active": True}]}):
+                store = app.get_addon_store()
+        finally:
+            done()
+    finally:
+        os.environ.pop(addons.DEV_DIR_ENV, None)
+        addons.reset()
+    return {"folders": folders, "state": state, "addons": parts, "store": store, "calls": json.loads(json.dumps(answers, default=str))}
+
+
 @unittest.skipUnless(READY or os.environ.get("CI"), "Node.js and tests/page's jsdom aren't installed (npm ci --prefix tests/page)")
 class PageSmokeTests(unittest.TestCase):
     def test_every_tab_opens_without_a_script_error(self) -> None:
@@ -195,6 +235,11 @@ class PageSmokeTests(unittest.TestCase):
         self.assertIn("ui_ready", result["calls"])                    # the page started all the way
         self.assertIn("get_mute_log", result["calls"])                # Troubleshooting > Why it muted opened
         self.assertEqual(result["mute_rows"], 2)
+        # The Overview's "Time in Geometry Dash" (the days before sessions were noted are grey: from the runs).
+        played = result["play_time"]
+        self.assertEqual((played["shown"], played["tiles"]), (True, ["7 min", "0 min", "3 h 14 min", "18 h 42 min", "2 h 5 min"]))
+        self.assertEqual((played["bars"], played["grey"], played["notes"], played["empty"]), (18, 10, [True, True], False))
+        self.assertEqual(played["axis"], ["0 h", "1 h", "2 h", "3 h", "Nov 28", "Dec 13", "Dec 27"])
         self.assertIn("Pointercrate (extended)", result["levels_text"])  # (#120: the extended list)
         self.assertTrue(result["features_shown"])                     # Make GD Quiet yours, until answered
         self.assertIn("save_feature_choices", result["calls"])
@@ -211,47 +256,13 @@ class PageSmokeTests(unittest.TestCase):
         self.assertEqual(back, english)
 
     def test_add_ons_put_their_tabs_on_the_page(self) -> None:
-        """Every add-on (addons/<id>) on the page, as app-addons.js puts them there: the page
-        folder with each add-on's files in ui/addons/<id>/, like beta_overlay makes. And the
-        Add-ons tab's list."""
+        """Every add-on on the page, and the Add-ons tab's list."""
         self.assertTrue(READY, "On GitHub the page tests must run: the workflow installs Node's jsdom (npm ci --prefix tests/page)")
-        import addons
-        import beta_overlay
-
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-        from test_addons_tab import release
-
-        folders = sorted(d for d in (ROOT / "addons").iterdir() if (d / "addon.json").is_file())
         folder = Path(tempfile.mkdtemp())
-        shutil.copytree(APP_DIR / "ui", folder / "ui")
-        for d in folders:
-            shutil.copytree(d / "ui", folder / "ui" / "addons" / d.name)
-        os.environ[addons.DEV_DIR_ENV] = os.pathsep.join(str(d) for d in folders)
-        addons.reset()
-        try:
-            web_ui, app, done = make_app()
-            try:
-                state = json.loads(json.dumps(app.get_state(True, True), default=str))
-                parts = app.get_addons()
-                hp = app._addon_parts["headphones"]
-                hp.headphones_demo("sony-classic")
-                answers = {"headphones.get_headphones": hp.get_headphones(), "headphones.headphones_demo": hp.get_headphones(),
-                           "levelinfo.level_details": {"on": True, "details": {}}}
-                for addon_id, part in app._addon_parts.items():
-                    if "state" in getattr(part, "PAGE_METHODS", ()):
-                        answers[f"{addon_id}.state"] = part.state()
-                app._beta_releases = [release("lights", "1.0.1"), release("weather", "1.0.0")]
-                app._beta_releases_at = 10 ** 9
-                with patch.dict(beta_overlay.state, {"addons": [{"id": "lights", "version": "1.0.0", "active": True}]}):
-                    store = app.get_addon_store()
-            finally:
-                done()
-        finally:
-            os.environ.pop(addons.DEV_DIR_ENV, None)
-            addons.reset()
-        (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
-        (folder / "addon.json").write_text(json.dumps({"addons": parts, "store": store, "calls": json.loads(json.dumps(answers, default=str))}),
-                                           encoding="utf-8")
+        page = add_ons_page(folder)
+        folders, parts, store = page["folders"], page["addons"], page["store"]
+        (folder / "state.json").write_text(json.dumps(page["state"]), encoding="utf-8")
+        (folder / "addon.json").write_text(json.dumps({k: page[k] for k in ("addons", "store", "calls")}), encoding="utf-8")
         out = subprocess.run(["node", str(PAGE_TESTS / "smoke.mjs"), str(folder / "ui" / "index.html"), str(folder / "state.json")],
                              cwd=PAGE_TESTS, capture_output=True, text=True, encoding="utf-8", timeout=240,
                              env={**os.environ, "GDQ_ADDON_FILE": str(folder / "addon.json")})
@@ -260,9 +271,9 @@ class PageSmokeTests(unittest.TestCase):
         self.assertEqual(result["errors"], [], "\n".join(result["errors"]))
         names = result["page_names"]
         for d in folders:
-            page = json.loads((d / "addon.json").read_text(encoding="utf-8"))["tab"]["page"]
-            self.assertIn(page, names)                                        # its tab, under Add-ons
-            self.assertTrue(names.index("addons") < names.index(page) < names.index("settings"), page)
+            tab = json.loads((d / "addon.json").read_text(encoding="utf-8"))["tab"]["page"]
+            self.assertIn(tab, names)                                         # its tab, under Add-ons
+            self.assertTrue(names.index("addons") < names.index(tab) < names.index("settings"), tab)
         for part in parts["addons"]:                                          # its name, and its Beta tag beside it
             self.assertEqual(result["addon_tabs"][part["id"]], [part["tab"]["label"], ["Beta"] if part["beta"] else []])
         self.assertIn("addon_call:headphones.get_headphones", result["calls"])   # its scripts talk to its part
@@ -274,6 +285,46 @@ class PageSmokeTests(unittest.TestCase):
         self.assertIn("addon_install", result["calls"])                          # Install on the Add-ons tab
         self.assertEqual(result["store_rows"], len(store["addons"]))            # (the ones here, and weather from the releases)
         self.assertEqual(len(store["addons"]), len(folders) + 1)
+
+    def test_every_tab_and_sub_tab_preloaded(self) -> None:
+        """Settings > Preloading > Every tab and sub-tab: each one there is, and each add-on's,
+        is opened once behind the loading window, and then nothing is asked for only when it's opened. (As
+        GD Quiet comes, with "all", 15 of them still ask for something then.)"""
+        self.assertTrue(READY, "On GitHub the page tests must run: the workflow installs Node's jsdom (npm ci --prefix tests/page)")
+        folder = Path(tempfile.mkdtemp())
+        page = add_ons_page(folder)
+        state = states()[1]
+        state["cfg"].update(preload="full", console_on=True, memory_reading_accepted=True)
+        state["heart"] = page["state"].get("heart")
+        state["staff"] = {"staff": True, "developer": True, "owner": True, "status": True, "open_bugs": 0}
+        state["replay_year"] = 2026
+        (folder / "state.json").write_text(json.dumps(state), encoding="utf-8")
+        (folder / "addon.json").write_text(json.dumps({k: page[k] for k in ("addons", "store", "calls")}), encoding="utf-8")
+        out = subprocess.run(["node", str(PAGE_TESTS / "preload.mjs"), str(folder / "ui" / "index.html"), str(folder / "state.json"), str(folder / "addon.json")],
+                             cwd=PAGE_TESTS, capture_output=True, text=True, encoding="utf-8", timeout=180)
+        self.assertEqual(out.returncode, 0, out.stderr[-3000:])
+        result = json.loads(out.stdout)
+        self.assertEqual(result["errors"], [], "\n".join(result["errors"]))
+        self.assertTrue(result["ready"])
+        add_on_tabs = {part["tab"]["page"] for part in page["addons"]["addons"]}
+        for tab in ("capture", "heart", "obs", "report", "backup", "console", "staffbugs", "owner", "platformer", *add_on_tabs):
+            self.assertIn(tab, result["there"])
+        self.assertEqual(set(result["there"]) - set(result["opened"]), {"replay"})   # (that one is only put up: see `watched`)
+        self.assertEqual(result["late"], {})
+        self.assertEqual((result["at"], result["opened"][-1], result["watched"]), ("overview", "overview", False))
+        # The loading window's bar: GD Quiet's own tabs, then the add-ons, each by its name and never back.
+        said = [tuple(s) for s in result["said"]]
+        self.assertEqual([s[0] for s in said], sorted((s[0] for s in said), key=["tabs", "addons"].index))
+        self.assertIn("Report a bug", {s[3] for s in said})
+        done = [d / n for step, d, n, _label in said if step == "tabs"]
+        self.assertEqual(done, sorted(done))
+        self.assertLess(done[-1], 1.0001)
+        # (The quick part before the tabs are opened counts as three of them, so the bar goes on evenly.)
+        own = [tab for tab in result["there"] if tab not in add_on_tabs]
+        self.assertEqual({n for step, _d, n, _label in said if step == "tabs"}, {3 + len(own)})
+        self.assertEqual(len({s[3] for s in said if s[0] == "addons"}), len(add_on_tabs))
+        self.assertEqual(result["picked"], ["full", ["full", "all", "tabs", "off"]], "Settings > Preloading shows what it's set to")
+        self.assertEqual(result["saved"], [["preload", "off"]], "and picking another saves that")
 
     def test_the_consoles(self) -> None:
         """Settings > Console and the Staff console, used the way a player does (console.mjs)."""
@@ -301,7 +352,7 @@ class PageSmokeTests(unittest.TestCase):
         # It finishes what's typed, and a picked one isn't run until Enter is pressed on it.
         self.assertIn("Type what you want and press Enter.", saw["hello"])
         self.assertEqual((len(saw["hints"]), saw["ghost"], saw["finished"]), (1, "preload", "preload "))
-        self.assertEqual(saw["choices"], ["preload onWhat it is now", "preload tabs", "preload off"])
+        self.assertEqual(saw["choices"], ["preload full", "preload onWhat it is now", "preload tabs", "preload off"])
         self.assertEqual(saw["picked"], ["preload off", 0])
         self.assertEqual(saw["preload_off"], {"asked": "preload off", "good": True,
                                               "said": "preload is now off. It was on.It counts from the next time GD Quiet opens: restart"})
@@ -315,7 +366,7 @@ class PageSmokeTests(unittest.TestCase):
         self.assertIn("70%63%14,210", said["levels"])
         self.assertEqual(said["apps add discord"], "GD Quiet now mutes discord.exe too.")
         buttons = {line: a["buttons"] for line, a in saw["answers"].items()}
-        self.assertEqual(buttons["preload"], ["on", "tabs", "off"])
+        self.assertEqual(buttons["preload"], ["full", "on", "tabs", "off"])
         self.assertEqual(buttons["apps"], ["Remove", "Add"])
         self.assertEqual(buttons["prelod off"], ["preload off", "reload"])
         self.assertEqual(said["open heart rate"], "Opened Heart rate.")

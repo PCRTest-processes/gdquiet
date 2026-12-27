@@ -7,7 +7,9 @@ sent anywhere. Only Geometry Dash stats: no FPS, lag or other performance number
 Where each number comes from:
 - runs.json (RunStats): per level, each day's [best % from 0, runs, completions], and the recent
   runs as [start, end, time]. The day rows count every run; the timed runs (the latest 3,000 per
-  level) give the hours, the time of day and where full runs ended (deaths).
+  level) give the time of day and where full runs ended (deaths).
+- play_time.json (PlayTime): when Geometry Dash was open, for the hours. The runs from before that was
+  noted count too, put into sittings (play_time.played).
 - the saved levels (settings): name, difficulty, stars, level ID.
 - goals (settings): when each was reached.
 - heart_rate.db: the year's highest heart rate in a level (kept 60 days, so often only December).
@@ -19,9 +21,9 @@ import datetime as _dt
 import time
 from typing import Any
 
+import play_time
+
 COMPLETE = 99.95
-SESSION_GAP_S = 15 * 60          # runs further apart than this are separate sittings
-RUN_TAIL_S = 30                  # the time after a sitting's last run, counted as played
 DEMONS = ("easy_demon", "medium_demon", "hard_demon", "insane_demon", "extreme_demon")
 DIFFICULTY_ORDER = ("auto", "easy", "normal", "hard", "harder", "insane") + DEMONS
 DIFFICULTY_NAMES = {"auto": "Auto", "easy": "Easy", "normal": "Normal", "hard": "Hard", "harder": "Harder", "insane": "Insane",
@@ -43,7 +45,7 @@ def replay_year(today: _dt.date) -> int | None:
     return None
 
 
-def _year_bounds(year: int) -> tuple[float, float]:
+def year_bounds(year: int) -> tuple[float, float]:
     return (time.mktime((year, 1, 1, 0, 0, 0, 0, 0, -1)), time.mktime((year + 1, 1, 1, 0, 0, 0, 0, 0, -1)))
 
 
@@ -126,12 +128,14 @@ def _merged_levels(profiles: dict[str, dict[str, Any]], startpos: dict[str, str]
 
 def build_replay(year: int, run_levels: dict[str, dict[str, Any]], profiles: dict[str, dict[str, Any]],
                  goals: list[dict[str, Any]] | None = None, heart: dict[str, Any] | None = None,
-                 startpos: dict[str, str] | None = None, use_game: bool = True) -> dict[str, Any]:
+                 startpos: dict[str, str] | None = None, use_game: bool = True,
+                 sessions: list[play_time.Span] | None = None) -> dict[str, Any]:
     """The year's numbers. `run_levels`: RunStats.export() ({key: {name, runs, days}});
     `profiles`: the saved levels ({key: profile}); `heart`: HeartRateStore.replay_summary() or None;
     `startpos`: start position copies ({copy key: its level's key, or "" when it has none}). A copy's
     runs count for its level; its own "best from 0" is from a start position, so it's never a best,
     a beaten level or a close call. `use_game`: Settings > Best % and attempts (see level_stats).
+    `sessions`: PlayTime.spans() of the year, when Geometry Dash was open.
 
     Two kinds of number: each level's attempts, best and beaten are the Levels tab's (all time, and
     counting play with GD Quiet closed); when you played (days, months, the clock, sittings, deaths,
@@ -139,7 +143,7 @@ def build_replay(year: int, run_levels: dict[str, dict[str, Any]], profiles: dic
     ystr = f"{year}-"
     startpos = startpos or {}
     extra_runs: dict[str, int] = {}   # (a level's start position copies' runs, added to it)
-    t0, t1 = _year_bounds(year)
+    t0, t1 = year_bounds(year)
     levels: list[dict[str, Any]] = []
     day_runs: dict[str, int] = {}
     timed: list[tuple[float, float, float, str]] = []   # (time, start, end, level key)
@@ -209,31 +213,16 @@ def build_replay(year: int, run_levels: dict[str, dict[str, Any]], profiles: dic
     real = [lv for lv in merged if not lv["copy"]]
     played = sorted(real or merged, key=lambda lv: (-lv["runs"], lv["name"].casefold()))
 
-    # Time: the timed runs, put into sittings.
+    # Time: Geometry Dash being open, with the runs from before that was noted, in sittings.
     timed.sort()
-    seconds, sittings, longest = 0.0, 0, 0.0
     hours = [0] * 24
     weekdays = [0] * 7
-    first = last = None
-    s_start = s_end = None
     for t, _s, _e, _k in timed:
         lt = time.localtime(t)
         hours[lt.tm_hour] += 1
         weekdays[lt.tm_wday] += 1
-        if s_end is None or t - s_end > SESSION_GAP_S:
-            if s_end is not None:
-                length = s_end - s_start + RUN_TAIL_S
-                seconds += length
-                longest = max(longest, length)
-            sittings += 1
-            s_start = t
-        s_end = t
-    if s_end is not None:
-        length = s_end - s_start + RUN_TAIL_S
-        seconds += length
-        longest = max(longest, length)
-    if timed:
-        first, last = timed[0], timed[-1]
+    first, last = (timed[0], timed[-1]) if timed else (None, None)
+    sittings = play_time.sittings(play_time.played([t for t, _s, _e, _k in timed], sessions or []))
 
     # Deaths: full runs (from 0) that ended before the end, by where they ended.
     death_bins = [0] * 100
@@ -290,9 +279,9 @@ def build_replay(year: int, run_levels: dict[str, dict[str, Any]], profiles: dic
         "levels_played": len(real),
         "levels_this_year": sum(1 for lv in levels if not lv["copy"]),   # (played with GD Quiet open)
         "new_levels": sum(1 for lv in levels if lv["new"] and not lv["copy"]),
-        "seconds": int(seconds),
-        "sittings": sittings,
-        "longest_sitting": int(longest),
+        "seconds": sum(sittings),
+        "sittings": len(sittings),
+        "longest_sitting": max(sittings, default=0),
         "days_played": len(days_played),
         "day_runs": day_runs,
         "busiest_day": {"day": busiest[0], "runs": busiest[1]},

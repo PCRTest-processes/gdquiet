@@ -62,7 +62,8 @@ class ReplayMixin(AppPart):
         except Exception as exc:
             log().info("Replay: start position copies not found: %s", exc)
         try:
-            stats = replay.build_replay(year, self.run_stats.export(), profiles, goal_list, heart, startpos, use_game)
+            stats = replay.build_replay(year, self.run_stats.export(), profiles, goal_list, heart, startpos, use_game,
+                                        self.play_time.spans(*replay.year_bounds(year)))
         except Exception as exc:
             log().exception("Replay: couldn't work out the year: %s", exc)
             stats = {"year": year, "empty": True}

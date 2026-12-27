@@ -1,7 +1,8 @@
 // GD Quiet page script: Shared state and small helpers. The other app-*.js files share these (classic
 // scripts share one scope); index.html loads them in order and app-start.js starts it all.
 
-const api = () => (window.pywebview && window.pywebview.api ? window.pywebview.api : null);
+let apiWatched = null;   // (the same calls, counted: while app-preload.js opens every tab)
+const api = () => apiWatched || (window.pywebview && window.pywebview.api ? window.pywebview.api : null);
 
 let latestState = null;
 let recordingTarget = null; // 'watch' | 'deafen' | 'here' | null

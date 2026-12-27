@@ -127,6 +127,19 @@ const storeRows = window.document.querySelectorAll("#ad-list-body .trow").length
 // Each add-on's tab: its name, and its Beta tag beside it (inside it, a long name left "..." there).
 const addonTabs = Object.fromEntries([...window.document.querySelectorAll("nav button[data-addon]")].map((b) =>
   [b.dataset.addon, [b.querySelector("span").textContent, [...b.children].filter((x) => x.className === "beta-tag").map((x) => x.textContent)]]));
+// The Overview's "Time in Geometry Dash" (with the answer in page.mjs), and with nothing played yet.
+let playTime = null;
+{
+  const el = (id) => window.document.getElementById(id);
+  window.showPage("overview");
+  await wait(100);
+  const bars = [...window.document.querySelectorAll("#ovp-chart g > *")].map((b) => b.getAttribute("fill"));
+  playTime = { shown: !el("ovp-group").hidden, tiles: [...window.document.querySelectorAll(".ovp-stats b")].map((b) => b.textContent),
+    bars: bars.length, grey: bars.filter((fill) => fill === window.eval("CH_TEXT")).length, axis: [...window.document.querySelectorAll("#ovp-chart text")].map((x) => x.textContent),
+    notes: ["ovp-before", "ovp-watcher"].map((id) => !el(id).hidden) };
+  window.eval(`ptRender({ ...ptData, days: ptData.days.map(([day]) => [day, 0]) })`);
+  playTime.empty = !el("ovp-group").hidden;
+}
 // Settings > Language, and its Long texts.
 const longTexts = [];
 if (spanish) {
@@ -150,5 +163,5 @@ if (spanish) {
 }
 await wait(300);
 window.close();
-process.stdout.write(JSON.stringify({ errors, pages: pages.length, page_names: pages, store_rows: storeRows, calls: [...calls].sort(), mute_rows: muteRows, levels_text: levelsText, features_shown: featuresShown, plat_now: platNow, side_acct: sideAcct, long_texts: longTexts, addon_tabs: addonTabs }));
+process.stdout.write(JSON.stringify({ errors, play_time: playTime, pages: pages.length, page_names: pages, store_rows: storeRows, calls: [...calls].sort(), mute_rows: muteRows, levels_text: levelsText, features_shown: featuresShown, plat_now: platNow, side_acct: sideAcct, long_texts: longTexts, addon_tabs: addonTabs }));
 process.exit(0);

@@ -207,7 +207,7 @@ class TypingTests(unittest.TestCase):
 class SettingTests(ConsoleCase):
     def test_on_its_own_it_shows_what_its_set_to_and_changes_nothing(self) -> None:
         card = self.run_cmd("preload")["parts"][0]
-        self.assertEqual((card["kind"], card["name"], card["value"], card["start"], card["choices"]), ("setting", "preload", "on", "on", ["on", "tabs", "off"]))
+        self.assertEqual((card["kind"], card["name"], card["value"], card["start"], card["choices"]), ("setting", "preload", "on", "on", ["full", "on", "tabs", "off"]))
         self.assertEqual(self.app.cfg["preload"], "all")
 
     def test_turning_off_what_loads_at_start(self) -> None:
@@ -218,8 +218,9 @@ class SettingTests(ConsoleCase):
         self.assertEqual(res["parts"][0]["tone"], "good")
         self.assertIn("restart", fill(res["parts"][1]), "it counts from the next start")
         self.assertEqual(res["values"]["preload"], "off")
-        self.run_cmd("preload tabs")
-        self.assertEqual(self.app.cfg["preload"], "tabs")
+        for word in ("tabs", "full"):   # (full: "Every tab and sub-tab", as in Settings > Preloading)
+            self.run_cmd(f"preload {word}")
+            self.assertEqual(self.app.cfg["preload"], word)
         self.run_cmd("reset preload")
         self.assertEqual(self.app.cfg["preload"], "all")
 

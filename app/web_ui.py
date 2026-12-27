@@ -166,6 +166,7 @@ from app_platformer import PLATFORMER_MODES, PlatformerMixin, clock_text
 from app_features import FeaturesMixin
 from app_addons import AddonsMixin
 from app_community import CommunityMixin, DISCORD_INVITE
+from app_play_time import PlayTimeMixin
 from app_replay import ReplayMixin
 from app_background import BackgroundMixin
 from app_terms import TERMS_PAGE, TermsMixin
@@ -237,7 +238,7 @@ class GDQuietWebApp(
     DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
     LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
     MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin, ConsoleMixin, StaffConsoleMixin, CommunityMixin,
-    DiscordLinkMixin, StaffMixin, HistoryMixin, ReplayMixin, BackgroundMixin, TermsMixin,
+    DiscordLinkMixin, StaffMixin, HistoryMixin, ReplayMixin, PlayTimeMixin, BackgroundMixin, TermsMixin,
 ):
     """Backend controller powering the WebView2 HTML/CSS/JS desktop UI."""
 
@@ -261,6 +262,7 @@ class GDQuietWebApp(
         self._saved_seq = 0
         addons.prepare()   # (a beta add-on's settings join the defaults before the settings load)
         self.cfg = load_config()
+        self._preload_choice = str(self.cfg.get("preload") or "all")   # (see _preload_pace)
         self._active_level_name = ""
         self._active_level_key = ""
         # Difficulty of the level being played (a memory_reader.DIFFICULTIES key), if known.
@@ -447,6 +449,7 @@ class GDQuietWebApp(
         # restarted the watcher with "no attribute '_last_menu_at'" when it was after).
         opening.report("settings", 3, 5, "Runs and deaths")
         self.runs = RunTracker()
+        self._play_init()
         self._rules_init()
         self._addons_init()
         self.deaths = DeathStats(app_data_dir() / "deaths.json")
@@ -553,6 +556,7 @@ class GDQuietWebApp(
     WINDOW_TITLE = "GD Quiet"
     STARTING_TITLE = "GD Quiet (starting)"
     UI_READY_FALLBACK_S = 20.0
+    UI_READY_EVERY_TAB_S = 45.0   # (Settings > Preloading on every tab and sub-tab: app-preload.js)
 
     def attach_window(self, window: webview.Window) -> None:
         self.window = window
@@ -568,7 +572,7 @@ class GDQuietWebApp(
 
         def fallback() -> None:
             # Never stay "starting" (the page failed to load or call in): title it anyway.
-            time.sleep(self.UI_READY_FALLBACK_S)
+            time.sleep(self.UI_READY_EVERY_TAB_S if self.cfg.get("preload") == "full" else self.UI_READY_FALLBACK_S)
             self.ui_ready()
 
         threading.Thread(target=fallback, daemon=True).start()
@@ -583,6 +587,13 @@ class GDQuietWebApp(
             opening.report(step, max(0, int(done)), max(0, int(total)), str(label or "")[:80])
         except (TypeError, ValueError):
             pass
+
+    def _preload_pace(self) -> None:
+        """Settings > Preloading was changed (or reset): how fast the loading window's bar goes the
+        next time (opening.py)."""
+        with self.cfg_lock:
+            before, self._preload_choice = self._preload_choice, str(self.cfg.get("preload") or "all")
+        opening.preload_changed(before, self._preload_choice, len(addons.loaded))
 
     def draw_unseen(self) -> bool:
         """Have the page drawn while its window is still hidden, so all of it is there the moment
@@ -1546,6 +1557,8 @@ class GDQuietWebApp(
         if turn_on_levels:
             log().info("Setting changed: level_label_enabled = True (for memory level reading)")
 
+        if key == "preload":
+            self._preload_pace()
         if key in ("obs_clip_enabled", "obs_clip_long_attempts", "obs_clip_on_best", "obs_clip_on_complete"):
             self._refresh_clip_recording()
         if key == "dnd_while_muted":
@@ -1960,6 +1973,7 @@ class GDQuietWebApp(
     def _apply_after_settings_change(self) -> None:
         """Make everything follow the settings after many changed at once (a reset, or undoing it)."""
         self._apply_recording_mode()
+        self._preload_pace()
         if is_packaged_executable():
             # "Start with Windows" as the settings now say (a reset turns it off).
             try:
@@ -2038,6 +2052,10 @@ class GDQuietWebApp(
             pass
         try:
             self.run_stats.save()
+        except Exception:
+            pass
+        try:
+            self.play_time.save()
         except Exception:
             pass
         try:

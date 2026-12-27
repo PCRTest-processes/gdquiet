@@ -19,6 +19,11 @@ function bgdLong(seconds) {
   return minutes < 60 ? `${minutes} min in levels` : `${Math.floor(minutes / 60)} h ${minutes % 60} min in levels`;
 }
 
+function bgdOpen(seconds) {
+  const minutes = Math.round((seconds || 0) / 60);
+  return minutes < 1 ? "" : `Geometry Dash was open for ${hrMinutes(minutes)}`;
+}
+
 // When it was: "December 25, 2026, 3:12 PM to 4:40 PM", or from one day to another.
 function bgdWhen(last) {
   const from = bgdDay(last.from), to = bgdDay(last.to);
@@ -45,7 +50,7 @@ function bgdRender(v) {
   const last = v.last;
   $("bgd-last-row").hidden = !(v.on && last && last.runs);
   if (v.on && last && last.runs) {
-    const parts = [bgdWhen(last), bgdCount(last.runs, last.levels_played), bgdLong(last.seconds)].filter(Boolean);
+    const parts = [bgdWhen(last), bgdCount(last.runs, last.levels_played), bgdLong(last.seconds), bgdOpen(last.open)].filter(Boolean);
     const sig = JSON.stringify(parts);
     if ($("bgd-last").dataset.sig !== sig) {
       $("bgd-last").dataset.sig = sig;
@@ -117,7 +122,7 @@ function bgdAway(state) {
   const sig = JSON.stringify(last) + i18nLang;
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  addonText("ov-away-sub", [t(bgdCount(last.runs, last.levels_played)), t(bgdLong(last.seconds))].filter(Boolean).join(" · "));
+  addonText("ov-away-sub", [t(bgdCount(last.runs, last.levels_played)), t(bgdLong(last.seconds)), t(bgdOpen(last.open))].filter(Boolean).join(" · "));
   const cell = (cls, text, tag = "span") => { const el = document.createElement(tag); el.className = cls; el.textContent = text; return el; };
   $("ov-away-rows").replaceChildren(...(last.levels || []).map((lv) => {
     const row = cell("ov-away-row", "", "div");

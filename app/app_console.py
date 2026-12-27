@@ -2,7 +2,7 @@
 
 Type a command, or a setting's name to see what it's set to and a value after it to change it
 ("preload off"). It does what GD Quiet's own buttons and settings do, plus a few settings that are
-only here (preload, front and motion). What it can do is COMMANDS and SETTINGS below and nothing
+only here (front and motion). What it can do is COMMANDS and SETTINGS below and nothing
 else: it never runs code, never shows a key, a sign-in or where files are, and never changes what
 has terms or a warning to agree to first (reading game memory, the heart rate, GD Quiet Watcher)
 or what's sent online. The Staff console (app_staff_console.py) is another one.
@@ -32,7 +32,8 @@ from config import DEFAULT_CONFIG, NUMERIC_BOUNDS, app_data_dir
 from diagnostics import log, scrub_paths
 from updater import APP_VERSION, launcher_path
 
-PRELOAD = ("all", "tabs", "off")   # what's made ready while GD Quiet opens (app-preload.js)
+# What's made ready while GD Quiet opens (app-preload.js; Settings > Preloading has the same four).
+PRELOAD = ("full", "all", "tabs", "off")
 MAX_LINE = 400
 LEVEL_ROWS = 60
 WHY_ROWS = 12
@@ -82,9 +83,9 @@ def same(*words: str) -> tuple[tuple[str, Any], ...]:
 
 SETTINGS: tuple[tuple[str, tuple[Setting, ...]], ...] = (
     (T("Opening GD Quiet"), (
-        Setting("preload", "preload", T("What loads while GD Quiet opens: every tab and add-on (on), only its own tabs (tabs), or nothing (off). "
-                                        "With nothing it opens sooner, and a tab loads when you go to it."),
-                (("on", "all"), ("tabs", "tabs"), ("off", "off")), next_start=True),
+        Setting("preload", "preload", T("What loads while GD Quiet opens: all of every tab and sub-tab (full), most of it (on), only GD Quiet's own tabs (tabs), "
+                                        "or nothing (off). With nothing it opens sooner, and a tab loads when you go to it."),
+                (("full", "full"), ("on", "all"), ("tabs", "tabs"), ("off", "off")), next_start=True),
         Setting("front", "front_on_open", T("GD Quiet comes in front of your other windows as it opens. Off: it opens behind them."), next_start=True),
         Setting("start-with-windows", "start_with_windows", T("Open GD Quiet when you sign in to Windows.")),
         Setting("start-minimized", "open_minimized", T("Open GD Quiet minimized."), next_start=True),

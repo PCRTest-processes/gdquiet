@@ -69,6 +69,8 @@ export const quiet = {
   get_rules: () => ({ rules: [], enabled: true, triggers: [], actions: [], variables: [], ops: [] }),
   get_notifications: () => ({ items: [] }),
   get_performance: () => ({}),
+  get_play_time: () => ({ days: Array.from({ length: 30 }, (_, i) => [new Date(Date.UTC(2026, 10, 28 + i)).toISOString().slice(0, 10), [0, 1800, 9000, 0, 420][i % 5]]),
+    longest: 7500, since: "2026-12-15", watcher: false }),
   get_difficulty_icons: () => ({}),
   get_addon_store: () => ({ addons: [], busy: "", message: "", restart: false, loading: false }),
   get_addons: () => ({ addons: [], problem: "" }),

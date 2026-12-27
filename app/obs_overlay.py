@@ -166,6 +166,7 @@ function showToast(text){
   toastTimer=setTimeout(()=>t.classList.remove('show'),4000);
 }
 async function refresh(){
+  if(preview&&!innerWidth)return;   // (GD Quiet's OBS tab isn't the one that's open)
   try{
     const response=await fetch('/api/status',{cache:'no-store'});
     if(!response.ok)throw new Error('Status unavailable');

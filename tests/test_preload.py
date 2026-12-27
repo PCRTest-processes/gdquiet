@@ -39,6 +39,20 @@ class PreloadTests(unittest.TestCase):
         # fallback that shows the window anyway.)
         self.assertLess((app_cap + addons_cap + paint_cap + 2000) / 1000 + 3, web_ui.GDQuietWebApp.UI_READY_FALLBACK_S)
         self.assertIn("Promise.race", js)
+        # With every tab opened once ("full"), which waits longer. The launcher gives up on a GD Quiet
+        # that says nothing for a minute, and that says which tab it's at.
+        import launcher
+
+        every_cap, tab_cap = (int(re.search(rf"{name} = (\d+)", js).group(1)) for name in ("PRELOAD_EVERY_MAX_MS", "PRELOAD_TAB_MAX_MS"))
+        longest = (app_cap + every_cap + 2 * tab_cap + paint_cap + 2000) / 1000 + 3
+        self.assertLess(longest, web_ui.GDQuietWebApp.UI_READY_EVERY_TAB_S)
+        self.assertLess(web_ui.GDQuietWebApp.UI_READY_EVERY_TAB_S, launcher.APP_SILENT_S)
+
+    def test_every_tab_only_goes_by_behind_the_loading_window(self) -> None:
+        """Opened one after another, they'd all be seen if the page loaded again with GD Quiet open."""
+        js = (UI / "app-preload.js").read_text(encoding="utf-8")
+        self.assertIn('const full = much === "full" && Boolean(a.draw_unseen && await a.draw_unseen());', js)
+        self.assertIn('if (page === "replay") document.querySelectorAll(".view")', js, "GD Replay isn't started, or marked as watched")
 
     def test_gd_quiets_own_tabs_first_then_the_add_ons(self) -> None:
         js = (UI / "app-preload.js").read_text(encoding="utf-8")
@@ -89,8 +103,26 @@ class SaidInTheLoadingWindowTests(unittest.TestCase):
             done()
         self.assertEqual(said, [("tabs", 3, 12, "Goals"), ("addons", 0, 2, "Phone")])
 
+    def test_picking_something_else_sets_the_bars_pace(self) -> None:
+        """However it's changed: its page, the console, everything reset (opening.preload_changed: test_opening.py)."""
+        import web_ui
+
+        told = []
+        _web_ui, app, done = make_app()
+        try:
+            with patch.object(web_ui.opening, "preload_changed", lambda before, now, addons: told.append((before, now)) if before != now else None):
+                app.set_setting("preload", "full")
+                app.set_setting("preload", "all of it")   # (not one of them)
+                app.set_setting("theme", "light")
+                app.set_setting("preload", "off")
+                app.reset_defaults()
+        finally:
+            done()
+        self.assertEqual(told, [("all", "full"), ("full", "off"), ("off", "all")])
+
     def test_a_slow_tab_never_takes_it_back_from_the_add_ons(self) -> None:
         js = (UI / "app-preload.js").read_text(encoding="utf-8")
+        js = js[js.index("async function preloadAll("):]
         self.assertLess(js.index("moved = true;"), js.index('say("addons", i'))
         self.assertIn('if (!moved) say("tabs"', js)
 

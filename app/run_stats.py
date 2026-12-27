@@ -400,6 +400,17 @@ class RunStats:
             return {k: {"name": v["name"], "runs": [list(r) for r in v["runs"]], "days": {d: list(x) for d, x in v["days"].items()}}
                     for k, v in self._levels.items()}
 
+    def times_since(self, since: float) -> list[int]:
+        """When each run from then on was, on any level (for play_time.py)."""
+        out: list[int] = []
+        with self._lock:
+            for level in self._levels.values():
+                for run in reversed(level["runs"]):   # (the latest are last)
+                    if len(run) < 3 or run[2] < since:
+                        break
+                    out.append(int(run[2]))
+        return out
+
     def best_from_0(self, key: str) -> float | None:
         with self._lock:
             level = self._levels.get(key)

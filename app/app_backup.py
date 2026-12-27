@@ -39,7 +39,7 @@ class BackupMixin(AppPart):
     def _backup_flush(self) -> None:
         """Everything kept in memory written to disk, so the backup has the latest."""
         self._save_cfg()
-        for part in (self.run_stats, self.deaths, self.perf):
+        for part in (self.run_stats, self.deaths, self.perf, self.play_time):
             try:
                 part.save()
             except Exception as exc:
