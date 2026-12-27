@@ -31,7 +31,7 @@ from run_tracker import RunTracker
 
 # Raised when the terms change (background-terms in app/ui/index.html): it then stays closed
 # until the player has agreed to the new ones.
-TERMS_VERSION = 1
+TERMS_VERSION = 2
 
 _NAMES = os.environ.get("GDQUIET_TEST_NAMES", "")   # (tests run whole copies next to a real one)
 MUTEX = "Local\\GDQuiet.Background" + _NAMES          # held while it runs (launcher.py has these two too)

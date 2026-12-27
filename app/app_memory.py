@@ -120,7 +120,7 @@ class MemoryMixin(AppPart):
         return "\n".join(str(line) for line in lines)
 
     def accept_memory_reading(self) -> dict[str, Any]:
-        """The player read the warning (it may count as a hack; records may be rejected) and accepted it."""
+        """The player read the warning (lists may count it as a hack; records may be rejected) and accepted it."""
         with self.cfg_lock:
             self.cfg["memory_reading_accepted"] = True
         self._save_cfg()

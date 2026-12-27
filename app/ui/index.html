@@ -961,10 +961,10 @@
             <div class="panel-group">
               <div class="panel-title">Read this first</div>
               <div class="panel pad mem-warn" id="mem-warn">
-                <p class="mem-warn-head">Reading game memory may count as hacking.</p>
+                <p class="mem-warn-head">Lists may count reading game memory as a hack.</p>
                 <ul class="mem-warn-list">
                   <li>GD Quiet looks inside Geometry Dash while it runs to read the %, level ID and level name. It only reads: it never changes the game, your progress, or how the level plays.</li>
-                  <li>Many lists and moderators (for example Pemonlist or the Demonlist) treat any tool that reads game memory as a hack. <b>Records made with this on may not be approved.</b> Ask your list's moderators before submitting one.</li>
+                  <li>Each list (like Pemonlist or the Demonlist) decides for itself what it allows, and may count any tool that reads game memory as a hack. <b>Records made with this on may not be approved.</b> Ask your list's moderators before submitting one.</li>
                   <li>It can stop working after a Geometry Dash update. Only if it can't read the game at all does GD Quiet go back to reading the screen.</li>
                 </ul>
                 <label class="mem-check"><input type="checkbox" id="mem-ack" /> I've read this and understand my records may be rejected.</label>
@@ -973,7 +973,7 @@
                 </div>
               </div>
               <div class="panel pad mem-accepted" id="mem-accepted" hidden>
-                <p class="cap-note">You accepted the warning: memory reading may count as hacking, and records made with it on may not be approved.</p>
+                <p class="cap-note">You accepted the warning: lists may count memory reading as a hack, and records made with it on may not be approved.</p>
                 <div class="mem-actions"><button type="button" class="btn ghost sm" id="mem-withdraw-btn">Turn off and lock again</button></div>
               </div>
             </div>
@@ -1016,7 +1016,7 @@
                   <li><b>If it can't find something,</b> for example after a big game update or with the wrong version picked, that part goes back to reading the screen (unless you turned that off). <b>Search again</b> starts the search over, and <b>Copy memory report</b> shows what it found.</li>
                   <li><b>Nothing leaves your PC.</b> What it reads stays in GD Quiet. If you sign in with Discord, your saved levels sync as before (including their stars, difficulty, best % and attempts); nothing else is sent.</li>
                 </ol>
-                <p class="cap-note mem-how-note">Even though it never changes the game, many lists treat any tool that reads game memory as a hack. Turn it off and lock it again before runs you plan to submit.</p>
+                <p class="cap-note mem-how-note">It never changes the game, but each list decides for itself what it allows, and may count any tool that reads game memory as a hack. Turn it off and lock it again before runs you plan to submit.</p>
               </div>
             </div>
           </div>
@@ -2245,7 +2245,7 @@
                   <div><span>Last time</span><span class="sub-desc" id="bgd-last"></span></div>
                 </div>
                 <div class="panel-foot-inner"><button type="button" class="btn ghost sm" id="bgd-read">Read its terms</button></div>
-                <p class="set-note bgd-warn">It reads Geometry Dash's memory, which many lists count as hacking. Turn it off before runs you plan to submit.</p>
+                <p class="set-note bgd-warn">It reads Geometry Dash's memory, which lists may count as a hack. Turn it off before runs you plan to submit.</p>
               </div>
             </div>
             <div class="panel-group">
@@ -3073,11 +3073,11 @@
       <h2 id="bgd-title">GD Quiet Watcher: terms and conditions</h2>
       <button type="button" class="modal-x" id="bgd-x" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </div>
-    <div class="modal-body bgd-terms" id="bgd-terms" data-version="1" tabindex="0">
-      <p class="bgd-ver">Version 1, December 25, 2026. GD Quiet's own terms of use apply as well.</p>
+    <div class="modal-body bgd-terms" id="bgd-terms" data-version="2" tabindex="0">
+      <p class="bgd-ver">Version 2, December 27, 2026. GD Quiet's own terms of use apply as well.</p>
       <div class="bgd-box">
-        <p><b>Reading game memory may count as hacking.</b></p>
-        <p>Many lists and their moderators treat any tool that reads Geometry Dash's memory as a hack, and this one does it while GD Quiet looks closed. <b>Records made while it's on may not be approved.</b> Turn it off before runs you plan to submit.</p>
+        <p><b>Lists may count reading game memory as a hack.</b></p>
+        <p>Each list decides for itself what it allows, and may count any tool that reads Geometry Dash's memory as a hack. This one reads it while GD Quiet looks closed. <b>Records made while it's on may not be approved.</b> Turn it off before runs you plan to submit.</p>
       </div>
       <h3>1. What it is</h3>
       <p>GD Quiet Watcher is a small program that comes with GD Quiet. It's off until you agree to these terms. Once it's on, it goes on running after you close GD Quiet: you'll find it in Task Manager as GD Quiet Watcher. It also starts with Windows, unless you turn that off.</p>
