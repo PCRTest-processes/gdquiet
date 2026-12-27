@@ -202,8 +202,20 @@ jobs:
         # which has no "⋯" (and other symbols), and failed the v7.9.0 build.
         run: |
           python -c "import sys; sys.path.insert(0, 'app'); from updater import PATCH_NOTES; open('dist/patch_notes.txt', 'w', encoding='utf-8').write(PATCH_NOTES + '\n')"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python scripts/release_tools.py more-info "${{ steps.inst.outputs.build }}" dist/more_info.txt
+      # The options of addinfo.md that fit, compared with the stable version before. The tag's message
+      # names the add-ons that come out right after this one (release.py); without it they're only not named.
+      - name: Additional information
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          REF=$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha' || true)
+          : > dist/tag_message.txt
+          if [ "${REF%% *}" = tag ]; then gh api "repos/$REPO/git/tags/${REF#* }" --jq .message > dist/tag_message.txt || : > dist/tag_message.txt; fi
+          python scripts/release_tools.py more-info "${{ steps.inst.outputs.build }}" dist/more_info.txt dist/tag_message.txt
+          cat dist/more_info.txt
 
       - uses: actions/upload-artifact@v7
         with:

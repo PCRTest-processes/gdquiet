@@ -79,19 +79,11 @@ class NotesTests(unittest.TestCase):
         check("- New terms", "")
 
     def test_additional_information_goes_to_the_bottom_of_the_release(self) -> None:
-        """A new installer is said on its own, then what this version's MORE_INFO says; with neither: None."""
-        tools, root = release_tools, rel.ROOT
-        written = 'MORE_INFO = """\n- New terms.\n""".strip()\n'
-        self.assertEqual(tools.more_info('MORE_INFO = """\n""".strip()\n', False), "None")
-        self.assertEqual(tools.more_info("", True), tools.NEW_INSTALLER)
-        self.assertEqual(tools.more_info(written, False), "- New terms.")
-        self.assertEqual(tools.more_info(written, True), tools.NEW_INSTALLER + "\n- New terms.")
-        real = (root / "app" / "updater.py").read_text(encoding="utf-8")
-        self.assertRegex(real, r'(?m)^MORE_INFO = """')
-        self.assertLess(len(tools.more_info(real, True)), 1000, "Discord cuts it off")
-        # The workflow writes it, and the bot looks for it by the same heading.
+        """The workflow writes it (what it says: test_addinfo.py), and the bot looks for it by the same heading."""
+        root = rel.ROOT
+        self.assertRegex((root / "app" / "updater.py").read_text(encoding="utf-8"), r'(?m)^MORE_INFO = """')
         flow = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        self.assertLess(flow.index("id: inst"), flow.index('more-info "${{ steps.inst.outputs.build }}" dist/more_info.txt'))
+        self.assertLess(flow.index("id: inst"), flow.index('more-info "${{ steps.inst.outputs.build }}" dist/more_info.txt dist/tag_message.txt'))
         heading = flow.index('echo "### Additional information"')
         self.assertLess(flow.index('echo "### Install GD Quiet"'), heading)
         self.assertLess(heading, flow.index("cat out/more_info.txt"))

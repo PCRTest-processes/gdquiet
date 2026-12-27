@@ -401,13 +401,17 @@ function notesText(r, max) {
 }
 
 /** What else there is to know about a GD Quiet version, like a new installer: its release's "Additional
- *  information" (scripts/release_tools.py, more_info). "None" when there's nothing; "" for a release
+ *  information" (the options of addinfo.md that fit). "None" when there's nothing; "" for a release
  *  from before it had one (nobody can say, then). */
 function moreInfo(r) {
   const text = String(r.body || "").replace(/\r\n/g, "\n").split(/^### Additional information *$/m)[1];
   if (text === undefined) return "";
   const own = clean(text.split(/^(?:#|---)/m)[0].replace(/<!--[\s\S]*?-->/g, ""), 5000) || "None";
-  return own.length > 1000 ? own.slice(0, 999).replace(/\s+\S*$/, "") + "…" : own;   // (Discord takes 1024)
+  if (own.length <= 1000) return own;   // (Discord takes 1024: whole lines, as many as fit)
+  const lines = own.split("\n");
+  while (lines.length > 1 && lines.join("\n").length > 960) lines.pop();
+  const some = lines.join("\n");
+  return (some.length > 960 ? some.slice(0, 959).replace(/\s+\S*$/, "") + "…" : some) + "\n- The rest is on GitHub.";
 }
 
 export function releaseEmbed(r) {

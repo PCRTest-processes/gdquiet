@@ -15,6 +15,10 @@
       people with that version installed (OUT_DIR/GDQuiet-Patch-<base>.zip). Exits 3
       if it can't be one (the launcher or the start-up file changed).
 
+  python scripts/release_tools.py more-info true|false OUT_FILE [TAG_MESSAGE_FILE]
+      What goes under "Additional information" at the bottom of a stable release (addinfo.md,
+      scripts/addinfo.py). true: the permanent installer is built again.
+
   python scripts/release_tools.py bake-version TAG
       Writes the release's version into app/updater.py (APP_VERSION) and
       app/beta_overlay.py (BUILD_VERSION) before the build.
@@ -43,6 +47,8 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
+
+import addinfo
 
 ROOT = Path(__file__).resolve().parent.parent
 INSTALLER_INPUTS = (
@@ -183,16 +189,15 @@ def _notes(updater_text: str) -> list[str]:
             if line.strip().startswith("- ")][:20]
 
 
-NEW_INSTALLER = "- **Installer update:** there's a new `GDQuiet-Setup.exe`. If you already have GD Quiet you don't need it: it updates itself."
-
-
-def more_info(updater_text: str, new_installer: bool) -> str:
-    """"Additional information", at the bottom of a release: that the installer is new, and what
-    MORE_INFO in app/updater.py says ("None": neither). The Discord bot's post has it from there
-    (moreInfo in cloudflare/src/bot.js)."""
-    match = re.search(r'^MORE_INFO = """(.*?)"""', updater_text, re.M | re.S)
-    lines = [line.strip() for line in (match.group(1) if match else "").splitlines() if line.strip()]
-    return "\n".join([NEW_INSTALLER] * new_installer + lines) or "None"
+def more_info(new_installer: bool, tag_message: str = "") -> str:
+    """"Additional information", at the bottom of a release: the options of addinfo.md that fit this version,
+    and its MORE_INFO ("None": nothing). The Discord bot's post has it from there (moreInfo in
+    cloudflare/src/bot.js). Under it, not shown: what the next version compares with."""
+    version = re.search(r'^APP_VERSION = "([^"]+)"', (ROOT / "app" / "updater.py").read_text(encoding="utf-8"), re.M)
+    before = addinfo.stable_before(version[1] if version else "")
+    versions = addinfo.Versions(before, new_installer=new_installer, message=tag_message) if before else None
+    lines = addinfo.additional_information(versions)
+    return "\n\n".join(filter(None, ["\n".join(lines) or "None", versions.site_mark() if versions else ""]))
 
 
 def beta_pack(version: str, base_tag: str, out: Path, kind: str = "beta") -> Path:
@@ -346,9 +351,9 @@ if __name__ == "__main__":
         package(sys.argv[2].lstrip("vV"))
     elif sys.argv[1:2] == ["bake-version"] and len(sys.argv) == 3:
         bake_version(sys.argv[2])
-    elif sys.argv[1:2] == ["more-info"] and len(sys.argv) == 4:
-        text = more_info((ROOT / "app" / "updater.py").read_text(encoding="utf-8"), sys.argv[2] == "true")
-        Path(sys.argv[3]).write_text(text + "\n", encoding="utf-8")
+    elif sys.argv[1:2] == ["more-info"] and len(sys.argv) in (4, 5):
+        message = Path(sys.argv[4]).read_text(encoding="utf-8") if len(sys.argv) == 5 else ""
+        Path(sys.argv[3]).write_text(more_info(sys.argv[2] == "true", message) + "\n", encoding="utf-8")
     elif sys.argv[1:2] == ["addon-pack"] and len(sys.argv) == 5:
         try:
             addon_pack(Path(sys.argv[2]), sys.argv[3].lstrip("vV").split("-")[0], Path(sys.argv[4]))

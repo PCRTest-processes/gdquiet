@@ -16,7 +16,8 @@ released when it changes (its addon.json version bumped).
 
 1. Checks the versions: the middle and last numbers stay under 10, the stable one is what
    app/updater.py says and each add-on's what its addon.json says, no tag exists yet, the
-   patch notes aren't still the last version's, and the working tree is clean.
+   patch notes aren't still the last version's, and the working tree is clean. Shows what the
+   stable version's post says under "Additional information" (addinfo.md).
 2. Runs the tests the way the release build does (the version written in first, from a
    copy of the committed files, with the page tests' jsdom if it's installed).
 3. Tags and pushes (main too) and waits for the builds: the stable version first, so new
@@ -43,6 +44,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+import addinfo
+
 ROOT = Path(__file__).resolve().parent.parent
 REPO = "PCRTest-processes/gdquiet"
 HELPER = "https://gdquiet-api.plugtopower.com"
@@ -63,7 +66,8 @@ def run(*args: str, cwd: Path = ROOT, check: bool = True) -> str:
 
 
 def say(text: str) -> None:
-    print(text, flush=True)
+    out = sys.stdout.encoding or "utf-8"   # (a Windows console may not have every letter)
+    print(text.encode(out, "replace").decode(out), flush=True)
 
 
 # ---- the versions ----
@@ -112,6 +116,23 @@ def check_notes() -> None:
     more = notes_at("HEAD", "MORE_INFO")   # (its "Additional information": "" is fine, most versions have none)
     if last and more and more == notes_at(last, "MORE_INFO"):
         raise ReleaseError(f"app/updater.py still has {last}'s additional information: write this version's (MORE_INFO, empty for none) and commit it")
+
+
+def show_more_info(stable: str, addons: list[tuple[str, str]]) -> None:
+    """What this version's post in Discord says at the bottom, while it can still be changed."""
+    before = addinfo.stable_before(stable)
+    try:
+        lines = addinfo.additional_information(addinfo.Versions(before, message=with_line(addons)) if before else None)
+    except addinfo.AddInfoError as exc:
+        raise ReleaseError(str(exc)) from None
+    say("Additional information (addinfo.md):")
+    for line in lines or ["None"]:
+        say(f"  {line}")
+
+
+def with_line(addons: list[tuple[str, str]]) -> str:
+    """The line in the stable version's tag about the add-ons that come out right after it (addinfo.with_addons)."""
+    return " ".join([addinfo.WITH_ADDONS, *(addon_tag(i, v) for i, v in addons)]) if addons else ""
 
 
 def addon_ids() -> list[str]:
@@ -201,10 +222,10 @@ def _remove_read_only(remove, path: str, _exc: BaseException) -> None:
 
 # ---- tagging and waiting ----
 
-def push_tag(tag: str, name: str = "", together: list[str] | None = None) -> None:
+def push_tag(tag: str, name: str = "", together: list[str] | None = None, line: str = "") -> None:
     """`together`: the tags of every add-on in this release (release_tools.released_together
-    reads the line, for the bot's one post)."""
-    more = ["-m", "Released together: " + " ".join(together)] if together and len(together) > 1 else []
+    reads the line, for the bot's one post). `line`: one more line in the tag's message."""
+    more = ["-m", "Released together: " + " ".join(together)] if together and len(together) > 1 else ["-m", line] if line else []
     run("git", "tag", "-a", tag, "-m", f"GD Quiet {name or tag[1:]}", *more, "HEAD")
     run("git", "push", "-q", "origin", "main", tag)
     say(f"  pushed {tag}")
@@ -300,6 +321,8 @@ def main(argv: list[str]) -> int:
         for _id, version in addons:
             check_version(version)
         check_repo(stable, addons)
+        if stable:
+            show_more_info(stable, addons)
         say("Running the tests the way the release build does...")
         run_tests(stable or app_version())
         if dry:
@@ -307,7 +330,7 @@ def main(argv: list[str]) -> int:
             return 0
         if stable:
             say("Releasing the stable version...")
-            push_tag(f"v{stable}")
+            push_tag(f"v{stable}", line=with_line(addons))
             wait_build(f"v{stable}")
         if addons:
             say("Releasing the add-ons (each tested on the newest stable)...")
