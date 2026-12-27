@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
@@ -72,6 +77,38 @@ class LauncherSelfUpdateTests(unittest.TestCase):
             self.assertEqual(updater.update_installed_launcher(self.installed, self.app), "busy")
         self.assertEqual(self.installed.read_bytes(), b"MZ old launcher")
         self.assertFalse(self.installed.with_name("GDQuiet.exe.new").exists())
+
+    def test_one_thats_really_running_is_left_alone_until_it_closes(self) -> None:
+        shutil.copy2(Path(os.environ["SystemRoot"]) / "System32" / "PING.EXE", self.installed)
+        self.ship(2)
+        running = subprocess.Popen([str(self.installed), "-n", "60", "127.0.0.1"], stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        try:
+            with patch.object(updater.Path, "write_bytes") as wrote:
+                self.assertEqual(updater.update_installed_launcher(self.installed, self.app), "busy")
+            wrote.assert_not_called()
+            self.assertIsNone(running.poll())   # (it was still running)
+        finally:
+            running.kill()
+            running.wait()
+        until = time.monotonic() + 10
+        while (got := updater.update_installed_launcher(self.installed, self.app)) == "busy" and time.monotonic() < until:
+            time.sleep(0.05)   # (Windows lets go of the file a moment later)
+        self.assertEqual(got, "updated")
+        self.assertEqual(self.installed.read_bytes(), b"MZ new launcher")
+
+    def test_its_in_within_seconds_of_opening(self) -> None:
+        """Closing GD Quiet soon after an update, and opening it again, used the old launcher once more."""
+        import app_updates
+        slept: list[float] = []
+        clock = MagicMock(wraps=time)
+        clock.sleep = slept.append
+        tries = iter(["busy", "busy", "updated"])   # (the old launcher closes as GD Quiet gets ready)
+        with patch.object(app_updates, "time", clock), patch.object(app_updates, "launcher_path", return_value=self.installed), \
+                patch.object(app_updates, "update_installed_launcher", side_effect=lambda *_a: next(tries)):
+            app_updates.UpdatesMixin._keep_launcher_current(SimpleNamespace(_closing=False))
+        self.assertIsNone(next(tries, None))
+        self.assertLessEqual(sum(slept), 10)
 
     def test_nothing_shipped_or_not_an_exe(self) -> None:
         self.assertEqual(updater.update_installed_launcher(self.installed, self.app), "missing")

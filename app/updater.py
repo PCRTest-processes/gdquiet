@@ -802,6 +802,8 @@ def update_installed_launcher(launcher: Path, app_dir: Path) -> str:
             return "missing"
     staged = launcher.with_name(launcher.name + ".new")
     try:
+        with launcher.open("r+b"):   # (refused while it's running: known without writing 10 MB for nothing)
+            pass
         staged.write_bytes(src.read_bytes())
         os.replace(staged, launcher)
     except PermissionError:

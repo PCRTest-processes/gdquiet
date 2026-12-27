@@ -292,12 +292,13 @@ class UpdatesMixin(AppPart):
         self._exit_for_update()
 
     def _keep_launcher_current(self) -> None:
-        """Swap in the launcher this update brought, once the old one has closed."""
+        """Swap in the launcher this update brought, once the old one has closed (it does when GD Quiet
+        is ready). Within seconds: closed before that, GD Quiet opened with the old one once more."""
         launcher = launcher_path()
         if launcher is None:
             return
         app_dir = current_executable_path().parent
-        for wait in (20, 60, 60, 120, 300, 600):
+        for wait in (3, 3, 4, 5, 5, 60, 60, 120, 300, 600):
             for _ in range(wait):
                 if self._closing:
                     return
