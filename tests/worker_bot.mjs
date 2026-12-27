@@ -431,12 +431,24 @@ assert.equal(posts.length, 2, JSON.stringify(calls.map((c) => c.path)));
 assert.equal(posts[0].body.embeds[0].title, "GD Quiet 8.5.3 is out", "the stable first");
 assert.equal(posts[0].body.content, "<@&333333>");
 assert.deepEqual(posts[0].body.allowed_mentions, { roles: ["333333"] });
+assert.equal(posts[0].body.embeds[0].fields, undefined, "a release from before it had additional information");
 assert.equal(posts[1].body.embeds[0].title, "Add-on: Lights 1.0.2 (Beta)");
 assert.equal(posts[1].body.content, "<@&666666>", "an add-on pings the add-on role");
 assert.deepEqual(posts[1].body.allowed_mentions, { roles: ["666666"] });
 calls.length = 0;
 await push(list);
 assert.equal(calls.filter((c) => c.path === "/channels/222222/messages").length, 0, "announced once");
+
+// ---- "Additional information" at the bottom of a new version's post: a new installer, something else, or None
+{
+  const body = (more) => `### What's New\n\n- A thing\n\n---\n\n### Install GD Quiet\nsteps\n\n### Additional information\n\n${more}\n`;
+  const bottom = (more) => bot.releaseEmbed(rel("v8.5.3", body(more), 1000)).fields;
+  assert.deepEqual(bottom("None"), [{ name: "Additional information", value: "None" }]);
+  assert.deepEqual(bottom(""), [{ name: "Additional information", value: "None" }]);
+  assert.deepEqual(bottom("- **Installer update:** a new one.\r\n- New terms.\n<!-- x -->"), [{ name: "Additional information", value: "- **Installer update:** a new one.\n- New terms." }]);
+  assert.ok(bottom("word ".repeat(400))[0].value.length <= 1024);
+  assert.ok(!bot.releaseEmbed(rel("v8.5.3", body("- New terms."), 1000)).description.includes("New terms"), "not among what's new");
+}
 
 // ---- an add-ons channel: add-on versions go there, new GD Quiet versions stay in releases
 out = await (await setup(String(0x20), [{ name: "addons_channel", value: "888888" }])).json();

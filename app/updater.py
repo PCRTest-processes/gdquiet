@@ -25,6 +25,10 @@ PATCH_NOTES = """
 - GD Quiet's own window opens complete. Your account, with your role, tags and picture, was only loaded once the window was already open, and so was the first drawing of the page
 - Opening GD Quiet twice in a row (a double-click on its pin) shows one updater window, not two, and no longer brings up GD Quiet before it's ready
 """.strip()
+# What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
+# bottom of its Discord post and its GitHub page. (A new installer is said there on its own: scripts/release_tools.py.)
+MORE_INFO = """
+""".strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_LIST_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=100"

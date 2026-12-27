@@ -400,14 +400,26 @@ function notesText(r, max) {
   return text.length > max ? text.slice(0, max - 1).replace(/\s+\S*$/, "") + "…" : text;
 }
 
+/** What else there is to know about a GD Quiet version, like a new installer: its release's "Additional
+ *  information" (scripts/release_tools.py, more_info). "None" when there's nothing; "" for a release
+ *  from before it had one (nobody can say, then). */
+function moreInfo(r) {
+  const text = String(r.body || "").replace(/\r\n/g, "\n").split(/^### Additional information *$/m)[1];
+  if (text === undefined) return "";
+  const own = clean(text.split(/^(?:#|---)/m)[0].replace(/<!--[\s\S]*?-->/g, ""), 5000) || "None";
+  return own.length > 1000 ? own.slice(0, 999).replace(/\s+\S*$/, "") + "…" : own;   // (Discord takes 1024)
+}
+
 export function releaseEmbed(r) {
   const tag = String(r.tag_name || "");
   const notes = notesText(r, 3500);
+  const more = moreInfo(r);
   return {
     title: `GD Quiet ${tag.slice(1)} is out`,
     url: r.html_url || undefined,
     color: COLORS.accent,
     description: (notes || "No notes for this version.") + "\n\nGD Quiet updates itself: open it, or use Check for updates.",
+    fields: more ? [{ name: "Additional information", value: more }] : undefined,   // (at the bottom)
     timestamp: r.published_at || r.created_at || undefined,
   };
 }

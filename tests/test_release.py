@@ -64,6 +64,39 @@ class NotesTests(unittest.TestCase):
         self.check({"HEAD": "- Something new", "v8.7.3": "- One thing"})
         self.check({"HEAD": "- The first ever"}, tags="v1.0.0-lights\n")
 
+    def test_the_last_versions_additional_information_too(self) -> None:
+        def text(notes: str, more: str) -> str:
+            return f'APP_VERSION = "1"\nPATCH_NOTES = """\n{notes}\n""".strip()\nMORE_INFO = """\n{more}\n""".strip()\n'
+
+        def check(now: str, before: str) -> None:
+            with patch.object(rel, "run", lambda *a, **_k: "v8.7.3\n" if a[:2] == ("git", "tag") else text("- New", now) if a[2].startswith("HEAD") else text("- Old", before)):
+                rel.check_notes()
+
+        with self.assertRaisesRegex(rel.ReleaseError, "still has v8.7.3's additional information"):
+            check("- New terms", "- New terms")
+        check("", "- New terms")
+        check("", "")
+        check("- New terms", "")
+
+    def test_additional_information_goes_to_the_bottom_of_the_release(self) -> None:
+        """A new installer is said on its own, then what this version's MORE_INFO says; with neither: None."""
+        tools, root = release_tools, rel.ROOT
+        written = 'MORE_INFO = """\n- New terms.\n""".strip()\n'
+        self.assertEqual(tools.more_info('MORE_INFO = """\n""".strip()\n', False), "None")
+        self.assertEqual(tools.more_info("", True), tools.NEW_INSTALLER)
+        self.assertEqual(tools.more_info(written, False), "- New terms.")
+        self.assertEqual(tools.more_info(written, True), tools.NEW_INSTALLER + "\n- New terms.")
+        real = (root / "app" / "updater.py").read_text(encoding="utf-8")
+        self.assertRegex(real, r'(?m)^MORE_INFO = """')
+        self.assertLess(len(tools.more_info(real, True)), 1000, "Discord cuts it off")
+        # The workflow writes it, and the bot looks for it by the same heading.
+        flow = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertLess(flow.index("id: inst"), flow.index('more-info "${{ steps.inst.outputs.build }}" dist/more_info.txt'))
+        heading = flow.index('echo "### Additional information"')
+        self.assertLess(flow.index('echo "### Install GD Quiet"'), heading)
+        self.assertLess(heading, flow.index("cat out/more_info.txt"))
+        self.assertIn("### Additional information", (root / "cloudflare" / "src" / "bot.js").read_text(encoding="utf-8"))
+
     def test_the_newest_version_by_its_numbers(self) -> None:
         with patch.object(rel, "run", return_value="v8.9.9\nv10.0.0\nv9.1.0\nv11.0.0-mic\n"):
             self.assertEqual(rel.last_stable(), "v10.0.0")

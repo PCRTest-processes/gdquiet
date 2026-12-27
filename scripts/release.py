@@ -89,9 +89,9 @@ def app_version() -> str:
     return match.group(1) if match else ""
 
 
-def notes_at(commit: str) -> str:
+def notes_at(commit: str, name: str = "PATCH_NOTES") -> str:
     """The patch notes in app/updater.py as committed there ("": none found)."""
-    match = re.search(r'^PATCH_NOTES = """(.*?)"""', run("git", "show", f"{commit}:app/updater.py"), re.M | re.S)
+    match = re.search(rf'^{name} = """(.*?)"""', run("git", "show", f"{commit}:app/updater.py"), re.M | re.S)
     return "\n".join(line.strip() for line in match.group(1).strip().splitlines()) if match else ""
 
 
@@ -109,6 +109,9 @@ def check_notes() -> None:
         raise ReleaseError("app/updater.py has no patch notes: write this version's (PATCH_NOTES) and commit them")
     if last and notes == notes_at(last):
         raise ReleaseError(f"app/updater.py still has {last}'s patch notes: write this version's (PATCH_NOTES) and commit them")
+    more = notes_at("HEAD", "MORE_INFO")   # (its "Additional information": "" is fine, most versions have none)
+    if last and more and more == notes_at(last, "MORE_INFO"):
+        raise ReleaseError(f"app/updater.py still has {last}'s additional information: write this version's (MORE_INFO, empty for none) and commit it")
 
 
 def addon_ids() -> list[str]:

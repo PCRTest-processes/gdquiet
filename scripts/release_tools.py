@@ -183,6 +183,18 @@ def _notes(updater_text: str) -> list[str]:
             if line.strip().startswith("- ")][:20]
 
 
+NEW_INSTALLER = "- **Installer update:** there's a new `GDQuiet-Setup.exe`. If you already have GD Quiet you don't need it: it updates itself."
+
+
+def more_info(updater_text: str, new_installer: bool) -> str:
+    """"Additional information", at the bottom of a release: that the installer is new, and what
+    MORE_INFO in app/updater.py says ("None": neither). The Discord bot's post has it from there
+    (moreInfo in cloudflare/src/bot.js)."""
+    match = re.search(r'^MORE_INFO = """(.*?)"""', updater_text, re.M | re.S)
+    lines = [line.strip() for line in (match.group(1) if match else "").splitlines() if line.strip()]
+    return "\n".join([NEW_INSTALLER] * new_installer + lines) or "None"
+
+
 def beta_pack(version: str, base_tag: str, out: Path, kind: str = "beta") -> Path:
     """A beta pack (kind "beta"), or a stable update pack (kind "patch": the newest stable
     for people who have BASE_TAG installed)."""
@@ -334,6 +346,9 @@ if __name__ == "__main__":
         package(sys.argv[2].lstrip("vV"))
     elif sys.argv[1:2] == ["bake-version"] and len(sys.argv) == 3:
         bake_version(sys.argv[2])
+    elif sys.argv[1:2] == ["more-info"] and len(sys.argv) == 4:
+        text = more_info((ROOT / "app" / "updater.py").read_text(encoding="utf-8"), sys.argv[2] == "true")
+        Path(sys.argv[3]).write_text(text + "\n", encoding="utf-8")
     elif sys.argv[1:2] == ["addon-pack"] and len(sys.argv) == 5:
         try:
             addon_pack(Path(sys.argv[2]), sys.argv[3].lstrip("vV").split("-")[0], Path(sys.argv[4]))

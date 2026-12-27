@@ -202,6 +202,8 @@ jobs:
         # which has no "⋯" (and other symbols), and failed the v7.9.0 build.
         run: |
           python -c "import sys; sys.path.insert(0, 'app'); from updater import PATCH_NOTES; open('dist/patch_notes.txt', 'w', encoding='utf-8').write(PATCH_NOTES + '\n')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/release_tools.py more-info "${{ steps.inst.outputs.build }}" dist/more_info.txt
 
       - uses: actions/upload-artifact@v7
         with:
@@ -211,6 +213,7 @@ jobs:
             dist/GDQuiet-App.zip
             dist/GDQuiet-Patch-*.zip
             dist/patch_notes.txt
+            dist/more_info.txt
 
   release:
     needs: [app]
@@ -243,6 +246,11 @@ jobs:
             echo "Download and run **\`GDQuiet-Setup.exe\`** (always at https://github.com/${{ github.repository }}/releases/download/installer/GDQuiet-Setup.exe). It's the same installer every time: GD Quiet updates itself whenever you open it, so you only ever need it once."
             echo ""
             echo "If Windows shows **\"Windows protected your PC\"**, click **More info**, then **Run anyway**. The installer isn't code-signed yet, so Windows doesn't recognise it."
+            echo ""
+            # At the bottom of the Discord bot's post too (cloudflare/src/bot.js, moreInfo).
+            echo "### Additional information"
+            echo ""
+            cat out/more_info.txt
             # Only this version's notes: every version's are kept on GD Quiet's
             # Cloudflare helper (/v1/notes), which GD Quiet reads for skipped versions.
           } > out/release_body.md

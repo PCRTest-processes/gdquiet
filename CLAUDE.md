@@ -78,7 +78,9 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   `scripts/release.py` refuses a version that breaks it.
 - Each stable version has its own `PATCH_NOTES` (next to `APP_VERSION` in `app/updater.py`): they're
   shown in the app, on GitHub and in the Discord releases channel. `scripts/release.py` refuses the
-  last version's.
+  last version's. `MORE_INFO` under it is what else players should know (new terms, something to do by hand),
+  empty for nothing: it's under "Additional information" at the bottom of the Discord post and the GitHub
+  page, where a rebuilt installer is said by itself and nothing at all is "None".
 - How it's built: the app is a folder, never one exe (that unpacked itself at every start, for seconds):
   `scripts/app.spec` makes `GDQuietApp.exe` and `GDQuietWatcher.exe` sharing `_internal`;
   `scripts/launcher.spec` makes the one-file launcher. `scripts/version_info.py` has the names Windows shows.
@@ -166,7 +168,8 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
     and sends the DMs players asked for (help answers, the weekly challenge's end, new versions,
     news; table `dm_more`): the status checks stay with the Apps Script. The status message shows the status page's parts merged with
     the `/admin` flags (the worse of the two wins).
-  - releases channel: each new GD Quiet version (pings the releases role); add-on
+  - releases channel: each new GD Quiet version (pings the releases role), with "Additional
+    information" at the bottom (from its GitHub release: `MORE_INFO`, above); add-on
     releases channel: each new add-on version (pings the add-on role). Both come from
     the release workflow's push, each version once (`bot_announced`).
 - The server: categories start here (welcome, rules, download, faq), updates (status,
