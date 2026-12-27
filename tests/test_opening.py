@@ -114,7 +114,7 @@ class AskForAWindowTests(unittest.TestCase):
         O._open("")
         started: list = []
         config = self.app / "config.json"
-        config.write_text(json.dumps({"start_minimized": minimized}))
+        config.write_text(json.dumps({"open_minimized": minimized}))
         clean = {k: v for k, v in os.environ.items() if not k.startswith("GDQUIET_LAUNCHER") and k != O.ENV}
         with patch.dict(os.environ, {**clean, "_PYI_X": "1", **(env or {})}, clear=True), patch.object(sys, "frozen", True, create=True), \
                 patch.object(sys, "executable", str(self.app / "GDQuietApp.exe")), patch.object(sys, "argv", ["x", *argv]), \
@@ -134,7 +134,7 @@ class AskForAWindowTests(unittest.TestCase):
     def test_not_when_theres_one_already_or_nothing_should_pop_up(self) -> None:
         self.assertEqual(self.ask(env={O.LAUNCHER_VERSION_ENV: "11"}), (False, []))   # that launcher shows it itself
         self.assertEqual(self.ask(argv=("--autostart",)), (False, []))
-        self.assertEqual(self.ask(minimized=True), (False, []))
+        self.assertTrue(self.ask(minimized=True)[0])   # (opened by the player: they see it opening, then it's minimized)
         self.version("10")
         self.assertEqual(self.ask(), (False, []))
         with patch.object(sys, "frozen", False, create=True):
@@ -262,6 +262,27 @@ class WindowTests(unittest.TestCase):
             self.assertTrue(L.opens_quietly(["--autostart"]))
         with patch.object(L, "_settings", return_value={"start_minimized": True}):
             self.assertTrue(L.opens_quietly([]))
+
+    def test_start_minimized_still_shows_the_loading_when_you_open_it_yourself(self) -> None:
+        # That's this launcher's own rule (above), so what's picked is saved under another name.
+        import config
+
+        with tempfile.TemporaryDirectory() as tmp:
+            saved = Path(tmp) / "config.json"
+            with patch.object(config, "config_path", return_value=saved), patch.object(L, "settings_path", return_value=saved):
+                saved.write_text(json.dumps({"start_minimized": True}), encoding="utf-8")   # (8.8.0's)
+                cfg = config.load_config()
+                self.assertEqual((cfg["open_minimized"], cfg["start_minimized"]), (True, False))
+                self.assertFalse(L.opens_quietly([]), "in the file at once: that's what the launcher reads")
+                self.assertEqual(json.loads(saved.read_text(encoding="utf-8")), cfg, "and nothing else in it is lost")
+                self.assertTrue(L.opens_quietly(["--autostart"]))
+                self.assertTrue(config.load_config()["open_minimized"])                      # (and it stays picked)
+                saved.write_text(json.dumps({"open_minimized": False, "start_minimized": False}), encoding="utf-8")
+                self.assertFalse(config.load_config()["open_minimized"])
+        for path in (ROOT / "app").glob("*.py"):   # nothing else goes by the old name
+            if path.name not in ("config.py", "launcher.py"):
+                self.assertNotIn("start_minimized", path.read_text(encoding="utf-8"), path.name)
+        self.assertNotIn("start_minimized", (ROOT / "app" / "ui" / "index.html").read_text(encoding="utf-8"))
 
     def test_only_the_window_for_a_gd_quiet_already_starting(self) -> None:
         shown = []

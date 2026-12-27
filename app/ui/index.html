@@ -507,9 +507,9 @@
           <canvas class="rp-fx" id="rp-fx" aria-hidden="true"></canvas>
           <div class="rp-bars" id="rp-bars"></div>
           <div class="rp-slides" id="rp-slides"></div>
-          <button type="button" class="rp-tap rp-tap-l" id="rp-prev" aria-label="Back"></button>
-          <button type="button" class="rp-tap rp-tap-r" id="rp-next" aria-label="Next"></button>
+          <button type="button" class="rp-tap" id="rp-next" aria-label="Next"></button>
           <div class="rp-controls">
+            <button type="button" class="rp-ctl" id="rp-prev" aria-label="Back"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg></button>
             <button type="button" class="rp-ctl" id="rp-pause" aria-label="Pause"><svg viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="3" width="3" height="10" rx="1"/><rect x="9" y="3" width="3" height="10" rx="1"/></svg></button>
             <button type="button" class="rp-ctl" id="rp-restart" aria-label="Watch again"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8a5 5 0 1 0 1.5-3.6M3 2.5v2.5h2.5"/></svg></button>
           </div>
@@ -2216,7 +2216,7 @@
                   <div><span>Start with Windows</span><span class="sub-desc">Opens GD Quiet minimized when you sign in, so muting is ready before you start Geometry Dash.</span><span class="sub-desc autostart-note" id="autostart-note" role="status" hidden></span></div>
                   <button type="button" class="toggle" data-bool-key="start_with_windows" aria-label="Start with Windows"></button>
                 </div>
-                <div class="togrow"><span>Start minimized</span><button type="button" class="toggle" data-bool-key="start_minimized" aria-label="Start minimized"></button></div>
+                <div class="togrow"><span>Start minimized</span><button type="button" class="toggle" data-bool-key="open_minimized" aria-label="Start minimized"></button></div>
                 <div class="togrow"><span>Close to system tray</span><button type="button" class="toggle" data-bool-key="close_to_tray" aria-label="Close to system tray"></button></div>
                 <div class="togrow">
                   <div><span>Show known problems</span><span class="sub-desc">When something in GD Quiet is broken for everyone, a note at the top says what and what to do for now. Checks GD Quiet's server every 5 minutes.</span></div>

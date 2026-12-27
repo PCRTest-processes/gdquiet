@@ -134,6 +134,36 @@ class OverlayTests(unittest.TestCase):
             beta_overlay._build_ui(self.pack, beta_overlay.read_manifest(self.pack), "8.9.0")
             self.assertEqual((ui.parent / "built.json").stat().st_mtime_ns, stamp)
 
+    def test_gd_quiet_updating_brings_its_new_page_with_the_same_packs(self) -> None:
+        # 8.8.0: with an add-on installed, whoever updated kept seeing 8.7.3's page.
+        make_pack(self.pack, {"ui/addons/thing/thing.js": b"// thing\n"})
+        manifest = beta_overlay.read_manifest(self.pack)
+        bundled = self.tmp / "bundled"
+        bundled.mkdir()
+        page = bundled / "index.html"
+        page.write_text("<p>8.7.3</p>", encoding="utf-8")
+        with Fresh(), patch.object(beta_overlay, "_bundled_ui", return_value=bundled):
+            def shown() -> tuple[str, bool]:
+                ui = beta_overlay._build_ui([(self.pack, manifest)])
+                return (ui / "index.html").read_text(encoding="utf-8"), (ui / "addons" / "thing" / "thing.js").is_file()
+
+            self.assertEqual(shown(), ("<p>8.7.3</p>", True))
+            page.write_text("<p>8.8.0</p>", encoding="utf-8")            # as long as the old one...
+            at = page.stat().st_mtime_ns + 1_000_000
+            os.utime(page, ns=(at, at))
+            self.assertEqual(shown(), ("<p>8.8.0</p>", True))
+            (bundled / "app-console.js").write_text("// new", encoding="utf-8")   # ...or only a file more
+            shown()
+            self.assertTrue((beta_overlay.data_dir() / "beta-ui" / "ui" / "app-console.js").is_file())
+            built = beta_overlay.data_dir() / "beta-ui" / "built.json"
+            before = built.stat().st_mtime_ns
+            shown()
+            self.assertEqual(built.stat().st_mtime_ns, before)           # nothing new: not copied again
+            # What 8.8.0 and before noted (nothing about the page) never counts as up to date.
+            built.write_text(json.dumps([{"version": manifest["version"], "base": manifest.get("base")}]), encoding="utf-8")
+            page.write_text("<p>8.8.1</p>", encoding="utf-8")
+            self.assertEqual(shown(), ("<p>8.8.1</p>", True))
+
     def test_a_pack_without_page_files_keeps_the_stable_page(self) -> None:
         make_pack(self.pack, {"app/bpk_b.py": b""})
         with Fresh():

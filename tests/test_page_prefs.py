@@ -142,11 +142,11 @@ class NotificationNameTests(unittest.TestCase):
     def test_started_with_the_same_id(self) -> None:
         main = (Path(__file__).resolve().parent.parent / "app" / "gdquiet.py").read_text(encoding="utf-8")
         import app_notify
+        import taskbar
 
-        ids = re.findall(r'"(gdquiet\.desktop\.app)"', main)
-        self.assertGreaterEqual(len(ids), 2)
-        self.assertEqual(app_notify.APP_USER_MODEL_ID, ids[0])
-        self.assertIn("register_app_name(", main)
+        self.assertEqual((app_notify.APP_USER_MODEL_ID, taskbar.APP_ID), ("gdquiet.desktop.app", "gdquiet.desktop.app"))
+        self.assertIn("SetCurrentProcessExplicitAppUserModelID(APP_ID)", main)
+        self.assertIn("register_app_name(APP_ID)", main)
 
 
 if __name__ == "__main__":

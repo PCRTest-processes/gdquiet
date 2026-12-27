@@ -56,6 +56,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "discord_cooldown_ms": 180,
     "sound_feedback": False,
     "always_on_top": False,
+    # "Start minimized". It was start_minimized up to 8.8.0, but the launcher (up to version 11)
+    # shows no loading window at all while that's on, also when you open GD Quiet yourself. So
+    # what's picked is kept here, and start_minimized stays off for the launcher to see.
+    "open_minimized": False,
     "start_minimized": False,
     "auto_check_updates": True,
     "beta_updates": False,   # (from before add-ons: moved to addons_wanted once, app_addons.py)
@@ -431,11 +435,21 @@ def load_config() -> dict[str, Any]:
             data["addons_wanted"] = sorted({*(a for a in data.get("addons_wanted") or [] if isinstance(a, str)), "tracker"})
             data["tracker_note"] = True
         data["tracker_moved"] = True
+    # 8.8.1: "Start minimized" has a new name (see open_minimized above). Settings from before it,
+    # also ones brought in later (a backup, the online copy), are moved.
+    renamed = bool(data.get("start_minimized"))
+    if renamed:
+        data["open_minimized"], data["start_minimized"] = True, False
     # 7.2.1: the new-best sound is off by default. Saved settings still had it on
     # (every setting is saved), so it's switched off once; turning it on sticks.
     if not data.get("new_best_sound_off_once"):
         data["alert_new_best_sound"] = False
         data["new_best_sound_off_once"] = True
+    if renamed:   # (written right away: the launcher reads the file, and it can be long before anything else is saved)
+        try:
+            save_config(data)
+        except OSError:
+            pass   # (the next save writes it)
     return data
 
 

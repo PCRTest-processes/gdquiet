@@ -87,7 +87,7 @@ SETTINGS: tuple[tuple[str, tuple[Setting, ...]], ...] = (
                 (("on", "all"), ("tabs", "tabs"), ("off", "off")), next_start=True),
         Setting("front", "front_on_open", T("GD Quiet comes in front of your other windows as it opens. Off: it opens behind them."), next_start=True),
         Setting("start-with-windows", "start_with_windows", T("Open GD Quiet when you sign in to Windows.")),
-        Setting("start-minimized", "start_minimized", T("Open GD Quiet minimized."), next_start=True),
+        Setting("start-minimized", "open_minimized", T("Open GD Quiet minimized."), next_start=True),
         Setting("tray", "close_to_tray", T("Closing the window keeps GD Quiet running in the system tray.")),
         Setting("update-check", "auto_check_updates", T("Look for new versions on its own.")),
     )),

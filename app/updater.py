@@ -18,26 +18,14 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.8.0"
+APP_VERSION = "8.8.1"
 PATCH_NOTES = """
-- One window from start to finish when GD Quiet opens: the update if there is one, then everything it gets ready, with a bar that follows it all the way
-- GD Quiet opens much faster, most of all with a lot of saved levels
-- GD Quiet opens in front of your other windows. If you're past your mute % in a level, it stays behind the game
-- Opening GD Quiet when it's already open brings its window in front every time, and a maximized one stays maximized
-- New: GD Quiet Watcher (Settings, off until you agree to its terms). While GD Quiet is closed it keeps track of what you play, so your attempts, bests and runs are there the next time you open it. It never mutes anything, never runs your rules and never goes online
-- New: a Console (Settings, off until you turn it on), for typing what you want instead of looking for it: `preload off`, `theme light`, `why`. It finishes words as you type and lists everything it knows next to it. Ctrl and the key left of 1 opens it from any tab
-- In Spanish and Portuguese, texts that were cut off or stuck out of their button have a shorter version. Settings > Language > Long texts shows the full ones instead, on two lines
-- About 65 lines that were still in English are now in Spanish and Portuguese too, like the weekly challenge and your help questions
-- Long add-on names and their Beta tag aren't cut off in the tabs on the left any more, and a rule with a longer "if" shows all of it
-- The preview on the OBS tab is just the overlay now, without the monitor around it, so it's bigger and easier to read
-- With bigger text (Settings > Text size), pages use one column when there isn't room for two, and nothing sticks out of the window any more
-- The overlay's Neon and Minimal style buttons on the OBS tab aren't cut off any more, and a see-through overlay can be read there in the light theme too
-- The small print is small and grey on every page, the add-ons' too, instead of as big and white as the settings
-- Pale tags and notes are darker in the light theme, and searching your levels has room for the search box again
-- In a very narrow window GD Quiet showed only its tabs, with the page out of reach below them. Now you see both
-- The Tracker tab is an add-on now. If you had it connected, your sheet, your Google sign-in and its settings are all kept: open Add-ons to install it and carry on. A rule that syncs your sheet needs it too
-- When something is added to GD Quiet's terms, a note at the top shows you what. Settings > Troubleshooting > Terms opens all of them
-- Task Manager and Windows' list of startup apps show GD Quiet's programs by name
+- After updating, GD Quiet could keep showing the old version's pages if you have an add-on, so what 8.8.0 added (the Console, GD Quiet Watcher, the new OBS preview) wasn't there. Updating now always brings the new pages
+- GD Replay runs smoothly. It stuttered, and could freeze for up to a second when a slide came in
+- A click on GD Replay always goes forward, wherever you click. To go back there's a Back button next to pause, or the left arrow key. Clicking its tab again, or coming back to it later, carries on where you were instead of starting over
+- The window that shows GD Quiet loading is there every time you open GD Quiet yourself, also from a taskbar pin with "Start minimized" on
+- GD Quiet is called GD Quiet on the taskbar. If your pin still says GDQuietApp, unpin it, then pin GD Quiet again while it's open
+- Opening GD Quiet from a taskbar pin doesn't count as a failed start any more, which could turn an add-on off
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

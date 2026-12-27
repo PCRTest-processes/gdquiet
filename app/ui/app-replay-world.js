@@ -47,7 +47,7 @@ const rpMod = (a, n) => ((a % n) + n) % n;
 // ---- the scene behind the slides ----
 const RPW = { w: 0, h: 0, dpr: 1, low: null, cur: null, want: null, t: 0, run: 0, runNow: 0,
   scroll: { back: 0, far: 0, near: 0, trees: 0, ground: 0 }, stars: [], back: null, far: null, near: null, trees: [], glints: [],
-  shoot: null, nextShoot: 4, slowFor: 0, lite: false, frame: 0, layers: {}, moon: null, vignette: null };
+  shoot: null, nextShoot: 4, lite: false, frame: 0, layers: {}, moon: null, vignette: null };
 
 function rpWorldInit() {
   if (RPW.far) return;
@@ -118,9 +118,6 @@ function rpWorldResize(w, h, dpr) {
 function rpWorldDraw(now, dt) {
   const cv = $("rp-world");
   if (!cv || !RPW.w || !RPW.cur) return;
-  // Slow PC: after a few seconds of slow frames, the aurora goes (the rest stays).
-  if (dt > 0.028) RPW.slowFor += dt; else RPW.slowFor = Math.max(0, RPW.slowFor - dt * 0.5);
-  if (RPW.slowFor > 3) RPW.lite = true;
   RPW.t += dt;
   const t = RPW.t, { w, h, dpr } = RPW;
   // The colours ease towards the slide's.
@@ -160,20 +157,17 @@ function rpWorldDraw(now, dt) {
   glow(lw * (0.22 + Math.sin(t * 0.05) * 0.06), lh * (0.3 + Math.cos(t * 0.04) * 0.05), lw * 0.55, C.glowA, 0.42);
   glow(lw * (0.8 + Math.cos(t * 0.045) * 0.05), lh * (0.62 + Math.sin(t * 0.05) * 0.05), lw * 0.5, C.glowB, 0.36);
   glow(lw * 0.82, lh * 0.16, lw * 0.16, rpMix(C.aur1, [255, 255, 255], 0.5), 0.22);   // the moon's halo
-  if (!RPW.lite) {
+  if (!RPW.lite) {   // (not on a slower PC: rpPace in app-replay.js)
     // Aurora: curtains of light, brightest along their lower edge, folding as they move.
     for (let r = 0; r < 2; r++) {
-      lc.fillStyle = rpRgb(r ? C.aur2 : C.aur1);
+      const curtain = rpCurtain(r, r ? C.aur2 : C.aur1);
       for (let x = 0; x < lw; x += 1) {
         const u = x / lw;
         const base = lh * (0.1 + r * 0.07) + Math.sin(u * 5.2 + t * 0.18 + r * 1.7) * lh * 0.06 + Math.sin(u * 13 - t * 0.33 + r) * lh * 0.018;
         const len = lh * (0.16 + 0.1 * Math.sin(u * 3.1 + t * 0.21 + r * 2.3));
         const fold = Math.pow(Math.sin(u * 17 + t * 0.5 + r * 4) * 0.5 + 0.5, 2);
-        const a = (0.12 + fold * 0.32) * (0.55 + 0.45 * Math.sin(u * 2.2 + t * 0.12 + r));
-        for (let k = 0; k < 4; k++) {
-          lc.globalAlpha = a * (0.12 + k * 0.22);
-          lc.fillRect(x, base + (len * k) / 4, 1, len / 4 + 0.5);
-        }
+        lc.globalAlpha = (0.12 + fold * 0.32) * (0.55 + 0.45 * Math.sin(u * 2.2 + t * 0.12 + r));
+        lc.drawImage(curtain, x, base, 1, len);
       }
     }
     lc.globalAlpha = 1;
@@ -364,6 +358,26 @@ function rpWorldDraw(now, dt) {
     RPW.vignette = { cv: v, sig: vigSig };
   }
   ctx.drawImage(RPW.vignette.cv, 0, 0, w, h);
+}
+
+// How one of the aurora's curtains fades, top to bottom, in its colour: a thin strip, drawn again only when
+// the colour changes, and stretched over each column of the curtain.
+const RP_CURTAINS = [];
+function rpCurtain(i, col) {
+  const L = RP_CURTAINS[i] || (RP_CURTAINS[i] = { cv: document.createElement("canvas"), sig: "" });
+  const sig = col.map(Math.round).join();
+  if (L.sig !== sig) {
+    L.sig = sig;
+    L.cv.width = 1;
+    L.cv.height = 32;
+    const c = L.cv.getContext("2d"), g = c.createLinearGradient(0, 0, 0, 32);
+    g.addColorStop(0, rpRgb(col, 0));
+    g.addColorStop(0.92, rpRgb(col, 0.84));
+    g.addColorStop(1, rpRgb(col, 0));
+    c.fillStyle = g;
+    c.fillRect(0, 0, 1, 32);
+  }
+  return L.cv;
 }
 
 // A layer that scrolls (a mountain range, a row of trees): drawn once into a strip as wide as one

@@ -11,47 +11,47 @@ import ctypes
 import os
 import subprocess
 import sys
-
-# First, before any other part of GD Quiet is imported: a beta pack (beta updates on)
-# replaces some of them (see beta_overlay.py).
-import beta_overlay
-
-beta_overlay.activate()
-
-import opening  # noqa: E402
-import single_instance  # noqa: E402
-from screen_reader import WinRtPercentOcr  # noqa: E402
-from window_audio import list_mute_targets  # noqa: E402
-
-try:
-    ctypes.windll.shcore.SetProcessDpiAwareness(1)
-except Exception:
-    pass
-
+from pathlib import Path
 
 HANDOFF_ENV = "GDQUIET_HANDOFF"
+CHECKS = ("--self-check", "--check-imports")
+
+
+def installed_launcher() -> Path | None:
+    """The launcher, from where it noted itself. (As updater.launcher_path does: nothing of GD
+    Quiet's can be imported yet, an update pack may replace it.)"""
+    local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    try:
+        path = Path((Path(local) / "GDQuiet" / "launcher.txt").read_text(encoding="utf-8").strip())
+        return path if path.is_file() and path.resolve() != Path(sys.executable).resolve() else None
+    except (OSError, ValueError):
+        return None
 
 
 def hand_off_to_launcher() -> bool:
     """Opened directly instead of through the launcher: start the launcher instead.
 
     Pinning GD Quiet to the taskbar while it's open makes Windows pin the app
-    itself (%LOCALAPPDATA%\\GDQuiet\\app\\GDQuietApp.exe), and that pin skips the
-    launcher, so it never updated on open. The launcher checks for updates,
-    then opens GD Quiet as usual. True if it was handed off (this copy exits).
+    itself (%LOCALAPPDATA%\\GDQuiet\\app\\GDQuietApp.exe; since 8.8.1 a new pin opens
+    the launcher, see taskbar.py), and that pin skips the launcher, so it never
+    updated on open. The launcher checks for updates, then opens GD Quiet as
+    usual. True if it was handed off (this copy exits).
 
     Every launcher sets GDQUIET_LAUNCHER when it opens the app, and
     GDQUIET_HANDOFF is passed on too, so this can never go round in a loop.
     """
-    from updater import is_packaged_executable, launcher_path
-
-    if not is_packaged_executable() or "GDQUIET_LAUNCHER" in os.environ or os.environ.get(HANDOFF_ENV):
+    if not getattr(sys, "frozen", False) or "GDQUIET_LAUNCHER" in os.environ or os.environ.get(HANDOFF_ENV) \
+            or any(arg in CHECKS for arg in sys.argv):
         return False
-    launcher = launcher_path()
+    launcher = installed_launcher()
     if launcher is None:
         return False
     env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))}
     env[HANDOFF_ENV] = "1"
+    try:   # (this copy was opened by the player, so Windows lets it pass on coming to the front)
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)
+    except Exception:
+        pass
     try:
         subprocess.Popen(
             [str(launcher), *sys.argv[1:]],
@@ -65,6 +65,29 @@ def hand_off_to_launcher() -> bool:
     except OSError:
         return False   # open normally rather than not at all
     return True
+
+
+# Before anything else: its loading window is then up that much sooner, and this start isn't one
+# that "didn't finish" (beta_overlay.py puts an update aside after two of those). It's also before
+# the single-instance lock: the launcher looks at it, and the copy it opens has to be able to take it.
+if __name__ == "__main__" and hand_off_to_launcher():
+    sys.exit(0)
+
+# First, before any other part of GD Quiet is imported: a beta pack (beta updates on)
+# replaces some of them (see beta_overlay.py).
+import beta_overlay  # noqa: E402
+
+beta_overlay.activate()
+
+import opening  # noqa: E402
+import single_instance  # noqa: E402
+from screen_reader import WinRtPercentOcr  # noqa: E402
+from window_audio import list_mute_targets  # noqa: E402
+
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+except Exception:
+    pass
 
 
 def _check_imports() -> None:
@@ -155,23 +178,19 @@ def main() -> None:
             os._exit(1)   # an exit code, not the windowed exe's error box (nobody would close it)
         return
 
-    # Before taking the single-instance lock: the launcher checks it, and the
-    # copy it opens has to be able to take it.
-    if hand_off_to_launcher():
-        return
-
     if not single_instance.claim():
         single_instance.show_running_copy()
         return
     opening.ask_for_window()   # (only when an older launcher, with no loading window, opened it)
 
+    from taskbar import APP_ID
     try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("gdquiet.desktop.app")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
     except Exception:
         pass
     # Notifications say "GD Quiet" (with its icon), not the ID above.
     from app_notify import register_app_name
-    register_app_name("gdquiet.desktop.app")
+    register_app_name(APP_ID)
 
     _apply_pending_backup()
 

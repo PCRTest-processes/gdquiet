@@ -1,8 +1,9 @@
 // GD Quiet page script: GD Replay, your year in Geometry Dash (replay.py works the numbers out).
-// A story of slides (progress bars at the top, click or arrow keys to move on, hold to pause), with
+// A story of slides (progress bars at the top, a click goes on, arrow keys, hold to pause), with
 // snow falling the whole time and an animation of its own on each slide. Only Geometry Dash stats.
 
-const RP = { data: null, slides: [], i: 0, start: 0, held: 0, paused: false, raf: 0, loaded: 0, built: "", fx: [], fxKind: "", faces: 0 };
+const RP = { data: null, slides: [], i: 0, start: 0, held: 0, paused: false, raf: 0, loaded: 0, built: "", fx: [], fxKind: "", faces: 0,
+  counting: 0, pace: 0, frames: 0, late: 0 };
 const rpReduce = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 // Who you are by when you play (replay.py's names), as a whole sentence each so it translates.
 const RP_WHO = {
@@ -54,6 +55,7 @@ async function replayPreload() {
 }
 
 async function replayOpen() {
+  if (RP.raf) return;   // (its tab clicked again while it plays: it carries on)
   if (!RP.data) {
     try {
       if (api() && api().get_replay) RP.data = await api().get_replay();
@@ -71,13 +73,14 @@ async function replayOpen() {
   const banner = $("rp-banner");
   if (banner) banner.hidden = true;
   const sig = d.year + ":" + JSON.stringify(d.stats);
+  // From the start the first time. Opened again, it goes on with the slide it was left at, also when
+  // there are newer numbers (never back to the first one by itself).
+  const at = RP.started && RP.slides[RP.i] ? RP.slides[RP.i].id : "";
   if (RP.built !== sig) {
     RP.built = sig;
     rpBuild(d.stats || { year: d.year, empty: true });
-    rpGo(0);
-  } else if (!RP.started) {
-    rpGo(0);   // (made ahead by the preload: started the first time it's opened)
   }
+  rpGo(Math.max(0, RP.slides.findIndex((sl) => sl.id === at)));
   rpResize();
   rpSnowStart();
   if (!RP.raf) RP.raf = requestAnimationFrame(rpFrame);
@@ -114,11 +117,15 @@ function rpLine(tag, cls, text, delay) {
   e.style.setProperty("--d", `${delay}s`);
   return e;
 }
-// A big number that counts up when the slide shows.
+// A big number that counts up when the slide shows. The finished number is in it too, unseen: it holds the
+// place, and the one that changes lies over it, so the slide isn't laid out again at every step.
+const rpCountText = (v, to, suffix) => (to % 1 ? v.toFixed(2) : Math.round(v).toLocaleString(rpLoc())) + suffix;
 function rpCount(to, cls, delay, suffix = "") {
-  const e = rpLine("b", `rp-count ${cls || ""}`, "0" + suffix, delay);
+  const e = rpLine("b", `rp-count ${cls || ""}`, null, delay);
   e.dataset.to = String(to);
   e.dataset.suffix = suffix;
+  e.dataset.noI18n = "";
+  e.append(rpEl("span", "rp-final", rpCountText(Number(to), to, suffix)), rpEl("span", "rp-now", rpCountText(0, to, suffix)));
   return e;
 }
 // The difficulty faces the rest of the app shows (diffIcons: cut from the player's own Geometry
@@ -215,7 +222,9 @@ function rpCalendar(el, s) {
   const head = rpLine("h2", "rp-title", "", 0.3);
   head.append(rpCount(s.days_played, "rp-inline", 0.3), document.createTextNode(s.days_played === 1 ? " day" : " days"));
   el.appendChild(head);
-  const grid = rpLine("div", "rp-cal", "", 0.6);
+  const box = rpEl("div", "rp-cal-box");
+  box.style.setProperty("--d", "0.75s");
+  const grid = rpEl("div", "rp-cal");
   const y = s.year;
   const first = new Date(y, 0, 1);
   const offset = first.getDay();
@@ -231,7 +240,8 @@ function rpCalendar(el, s) {
     c.title = runs ? `${rpDay(key)}: ${rpN(runs)} attempts` : "";
     grid.appendChild(c);
   }
-  el.appendChild(grid);
+  box.appendChild(grid);
+  el.appendChild(box);
   const months = rpLine("div", "rp-cal-months", "", 0.6);
   for (let i = 0; i < 12; i++) months.appendChild(rpEl("span", "", rpMonth(i, "short")));
   el.appendChild(months);
@@ -333,7 +343,9 @@ function rpRing(pct, beaten, delay) {
 
 function rpMost(el, s) {
   const m = s.most_played;
-  el.append(rpEl("div", "rp-spot"), rpLine("p", "rp-kicker", "Your most played level", 0.1));
+  const spot = rpEl("div", "rp-spot");
+  spot.append(rpEl("i"), rpEl("i"));
+  el.append(spot, rpLine("p", "rp-kicker", "Your most played level", 0.1));
   const name = rpEl("h2", "rp-name");
   [...m.name].forEach((ch, i) => { const sp = rpEl("span", "rp-slam", ch === " " ? "\u00a0" : ch); sp.style.setProperty("--d", `${0.4 + i * 0.05}s`); name.appendChild(sp); });
   el.appendChild(name);
@@ -404,7 +416,9 @@ function rpClose(el, s) {
   const bar = rpLine("div", "rp-close", "", 0.8);
   const fill = rpEl("i");
   fill.style.setProperty("--p", `${c.best}%`);
-  bar.append(fill, rpEl("span", "rp-close-end", "100%"));
+  const track = rpEl("div", "rp-close-track");
+  track.appendChild(fill);
+  bar.append(track, rpEl("span", "rp-close-end", "100%"));
   el.append(bar, rpCount(c.best, "rp-huge glitch", 1.1, "%"),
     rpLine("p", "rp-sub", c.best >= 90 ? `Your best on it, after ${rpN(c.runs)} attempts. It's right there.` : `Your best on it, after ${rpN(c.runs)} attempts. Getting there.`, 3.0));
 }
@@ -558,15 +572,14 @@ function rpGo(i) {
   if (!RP.slides.length) return;
   RP.started = true;
   RP.i = Math.max(0, Math.min(RP.slides.length - 1, i));
+  rpPause(false);   // (moved on while paused: it plays, or the new slide would wait there empty)
   RP.start = performance.now();
   RP.held = 0;
-  if (RP.paused) RP.pausedAt = RP.start;
   RP.slides.forEach((sl, k) => {
     // Restarts its animations: the class comes off, a frame passes, and it goes back on.
-    sl.el.classList.remove("on", "past");
+    sl.el.classList.remove("on");
     sl.bar.classList.toggle("done", k < RP.i);
     sl.bar.classList.remove("now");
-    if (k < RP.i) sl.el.classList.add("past");
   });
   const sl = RP.slides[RP.i];
   void sl.el.offsetWidth;
@@ -583,29 +596,53 @@ function rpGo(i) {
   RP.fxKind = sl.fx;
   RP.fx = [];
   RP.fxNext = 0;
+  $("rp-fx").hidden = !sl.fx;
   if (sl.fx === "confetti") rpConfetti(160);
-  $("rp-stage").classList.toggle("rp-paused", RP.paused);
   $("rp-stage").dataset.slide = sl.id;
+  const back = $("rp-prev");
+  // (A button that's switched off doesn't pass the arrow keys on.)
+  if (!RP.i && document.activeElement === back) $("rp-stage").focus({ preventScroll: true });
+  back.disabled = !RP.i;
 }
 
 function rpCounters(root) {
+  const run = ++RP.counting;   // (another slide, or this one again: the numbers still counting stop)
   root.querySelectorAll(".rp-count").forEach((c) => {
     const to = Number(c.dataset.to || 0);
-    const delay = parseFloat(getComputedStyle(c).getPropertyValue("--d")) || 0;
-    const dec = to % 1 ? 2 : 0;
+    const delay = parseFloat(c.style.getPropertyValue("--d")) || 0;
     const t0 = performance.now() + delay * 1000;
     const dur = Math.min(1800, 700 + Math.log10(Math.max(10, to)) * 300);
+    const text = c.lastChild.firstChild;
+    const show = (v) => {
+      const now = rpCountText(v, to, c.dataset.suffix || "");
+      if (text.data !== now) text.data = now;
+    };
     const step = (now) => {
-      if (!root.classList.contains("on")) return;
+      if (run !== RP.counting) return;
       const k = Math.max(0, Math.min(1, (now - t0) / dur));
-      const e = 1 - Math.pow(1 - k, 3);
-      c.textContent = (dec ? (to * e).toFixed(dec) : Math.round(to * e).toLocaleString(rpLoc())) + (c.dataset.suffix || "");
+      show(to * (1 - Math.pow(1 - k, 3)));
       if (k < 1) requestAnimationFrame(step);
     };
-    c.textContent = (dec ? "0.00" : "0") + (c.dataset.suffix || "");
-    if (rpReduce.matches) c.textContent = (dec ? to.toFixed(dec) : to.toLocaleString(rpLoc())) + (c.dataset.suffix || "");
-    else requestAnimationFrame(step);
+    show(rpReduce.matches ? to : 0);
+    if (!rpReduce.matches) requestAnimationFrame(step);
   });
+}
+
+// A slower PC: if a third of the frames come late over a while, the scene and the snow are drawn smaller
+// and without the aurora, and if that isn't enough, with less snow and less often. (The slides on top of
+// them stay as they are.)
+function rpPace(gap) {
+  if (RP.pace > 1) return;
+  RP.frames += 1;
+  if (gap > 30) RP.late += 1;
+  if (RP.frames < 90) return;
+  if (RP.late > 30) {
+    RP.pace += 1;
+    RPW.lite = true;
+    if (RP.pace === 1) rpResize();
+    else RP_SNOW.flakes = RP_SNOW.flakes.filter((_, i) => i % 2);
+  }
+  RP.frames = RP.late = 0;
 }
 
 function rpFrame(now) {
@@ -629,6 +666,7 @@ function rpFrame(now) {
     rpPause(false);
   }
   const dt = RP.lastT ? Math.min(0.05, (now - RP.lastT) / 1000) : 0;
+  if (RP.lastT) rpPace(now - RP.lastT);
   RP.lastT = now;
   const sl = RP.slides[RP.i];
   if (sl && sl.dur && !RP.paused && now - RP.start - RP.held >= sl.dur && RP.i < RP.slides.length - 1) rpGo(RP.i + 1);
@@ -638,10 +676,9 @@ function rpFrame(now) {
   // the intro, where the trees and ground run past with the cube.
   RP.worldDt = (RP.worldDt || 0) + live;
   RP.worldFrame = (RP.worldFrame || 0) + 1;
-  if (RP.worldFrame % 2 === 0 || !RP.worldDrawn || (sl && sl.id === "intro")) {
+  if (RP.worldFrame % (RP.pace > 1 ? 3 : 2) === 0 || (sl && sl.id === "intro")) {
     rpWorldDraw(now, RP.worldDt);
     RP.worldDt = 0;
-    RP.worldDrawn = true;
   }
   if (sl && sl.id === "intro") rpRunDraw(now, live);
   else RPW.run = 0;
@@ -663,7 +700,7 @@ function rpPause(on) {
 function rpResize() {
   const stage = $("rp-stage");
   if (!stage) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const full = Math.min(2, window.devicePixelRatio || 1), dpr = RP.pace ? full * 0.6 : full;
   const w = stage.clientWidth, h = stage.clientHeight;
   for (const id of ["rp-snow", "rp-fx"]) {
     const cv = $(id);
@@ -672,7 +709,11 @@ function rpResize() {
   }
   Object.assign(RP_SNOW, { w, h, dpr });
   rpWorldResize(w, h, dpr);
-  rpRunSize(w, h, dpr);
+  rpRunSize(w, h, full);
+  // (A canvas is empty after its size changes: drawn again at once, so it never blinks.)
+  const now = performance.now();
+  rpWorldDraw(now, 0);
+  rpSnowDraw(now, 0);
 }
 const RP_COLORS = ["#ffd25e", "#ff6b8b", "#6ee7ff", "#a78bfa", "#5eead4", "#ffffff", "#fb923c"];
 function rpConfetti(n) {
@@ -690,7 +731,7 @@ function rpFirework() {
 }
 function rpFxDraw(now) {
   const cv = $("rp-fx");
-  if (!cv || !RP_SNOW.w) return;
+  if (!cv || cv.hidden || !RP_SNOW.w) return;
   const ctx = cv.getContext("2d");
   const { w, h, dpr } = RP_SNOW;
   // (Nothing on it and nothing coming: left as it is, already clear.)
@@ -736,26 +777,26 @@ function rpFxDraw(now) {
   ctx.globalAlpha = 1;
 }
 
-// ---- controls: click the right side to go on, the left to go back, hold to pause; arrows and space ----
+// ---- controls: a click anywhere goes on, hold to pause, the Back button goes back; arrows and space ----
 function replayBind() {
   const stage = $("rp-stage");
   if (!stage) return;
-  let downAt = 0, holdTimer = null, held = false;
-  const press = (dir) => (e) => {
-    if (e.button !== undefined && e.button !== 0) return;
-    downAt = performance.now();
-    held = false;
-    holdTimer = setTimeout(() => { held = true; rpPause(true); }, 260);
-    const up = () => {
+  $("rp-next").addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    let held = false;
+    const holdTimer = setTimeout(() => { held = true; rpPause(true); }, 260);
+    const up = (ev) => {
       clearTimeout(holdTimer);
       window.removeEventListener("pointerup", up);
-      if (held) { rpPause(false); return; }
-      if (performance.now() - downAt < 400) rpGo(RP.i + dir);
+      window.removeEventListener("pointercancel", up);
+      if (held) rpPause(false);
+      else if (ev.type === "pointerup") rpGo(RP.i + 1);
     };
     window.addEventListener("pointerup", up);
-  };
-  $("rp-next").addEventListener("pointerdown", press(1));
-  $("rp-prev").addEventListener("pointerdown", press(-1));
+    window.addEventListener("pointercancel", up);
+  });
+  $("rp-next").addEventListener("click", (e) => { if (!e.detail) rpGo(RP.i + 1); });   // (Enter on it)
+  $("rp-prev").addEventListener("click", () => rpGo(RP.i - 1));
   $("rp-pause").addEventListener("click", () => rpPause(!RP.paused));
   $("rp-restart").addEventListener("click", () => rpGo(0));
   stage.addEventListener("keydown", (e) => {

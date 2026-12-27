@@ -70,15 +70,9 @@ def report(step: str, done: int = 0, total: int = 0, label: str = "", behind: bo
 
 
 def opens_quietly() -> bool:
-    """Started with Windows, or "Start minimized" is on: no window pops up while it opens."""
-    if "--autostart" in sys.argv:
-        return True
-    try:
-        from config import config_path
-
-        return bool(json.loads(config_path().read_text(encoding="utf-8")).get("start_minimized"))
-    except Exception:
-        return False
+    """Started with Windows: no window pops up while it opens. (With "Start minimized" on it does,
+    when you open GD Quiet yourself: it's how you see that it's opening.)"""
+    return "--autostart" in sys.argv
 
 
 def ask_for_window() -> bool:

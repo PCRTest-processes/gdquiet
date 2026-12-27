@@ -39,6 +39,7 @@ from run_tracker import DeathStats, RunTracker
 import autostart
 import online_api
 import opening
+import taskbar
 from level_sync import LevelSync
 from config import (
     DEFAULT_CONFIG, app_data_dir, checked_setting, clean_app_list, clean_app_volumes, clean_overlay_style, clean_stages, config_path,
@@ -596,6 +597,8 @@ class GDQuietWebApp(
             self.window.set_title(self.WINDOW_TITLE)
         except Exception:
             pass
+        # Before it's shown: "GD Quiet" on the taskbar, and for a pin of it (not the exe's "GDQuietApp").
+        taskbar.name_window(self._own_window(), startup_executable_path() if is_packaged_executable() else None)
         if getattr(self, "_show_on_ready", False):
             self._show_on_ready = False
             try:
@@ -866,6 +869,7 @@ class GDQuietWebApp(
             self.window.hide()
         except Exception:
             pass
+        taskbar.forget_window(self._own_window())
 
     def _shutdown_and_save(self) -> None:
         self._cleanup_sync()
@@ -2130,7 +2134,7 @@ def run_web_app() -> None:
     ico_path = _resource_path("assets/gdquiet.ico")
 
     width, height = window_size()
-    starts_minimized = bool(app.cfg.get("start_minimized", False)) or autostart.AUTOSTART_FLAG in sys.argv
+    starts_minimized = bool(app.cfg.get("open_minimized", False)) or autostart.AUTOSTART_FLAG in sys.argv
     # Made hidden, and shown once its page has drawn (ui_ready): it used to show up blank and
     # white first. Made minimized ("Start minimized"), its page wasn't drawn at all until you
     # opened it from the taskbar, which then stayed white for a long time. Now it's shown once

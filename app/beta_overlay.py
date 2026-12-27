@@ -401,19 +401,31 @@ def _bundled_ui() -> Path | None:
     return None
 
 
+def _page_id(src: Path) -> str:
+    """The installed page as it is now: each file, its size and when it was put there. An update
+    of GD Quiet brings other files, while its add-ons (one version for every GD Quiet) stay the
+    same: up to 8.8.0 only those were looked at, so the page from before the update stayed."""
+    files = []
+    for path in sorted(p for p in src.rglob("*") if p.is_file()):
+        about = path.stat()
+        files.append([path.relative_to(src).as_posix(), about.st_size, about.st_mtime_ns])
+    return hashlib.sha256(json.dumps([built_version(), files]).encode("utf-8")).hexdigest()
+
+
 def _build_ui(folder: Any, manifest: Any = None, base: str = "") -> Path | None:
-    """The installed app's page with the packs' page files over it (bottom layer first),
-    kept until any of them changes. `folder` is a pack folder (with its manifest), or a
-    list of (folder, manifest) layers."""
+    """The installed app's page with the packs' page files over it (bottom layer first), kept
+    until any of them, or the installed page, changes. `folder` is a pack folder (with its
+    manifest), or a list of (folder, manifest) layers."""
     layers = [(folder, manifest)] if isinstance(folder, Path) else list(folder)
     src = _bundled_ui()
     pages = [(f, m, [rel for rel in m.get("files", {}) if rel.startswith("ui/")]) for f, m in layers]
     if src is None or not any(ui for _f, _m, ui in pages):
         return None   # the page isn't changed: the installed one is used as it is
     root = data_dir() / "beta-ui"
-    stamp = json.dumps([{"version": m.get("version"), "base": base or m.get("base"),
-                         "files": {rel: m["files"][rel].get("sha256") for rel in sorted(ui)},
-                         "removed": sorted(m.get("removed_ui") or [])} for _f, m, ui in pages], sort_keys=True)
+    stamp = json.dumps({"page": _page_id(src), "layers": [
+        {"version": m.get("version"), "base": base or m.get("base"),
+         "files": {rel: m["files"][rel].get("sha256") for rel in sorted(ui)},
+         "removed": sorted(m.get("removed_ui") or [])} for _f, m, ui in pages]}, sort_keys=True)
     marker = root / "built.json"
     try:
         if marker.is_file() and marker.read_text(encoding="utf-8") == stamp and (root / "ui" / "index.html").is_file():

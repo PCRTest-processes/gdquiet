@@ -4,6 +4,7 @@ import hashlib
 import http.server
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -532,16 +533,16 @@ class BlockedTests(unittest.TestCase):
 class HandOffTests(unittest.TestCase):
     """Opening the app directly (a taskbar pin) goes through the launcher, so it updates."""
 
-    def _run(self, env: dict, launcher: Path | None = Path("C:/GD Quiet/GDQuiet.exe"), packaged: bool = True):
+    def _run(self, env: dict, launcher: Path | None = Path("C:/GD Quiet/GDQuiet.exe"), packaged: bool = True, args: tuple = ("--autostart",)):
         import gdquiet
-        import updater
 
         with (
             patch.dict("os.environ", env, clear=True),
-            patch.object(updater, "is_packaged_executable", return_value=packaged),
-            patch.object(updater, "launcher_path", return_value=launcher),
+            patch.object(gdquiet.sys, "frozen", packaged, create=True),
+            patch.object(gdquiet, "installed_launcher", return_value=launcher),
+            patch.object(gdquiet, "ctypes"),
             patch.object(gdquiet.subprocess, "Popen") as popen,
-            patch.object(gdquiet.sys, "argv", ["GDQuietApp.exe", "--autostart"]),
+            patch.object(gdquiet.sys, "argv", ["GDQuietApp.exe", *args]),
         ):
             handed = gdquiet.hand_off_to_launcher()
         return handed, popen
@@ -563,6 +564,41 @@ class HandOffTests(unittest.TestCase):
     def test_no_hand_off_without_a_launcher_or_from_source(self) -> None:
         self.assertFalse(self._run({}, launcher=None)[0])
         self.assertFalse(self._run({}, packaged=False)[0])
+        for check in ("--self-check", "--check-imports"):   # (the release build trying this very copy)
+            self.assertFalse(self._run({}, args=(check,))[0])
+
+    def test_the_same_launcher_the_rest_of_gd_quiet_finds(self) -> None:
+        import gdquiet
+        import updater
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "GDQuiet").mkdir()
+            app, launcher, noted = base / "GDQuietApp.exe", base / "GD Quiet" / "GDQuiet.exe", base / "GDQuiet" / "launcher.txt"
+            launcher.parent.mkdir()
+            app.write_bytes(b"MZ")
+            launcher.write_bytes(b"MZ")
+            with patch.dict("os.environ", {"LOCALAPPDATA": tmp}), patch.object(sys, "frozen", True, create=True), patch.object(sys, "executable", str(app)):
+                os.environ.pop("GDQUIET_LAUNCHER", None)
+                self.assertEqual((gdquiet.installed_launcher(), updater.launcher_path()), (None, None))
+                for text, found in ((str(launcher), launcher), (f"{launcher}\n", launcher), (str(app), None), (str(base / "gone.exe"), None), ("", None)):
+                    noted.write_text(text, encoding="utf-8")
+                    self.assertEqual((gdquiet.installed_launcher(), updater.launcher_path()), (found, found), text)
+
+    def test_from_a_pin_nothing_of_gd_quiets_is_loaded_and_no_start_is_counted(self) -> None:
+        # (Counted as a start that didn't finish, twice, it put an update aside: beta_overlay.MAX_UNFINISHED.)
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "GDQuiet").mkdir()
+            does_nothing = Path(os.environ["SystemRoot"]) / "System32" / "hostname.exe"
+            (Path(tmp) / "GDQuiet" / "launcher.txt").write_text(str(does_nothing), encoding="utf-8")
+            app = Path(__file__).resolve().parent.parent / "app"
+            code = (f"import runpy, sys; sys.path.insert(0, {str(app)!r}); sys.argv = ['GDQuietApp.exe']; sys.frozen = True\n"
+                    f"try: runpy.run_path({str(app / 'gdquiet.py')!r}, run_name='__main__')\n"
+                    "except SystemExit as end: print(end.code, sorted({'beta_overlay', 'opening', 'updater', 'web_ui'} & set(sys.modules)))")
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GDQUIET")}
+            got = subprocess.run([sys.executable, "-c", code], env={**env, "LOCALAPPDATA": tmp, "APPDATA": tmp}, capture_output=True, text=True, timeout=60)
+            self.assertEqual(got.stdout.strip(), "0 []", got.stderr[-800:])
+            self.assertEqual([p.name for p in (Path(tmp) / "GDQuiet").iterdir()], ["launcher.txt"])
 
     def test_launcher_sets_the_variable_the_app_checks(self) -> None:
         with patch.object(L.subprocess, "Popen") as popen:

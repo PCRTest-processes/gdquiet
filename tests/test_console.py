@@ -97,7 +97,7 @@ class OnlyWhatsListedTests(unittest.TestCase):
 
     def test_the_settings_it_can_change(self) -> None:
         self.assertEqual({s.key for s in BY_NAME.values()}, {
-            "preload", "front_on_open", "start_with_windows", "start_minimized", "close_to_tray", "auto_check_updates",
+            "preload", "front_on_open", "start_with_windows", "open_minimized", "close_to_tray", "auto_check_updates",
             "theme", "text_size", "language", "long_texts", "page_motion", "always_on_top", "side_card_extra",
             "mute_at_percent", "mute_until_percent", "audio_mode", "ducking_volume", "fade_in_mode", "missing_timeout_s",
             "unmute_on_death", "unmute_on_pause", "unmute_at_100", "mute_only_full_runs", "level_demons_only", "level_overall_mute",
@@ -310,7 +310,7 @@ class MotionTests(unittest.TestCase):
         self.assertGreater(len(endless), 30)
         # (GD Replay's: the last of the stylesheet stops everything on its stage and its slides at once.)
         self.assertIn(".rp-stage *,.rp-stage *::before,.rp-stage *::after,.rp-slide::before,.rp-slide::after{", stopped)
-        on_its_stage = re.compile(r"\.rp-slide\.on |\.theme-\w+\.on::after$")
+        on_its_stage = re.compile(r"\.rp-slide\.on |\.theme-\w+\.on::(?:before|after)$")
         self.assertEqual([one for one in endless if not on_its_stage.match(one) and one.split(":not(")[0] not in stopped
                           and one.split()[-1] not in stopped], [])
 

@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import datetime as _dt
+import json
+import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -213,6 +217,74 @@ class IntroLevelTests(unittest.TestCase):
         self.assertNotIn("FAIL", out.stdout)
 
 
+PAGE_TESTS = APP_DIR.parent / "tests" / "page"
+READY = shutil.which("node") is not None and (PAGE_TESTS / "node_modules" / "jsdom").is_dir()
+
+
+@unittest.skipUnless(READY or os.environ.get("CI"), "Node.js and tests/page's jsdom aren't installed (npm ci --prefix tests/page)")
+class PageTests(unittest.TestCase):
+    """The Replay itself, used in a fake browser (tests/page/replay.mjs)."""
+
+    def test_it_goes_forward_and_only_the_back_button_goes_back(self) -> None:
+        self.assertTrue(READY, "On GitHub the page tests must run: the workflow installs Node's jsdom (npm ci --prefix tests/page)")
+        stats = BuildTests("test_the_year").year()
+        _web_ui, app, done = make_app()
+        try:
+            app._replay_year = lambda: 2026
+            state = json.loads(json.dumps(app.get_state(True, True), default=str))
+        finally:
+            done()
+        state["replay_year"] = 2026
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "data.json"
+            path.write_text(json.dumps({"state": state, "replay": {"available": True, "year": 2026, "stats": stats}}), encoding="utf-8")
+            out = subprocess.run(["node", str(PAGE_TESTS / "replay.mjs"), str(APP_DIR / "ui" / "index.html"), str(path)],
+                                 cwd=PAGE_TESTS, capture_output=True, text=True, encoding="utf-8", timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-3000:])
+        result = json.loads(out.stdout)
+        self.assertEqual(result["errors"], [], "\n".join(result["errors"]))
+        saw = result["saw"]
+        first, second, third = saw["slides"][:3]
+        self.assertEqual((first, second, third), ("intro", "runs", "days"))
+        self.assertEqual(saw["first"], ["intro", ["intro"], True])
+        self.assertEqual(saw["taps"], 1, "one part to click, all over the stage")
+        self.assertEqual(saw["clicked"], ["days", ["days"], False], "a click goes on, at the far left too")
+        self.assertEqual(saw["tab_again"], ["days", True], "its tab clicked again doesn't start it over")
+        self.assertEqual(saw["came_back"], "days")
+        self.assertEqual(saw["newer"], ["days", "4,321"], "newer numbers are shown, on the slide it was at")
+        self.assertEqual((saw["back"], saw["back_to_start"], saw["arrow"]), ("runs", ["intro", True], "runs"))
+        self.assertEqual((saw["held"], saw["let_go"]), ([True, True], [False, "runs"]))
+        self.assertEqual((saw["paused"], saw["moved_on"]), (True, [False, False, "days"]))
+        self.assertEqual((saw["count_start"], saw["count_end"]), (["4,321", "0"], "4,321"))
+        self.assertEqual(saw["last"], ["outro", ["outro"]])
+        self.assertEqual(saw["back_from_last"], saw["slides"][-2])
+        self.assertEqual(saw["pace"], [[0, False, 1, False], [1, True, 0.6, False], [2, True, 0.6, True], [2, True, 0.6, True]])
+
+
+class SmoothTests(unittest.TestCase):
+    """What moves in the Replay has to be something the graphics chip moves by itself. A blur that changes, or a
+    background, a width or a clip that moves, is drawn again on every frame: 8.8.0's Replay froze for up to a
+    second that way."""
+
+    CSS = (APP_DIR / "ui" / "styles.css").read_text(encoding="utf-8")
+    # The rings filling up (small, once) and the glitching number (a few jumps a second, not every frame).
+    ALSO = {"rp-ringfill": {"stroke-dasharray"}, "rp-glitch": {"text-shadow"}}
+
+    def test_only_what_costs_nothing_is_animated(self) -> None:
+        found = re.findall(r"@keyframes (rp-[\w-]+)\{((?:[^{}]*\{[^{}]*\})+)\s*\}", self.CSS)
+        self.assertGreater(len(found), 35)
+        self.assertEqual(len(found), self.CSS.count("@keyframes rp-"))
+        for name, body in found:
+            props = {p.strip() for block in re.findall(r"\{([^{}]*)\}", body) for p in re.findall(r"(?:^|;)\s*([\w-]+)\s*:", block)}
+            self.assertLessEqual(props, {"transform", "opacity"} | self.ALSO.get(name, set()), name)
+
+    def test_no_blur_on_the_page(self) -> None:
+        rules = [(sel, body) for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", self.CSS, flags=re.S)) if ".rp-" in sel]
+        self.assertGreater(len(rules), 200)
+        for sel, body in rules:
+            self.assertNotRegex(body, r"(^|[;\s-])filter\s*:", sel.strip())
+
+
 class AppTests(unittest.TestCase):
     def test_get_replay_in_and_out_of_its_weeks(self) -> None:
         _web_ui, app, done = make_app()
@@ -247,8 +319,6 @@ class AppTests(unittest.TestCase):
             done()
 
     def test_no_heart_rate_file_is_made_for_someone_who_never_used_it(self) -> None:
-        import tempfile
-
         import heart_rate
 
         folder = Path(tempfile.mkdtemp())
