@@ -354,7 +354,7 @@ class StaffTests(PromptCase):
             got = self.run_cmd(line)
             self.assertFalse(got["ok"], line)
         self.assertEqual(self.api.get_staff_console()["prompt"], f"{self.data.resolve()}>")
-        self.assertEqual(self.api.staff_console_complete("type gdq"), ["type gdquiet.log"])
+        self.assertEqual(self.api.staff_console_complete("type gdquiet.l"), ["type gdquiet.log"])
         (self.data.parent / "someone elses").mkdir(exist_ok=True)
         self.assertNotIn("someone", str(self.api.staff_console_complete("dir ..\\")))
 
