@@ -9,6 +9,8 @@ on `self`, since the names come from the other parts. So this reads the source i
 - every name a part sets on `self` is read somewhere (a name only ever set is usually a
   typo in the setting, or something left over).
 
+The Staff console's commands are functions that are given the app: there it's `app.name`.
+
 `getattr(self, "name", default)` counts as reading it (it's how a part asks for something
 that may not be set yet)."""
 
@@ -25,6 +27,8 @@ sys.path.insert(0, str(APP_DIR))
 import _isolation  # noqa: E402,F401  (temp APPDATA, no log file, no game access, no online calls)
 
 import web_ui  # noqa: E402
+
+GIVEN_THE_APP = [APP_DIR / name for name in ("staff_commands.py", "staff_checks.py", "app_staff_console.py")]
 
 
 def _is_self(node: ast.AST, names: tuple[str, ...]) -> bool:
@@ -50,6 +54,9 @@ class SharedNames:
         for node in ast.walk(trees[inspect.getsourcefile(web_ui.GDQuietWebApp) or ""]):
             if isinstance(node, ast.Attribute) and _is_self(node.value, ("app",)) and isinstance(node.ctx, ast.Store):
                 self.set_at.setdefault(node.attr, f"web_ui.py:{node.lineno}")
+        for path in GIVEN_THE_APP:
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                self._use(node, "app", path.name)
         # The page's calls: web_api.WebApi hands each one to the app (self._app.name).
         self.api_reads: dict[str, str] = {}
         api = ast.parse((APP_DIR / "web_api.py").read_text(encoding="utf-8"))
@@ -67,20 +74,24 @@ class SharedNames:
             elif isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
                 self.defined.add(item.target.id)
         for sub in ast.walk(node):
-            if isinstance(sub, ast.Attribute) and _is_self(sub.value, ("self",)):
-                where = f"{file}:{sub.lineno}"
-                if isinstance(sub.ctx, (ast.Store, ast.Del)):
-                    self.set_at.setdefault(sub.attr, where)
-                else:
-                    self.read_at.setdefault(sub.attr, where)
-            elif (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name) and len(sub.args) >= 2
-                  and _is_self(sub.args[0], ("self",)) and isinstance(sub.args[1], ast.Constant)
-                  and isinstance(sub.args[1].value, str)):
-                name, where = sub.args[1].value, f"{file}:{sub.lineno}"
-                if sub.func.id == "setattr":
-                    self.set_at.setdefault(name, where)
-                elif sub.func.id in ("getattr", "hasattr"):
-                    self.read_at.setdefault(name, where)
+            self._use(sub, "self", file)
+
+    def _use(self, sub: ast.AST, app: str, file: str) -> None:
+        """A name set or read on the app, which is called `app` there ("self", in its parts)."""
+        if isinstance(sub, ast.Attribute) and _is_self(sub.value, (app,)):
+            where = f"{file}:{sub.lineno}"
+            if isinstance(sub.ctx, (ast.Store, ast.Del)):
+                self.set_at.setdefault(sub.attr, where)
+            else:
+                self.read_at.setdefault(sub.attr, where)
+        elif (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name) and len(sub.args) >= 2
+              and _is_self(sub.args[0], (app,)) and isinstance(sub.args[1], ast.Constant)
+              and isinstance(sub.args[1].value, str)):
+            name, where = sub.args[1].value, f"{file}:{sub.lineno}"
+            if sub.func.id == "setattr":
+                self.set_at.setdefault(name, where)
+            elif sub.func.id in ("getattr", "hasattr"):
+                self.read_at.setdefault(name, where)
 
     def known(self, name: str) -> bool:
         return name in self.defined or name in self.set_at or hasattr(object, name)
@@ -125,14 +136,16 @@ class SharedNameTests(unittest.TestCase):
         self.assertFalse(names.known("_stats_bets"))
         self.assertTrue(names.known("_stats_best"))
         self.assertNotIn("_stats_best", names.read_at)         # set, never read: flagged by the third test
+        names._use(ast.parse("app._stats_best", mode="eval").body, "app", "staff_commands.py")
+        self.assertIn("_stats_best", names.read_at)            # (by one of the Staff console's commands)
 
     @staticmethod
     def _only_read_with_a_default(name: str) -> bool:
         """Every read of `name` is getattr(self, "name", default)."""
-        for path in sorted(APP_DIR.glob("app_*.py")) + [APP_DIR / "web_ui.py"]:
+        for path in {*APP_DIR.glob("app_*.py"), APP_DIR / "web_ui.py", *GIVEN_THE_APP}:
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
-                if isinstance(node, ast.Attribute) and node.attr == name and _is_self(node.value, ("self",)):
+                if isinstance(node, ast.Attribute) and node.attr == name and _is_self(node.value, ("app",) if path in GIVEN_THE_APP else ("self",)):
                     return False
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr"
                         and len(node.args) == 2 and isinstance(node.args[1], ast.Constant) and node.args[1].value == name):

@@ -168,6 +168,13 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-4000:])
         self.assertEqual(out.stdout.strip(), "ok")
 
+    def test_the_staff_consoles_server_commands(self) -> None:
+        # The list of the developer's endpoints is complete, and its jobs need the admin key (cloudflare/src/console.js).
+        out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_console.mjs")],
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-4000:])
+        self.assertEqual(out.stdout.strip(), "ok")
+
 
 if __name__ == "__main__":
     unittest.main()

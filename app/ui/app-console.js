@@ -5,7 +5,9 @@
 // An answer comes in parts: a text with its blanks kept apart, rows, a table, a setting, all of
 // them, the commands, or some to pick from. GD Quiet's own words are put in the player's language
 // here; names, numbers and what's typed never are, so the answers are kept out of the page's own
-// translating (data-no-i18n). The Staff console answers in plain text, in English.
+// translating (data-no-i18n). The Staff console answers in plain text, in English, and works like a
+// Command Prompt: it has a folder, a line that takes a while shows what it says as it says it, what's
+// typed meanwhile goes to it, and Ctrl+C stops it.
 //
 // A command named in an answer or in the list goes in the box when it's clicked, for you to run.
 // Only a button that says what it does (Add, Run now, a setting's choices) runs right away.
@@ -15,12 +17,14 @@ const CON_PAST = 100;          // lines the arrows go back through
 const CON_HINTS = 8;           // how many it offers as you type
 const CON_SLOW_MS = 300;       // "Working…" only when it takes longer than this
 const CON_PAINT_MAX = 20000;   // a longer answer of the Staff console stays in one colour
+const CON_TEXT_MAX = 300000;   // characters of one answer kept on the page (the start goes first)
+const CON_PROMPT_MAX = 40;     // a longer folder is shown from its end
 
 const CONSOLES = {
   console: { about: (a) => a.get_console(), ask: (a, line) => a.console_run(line),
     start: ["help", "settings", "status", "why", "apps"] },
   staffconsole: { staff: true, about: (a) => a.get_staff_console(), ask: (a, line) => a.staff_console(line),
-    start: ["help", "status", "errors", "perf", "server", "staff"] },
+    start: ["help", "status", "errors", "server", "dir"] },
 };
 
 // ---- words and values ----
@@ -152,6 +156,7 @@ const CON_PARTS = {
       rows.map((s) => [conButton("con-cmd", s.name, () => conType(con, `${s.name} `)), conNow(con, s.name), hrEl("span", conWords(con, s.what), "con-why")])]));
   },
   plain: (con, p) => conPaint(hrEl("pre", undefined, "con-pre"), p.text),
+  live: (con, p) => p.el,
 };
 
 // The ways to type one command, on their own lines ("watch on", "watch off").
@@ -258,6 +263,7 @@ function conDraw(con, entry) {
   const el = hrEl("div", undefined, "con-entry");
   const head = hrEl("div", undefined, "con-head");
   const typed = conButton("con-typed", "", () => conType(con, entry.line));
+  if (con.staff) typed.dataset.prompt = conShort(entry.prompt);
   typed.title = conWords(con, "Put it back in the box");
   const cut = entry.line.search(/\s/);
   typed.append(hrEl("b", cut < 0 ? entry.line : entry.line.slice(0, cut)), cut < 0 ? "" : entry.line.slice(cut));
@@ -280,7 +286,7 @@ function conDraw(con, entry) {
 
 function conText(entry) {
   const ans = entry.el && entry.el.querySelector(".con-ans");
-  return `› ${entry.line}\n${ans ? ans.innerText || ans.textContent : ""}`.trim();
+  return `${entry.prompt || "› "}${entry.line}\n${ans ? ans.innerText || ans.textContent : ""}`.trim();
 }
 
 function conCopied(btn, ok, words) {
@@ -291,12 +297,13 @@ function conCopied(btn, ok, words) {
 // Before anything is typed: a few to begin with, and the keys.
 function conHello(con) {
   const box = hrEl("div", undefined, "con-hello");
-  const first = con.staff ? conSay("Commands to look inside GD Quiet and debug it, on this PC.")
+  const first = con.staff ? conSay(con.owner ? "GD Quiet's commands, and everything Windows' Command Prompt runs. They go together: log 500 | findstr ERROR"
+    : "GD Quiet's commands, and a look at its own folders. It asks before it changes something.")
     : conSay("Type what you want and press Enter. Click one of these to put it in the box:");
   const known = (name) => con.words.find((w) => w.name === name) || con.cards[name];
   const keys = hrEl("p", undefined, "con-keys");
   [[["Tab"], "finishes it"], [["↑", "↓"], "what you typed before"], [["Ctrl", "L"], "empties this"],
-    ...(con.staff ? [[["Shift", "Enter"], "another line"]] : [])].forEach(([caps, what]) => {
+    ...(con.staff ? [[["Ctrl", "C"], "stops what's running"], [["Shift", "Enter"], "another line"]] : [])].forEach(([caps, what]) => {
     const one = document.createElement("span");
     caps.forEach((cap) => one.append(hrEl("kbd", cap)));
     one.append(conWords(con, what));
@@ -332,7 +339,7 @@ async function conRun(con, typed) {
     conClear(con);
     return;
   }
-  const entry = { line, at: new Date(), res: null, slow: false, el: null };
+  const entry = { line, prompt: con.prompt, at: new Date(), res: null, slow: false, el: null };
   if (!con.entries.length) con.out.replaceChildren();
   con.entries.push(entry);
   if (con.entries.length > CON_KEEP) con.entries.shift().el.remove();
@@ -344,6 +351,12 @@ async function conRun(con, typed) {
     res = await con.ask(api(), line);
   } catch (_) { /* (said below) */ }
   clearTimeout(slow);
+  if (con.staff && res && res.run && !res.done) {
+    conLive(con, entry, res);
+    return;
+  }
+  if (con.staff && res) conPrompt(con, res.prompt);
+  if (res && res.do === "clear") conClear(con);
   if (!con.entries.includes(entry)) return;   // (emptied since)
   entry.res = conAnswer(con, line, res);
   if (res && res.names) con.names = res.names;
@@ -353,12 +366,89 @@ async function conRun(con, typed) {
   if (res && res.do === "reload") setTimeout(() => location.reload(), 300);
 }
 
+// ---- the Staff console's running line ----
+
+// "C:\…\GitHub\gdquiet>": of a long folder, the end is what tells you where you are (the box's tooltip and
+// what's copied have all of it).
+function conShort(prompt) {
+  const parts = String(prompt || "").split("\\");
+  return parts.length > 3 && prompt.length > CON_PROMPT_MAX ? [parts[0], "…", ...parts.slice(-2)].join("\\") : String(prompt || "");
+}
+
+function conPrompt(con, prompt) {
+  if (prompt) con.prompt = prompt;
+  con.mark.textContent = con.live ? "" : conShort(con.prompt);
+  con.mark.title = con.live ? "" : con.prompt;
+  con.runBtn.textContent = con.live ? "Stop" : "Run";
+  con.input.placeholder = con.live ? "Type to what's running, or Ctrl+C to stop it" : "Type a command";
+}
+
+// It takes longer: what it says is shown as it comes, until it's over.
+async function conLive(con, entry, res) {
+  const pre = hrEl("pre", undefined, "con-pre");
+  const said = document.createTextNode(""), tail = document.createTextNode("");
+  pre.append(said, tail);
+  entry.res = { ok: true, parts: [{ kind: "live", el: pre }] };
+  conDraw(con, entry);
+  con.live = { run: res.run, entry };
+  conPrompt(con);
+  conTyped(con);
+  let at = 0, missed = 0;
+  while (res) {
+    // (Only follows the end while you're there: scroll up and it stays where you are.)
+    const end = con.out.scrollTop + con.out.clientHeight > con.out.scrollHeight - 30;
+    if (res.out) said.appendData(res.out);
+    if (said.length > CON_TEXT_MAX) said.deleteData(0, said.length - CON_TEXT_MAX);
+    if (tail.data !== (res.tail || "")) tail.data = res.tail || "";
+    if (end && con.entries.includes(entry)) con.out.scrollTop = con.out.scrollHeight;
+    if (res.done) break;
+    if (!res.out && res.at === at) await new Promise((go) => { setTimeout(go, 50); });   // (nothing new)
+    at = res.at || at;
+    try {
+      res = await api().staff_console_more(con.live.run, at);
+      missed = 0;
+    } catch (_) {
+      if (++missed > 5) break;
+      res = {};
+      await new Promise((go) => { setTimeout(go, 300); });
+    }
+  }
+  con.live = null;
+  entry.res = conAnswer(con, entry.line, { ok: Boolean(res && res.ok), out: said.data });
+  if (con.entries.includes(entry)) {
+    const top = con.out.scrollTop, end = top + con.out.clientHeight > con.out.scrollHeight - 30;
+    conDraw(con, entry);
+    con.out.scrollTop = end ? con.out.scrollHeight : top;
+  }
+  if (res && res.do === "clear") conClear(con);
+  conPrompt(con, res && res.prompt);
+  conTyped(con, true);
+}
+
+function conStop(con) {
+  if (con.live) api().staff_console_stop(con.live.run);
+}
+
+// Tab, for a file or a folder: again and again through the ones that fit, as in a Command Prompt.
+async function conFiles(con, back) {
+  const input = con.input, now = input.value;
+  let on = con.files;
+  if (!on || on.shown !== now) {
+    const lines = await api().staff_console_complete(now);
+    if (input.value !== now || !lines.length) return;
+    on = con.files = { lines, at: back ? 0 : -1 };
+  }
+  on.at = (on.at + (back ? -1 : 1) + on.lines.length) % on.lines.length;
+  on.shown = input.value = on.lines[on.at];
+  conTyped(con, true);
+}
+
 // What the app said, as parts (the page does `open` itself: it knows its tabs).
 function conAnswer(con, line, res) {
   if (!res) return { ok: false, parts: [conSay("GD Quiet didn't answer. Try it again.", [], "bad")] };
   if (con.staff) {
     if (line.toLowerCase() === "help" && res.ok) return { ok: true, parts: [{ kind: "commands", groups: con.commands }] };
-    return { ok: res.ok, parts: res.out ? [{ kind: "plain", text: String(res.out) }] : [] };
+    return { ok: res.ok, parts: res.out ? [{ kind: "plain", text: String(res.out).replace(/\n$/, "") }] : [] };
   }
   if (res.do === "open") return conOpenTab(res.arg || "");
   return { ok: res.ok, parts: res.parts || [] };
@@ -457,7 +547,7 @@ function conHints(con, text) {
 function conTyped(con, quiet) {
   const text = con.input.value;
   con.input.rows = Math.min(8, text.split("\n").length);
-  con.hints = quiet ? [] : conHints(con, text);
+  con.hints = quiet || con.live ? [] : conHints(con, text);
   con.hintAt = -1;
   conHintsDraw(con);
 }
@@ -498,6 +588,16 @@ function conKey(con, e) {
   const input = con.input;
   if (e.isComposing) return;
   const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
+  if (con.staff && e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c" && input.selectionStart === input.selectionEnd
+      && !String(window.getSelection())) {   // (with text selected it copies, as everywhere)
+    e.preventDefault();
+    if (con.live) conStop(con);
+    else {
+      input.value = "";
+      conTyped(con);
+    }
+    return;
+  }
   if (e.key === "Enter" && !(con.staff && e.shiftKey)) {
     e.preventDefault();
     if (con.hintAt >= 0) conTake(con, con.hintAt);
@@ -505,6 +605,9 @@ function conKey(con, e) {
   } else if (e.key === "Tab" && plain && !e.shiftKey && con.hints.some((h) => h.line)) {
     e.preventDefault();   // (with nothing to finish, Tab goes on to the next button, as everywhere)
     conTake(con, Math.max(0, con.hintAt));
+  } else if (e.key === "Tab" && plain && con.staff && !con.live && input.value.trim()) {
+    e.preventDefault();
+    conFiles(con, e.shiftKey);
   } else if (e.key === "ArrowRight" && plain && !e.shiftKey && con.ghostRest && input.selectionStart === input.value.length) {
     e.preventDefault();
     conTake(con, Math.max(0, con.hintAt));
@@ -537,7 +640,8 @@ function conSend(con) {
   const line = con.input.value;
   con.input.value = "";
   conTyped(con);
-  conRun(con, line);
+  if (con.live) api().staff_console_type(con.live.run, line);
+  else conRun(con, line);
   con.input.focus();
 }
 
@@ -586,6 +690,13 @@ async function conLoad(con) {
   if (!data || !data.on) return;
   con.commands = data.commands || [];
   con.settings = data.settings || [];
+  con.owner = Boolean(data.owner);
+  if (con.staff) conPrompt(con, data.prompt);
+  if (data.running && !con.live) {   // (the page was opened again while it ran)
+    const entry = { line: data.running.line, prompt: data.prompt, at: new Date(), res: null, slow: false, el: null };
+    con.entries.push(entry);
+    conLive(con, entry, { run: data.running.run });
+  }
   con.names = data.names || {};
   const cards = con.settings.flatMap((g) => g.rows);
   con.cards = Object.fromEntries(cards.map((s) => [s.name, s]));
@@ -595,10 +706,11 @@ async function conLoad(con) {
   con.words = [];
   forms.forEach(([use, what]) => {
     const name = use.split(" ")[0];
-    if (!con.words.some((w) => w.name === name)) {
+    if (!name.startsWith("<") && !con.words.some((w) => w.name === name)) {
       con.words.push({ name, what, line: forms.some(([other]) => other.startsWith(`${name} `)) ? `${name} ` : name });
     }
   });
+  (data.methods || []).forEach((name) => con.words.push({ name, what: "One of the page's methods", line: name }));
   con.lines = forms.map(([use, what]) => ({ line: conStart(use), what })).filter((l) => l.line.trim().includes(" "));
   conRedraw(con);
 }
@@ -649,7 +761,8 @@ function consoleBind() {
     const view = $(`view-${page}`);
     view.querySelector(".con").append($("con-parts").content.cloneNode(true));
     const el = (cls) => view.querySelector(`.${cls}`);
-    Object.assign(con, { view, out: el("con-out"), input: el("con-in"), ghost: el("con-ghost"), hintBox: el("con-hints"), list: el("con-list"),
+    Object.assign(con, { view, out: el("con-out"), input: el("con-in"), ghost: el("con-ghost"), mark: el("con-mark"), runBtn: el("con-run"), live: null, files: null, prompt: "",
+      hintBox: el("con-hints"), list: el("con-list"),
       find: el("con-find-in"), entries: [], past: [], pastAt: -1, hints: [], hintAt: -1, commands: [], settings: [], names: {}, cards: {}, values: {}, words: [], lines: [], side: "commands" });
     con.hintBox.id = `con-hints-${page}`;
     con.input.setAttribute("aria-controls", con.hintBox.id);
@@ -657,7 +770,7 @@ function consoleBind() {
     con.input.addEventListener("input", () => { con.pastAt = -1; conTyped(con); });
     con.input.addEventListener("keydown", (e) => conKey(con, e));
     con.input.addEventListener("blur", () => { con.hints = []; con.hintAt = -1; conHintsDraw(con); });
-    el("con-run").addEventListener("click", () => conSend(con));
+    el("con-run").addEventListener("click", () => (con.live ? conStop(con) : conSend(con)));
     con.find.addEventListener("input", () => conSide(con));
     view.querySelectorAll("[data-con-side]").forEach((b) => b.addEventListener("click", () => { con.side = b.dataset.conSide; conSide(con); con.list.scrollTop = 0; }));
     view.querySelector('[data-con-do="clear"]').addEventListener("click", () => { conClear(con); con.input.focus(); });

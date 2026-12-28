@@ -86,6 +86,7 @@ def console_data() -> dict:
     from types import SimpleNamespace
 
     import app_console
+    import app_staff_console
     import app_mute_log
     from _helpers import stop_worker
     from config import app_data_dir
@@ -107,7 +108,9 @@ def console_data() -> dict:
         log_file.write_text("2026-12-26 15:06:07 WARNING Couldn't read a level\n", encoding="utf-8")
         with patch.object(app_console, "PERF_LOOK_S", 0.0), patch.object(app, "_game_open", return_value=False):
             data = {"state": app.get_state(True, True), "console": app.get_console(), "answers": {line: app.console_run(line) for line in CONSOLE_LINES}}
-            with patch.object(app, "_staff_access", return_value={"staff": True, "developer": True, "owner": False, "status": False}):
+            with patch.object(app, "_staff_access", return_value={"staff": True, "developer": True, "owner": False, "status": False}), \
+                    patch.object(app, "_console_full_access", return_value=False):   # (whatever PC this is)
+                app_staff_console.FIRST_WAIT_S = 30.0   # (each answered whole)
                 data["staff"] = app.get_staff_console()
                 data["staff_answers"] = {line: app.staff_console(line) for line in STAFF_LINES}
     finally:
@@ -401,6 +404,12 @@ class PageSmokeTests(unittest.TestCase):
         self.assertIn("the short version", staff["help"]["said"])
         self.assertEqual((staff["cfg preload"]["said"], staff["cfg preload"]["painted"]), ('"all"', 1))
         self.assertIn("Unknown command: nonsense", staff["nonsense"]["said"])
+        self.assertEqual(saw["live"], ["one\n", "Stop", "", [7, 4]])
+        self.assertEqual(saw["live_more"], ["one\ntwo\n50%", [7, 8]])
+        self.assertEqual(saw["live_sent"], [["staff_console_type", 7, "hello"], ["staff_console_stop", 7]])
+        self.assertEqual(saw["live_over"], ["one\ntwo\n^C", "Run", "C:\\…\\GitHub\\there>", True, "C:\\Users\\someone\\OneDrive\\Documents\\GitHub\\there>"],
+                         "a long folder is shown from its end, all of it in the tooltip")
+        self.assertEqual(saw["files"], ['type "a b.txt"', "type c.txt", 'type "a b.txt"', "type c.txt"])
 
     def test_the_tracker_add_on(self) -> None:
         """Its page in every state, its buttons, Spanish, and the note that the tab is an add-on now (tracker.mjs)."""

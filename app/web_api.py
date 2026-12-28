@@ -124,6 +124,18 @@ class WebApi:
     def staff_console(self, line: Any = "") -> dict[str, Any]:
         return self._app.staff_console(line if isinstance(line, str) else "")
 
+    def staff_console_more(self, number: Any = 0, at: Any = 0) -> dict[str, Any]:
+        return self._app.staff_console_more(number, at)
+
+    def staff_console_type(self, number: Any = 0, text: Any = "") -> bool:
+        return self._app.staff_console_type(number, text)
+
+    def staff_console_stop(self, number: Any = 0) -> bool:
+        return self._app.staff_console_stop(number)
+
+    def staff_console_complete(self, text: Any = "") -> list[str]:
+        return self._app.staff_console_complete(text)
+
     # ---- Settings > Console (every player's, once it's turned on) ----
     def get_console(self) -> dict[str, Any]:
         return self._app.get_console()

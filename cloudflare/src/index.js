@@ -11,6 +11,7 @@ import { saves } from "./saves.js";
 import { history } from "./history.js";
 import { everyFewMinutes } from "./notify.js";
 import { staffApplications, staffDecide } from "./applications.js";
+import { listed, runJob } from "./console.js";
 
 // GD Quiet's online helper (Cloudflare Worker).
 //
@@ -38,6 +39,7 @@ import { staffApplications, staffDecide } from "./applications.js";
 //   GET  /v1/status            the parts flagged right now, with their messages, and the status
 //                              page's open incidents (read from its public summary)
 //   GET/POST /v1/admin/status  read / set those flags (Bearer ADMIN_KEY)
+//   GET  /v1/admin             these, listed; POST /v1/admin/run {job}: one of the server's jobs, now (Bearer ADMIN_KEY: src/console.js)
 //   GET/POST /v1/admin/perks   the booster perks given without boosting, by username (Bearer ADMIN_KEY: src/staff.js)
 //   GET  /v1/admin/roles       the GD Quiet server's roles and their IDs (Bearer ADMIN_KEY), for TEAM_ROLE_IDS
 //   GET  /v1/addons/confidence the staff's confidence in each beta add-on (the Add-ons tab's
@@ -153,6 +155,13 @@ async function route(request, env, ctx) {
   if (c && (method === "GET" || method === "PUT")) return history(c[1], c[2] || "", request, env);
   c = path.match(/^\/v1\/saves(?:\/([0-9a-f-]{36}))?$/);
   if (c && ["GET", "PUT", "DELETE"].includes(method)) return saves(c[1] || "", request, env);
+  if ((path === "/v1/admin" && method === "GET") || (path === "/v1/admin/run" && method === "POST")) {
+    if (!(await isAdmin(request, env))) return json({ error: "unauthorized" }, 401);
+    if (method === "GET") return json(listed());
+    const body = await request.json().catch(() => null);
+    const ran = await runJob(env, body && body.job);
+    return ran ? json(ran) : json({ error: "no such job", jobs: listed().jobs }, 400);
+  }
   if (path === "/v1/admin/status" && method === "GET") return adminStatus(request, env);
   if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env, ctx);
   if (path === "/v1/admin/roles" && method === "GET") return (await isAdmin(request, env)) ? adminRoles(env) : json({ error: "unauthorized" }, 401);

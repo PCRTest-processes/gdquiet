@@ -938,6 +938,7 @@ class GDQuietWebApp(
         taskbar.forget_window(self._own_window())
 
     def _shutdown_and_save(self) -> None:
+        self._console_close()
         self._cleanup_sync()
         self._save_cfg()
 

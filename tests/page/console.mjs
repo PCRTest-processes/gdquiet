@@ -36,12 +36,17 @@ await Promise.all(["all", "tabs", "off"].map(async (much) => {
 // ---- the consoles ----
 const state = data.state;
 const asked = [];
+const live = { go: null, at: null, sent: [] };
 const window = await openPage(indexPath, (name, args) => {
   if (name === "set_setting") state.cfg[args[0]] = args[1];
   if (name === "console_run" || name === "staff_console") asked.push(args[0]);
   if (name === "get_console") return state.cfg.console_on ? data.console : { on: false };
   if (name === "get_staff_console") return state.staff.developer ? data.staff : { on: false };
   if (name === "console_run") return data.answers[args[0]] || null;   // (null: it didn't answer)
+  if (name === "staff_console" && args[0] === "slow") return { run: 7, out: "one\n", tail: "", at: 4, done: false, ok: false };
+  if (name === "staff_console_more") return new Promise((go) => { live.go = go; live.at = args; });
+  if (name === "staff_console_type" || name === "staff_console_stop") { live.sent.push([name, ...args]); return true; }
+  if (name === "staff_console_complete") return ['type "a b.txt"', "type c.txt"];
   if (name === "staff_console") return data.staff_answers[args[0]] || { ok: false, out: `Unknown command: ${args[0]}` };
   if (name === "get_language_pack" && state.cfg.language === "es") return { code: "es", version: "1", strings: data.spanish };
   return quiet[name] ? quiet[name]() : state;
@@ -177,6 +182,26 @@ try {
     saw.staff_answers[line] = { said: staff.said(), painted: staff.last().querySelectorAll(".con-pre span").length };
   }
   saw.staff_lines = asked.slice(-Object.keys(data.staff_answers).length);
+  // A line that takes a while: what it says as it says it, typing goes to it, Ctrl+C stops it.
+  await staff.run("slow");
+  const said = () => staff.said();
+  saw.live = [said(), staff.get("con-run").textContent, staff.get("con-mark").textContent, live.at];
+  live.go({ run: 7, out: "two\n", tail: "50%", at: 8, done: false, ok: false });
+  await wait(30);
+  saw.live_more = [said(), live.at];
+  await staff.run("hello");
+  await key(staff.box, "c", { ctrlKey: true });
+  saw.live_sent = live.sent;
+  live.go({ run: 7, out: "^C\n", tail: "", at: 11, done: true, ok: false, prompt: "C:\\Users\\someone\\OneDrive\\Documents\\GitHub\\there>", do: "" });
+  await wait(30);
+  saw.live_over = [said(), staff.get("con-run").textContent, staff.get("con-mark").textContent, staff.last().querySelector(".con-ans").classList.contains("bad"), staff.get("con-mark").title];
+  // Tab goes through the files, round and round.
+  await staff.type("type x");
+  saw.files = [];
+  for (const more of [{}, {}, {}, { shiftKey: true }]) {
+    await key(staff.box, "Tab", more);
+    saw.files.push(staff.box.value);
+  }
   // Turned off again: gone, and off its page.
   window.showPage("console");
   state.cfg.console_on = false;

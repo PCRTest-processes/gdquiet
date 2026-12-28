@@ -172,7 +172,12 @@ class ConsoleTests(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def run_cmd(self, line: str) -> dict:
-        return self.api.staff_console(line)
+        got = self.api.staff_console(line)
+        out = got["out"]
+        while got.get("run") and not got["done"]:
+            got = self.api.staff_console_more(got["run"], got["at"])
+            out += got["out"]
+        return {"ok": got["ok"], "out": out.removesuffix("\n")}
 
     def test_only_for_the_developer(self) -> None:
         self.assertFalse(self.run_cmd("help")["ok"])
@@ -194,16 +199,16 @@ class ConsoleTests(unittest.TestCase):
         self.sign_in("couskody")
         with self.app.cfg_lock:
             self.app.cfg["deck_token"] = "secret-token"
-        found = self.run_cmd("find deck")["out"]
+        found = self.run_cmd("search deck")["out"]
         self.assertIn('"deck_token": "(hidden)"', found)
         self.assertNotIn("secret-token", found)
-        self.assertIn("No settings", self.run_cmd("find zzzznothing")["out"])
-        self.assertIn("Type what to look for", self.run_cmd("find")["out"])
+        self.assertIn("No settings", self.run_cmd("search zzzznothing")["out"])
+        self.assertIn("Type what to look for", self.run_cmd("search")["out"])
         self.assertIn(self.run_cmd("notifications")["out"][:2], ('No', '[\n'))
         with patch("online_api.get_json", return_value={"ok": True, "latest": "v8.6.3"}):
             self.assertIn('"latest": "v8.6.3"', self.run_cmd("server")["out"])
             self.assertIn("3 answers", self.run_cmd("ping 3")["out"])
-        for name in ("staff", "perks", "server", "ping", "challenge", "history", "find", "notifications"):
+        for name in ("staff", "perks", "server", "ping", "challenge", "history", "search", "notifications"):
             self.assertIn(name, self.run_cmd("help")["out"])
 
     def test_commands(self) -> None:
@@ -213,8 +218,10 @@ class ConsoleTests(unittest.TestCase):
             self.assertIn(name, out)
         self.assertIn('"app"', self.run_cmd("version")["out"])
         self.assertEqual(self.run_cmd("state cfg.theme")["out"], '"dark"')
-        self.assertEqual(self.run_cmd("nope"), {"ok": False, "out": "Unknown command: nope. Type help for the list."})
-        self.assertEqual(self.run_cmd("time nope"), self.run_cmd("nope"))
+        nope = self.run_cmd("nope")
+        self.assertFalse(nope["ok"])
+        self.assertIn("Unknown command: nope. Type help for the list.", nope["out"])
+        self.assertIn(nope["out"], self.run_cmd("timeit nope")["out"])
         self.assertIn("MainThread", self.run_cmd("threads")["out"])
         self.assertIn("loaded", self.run_cmd("addons")["out"])
 
@@ -223,6 +230,9 @@ class ConsoleTests(unittest.TestCase):
         self.app.cfg["remote_token"] = "s3cret-value"
         self.assertNotIn("s3cret-value", self.run_cmd("cfg")["out"])
         self.assertIn("(hidden)", self.run_cmd("cfg remote_token")["out"])
+        (self.home / ".gdquiet-admin-key").write_text("k" * 40, encoding="utf-8")
+        self.assertNotIn("s3cret-value", self.run_cmd("cfg")["out"], "never in the whole list, the owner's either")
+        self.assertIn("s3cret-value", self.run_cmd("cfg remote_token")["out"], "but there when the owner asks for it")
         self.assertEqual(self.run_cmd("cfg theme = light")["out"], 'theme = "light"')
         self.assertEqual(self.app.cfg["theme"], "light")
         self.run_cmd("cfg theme = neon")                                   # not a choice: turned down
@@ -242,6 +252,7 @@ class ConsoleTests(unittest.TestCase):
 
     def test_many_more_commands(self) -> None:
         self.sign_in("couskody")
+        (self.home / ".gdquiet-admin-key").write_text("k" * 40, encoding="utf-8")
         with patch.object(self.app, "_game_open", return_value=False):
             status = self.run_cmd("status")["out"]
         self.assertIn('"watching"', status)
@@ -255,14 +266,14 @@ class ConsoleTests(unittest.TestCase):
         self.assertIn("MB", self.run_cmd("gc")["out"])
         self.assertIn('"settings"', self.run_cmd("paths")["out"])
         self.assertEqual(self.run_cmd("theme light")["out"], "theme = 'light'")
-        self.assertIn("ms)", self.run_cmd("time version")["out"])
+        self.assertIn("ms)", self.run_cmd("timeit version")["out"])
         self.assertIn("No add-on called headphones", self.run_cmd("addon headphones get_headphones")["out"])
         for name in ("account", "remote", "discord", "goals", "snapshots", "audio"):
             self.assertTrue(self.run_cmd(name)["ok"], name)
 
     def test_full_access_commands_need_the_key_file(self) -> None:
         self.sign_in("couskody")
-        for line in ("js 1+1", "api get_state", "restart", "py 1", "time py 1", "time api get_state"):
+        for line in ("js 1+1", "api get_state", "restart", "py 1", "timeit py 1", "timeit api get_state", "status & py 1"):
             self.assertIn("admin key file", self.run_cmd(line)["out"], line)          # (time can't run one for you)
         (self.home / ".gdquiet-admin-key").write_text("k" * 40, encoding="utf-8")
         self.assertIn('"addons"', self.run_cmd("api get_addon_store")["out"])          # any page method, like the page
@@ -276,12 +287,14 @@ class ConsoleTests(unittest.TestCase):
         listed = self.api.get_staff_console()
         self.assertTrue(listed["on"])
         forms = [use for group in listed["commands"] for use, _what in group["forms"]]
-        for use in ("status", "watch on", "watch off", "mute", "unmute", "cfg [key]", "cfg <key> = <value>", "py <python>"):
+        for use in ("status", "watch on", "watch off", "mute", "unmute", "cfg [key]", "cfg <key> = <value>"):
             self.assertIn(use, forms, "each way to type it on its own, so it can be put in the box")
+        self.assertNotIn("py <python>", forms, "what they can't run isn't listed")
+        self.assertEqual(listed["methods"], [])
         self.assertFalse([use for use in forms if "|" in use])
         self.assertTrue(all(what for group in listed["commands"] for _use, what in group["forms"]))
         helped = self.run_cmd("help")["out"]
-        for name in {use.split()[0] for use in forms}:
+        for name in {use.split()[0] for group in listed["commands"] if group["group"] != "Windows" for use, _what in group["forms"]}:
             self.assertIn(name, helped)
 
     def test_log(self) -> None:

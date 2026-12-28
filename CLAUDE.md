@@ -274,11 +274,19 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   sees the Status page (the status page's incidents and flags: the `/v1/admin/instatus*` and
   `/v1/admin/status` endpoints take that sign-in, never a role's name, which anyone who manages roles
   could make); the creator's account sees Creator tools as well. A higher role shows the lower ones'
-  parts. The Developer role (and the creator's account) also sees Staff > Staff console (`app/app_staff_console.py`:
-  commands to look inside the running app; `py`, `js`, `api` and `restart` still
-  need the admin key file, so they only work on the developer's own PC). Right-click Inspect is read
-  at start, so it's kept for the account the Developer role was last seen on (`dev_role_for`). `/challenge queue` lines up the next challenges (table `challenge_queue`):
+  parts. Right-click Inspect is read at start, so it's kept for the account the Developer role was last seen on (`dev_role_for`). `/challenge queue` lines up the next challenges (table `challenge_queue`):
   one starts by itself when the running one ends, by a guarded insert so it's only ever one.
+- The Staff console (Staff > Staff console: the Developer role and the creator's account; `app/app_staff_console.py`) is a
+  command prompt inside the running app. For the owner (the admin key file is on this PC) it has no limits, and never gets
+  any: a line is one of GD Quiet's commands or goes to the real cmd.exe (`Shell` in `app/staff_shell.py`), and `|`, `>` and
+  `&&` go between the two. Everyone else has barriers (`Guarded` there): no `py`, `js`, `api` or `restart`, a y/n before a
+  command changes something, and from Windows only looking, in GD Quiet's own folders, never cmd.exe. A command is one
+  function in `app/staff_commands.py` (`@command`); nothing else lists them. `server` sends anything to the online helper and
+  runs its jobs (`cloudflare/src/console.js`: a new `/v1/admin` endpoint goes in `ENDPOINTS` there, a job in `JOBS`).
+  `test <feature or tab> [rounds]` goes at one thing for longer than the tests before a release do: its tab in the running
+  app (`app/staff_checks.py`), then its own tests, each round in another order (`python scripts/test_feature.py <feature>`
+  does that part anywhere). `staffconsole.md` is the developer's guide to it: keep it complete (a test checks that every
+  command is in it). English only, and never in the website's docs.
 - The Console (Settings > Console, off until it's turned on; `app/app_console.py`) is for every player. It does only what
   `COMMANDS` and `SETTINGS` there list: it never runs code, never shows a key, a sign-in or where files are, and never
   changes what has terms to agree to first or what's sent online. `front` and `motion` have no switch anywhere

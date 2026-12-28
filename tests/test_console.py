@@ -452,7 +452,9 @@ class LanguageTests(unittest.TestCase):
         js = "\n".join(re.sub(r"(^|\s)//.*$", "", line) for line in js.splitlines())
         texts = {json.loads(m) for m in re.findall(r'"(?:[^"\\\n]|\\.)*"', js)}
         ours = {t for t in texts if " " in t and re.search(r"[A-Za-z]{2}", t) and not re.search(r"^con-|\bcon-|[#>=\[]|^ ", t)}
-        staff_only = {"another line", "Commands to look inside GD Quiet and debug it, on this PC."}
+        staff_only = {"another line", "stops what's running", "One of the page's methods", "Type to what's running, or Ctrl+C to stop it",
+                      "GD Quiet's commands, and everything Windows' Command Prompt runs. They go together: log 500 | findstr ERROR",
+                      "GD Quiet's commands, and a look at its own folders. It asks before it changes something."}
         self.assertLess(staff_only, ours)
         self.check((ours - staff_only) | {"Copy", "Copied", "Run", "Working…", "Answers", "Suggestions", "On", "Off"})
 

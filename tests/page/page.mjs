@@ -32,7 +32,7 @@ export async function openPage(indexPath, answer, before) {
   const api = new Proxy({}, {
     get(_target, name) {
       if (typeof name !== "string") return undefined;
-      return (...args) => Promise.resolve(JSON.parse(JSON.stringify(answer(name, args) ?? null)));
+      return (...args) => Promise.resolve(answer(name, args)).then((said) => JSON.parse(JSON.stringify(said ?? null)));
     },
   });
   const { window } = new JSDOM(readFileSync(indexPath, "utf8"), {
