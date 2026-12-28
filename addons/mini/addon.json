@@ -5,16 +5,14 @@
  "id": "mini",
  "name": "Mini window",
  "description": "A small window with the live %, muted or not, your best and attempts: for a second monitor or a corner.",
- "beta": true,
- "beta_reason": "Its extra window (always on top, click-through) hasn't been tried on a real PC yet.",
  "requires": [
   "Nothing extra"
  ],
  "progress": {
   "reviewed": true,
-  "tested": false
+  "tested": true
  },
- "version": "1.0.3",
+ "version": "1.0.4",
  "entry": "lab_mini",
  "tab": {
   "page": "mini",
@@ -27,6 +25,9 @@
   "mini.js"
  ],
  "notes": [
-  "Its page says Beta next to its name, like the other beta add-ons"
+  "It works again: it opened with an error page instead of your live stats",
+  "It stays on top of a full-screen Geometry Dash, but never over a platformer level: the lists for those records don't allow anything shown over the game",
+  "It remembers where you put it, and never takes the front from the game",
+  "Not beta any more: tried in the real game"
  ]
 }

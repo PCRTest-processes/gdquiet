@@ -5,16 +5,14 @@
  "id": "notes",
  "name": "Level notes",
  "description": "Your own notes for each level (the hard parts, what to practice), on the Levels tab and as a reminder when you open the level.",
- "beta": true,
- "beta_reason": "New, and not yet used in real play.",
  "requires": [
   "Nothing extra"
  ],
  "progress": {
   "reviewed": true,
-  "tested": false
+  "tested": true
  },
- "version": "1.0.3",
+ "version": "1.0.4",
  "entry": "nts_levels",
  "tab": {
   "page": "notes",
@@ -29,7 +27,7 @@
   "notes.js"
  ],
  "notes": [
-  "What you write starts at the left of the box, not the right",
-  "The hint in the text box is in Spanish and Portuguese too"
+  "Your note comes up in a small window of its own when you open the level (Settings > Messages while you play). It isn't on the OBS overlay any more, where viewers could read it",
+  "Not beta any more: tried in the real game"
  ]
 }

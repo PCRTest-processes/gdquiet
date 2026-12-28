@@ -5,16 +5,14 @@
  "id": "performance",
  "name": "Performance mode",
  "description": "Windows' High performance power plan while Geometry Dash is open, and your own plan back when it closes.",
- "beta": true,
- "beta_reason": "New: it changes Windows' power plan and puts it back, and that hasn't been tried in real play yet.",
  "requires": [
   "A PC with more than one power plan (some laptops only have Balanced)"
  ],
  "progress": {
   "reviewed": true,
-  "tested": false
+  "tested": true
  },
- "version": "1.0.1",
+ "version": "1.0.2",
  "entry": "prf_power",
  "tab": {
   "page": "performance",
@@ -27,6 +25,6 @@
   "performance.js"
  ],
  "notes": [
-  "The \"Power plan\" list is wide enough to read what's picked"
+  "Not beta any more: tried in the real game, and your power plan is put back when the game closes"
  ]
 }

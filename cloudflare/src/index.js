@@ -280,11 +280,27 @@ function whatsNew(body) {
   let text = String(body || "").replace(/\r\n/g, "\n");
   const start = text.indexOf("### What's New");
   if (start >= 0) text = text.slice(start + "### What's New".length);
-  for (const marker of ["\n---", "### Earlier updates", "### Install GD Quiet"]) {
+  for (const marker of ["\n---", "### Earlier updates", "### Install GD Quiet", "### Additional information"]) {
     const end = text.indexOf(marker);
     if (end >= 0) text = text.slice(0, end);
   }
   return text.trim();
+}
+
+/** A release's "Additional information" as it's written there (the options of addinfo.md that fit, like a
+ *  new installer): "" when it says None, null for a release from before it had one. */
+function additionalInfo(body) {
+  const text = String(body || "").replace(/\r\n/g, "\n").split(/^### Additional information *$/m)[1];
+  if (text === undefined) return null;
+  const own = text.split(/^(?:#|---)/m)[0].replace(/<!--[\s\S]*?-->/g, "").trim();
+  return own.toLowerCase() === "none" ? "" : own;
+}
+
+/** What GD Quiet shows for a version (/v1/notes): its notes, with the additional information under them
+ *  (written as with_more_info in app/updater.py does it, for the version it reads from GitHub's list). */
+function shownNotes(body) {
+  const more = additionalInfo(body);
+  return whatsNew(body) + (more ? `\n\n**Additional information**\n${more}` : "");
 }
 
 /** Keep each version's notes (one statement; rows are only written when they change). */
@@ -293,7 +309,7 @@ async function saveReleaseNotes(env, releases) {
     .filter((r) => r && !r.draft && VERSION_TAG.test(String(r.tag_name || "")))
     // Versions with no notes too: GD Quiet shows "No notes for this version" for them,
     // and a gap in the list would look like nothing was skipped.
-    .map((r) => ({ tag: r.tag_name, pre: r.prerelease ? 1 : 0, at: r.published_at || r.created_at || null, notes: whatsNew(r.body).slice(0, 20000) }));
+    .map((r) => ({ tag: r.tag_name, pre: r.prerelease ? 1 : 0, at: r.published_at || r.created_at || null, notes: shownNotes(r.body).trim().slice(0, 20000) }));
   if (!rows.length) return;
   await env.DB.prepare(
     `INSERT INTO release_notes (tag, prerelease, published_at, notes)
@@ -1602,4 +1618,4 @@ function json(body, status = 200, headers = {}) {
   });
 }
 
-export { compareTags, latestStable, readFlags, loadReleaseCache, whatsNew, newestFirst };
+export { compareTags, latestStable, readFlags, loadReleaseCache, whatsNew, additionalInfo, newestFirst };

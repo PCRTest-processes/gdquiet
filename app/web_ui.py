@@ -149,6 +149,7 @@ from app_discord_app import DiscordAppMixin
 from app_sidecard import SIDE_CARD_KINDS, SideCardMixin
 from app_startpos import StartPosMixin
 from app_notify import NotifyMixin
+from app_popup import PopupMixin
 from app_betas import BetasMixin
 from app_window import WindowMixin
 from app_languages import LanguagesMixin
@@ -235,7 +236,7 @@ class GDQuietWebApp(
     WorkerMixin,
     HeartMixin, TelemetryMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
-    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, BetasMixin,
+    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, PopupMixin, BetasMixin,
     LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
     MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin, ConsoleMixin, StaffConsoleMixin, CommunityMixin,
     DiscordLinkMixin, StaffMixin, HistoryMixin, ReplayMixin, PlayTimeMixin, BackgroundMixin, TermsMixin,
@@ -467,6 +468,12 @@ class GDQuietWebApp(
         # few seconds, and a run right after a new best has to beat that new best.
         self._session_bests: dict[str, float] = {}
         self._alert: dict[str, Any] = {"id": 0, "text": ""}
+        # Messages while you play (app_popup.py): the ones waiting, and the thread showing them.
+        self._popup_lock = threading.Lock()
+        self._popup_waiting: list[dict[str, Any]] = []
+        self._popup_thread: threading.Thread | None = None
+        self._popup_up: tuple[dict[str, Any], float] = ({}, 0.0)
+        self._popup_looked = 0.0
 
         self.obs_clipper = ObsClipper(
             self._obs_clip_settings, log=log().info, get_options=self._obs_clip_options,

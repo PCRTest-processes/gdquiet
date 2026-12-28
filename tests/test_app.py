@@ -2727,6 +2727,16 @@ class CombinedPatchNotesTests(unittest.TestCase):
         self.assertEqual(updater.release_whats_new(self.release("v1.0.1", "- Fix A")["body"]), "- Fix A")
         self.assertEqual(updater.release_whats_new("### What's New\n\n- B\n\n---\n\n### Install GD Quiet\nx"), "- B")
 
+    def test_additional_information_goes_under_the_notes(self) -> None:
+        page = "### What's New\r\n\r\n- B\r\n\r\n---\r\n\r\n### Install GD Quiet\r\nx\r\n\r\n### Additional information\r\n\r\n{0}\r\n\r\n<!-- gdquiet-site {{}} -->"
+        shown = updater.with_more_info(updater.release_whats_new(page), page.format("- **New tab:** Replay\r\n- **Updated terms:** see them"))
+        self.assertEqual(shown, "- B\n\n**Additional information**\n- **New tab:** Replay\n- **Updated terms:** see them")
+        for body in (page.format("None"), self.release("v1.0.1", "- B")["body"], ""):   # (nothing else to know, or from before it)
+            self.assertEqual(updater.with_more_info("- B", body), "- B")
+        releases = [{"tag_name": "v1.0.2", "body": page.format("- **New installer:** yours keeps working")}, {"tag_name": "v1.0.1", "body": page.format("None")}]
+        self.assertEqual(updater.combined_release_notes(releases, "1.0.0", "1.0.2", False),
+                         "### v1.0.2\n- B\n\n**Additional information**\n- **New installer:** yours keeps working\n\n### v1.0.1\n- B")
+
     def test_combines_every_version_since_yours_newest_first(self) -> None:
         releases = [
             self.release("v4.9.7", "- Seven"),

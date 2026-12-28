@@ -28,7 +28,7 @@
 // right away after /v1/admin/instatus/incident (index.js calls incidentPosted) or a flag.
 // New releases come from the release workflow's push (index.js calls announceReleases).
 
-import { COMPONENTS, STATUS_PAGE, readFlags, loadReleaseCache, whatsNew, newestFirst, pastIncidents, incidentName } from "./index.js";
+import { COMPONENTS, STATUS_PAGE, readFlags, loadReleaseCache, whatsNew, additionalInfo, newestFirst, pastIncidents, incidentName } from "./index.js";
 import { onButton, onForm } from "./applications.js";
 import { onBugButton, onBugForm, onStatsCommand } from "./community.js";
 import { onProfileCommand, dmAddonUpdate } from "./link.js";
@@ -404,9 +404,9 @@ function notesText(r, max) {
  *  information" (the options of addinfo.md that fit). "None" when there's nothing; "" for a release
  *  from before it had one (nobody can say, then). */
 function moreInfo(r) {
-  const text = String(r.body || "").replace(/\r\n/g, "\n").split(/^### Additional information *$/m)[1];
-  if (text === undefined) return "";
-  const own = clean(text.split(/^(?:#|---)/m)[0].replace(/<!--[\s\S]*?-->/g, ""), 5000) || "None";
+  const text = additionalInfo(r.body);
+  if (text === null) return "";
+  const own = clean(text, 5000) || "None";
   if (own.length <= 1000) return own;   // (Discord takes 1024: whole lines, as many as fit)
   const lines = own.split("\n");
   while (lines.length > 1 && lines.join("\n").length > 960) lines.pop();

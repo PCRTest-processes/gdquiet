@@ -300,12 +300,12 @@ class AddonTests(AddonCase):
             with patch.object(svb_save, "decode", side_effect=lambda raw: save_xml()):
                 self.assertEqual(self.part.insights()["levels"]["level_count"], 6, "the error wasn't kept")
 
-    def test_a_beta_add_on_with_a_translated_page(self) -> None:
+    def test_an_add_on_with_a_translated_page(self) -> None:
         sys.path.insert(0, str(ROOT / "scripts"))
         import i18n_strings as I
 
         meta = json.loads((FOLDER / "addon.json").read_text(encoding="utf-8"))
-        self.assertIs(meta["beta"], True)
+        self.assertNotIn("beta", meta)                             # (tried with a real save in the real game)
         h = I.html_strings(FOLDER / "ui" / "view.html")
         for code in ("es", "pt"):
             table = {**I.load_table(code), **json.loads((FOLDER / "ui" / "i18n" / f"{code}.json").read_text(encoding="utf-8"))}

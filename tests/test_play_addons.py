@@ -18,6 +18,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 IDS = ("streamtext", "warmup", "performance", "nextlevel", "race")
+TRIED = ("warmup", "performance", "nextlevel")                   # (tried in the real game: not beta any more)
 FOLDERS = [ROOT / "addons" / i for i in IDS]
 sys.path.insert(0, str(ROOT / "app"))
 for folder in FOLDERS:
@@ -74,7 +75,7 @@ class PlayApp(unittest.TestCase):
 
 
 class AllTests(PlayApp):
-    def test_each_is_a_beta_add_on_with_a_translated_page(self) -> None:
+    def test_each_is_an_add_on_with_a_translated_page_and_beta_until_tried(self) -> None:
         self.assertEqual(sorted(self.parts), sorted(IDS))
         sys.path.insert(0, str(ROOT / "scripts"))
         import i18n_strings as I
@@ -83,7 +84,7 @@ class AllTests(PlayApp):
             self.assertIs(self.app.cfg[key], False)
         for folder in FOLDERS:
             meta = json.loads((folder / "addon.json").read_text(encoding="utf-8"))
-            self.assertIs(meta["beta"], True)
+            self.assertIs(meta.get("beta") is True, folder.name not in TRIED, folder.name)
             self.assertIsInstance(self.api.addon_call(folder.name, "state", []), dict)
             h = I.html_strings(folder / "ui" / "view.html")
             for code in ("es", "pt"):

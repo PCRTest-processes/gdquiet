@@ -15,7 +15,7 @@
   "reviewed": true,
   "tested": false
  },
- "version": "1.0.2",
+ "version": "1.0.3",
  "entry": "rce_race",
  "tab": {
   "page": "race",
@@ -30,7 +30,6 @@
   "race.js"
  ],
  "notes": [
-  "The \"Level\" and \"Lasts\" lists are wide enough to read what's picked",
-  "The race code starts on the left as you type it"
+  "When a friend passes you, it comes up in a small window of its own now, so you see it without the OBS overlay (Settings > Messages while you play)"
  ]
 }

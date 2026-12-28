@@ -80,6 +80,17 @@ def news(old: dict[str, Any], new: dict[str, Any], now: float) -> list[str]:
     return out
 
 
+def tell(app: Any, text: str, *args: Any, **how: Any) -> None:
+    """To whoever plays: GD Quiet's own message window, in your language. (Before 8.8.5 there was only the
+    OBS overlay for that.)"""
+    if hasattr(app, "tell_player"):
+        app.tell_player(text, *args, **how)
+        return
+    for i, arg in enumerate(args):
+        text = text.replace("{" + str(i) + "}", str(arg))
+    app._raise_alert(text)
+
+
 class Race:
     PAGE_METHODS = ("state", "race_start", "race_join", "race_leave", "race_copy")
 
@@ -237,7 +248,7 @@ class Race:
             lines, self._waiting = self._waiting, []
         if lines and cfg(self.app, "rce_alerts")["rce_alerts"]:
             text = "; ".join(lines[-3:])
-            self.app._raise_alert(text)
+            tell(self.app, "{0}", text, kind="race")
             # And a Windows notification, for when GD Quiet isn't in front (never over the game:
             # the app holds it back while you play). Older GD Quiets without notifications: just the alert.
             notify = getattr(self.app, "_notify", None)

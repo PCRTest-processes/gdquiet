@@ -71,6 +71,7 @@ os.environ["GDQUIET_REMOTE_HOST"] = "127.0.0.1"   # the phone remote on this PC 
 os.environ["GDQUIET_ASSUME_OBS_RUNNING"] = "1"   # clip tests use a fake OBS (see obs_clips.obs_running)
 os.environ["GDQUIET_NO_DND"] = "1"   # never Windows' real Do not disturb (dnd.QuietHours)
 os.environ["GDQUIET_NO_SOUNDS"] = "1"   # no chimes from the tests (window_audio.play_chime)
+os.environ["GDQUIET_NO_POPUPS"] = "1"   # no message windows over what you're doing (app_popup.py)
 # Start with Windows: a key that doesn't exist, never the real startup entry (autostart.py). A test
 # app starting "installed" with the setting off used to remove the real one on this PC.
 os.environ["GDQUIET_TEST_RUN_KEY"] = r"Software\GDQuiet-tests-none"

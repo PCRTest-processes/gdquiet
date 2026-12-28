@@ -103,7 +103,7 @@ class OnlyWhatsListedTests(unittest.TestCase):
             "unmute_on_death", "unmute_on_pause", "unmute_at_100", "mute_only_full_runs", "level_demons_only", "level_overall_mute",
             "auto_deafen", "sound_feedback", "alert_new_best_sound",
             "watch_enabled", "scan_interval_playing_ms", "scan_interval_idle_ms", "level_auto_add",
-            "notify_enabled", "notify_best", "notify_goal", "notify_update", "dnd_while_muted",
+            "notify_enabled", "notify_best", "notify_goal", "notify_update", "popup_on", "dnd_while_muted",
         })
 
     def test_none_of_them_is_secret_has_terms_or_sends_anything(self) -> None:

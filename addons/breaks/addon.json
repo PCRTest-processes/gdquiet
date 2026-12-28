@@ -5,16 +5,14 @@
  "id": "breaks",
  "name": "Breaks",
  "description": "A gentle reminder to stretch or drink some water after a while of playing. Only between attempts, never mid-run.",
- "beta": true,
- "beta_reason": "New, and not yet tried in real play.",
  "requires": [
   "Nothing extra"
  ],
  "progress": {
   "reviewed": true,
-  "tested": false
+  "tested": true
  },
- "version": "1.0.2",
+ "version": "1.0.3",
  "entry": "brk_remind",
  "tab": {
   "page": "breaks",
@@ -27,7 +25,7 @@
   "breaks.js"
  ],
  "notes": [
-  "Time away from the game counts as a break",
-  "More of it is in Spanish and Portuguese"
+  "The reminder comes up in a small window of its own now, so you see it without the OBS overlay (Settings > Messages while you play)",
+  "Not beta any more: tried in the real game"
  ]
 }

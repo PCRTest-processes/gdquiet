@@ -57,6 +57,17 @@ def label(step: dict[str, Any]) -> str:
     return f"{step['from']:g}-{step['to']:g}%"
 
 
+def tell(app: Any, text: str, *args: Any, **how: Any) -> None:
+    """To whoever plays: GD Quiet's own message window, in your language. (Before 8.8.5 there was only the
+    OBS overlay for that.)"""
+    if hasattr(app, "tell_player"):
+        app.tell_player(text, *args, **how)
+        return
+    for i, arg in enumerate(args):
+        text = text.replace("{" + str(i) + "}", str(arg))
+    app._raise_alert(text)
+
+
 class Warmup:
     PAGE_METHODS = ("state", "warmup_add", "warmup_remove", "warmup_suggest", "warmup_reset")
 
@@ -123,9 +134,10 @@ class Warmup:
         left = [s for s in steps if not s["done"]]
         if left:
             nxt = left[0]
-            self.app._raise_alert(f"Warm-up: {done} of {len(steps)} done. Next: {label(nxt)}, {nxt['times'] - nxt['passed']} more")
+            tell(self.app, "Warm-up: {0} of {1} done. Next: {2}, {3} more", done, len(steps), label(nxt), nxt["times"] - nxt["passed"],
+                 kind="warmup", quick=True)
         else:
-            self.app._raise_alert("Warm-up done: you're ready for real attempts!")
+            tell(self.app, "Warm-up done: you're ready for real attempts!", kind="warmup", quick=True)
 
     def _changed(self, key: str) -> None:
         """Steps were edited: what's done now isn't news at the next run."""

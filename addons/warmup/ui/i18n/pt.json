@@ -5,17 +5,16 @@
  "From %": "De %",
  "Level": "Nível",
  "Say when a part is done": "Avisar quando uma parte estiver feita",
- "Shown after the run, never during it.": "Aparece depois da tentativa, nunca durante.",
  "Start over": "Começar de novo",
  "Suggest from my runs": "Sugerir pelas minhas tentativas",
  "Times": "Vezes",
  "To %": "Até %",
  "Warm-up": "Aquecimento",
- "Warm-up <0>Beta</0>": "Aquecimento <0>Beta</0>",
  "A warm-up can have up to {0} parts.": "Um aquecimento pode ter até {0} partes.",
  "No warm-up for this level yet. Add a part below.": "Este nível ainda não tem aquecimento. Adicione uma parte abaixo.",
  "Nothing to suggest: GD Quiet needs more runs on this level, or its hard parts are already here.": "Nada para sugerir: o GD Quiet precisa de mais partidas neste nível, ou as partes difíceis já estão aqui.",
  "Use a part from 0 to 100% (at least 1% long), 1 to {0} times.": "Use uma parte de 0 a 100% (com pelo menos 1%), de 1 a {0} vezes.",
  "Warm-up done: you're ready for real attempts!": "Aquecimento pronto: você já pode começar as tentativas de verdade!",
- "Warm-up: {0} of {1} done. Next: {2}, {3} more": "Aquecimento: {0} de {1} prontas. Próxima: {2}, mais {3}"
+ "Warm-up: {0} of {1} done. Next: {2}, {3} more": "Aquecimento: {0} de {1} prontas. Próxima: {2}, mais {3}",
+ "Shown after the run, never during it. Where: Settings > Messages while you play.": "Aparece depois da tentativa, nunca durante. Onde: Configurações > Mensagens enquanto você joga."
 }

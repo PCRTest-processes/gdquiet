@@ -5,6 +5,7 @@
  "Clicks go to what's under it (it can't be moved then).": "Os cliques vão para o que está embaixo (aí ela não pode ser movida).",
  "Listen": "Ouvir",
  "Mini window": "Mini janela",
- "Mini window <0>Beta</0>": "Mini janela <0>Beta</0>",
- "Your % in a small window": "Seu % em uma janela pequena"
+ "Over a full-screen Geometry Dash too. Not in platformer levels: the lists for those records (Pemonlist, TPL and AREDL) don't allow anything shown over the game.": "Também por cima do Geometry Dash em tela cheia. Não em fases de plataforma: as listas desses recordes (Pemonlist, TPL e AREDL) não permitem nada por cima do jogo.",
+ "Your % in a small window": "Seu % em uma janela pequena",
+ "{0} att": "{0} tent."
 }

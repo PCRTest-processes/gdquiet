@@ -345,6 +345,7 @@ function lookBind() {
     await mutate((a) => a.test_notification());
     ntLoad();
   });
+  $("popup-test-btn").addEventListener("click", () => mutate((a) => a.popup_test()));
   $("nt-recent").addEventListener("toggle", () => { if ($("nt-recent").open) ntLoad(); });
   $("nt-clear").addEventListener("click", async () => {
     if (!api()) return;

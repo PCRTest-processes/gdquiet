@@ -5,16 +5,14 @@
  "id": "warmup",
  "name": "Warm-up",
  "description": "A short routine for each level, like 62-78% three times, ticked off by itself from your runs before you go for real attempts.",
- "beta": true,
- "beta_reason": "New: its parts are ticked off from recorded runs, and it hasn't been used in real play yet.",
  "requires": [
   "Start positions or practice mode, for parts that are not from 0%"
  ],
  "progress": {
   "reviewed": true,
-  "tested": false
+  "tested": true
  },
- "version": "1.0.2",
+ "version": "1.0.3",
  "entry": "wrm_routine",
  "tab": {
   "page": "warmup",
@@ -27,6 +25,7 @@
   "warmup.js"
  ],
  "notes": [
-  "The \"Level\" list is wide enough to read what's picked"
+  "\"Part done\" comes up in a small window of its own now, so you see it without the OBS overlay (Settings > Messages while you play)",
+  "Not beta any more: tried in the real game"
  ]
 }

@@ -87,8 +87,10 @@ class RunTracker:
             return []
         events: list[dict[str, Any]] = []
         # Back to where the run started counts too (a death right after a start
-        # position respawns there, less than DROP below the peak).
-        dropped = pct < self.peak - DROP or (pct <= self.origin + 0.05 and self.peak >= self.origin + 0.3)
+        # position respawns there, less than DROP below the peak), and 0% always does (GD Quiet
+        # opened at 1%, with a level that shows whole numbers: each death at 1% went unnoticed).
+        dropped = (pct < self.peak - DROP or (pct <= self.origin + 0.05 and self.peak >= self.origin + 0.3)
+                   or (pct <= 0.05 and self.peak >= 0.3))
         if dropped:
             self._low += 1
             if self._low < 2:   # one low frame can be a misread

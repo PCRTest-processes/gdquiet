@@ -130,6 +130,7 @@ SETTINGS: tuple[tuple[str, tuple[Setting, ...]], ...] = (
         Setting("notify-best", "notify_best", T("A notification for new bests and levels beaten.")),
         Setting("notify-goal", "notify_goal", T("A notification when you reach a goal.")),
         Setting("notify-update", "notify_update", T("A notification when a new version is ready.")),
+        Setting("messages", "popup_on", T("Messages while you play in a small window: break reminders, level notes, milestones.")),
         Setting("dnd", "dnd_while_muted", T("Turn on Windows' Do not disturb while your apps are muted.")),
     )),
 )

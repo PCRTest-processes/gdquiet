@@ -1,0 +1,167 @@
+"""Messages for the player while they play (Settings > Messages while you play): break reminders,
+level notes, warm-up steps, milestones, a rule's alert. Add-ons send theirs with tell_player().
+
+They're shown in GD Quiet's own small window (popup.py) for a few seconds:
+  - with a screen Geometry Dash isn't on, there, right away;
+  - with one screen, once nothing is being played: in the game's menus, on the end screen, or with
+    another window in front. Ones that are only about right now ("quick") aren't kept that long;
+  - over a level being played only with "Over the game too" on (off until it's turned on), right after
+    you die, and never in a platformer level: the program list for Pemonlist, TPL and AREDL's
+    platformer records doesn't allow "any visual overlaying software". GD Quiet can't always tell that
+    a level is one, but it never shows a %: over a level means one with a %.
+
+Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
+
+from __future__ import annotations
+
+import os
+import re
+import threading
+import time
+from typing import Any
+
+import addons
+import languages
+import popup
+from app_helpers import AppPart
+from diagnostics import log
+from screen_reader import find_window_client_rect
+
+
+class PopupMixin(AppPart):
+    POPUP_QUICK_S = 5.0       # one about right now isn't shown later than this
+    POPUP_MOST = 6            # this many wait at most (the oldest go)
+    POPUP_BETWEEN_S = 1.5     # an attempt this young: you just died
+    POPUP_MENU_S = 12.0       # without game memory: this long after the last % was seen it's still the menus
+    POPUP_READ_S = 2.5        # taken away sooner than this (a level was opened): shown again later
+    POPUP_LOOK_S = 0.25
+    POPUP_OPEN_S = 0.05
+
+    def tell_player(self, text: str, *args: Any, kind: str = "", quick: bool = False, overlay: bool = True) -> str:
+        """Say something to whoever plays. `text` is in English, with {0}, {1}... for `args`, and is shown in
+        the app's language (in_language). `kind`: a newer one takes the place of one still waiting.
+        `quick`: only about right now, never shown later. `overlay`: on the OBS overlay too (not for
+        anything private: viewers see that). Gives the text as it's shown."""
+        said = re.sub(r"[\x00-\x1f]+", " ", self.in_language(text, *args)).strip()[:popup.MAX_TEXT]
+        if not said:
+            return ""
+        if overlay:
+            self._raise_alert(said)
+        with self.cfg_lock:
+            on = bool(self.cfg.get("popup_on", True))
+        if on:
+            self._popup_add(said, kind, quick)
+        return said
+
+    def in_language(self, text: str, *args: Any) -> str:
+        """`text` in the app's language, from GD Quiet's own table or an add-on's."""
+        with self.cfg_lock:
+            lang = str(self.cfg.get("language") or "en")
+        return languages.translate(addons.strings(lang).get(text, text) if lang != "en" else text, lang, *args)
+
+    def popup_test(self) -> dict[str, Any]:
+        """Settings > Messages while you play > Show one now."""
+        self._popup_add(self.in_language("This is how messages look. They go away by themselves."), "test", False)
+        return self.get_state()
+
+    # ---- showing them ----
+
+    def _popup_add(self, text: str, kind: str, quick: bool) -> None:
+        if os.environ.get("GDQUIET_NO_POPUPS"):
+            return
+        with self._popup_lock:
+            waiting = [m for m in self._popup_waiting if not kind or m["kind"] != kind]
+            waiting.append({"text": text, "kind": kind, "until": time.monotonic() + self.POPUP_QUICK_S if quick else None})
+            self._popup_waiting = waiting[-self.POPUP_MOST:]
+            if self._popup_thread is None:
+                self._popup_thread = threading.Thread(target=self._popup_run, daemon=True, name="GDQuiet-Messages")
+                self._popup_thread.start()
+
+    def _popup_run(self) -> None:
+        """Only runs while there's a message up or waiting."""
+        window = popup.PopupWindow()
+        try:
+            while not getattr(self, "_closing", False):
+                with self._popup_lock:
+                    now = time.monotonic()
+                    self._popup_waiting = [m for m in self._popup_waiting if m["until"] is None or m["until"] > now]
+                    if not self._popup_waiting and not window.hwnd:
+                        self._popup_thread = None
+                        return
+                self._popup_step(window)
+                time.sleep(self.POPUP_OPEN_S if window.hwnd else self.POPUP_LOOK_S)
+        except Exception:
+            log().exception("Messages while you play: the window failed")
+            with self._popup_lock:
+                self._popup_waiting = []
+        finally:
+            window.close()
+            with self._popup_lock:
+                if self._popup_thread is threading.current_thread():
+                    self._popup_thread = None
+
+    def _popup_step(self, window: popup.PopupWindow) -> None:
+        window.pump()
+        if window.rect is not None:
+            now = time.monotonic()
+            if now - self._popup_looked >= self.POPUP_LOOK_S:
+                self._popup_looked = now
+                if not self._popup_may_stay():   # (a level was opened while it was up over the menus)
+                    with popup.per_monitor():
+                        game = self._popup_game()
+                    if game is not None and popup.meets(window.rect, game):
+                        window.close()
+                        up, since = self._popup_up
+                        if up["until"] is None and now - since < self.POPUP_READ_S:
+                            with self._popup_lock:
+                                self._popup_waiting.insert(0, up)
+            return
+        with self._popup_lock:
+            first = self._popup_waiting[0] if self._popup_waiting else None
+        if first is None:
+            return
+        spot = popup.find_spot(first["text"], self._popup_game, self._popup_may_open())
+        if spot is None:
+            return
+        with self._popup_lock:
+            self._popup_waiting = [m for m in self._popup_waiting if m is not first]
+        if window.open(first["text"], spot):
+            self._popup_up = first, time.monotonic()
+
+    def _popup_game(self) -> popup.Rect | None:
+        """The game's window, without its frame (None: not open, or minimized)."""
+        with self.cfg_lock:
+            target = str(self.cfg.get("target_process") or "geometrydash.exe")
+        found = find_window_client_rect(target)
+        return None if found is None else (found[0], found[1], found[0] + found[2], found[1] + found[3])
+
+    def _popup_nothing_played(self, for_s: float = 0.0) -> bool:
+        """In Geometry Dash's menus, on the end screen, or with another window in front. `for_s`: and
+        without game memory, sure to be for that long still."""
+        if not self._game_in_front():
+            return True
+        if self.runs.completed:
+            return True
+        in_level = getattr(getattr(self, "watcher", None), "in_level", None)
+        if isinstance(in_level, bool):
+            return not in_level
+        # From the screen alone, a platformer level looks like the menus (it has no %): only
+        # just after a level with one was left is it sure to be the menus.
+        seen = getattr(self, "_last_percent_seen_at", None)
+        return seen is not None and self.IN_LEVEL_RECENT_S <= time.monotonic() - seen <= self.POPUP_MENU_S - for_s
+
+    def _popup_over_level(self) -> bool:
+        """"Over the game too" is on, and it's a level with a % (never a platformer level)."""
+        with self.cfg_lock:
+            on = bool(self.cfg.get("popup_over_game", False))
+        seen = getattr(self, "_last_percent_seen_at", None)
+        return (on and self._in_level_now() and seen is not None and time.monotonic() - seen < self.IN_LEVEL_RECENT_S
+                and self._platformer_level() is None)
+
+    def _popup_may_open(self) -> bool:
+        """May it come up over the game right now?"""
+        return self._popup_nothing_played(self.POPUP_READ_S) or (
+            self._popup_over_level() and time.monotonic() - self.runs.started_at < self.POPUP_BETWEEN_S)
+
+    def _popup_may_stay(self) -> bool:
+        return self._popup_nothing_played() or self._popup_over_level()

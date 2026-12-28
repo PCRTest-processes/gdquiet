@@ -69,4 +69,10 @@ await push([release("v7.6.1", "")]);
 const empty = (await notes("?since=7.6.0&until=7.7.0")).find((n) => n.version === "7.6.1");
 assert.equal(empty && empty.notes, "");
 
+// What else there is to know about a version goes under its notes (not when it's "None").
+const info = (text) => ({ body: `### What's New\n\n- Ten\n\n---\n\n### Install GD Quiet\nDownload it.\n\n### Additional information\n\n${text}\n\n<!-- gdquiet-site {"terms": []} -->` });
+await push([release("v8.0.0", "", info("- **New tab:** Replay.\n- **New installer:** yours keeps working.")), release("v8.0.1", "", info("None"))]);
+assert.deepEqual((await notes("?since=7.9.0")).map((n) => n.notes),
+  ["- Ten", "- Ten\n\n**Additional information**\n- **New tab:** Replay.\n- **New installer:** yours keeps working."]);
+
 console.log("ok");

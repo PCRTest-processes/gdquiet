@@ -1,6 +1,24 @@
 {
+ "1,000 attempts on a level": "1,000 intentos en un nivel",
+ "10,000 attempts on a level": "10,000 intentos en un nivel",
+ "100 attempts on a level": "100 intentos en un nivel",
+ "25 levels in GD Quiet": "25 niveles en GD Quiet",
+ "25,000 attempts in all": "25,000 intentos en total",
+ "50% or more on a level": "50% o más en un nivel",
+ "90% or more on a level you haven't beaten": "90% o más en un nivel que no has completado",
  "Badges for what you've done": "Insignias por lo que has logrado",
+ "Beat 10 levels": "Completa 10 niveles",
+ "Beat a level": "Completa un nivel",
+ "Beaten": "Completado",
+ "Collector": "Coleccionista",
+ "Dedicated": "Constante",
+ "First steps": "Primeros pasos",
  "From the levels GD Quiet knows. A new one is said once, after the run that earned it.": "A partir de los niveles que conoce GD Quiet. Una nueva se anuncia una vez, tras el intento que la consiguió.",
+ "Grinder": "Incansable",
+ "Halfway there": "A mitad de camino",
+ "Marathon": "Maratón",
+ "Milestone: {0}": "Logro: {0}",
  "Milestones": "Logros",
- "Milestones <0>Beta</0>": "Logros <0>Beta</0>"
+ "So close": "Tan cerca",
+ "Variety": "Variedad"
 }

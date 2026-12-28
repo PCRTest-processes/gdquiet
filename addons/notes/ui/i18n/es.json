@@ -1,7 +1,5 @@
 {
- "Its first line shows as GD Quiet's alert.": "Su primera línea aparece como aviso de GD Quiet.",
  "Level notes": "Notas de niveles",
- "Level notes <0>Beta</0>": "Notas de niveles <0>Beta</0>",
  "Levels with notes": "Niveles con notas",
  "Remind me when I open the level": "Recordármelas al abrir el nivel",
  "Save notes": "Guardar notas",
@@ -9,5 +7,6 @@
  "No notes yet.": "Todavía no hay notas.",
  "Your notes: {0}": "Tus notas: {0}",
  "The hard parts, which start positions to practice from, what to fix...": "Las partes difíciles, desde qué posiciones iniciales practicar, qué corregir...",
- "Notes": "Notas"
+ "Notes": "Notas",
+ "Its first line shows for a few seconds. Where: Settings > Messages while you play.": "Su primera línea aparece unos segundos. Dónde: Ajustes > Mensajes mientras juegas."
 }

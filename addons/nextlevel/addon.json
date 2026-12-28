@@ -5,16 +5,14 @@
  "id": "nextlevel",
  "name": "What to play next",
  "description": "Picks from your own levels: the ones closest to beaten, the ones you haven't played lately, and your next step up.",
- "beta": true,
- "beta_reason": "New, and its picks haven't been tried on a real player's levels yet.",
  "requires": [
   "Some levels on the Levels tab"
  ],
  "progress": {
   "reviewed": true,
-  "tested": false
+  "tested": true
  },
- "version": "1.0.1",
+ "version": "1.0.2",
  "entry": "nxt_pick",
  "tab": {
   "page": "nextlevel",
@@ -27,7 +25,6 @@
   "nextlevel.js"
  ],
  "notes": [
-  "Hidden levels stay hidden when you add their ID",
-  "More of it is in Spanish and Portuguese"
+  "Not beta any more: its picks were checked on a real player's levels"
  ]
 }

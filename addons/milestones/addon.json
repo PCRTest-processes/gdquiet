@@ -5,16 +5,14 @@
  "id": "milestones",
  "name": "Milestones",
  "description": "Badges for what you've done: 1,000 attempts on a level, your first 50%+ run, ten levels beaten, and more.",
- "beta": true,
- "beta_reason": "New, and not yet used in real play.",
  "requires": [
   "Levels in GD Quiet: it counts their attempts and bests"
  ],
  "progress": {
   "reviewed": true,
-  "tested": false
+  "tested": true
  },
- "version": "1.0.1",
+ "version": "1.0.2",
  "entry": "mst_badges",
  "tab": {
   "page": "milestones",
@@ -29,6 +27,7 @@
   "milestones.js"
  ],
  "notes": [
-  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
+  "A badge you earn comes up in a small window of its own now, so you see it without the OBS overlay (Settings > Messages while you play)",
+  "Not beta any more: tried in the real game"
  ]
 }

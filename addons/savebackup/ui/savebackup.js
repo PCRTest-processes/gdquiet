@@ -432,6 +432,7 @@ GDQ_ADDONS.savebackup = {
         setTimeout(() => { btn.dataset.svbSure = ""; btn.textContent = "Restore"; }, 4000);
         return;
       }
+      btn.dataset.svbSure = "";   // (the list waits while a button asks: now it can show the copy made just before)
       svbRender(await addonCall("savebackup", "restore", btn.dataset.svbRestore));
     });
     $("svb-spare").addEventListener("click", async (e) => {
@@ -443,6 +444,7 @@ GDQ_ADDONS.savebackup = {
         setTimeout(() => { btn.dataset.svbSure = ""; btn.textContent = "Restore"; }, 4000);
         return;
       }
+      btn.dataset.svbSure = "";
       svbRender(await addonCall("savebackup", "restore_spare"));
     });
     $("svb-drive-connect").addEventListener("click", async () => {

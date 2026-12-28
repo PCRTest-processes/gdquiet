@@ -427,7 +427,7 @@ class BetaAddonTests(StoreBase):
     def test_the_release_build_writes_the_flag(self) -> None:
         import release_tools
 
-        for addon_id, beta in (("headphones", True), ("lights", True), ("twitch", True), ("voice", True), ("mini", True),
+        for addon_id, beta in (("headphones", True), ("lights", True), ("twitch", True), ("voice", True), ("mini", False),
                                ("mic", False), ("focus", False), ("callouts", False), ("reel", False), ("levelinfo", False)):
             out = Path(tempfile.mkdtemp())
             release_tools.addon_notes(ROOT / "addons" / addon_id, out)

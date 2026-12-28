@@ -12,6 +12,17 @@ from addon_kit import cfg, data_file, load_json, save_json
 MAX_NOTE = 2000
 
 
+def tell(app: Any, text: str, *args: Any, **how: Any) -> None:
+    """To whoever plays: GD Quiet's own message window, in your language. (Before 8.8.5 there was only the
+    OBS overlay for that.)"""
+    if hasattr(app, "tell_player"):
+        app.tell_player(text, *args, **how)
+        return
+    for i, arg in enumerate(args):
+        text = text.replace("{" + str(i) + "}", str(arg))
+    app._raise_alert(text)
+
+
 class Notes:
     PAGE_METHODS = ("state", "notes_save")
 
@@ -56,7 +67,7 @@ class Notes:
         note = self.notes.get(key, "")
         if note:
             first = note.split("\n", 1)[0][:140]
-            self.app._raise_alert(f"Your notes: {first}")
+            tell(self.app, "Your notes: {0}", first, quick=True, overlay=False)   # (yours: not for viewers)
 
     def state(self) -> dict[str, Any]:
         with self._lock:

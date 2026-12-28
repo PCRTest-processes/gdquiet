@@ -5,16 +5,14 @@
  "id": "shots",
  "name": "Best screenshots",
  "description": "A picture of Geometry Dash's window each time you get a new best or beat a level, saved in Pictures with the level and the % in its name.",
- "beta": true,
- "beta_reason": "New: capturing the game's window hasn't been tried in real play yet.",
  "requires": [
-  "Geometry Dash in a window or borderless window"
+  "Nothing extra"
  ],
  "progress": {
   "reviewed": true,
-  "tested": false
+  "tested": true
  },
- "version": "1.0.2",
+ "version": "1.0.3",
  "entry": "sht_capture",
  "tab": {
   "page": "shots",
@@ -27,7 +25,9 @@
   "shots.js"
  ],
  "notes": [
-  "The picture is of your best, not of the next attempt",
-  "More of it is in Spanish and Portuguese"
+  "The picture is from the moment you died, with the game's own \"New best!\" on it",
+  "It works in full screen too, and only ever has the game in it, never another window",
+  "It's kept in your real Pictures folder, also when OneDrive has it",
+  "Not beta any more: tried in the real game"
  ]
 }

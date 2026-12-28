@@ -74,18 +74,11 @@ class ShotTests(AddonApp):
         screen = {"pct": None, "run": 1}
         saved: list = []
 
-        class Picture:
-            def __init__(self) -> None:
-                self.of = screen["pct"]
-
-            def save(self, path, kind) -> None:
-                saved.append(self.of)
-
         runs = types.SimpleNamespace(level="id:1", started_at=1.0, _started=True, completed=False)
         with patch.object(self.app, "runs", runs), patch.object(self.app, "_run_best_before", 20.0), \
-                patch.object(sht_capture, "folder", return_value=Path(tempfile.mkdtemp())), \
-                patch.object(sht_capture, "game_window", return_value=(0, 0, 8, 6)), \
-                patch("PIL.ImageGrab.grab", side_effect=lambda **k: Picture()):
+                patch.object(shots, "_grab", side_effect=lambda: (screen["pct"], round(now, 2))), \
+                patch.object(shots, "capture", side_effect=lambda pct, image=None: saved.append(image)), \
+                patch.object(sht_capture.time, "monotonic", side_effect=lambda: now):
             now = 100.0
 
             def see(pct: float, steps: int) -> None:
@@ -99,14 +92,34 @@ class ShotTests(AddonApp):
             see(10.0, 10)                      # (stopped below the best: nothing to keep)
             self.assertIsNone(shots._held)
             see(40.0, 2)                       # (moving)
-            see(54.4, 8)                       # died here
+            see(54.4, 10)                      # died here, half a second before the next attempt
             runs.started_at = 2.0              # the next attempt has begun
             see(0.2, 2)
             self.app._addons_event("new_best", {"percent": 54.4})
-            self.assertEqual(saved, [54.4])
+            self.assertEqual([of for of, _at in saved], [54.4])
             self.app._addons_event("new_best", {"percent": 70.0})      # (none held for this one: said, not a wrong picture)
-        self.assertEqual(saved, [54.4])
-        self.assertIn("too quickly", shots.message)
+            self.assertEqual(len(saved), 1)
+            self.assertIn("too quickly", shots.message)
+
+            # Geometry Dash showing whole %s: 57% stands still for a second while you play, and the picture
+            # has to be from after you died, not from when it became 57%.
+            self.app._run_best_before = 54.4
+            runs.started_at = 3.0
+            see(56.0, 20)
+            see(57.0, 16)                      # still playing
+            died = now
+            see(57.0, 10)
+            runs.started_at = 4.0
+            see(0.0, 2)
+            self.app._addons_event("new_best", {"percent": 57.0})
+            self.assertEqual(saved[1][0], 57.0)
+            self.assertGreater(saved[1][1], died - 0.05)
+
+            # Paused: a picture now and then is enough.
+            runs.started_at = 5.0
+            before = shots._grab.call_count
+            see(60.0, 60 * 20)                 # (a minute)
+            self.assertLess(shots._grab.call_count - before, 65)
 
 
 class LightTests(AddonApp):

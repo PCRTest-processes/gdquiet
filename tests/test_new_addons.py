@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 IDS = ("recordcheck", "inputs", "breaks", "phone", "dimmer", "rumble", "daily", "milestones", "notes", "shots")
+TRIED = ("breaks", "daily", "milestones", "notes", "shots")      # (tried in the real game: not beta any more)
 FOLDERS = [ROOT / "addons" / i for i in IDS]
 sys.path.insert(0, str(ROOT / "app"))
 for folder in FOLDERS:
@@ -75,15 +76,16 @@ class NewApp(unittest.TestCase):
 
 
 class AllTests(NewApp):
-    def test_each_is_its_own_beta_add_on(self) -> None:
+    def test_each_is_its_own_add_on_and_beta_until_tried(self) -> None:
         self.assertEqual(sorted(self.parts), sorted(IDS))
         parts = {p["id"]: p for p in self.api.get_addons()["addons"]}
         for addon_id in IDS:
             meta = json.loads((ROOT / "addons" / addon_id / "addon.json").read_text(encoding="utf-8"))
-            self.assertIs(meta["beta"], True, addon_id)                                  # (new: beta until tried)
+            self.assertIs(meta.get("beta") is True, addon_id not in TRIED, addon_id)
+            self.assertIs(meta["progress"]["tested"], addon_id in TRIED, addon_id)
             self.assertRegex(meta["version"], r"^1\.\d\.\d$", addon_id)
             self.assertEqual(meta["hooks"], addons.HOOKS, addon_id)
-            self.assertTrue(parts[addon_id]["beta"])
+            self.assertIs(bool(parts[addon_id]["beta"]), addon_id not in TRIED, addon_id)
             self.assertIn(f'id="view-{meta["tab"]["page"]}"', parts[addon_id]["view"])
             self.assertIsInstance(self.api.addon_call(addon_id, "state", []), dict, addon_id)
         for key in ("rc_auto", "inp_on", "brk_on", "ph_on", "dim_on", "rmb_on", "nts_remind", "sht_on"):
@@ -365,11 +367,13 @@ class NotesTests(NewApp):
         d = self.api.addon_call("notes", "notes_save", ["bloodbath (10565740)", "Practice from 62%\nwatch the wave"])
         self.assertIn("bloodbath (10565740)", d["notes"])
         self.app._active_level_key = "bloodbath (10565740)"
-        self.app._addons_event("level_starts", {})
-        self.assertEqual(self.alerts, ["Your notes: Practice from 62%"])                    # (its first line)
-        self.on(nts_remind=False)
-        self.app._addons_event("level_starts", {})
-        self.assertEqual(len(self.alerts), 1)
+        with patch.object(self.app, "_popup_add") as shown:
+            self.app._addons_event("level_starts", {})
+            shown.assert_called_once_with("Your notes: Practice from 62%", "", True)        # (its first line)
+            self.on(nts_remind=False)
+            self.app._addons_event("level_starts", {})
+            shown.assert_called_once()                                                      # (off: nothing more)
+        self.assertEqual(self.alerts, [])                                                   # (yours: never on the OBS overlay)
         self.api.addon_call("notes", "notes_save", ["bloodbath (10565740)", "  "])            # (empty: removed)
         self.assertEqual(notes.state()["notes"], {})
 
@@ -378,24 +382,34 @@ class ShotTests(NewApp):
     def test_a_picture_of_the_game_window(self) -> None:
         shots = self.parts["shots"]
         self.assertEqual(sht_capture.file_name('Blood/bath: "x"', 54.5, 0).split(" 54.5% ")[0], "Bloodbath x")
-        saved = []
-
-        class Img:
-            def save(self, path, kind): saved.append(Path(path))
-
         pics = Path(tempfile.mkdtemp())
+        picture = (4, 2, bytes((10, 20, 30, 0)) * 8)                                          # (blue, green, red, nothing)
         with patch.object(sht_capture, "folder", return_value=pics), \
-                patch.object(sht_capture, "game_window", return_value=(0, 0, 800, 600)), \
-                patch("PIL.ImageGrab.grab", return_value=Img()) as grab, \
+                patch.object(sht_capture, "game_window", return_value=77), \
+                patch.object(sht_capture, "grab", return_value=picture) as grab, \
                 patch.object(self.app, "_rule_values", return_value={"level.name": "Bloodbath"}):
             self.app._addons_event("new_best", {"percent": 54.5})                           # (off)
             self.on(sht_on=True)
             shots._held = ("run", 54.5, shots._grab())                                       # (held while you played: see watch_step)
             self.app._addons_event("new_best", {"percent": 54.5})
-        grab.assert_called_once()
-        self.assertEqual(grab.call_args.kwargs["bbox"], (0, 0, 800, 600))
+        grab.assert_called_once_with(77)                                                     # (that window, nothing else on the screen)
+        saved = list(pics.iterdir())
+        self.assertEqual([p.name for p in saved], shots.state()["saved"])
         self.assertTrue(saved[0].name.startswith("Bloodbath 54.5% "))
-        self.assertEqual(shots.state()["saved"], [saved[0].name])
+        from PIL import Image
+
+        with Image.open(saved[0]) as im:
+            self.assertEqual((im.size, im.getpixel((3, 1))), ((4, 2), (30, 20, 10)))
+
+    def test_the_pictures_folder_is_the_one_windows_says(self) -> None:
+        self.assertTrue(sht_capture.pictures().is_absolute())
+        self.assertEqual(sht_capture.folder(), sht_capture.pictures() / "GD Quiet")
+        with patch.object(sht_capture.ctypes, "WinDLL", side_effect=OSError), patch.dict(os.environ, {"USERPROFILE": r"C:\Users\Someone"}):
+            self.assertEqual(sht_capture.folder(), Path(r"C:\Users\Someone\Pictures\GD Quiet"))
+
+    def test_a_black_picture_is_no_picture(self) -> None:
+        self.assertFalse(sht_capture.shows_something(bytes((0, 0, 0, 255)) * 40000))
+        self.assertTrue(sht_capture.shows_something(bytes((0, 0, 9, 255)) * 40000))
 
 
 class ReviewFixTests(NewApp):
@@ -489,8 +503,14 @@ class ReviewFixTests(NewApp):
     def test_screenshots_are_packed_and_read_in_real_pixels(self) -> None:
         kit = (ROOT / "app" / "addon_kit.py").read_text(encoding="utf-8")
         self.assertIn("import PIL.ImageGrab", kit)
-        src = (ROOT / "addons" / "shots" / "app" / "sht_capture.py").read_text(encoding="utf-8")
-        self.assertIn("SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))", src)
+        get = sht_capture.ctypes.WinDLL("user32").GetThreadDpiAwarenessContext
+        get.restype = sht_capture.ctypes.c_void_p
+        same = sht_capture.ctypes.WinDLL("user32").AreDpiAwarenessContextsEqual
+        same.argtypes = [sht_capture.ctypes.c_void_p] * 2
+        before = get()
+        with sht_capture.real_pixels():
+            self.assertTrue(same(get(), -4))
+        self.assertTrue(same(get(), before))
 
 
 if __name__ == "__main__":

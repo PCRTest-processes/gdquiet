@@ -52,6 +52,13 @@ class RunTrackerTests(unittest.TestCase):
         play(tr, [35.0, 35.1], entered=True)
         self.assertIs(tr.full_run, False)
 
+    def test_dying_at_1_percent_counts_when_it_was_opened_right_there(self) -> None:
+        # (GD Quiet opened with the level paused at 1%, which shows whole numbers.)
+        tr = rt.RunTracker()
+        events, _t = play(tr, [1.0] * 5 + ([0.0] * 5 + [1.0] * 5) * 3 + [0.0, 0.0])
+        self.assertEqual([(e["type"], e["peak"]) for e in events], [("run_end", 1.0)] * 4)
+        self.assertEqual(play(rt.RunTracker(), [1.0, 1.0, 0.0, 1.0, 1.0])[0], [])               # (one misread frame isn't one)
+
     def test_joining_part_way_is_unknown_so_it_still_mutes(self) -> None:
         tr = rt.RunTracker()
         play(tr, [42.0, 42.1, 42.2])                                   # GD Quiet started mid-run

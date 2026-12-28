@@ -61,6 +61,24 @@ def badges(levels: list[dict[str, Any]], earned: dict[str, float]) -> list[dict[
     return out
 
 
+def tell(app: Any, text: str, *args: Any, **how: Any) -> None:
+    """To whoever plays: GD Quiet's own message window, in your language. (Before 8.8.5 there was only the
+    OBS overlay for that.)"""
+    if hasattr(app, "tell_player"):
+        app.tell_player(text, *args, **how)
+    else:
+        app._raise_alert(said(app, text, *args))
+
+
+def said(app: Any, text: str, *args: Any) -> str:
+    """`text` in your language, where GD Quiet can say it, with {0}, {1}... filled in."""
+    if hasattr(app, "in_language"):
+        return app.in_language(text, *args)
+    for i, arg in enumerate(args):
+        text = text.replace("{" + str(i) + "}", str(arg))
+    return text
+
+
 class Milestones:
     PAGE_METHODS = ("state",)
 
@@ -80,7 +98,7 @@ class Milestones:
             return []
 
     def check(self, announce: bool = True) -> list[str]:
-        """Note new badges (said once, as GD Quiet's alert). The first time, the ones already
+        """Note new badges (said once, in GD Quiet's message window). The first time, the ones already
         done are noted quietly (no flood of old achievements)."""
         with self._lock:
             new = []
@@ -88,13 +106,14 @@ class Milestones:
             for b in badges(self._levels(), self.earned):
                 if b["done"] and b["id"] not in self.earned:
                     self.earned[b["id"]] = now
-                    new.append(b["name"] + (f" ({b['what']}: {b['about']})" if b["about"] else f" ({b['what']})"))
+                    what = said(self.app, b["what"])
+                    new.append(said(self.app, b["name"]) + (f" ({what}: {b['about']})" if b["about"] else f" ({what})"))
             first = not self.started
             self.started = True
             if new or first:
                 save_json(self.path, {"earned": self.earned, "started": True})
         if new and announce and not first:
-            self.app._raise_alert("Milestone: " + "; ".join(new))
+            tell(self.app, "Milestone: {0}", "; ".join(new))
         return new
 
     def on_event(self, event: str, params: dict[str, Any]) -> None:

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- The beta add-on's mini window (lab_mini.py): the live %, muted or not, best and attempts. -->
+<!-- The add-on's mini window (lab_mini.py): the live %, muted or not, best and attempts. -->
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
@@ -41,10 +41,11 @@
     $("mark").style.display = at === null ? "none" : "block";
     if (at !== null) $("mark").style.left = `${at}%`;
     document.body.className = "pywebview-drag-region " + (s.muted ? "muted" : s.watching ? "" : "paused");
-    $("state").textContent = s.muted ? "Muted" : s.watching ? "Watching" : "Paused";
-    const bits = [s.level || "Not in a level"];
-    if (s.level && s.best) bits.push(`Best ${Number(s.best).toFixed(2).replace(/\.?0+$/, "")}%`);
-    if (s.level && s.attempts) bits.push(`${Number(s.attempts).toLocaleString()} att`);
+    const say = (text, n) => ((s.words || {})[text] || text).replace("{0}", n);
+    $("state").textContent = say(s.muted ? "Muted" : s.watching ? "Watching" : "Paused");
+    const bits = [s.level || say("Not in a level")];
+    if (s.level && s.best) bits.push(say("Best {0}%", Number(s.best).toFixed(2).replace(/\.?0+$/, "")));
+    if (s.level && s.attempts) bits.push(say("{0} att", Number(s.attempts).toLocaleString()));
     $("sub").textContent = bits.join(" · ");
   }
   async function loop() {

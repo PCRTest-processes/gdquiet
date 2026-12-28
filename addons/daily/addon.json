@@ -5,16 +5,14 @@
  "id": "daily",
  "name": "Daily levels",
  "description": "Geometry Dash's daily and weekly levels right now, with one click to add one to your Levels.",
- "beta": true,
- "beta_reason": "New: the lookup works, but it hasn't been used in real play yet.",
  "requires": [
   "An internet connection"
  ],
  "progress": {
   "reviewed": true,
-  "tested": false
+  "tested": true
  },
- "version": "1.0.1",
+ "version": "1.0.2",
  "entry": "dly_levels",
  "tab": {
   "page": "daily",
@@ -27,6 +25,7 @@
   "daily.js"
  ],
  "notes": [
-  "Its details on the Add-ons tab (click its name): what it needs, why it's beta, and how far it is"
+  "\"Added\" stays for a few seconds, so you can see it worked",
+  "Not beta any more: tried next to the game's own Daily and Weekly pages"
  ]
 }

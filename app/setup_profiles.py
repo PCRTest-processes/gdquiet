@@ -20,7 +20,7 @@ PROFILE_KEYS = (
     "app_mute_volumes", "pause_apps", "selected_apps", "level_overall_mute", "unmute_on_death",
     "unmute_on_pause", "unmute_at_100", "mute_only_full_runs", "rules_enabled",
     # sounds, alerts and notifications
-    "sound_feedback", "alert_new_best_sound", "alert_overlay", "dnd_while_muted",
+    "sound_feedback", "alert_new_best_sound", "alert_overlay", "popup_on", "popup_over_game", "dnd_while_muted",
     # Discord
     "auto_deafen",
     # recording and OBS

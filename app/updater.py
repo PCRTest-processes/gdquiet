@@ -18,10 +18,15 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.8.4"
+APP_VERSION = "8.8.5"
 PATCH_NOTES = """
-- New versions now say more of what else to know about them. "Additional information", at the bottom of their post in the GD Quiet Discord and of their GitHub page, tells you when there's a new installer, updated terms, a new tab or sub-tab, a new add-on, a new language and more
-- GD Quiet itself works the same as 8.8.3
+- New: messages while you play. Break reminders, level notes, warm-up steps, milestones and your rules' alerts come up in a small window for a few seconds, so you see them without the OBS overlay. With two screens they go on the one Geometry Dash isn't on; with one, they wait until you leave the level. You can also have them over the game, or turn them off: Settings > Messages while you play. They never show over a platformer level, since the lists don't allow that
+- Ten add-ons aren't beta any more, after being tried in the real game: Best screenshots, Breaks, Daily levels, Level notes, Milestones, Mini window, Performance mode, Save backup, Warm-up and What to play next
+- The Mini window add-on works again: it opened with an error page. It also stays on top of Geometry Dash in full screen, and remembers where you put it
+- An update's notes in GD Quiet have "Additional information" under them too, when there's more to know
+- Fixed: a death right at 1% sometimes wasn't noticed
+- Fixed: in Where you die, a tall bar could cover your mute %
+- The docs (plugtopower.com/gdquiet/docs) have pictures now
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their
@@ -191,7 +196,8 @@ def _fallback_latest_from_web(current_version: str, timeout_s: float) -> UpdateI
 
 # Headings the release workflow writes around each release's own notes.
 _WHATS_NEW = "### What's New"
-_NOTES_END_MARKERS = ("\n---", "### Earlier updates", "### Install GD Quiet")
+_NOTES_END_MARKERS = ("\n---", "### Earlier updates", "### Install GD Quiet", "### Additional information")
+_MORE_INFO = re.compile(r"^### Additional information *$(.*?)(?=^#|^---|\Z)", re.M | re.S)
 _combined_notes_cache: dict[tuple[str, str, bool], str] = {}
 
 
@@ -206,6 +212,14 @@ def release_whats_new(body: str) -> str:
         if end >= 0:
             text = text[:end]
     return text.strip()
+
+
+def with_more_info(notes: str, body: str) -> str:
+    """`notes` with the release's "Additional information" (addinfo.md: a new installer, updated terms,
+    a new tab...) under them. Just `notes` when it says "None", or is from before releases had one."""
+    found = _MORE_INFO.search((body or "").replace("\r\n", "\n"))
+    more = re.sub(r"<!--.*?-->", "", found[1], flags=re.S).strip() if found else ""
+    return notes if not more or more.lower() == "none" else f"{notes}\n\n**Additional information**\n{more}"
 
 
 def combined_release_notes(
@@ -231,7 +245,8 @@ def combined_release_notes(
     newer.sort(key=cmp_to_key(lambda a, b: _compare_versions(b[0], a[0])))
     parts = []
     for version, release in newer:
-        notes = release_whats_new(str(release.get("body") or "")) or "- No notes for this version."
+        body = str(release.get("body") or "")
+        notes = with_more_info(release_whats_new(body) or "- No notes for this version.", body)
         parts.append(f"### v{version}\n{notes}")
     return "\n\n".join(parts)
 
@@ -413,7 +428,8 @@ def check_for_update(
         combined = _notes_since(current_version, latest_version, include_prereleases, timeout_s, release_list)
         # One version behind: just that release's own notes (not its "Earlier
         # updates" list, which is only for people who skipped versions).
-        release_notes = combined or release_whats_new(release_notes) or release_notes
+        own = release_whats_new(release_notes)
+        release_notes = combined or (with_more_info(own, release_notes) if own else release_notes)
     return UpdateInfo(
         current_version=current_version,
         latest_version=latest_version,

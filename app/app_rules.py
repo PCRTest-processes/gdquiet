@@ -391,7 +391,7 @@ class RulesMixin(AppPart):
             return "clip saving" if queued else "clip skipped (OBS busy)"
         if kind == "alert":
             text = R.fill_in(str(action.get("text") or ""), values)
-            self._raise_alert(text)
+            self.tell_player("{0}", text, quick=True)
             self._footer_message = text
             return f"alert: {text}"
         if kind == "sound":

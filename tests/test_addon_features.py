@@ -5,6 +5,7 @@ checked with stand-ins (no real lights, network or sound here)."""
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import struct
@@ -14,7 +15,7 @@ import time
 import unittest
 import wave
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parent.parent
 IDS = ("lights", "focus", "mic", "callouts", "twitch", "voice", "mini", "reel", "levelinfo")
@@ -365,6 +366,84 @@ class ReviewFixTests(LabApp):
         self.parts["mini"]._closed_outside(window)
         self.assertIsNone(self.parts["mini"].window)
         self.assertFalse(self.app.cfg["lab_mini_on"])
+
+    def test_the_mini_window_opens_its_own_page(self) -> None:
+        import lab_mini
+
+        # (Asked for by where it is, GD Quiet's own window server answers "404 Not Found": it only has GD Quiet's pages.)
+        mini = self.parts["mini"]
+        self.app._gui_up.set()
+        self.on(lab_mini_on=True)
+        with patch("webview.create_window") as create, patch.object(lab_mini, "own_window", return_value=0):
+            with patch.object(self.app, "_game_in_front", return_value=True):
+                mini.sync()
+            create.assert_not_called()     # (a new window comes to the front: never while you play)
+            with patch.object(self.app, "_game_in_front", return_value=False):
+                mini.sync()
+        self.assertNotIn("url", create.call_args.kwargs)
+        self.assertEqual(create.call_args.kwargs["html"], (ROOT / "addons" / "mini" / "ui" / "mini.html").read_text(encoding="utf-8"))
+        self.assertTrue(mini.state()["open"])
+        with patch.object(self.app, "in_language", side_effect=str.upper):
+            self.assertEqual(lab_mini.MiniApi(self.app).get_mini()["words"]["Muted"], "MUTED")
+
+    def test_the_mini_window_stays_on_top_but_never_over_a_platformer_level(self) -> None:
+        import lab_mini
+
+        mini, u32, now = self.parts["mini"], ctypes.windll.user32, time.monotonic()
+        mini.window, mini._shown_with = object(), (True, False)
+        self.app.watcher.in_level = True
+        at = {"mini": (1600, 900, 1850, 1004), "game": (0, 0, 1920, 1080), "front": True}
+        with patch.object(lab_mini, "own_window", return_value=5), patch.object(lab_mini, "place") as put, \
+                patch.object(lab_mini, "window_rect", side_effect=lambda _h: at["mini"]), patch.object(u32, "GetForegroundWindow", return_value=77), \
+                patch("screen_reader.find_window_client_rect", side_effect=lambda _p: at["game"]), \
+                patch.object(self.app, "_game_in_front", side_effect=lambda: at["front"]):
+
+            def behind(seen_ago: float | None) -> int:
+                """What it's put right behind: -1 is on top of everything, 77 the game."""
+                self.app._last_percent_seen_at = None if seen_ago is None else now - seen_ago
+                mini._keep_on_top()
+                return put.call_args.args[1]
+
+            self.assertEqual(behind(0.5), -1)          # a level with a %
+            self.assertEqual(behind(10.0), 77)         # in a level without a %: a platformer level
+            self.assertEqual(behind(None), 77)
+            self.app.watcher.in_level = False
+            self.assertEqual(behind(10.0), -1)         # the menus
+            self.app.watcher.in_level = None
+            self.assertEqual(behind(10.0), 77)         # (without game memory the two look the same)
+            at["mini"] = (2000, 900, 2250, 1004)
+            self.assertEqual(behind(10.0), -1)         # on another screen: not over the game
+            at.update(mini=(1600, 900, 1850, 1004), front=False)
+            self.assertEqual(behind(10.0), -1)         # the game isn't in front
+            mini._shown_with = (False, False)
+            put.reset_mock()
+            mini._keep_on_top()
+            put.assert_not_called()                    # "Always on top" is off
+        mini.window = None
+
+    def test_the_mini_window_gives_the_front_back(self) -> None:
+        import lab_mini
+
+        mini, u32, window = self.parts["mini"], ctypes.windll.user32, MagicMock()
+        mini.window = window
+        for front, given in ((5, [11]), (99, [])):     # (it's in front; you went to another window meanwhile)
+            with patch.object(lab_mini, "own_window", return_value=5), patch.object(u32, "GetForegroundWindow", return_value=front), \
+                    patch.object(u32, "SetForegroundWindow") as give:
+                mini._settle(window, False, 11)
+            self.assertEqual([c.args[0] for c in give.call_args_list], given)
+        mini.window = None
+
+    def test_the_mini_window_remembers_where_you_left_it(self) -> None:
+        import lab_mini
+
+        mini = self.parts["mini"]
+        mini.window, mini._settled = object(), True
+        with patch.object(lab_mini, "own_window", return_value=5), patch.object(lab_mini, "window_rect", return_value=(-1500, 40, -1250, 144)):
+            mini._remember_place()
+        with patch.object(lab_mini, "own_window", return_value=5), patch.object(lab_mini, "window_rect", return_value=(-32000, -32000, -31840, -31972)):
+            mini._remember_place()                     # (minimized: not a place)
+        mini.window = None
+        self.assertEqual(lab_mini.Mini(self.app, mini.page)._at, (-1500, 40))
 
     def test_lights_go_back_the_way_they_were(self) -> None:
         saved = {"on": True, "bri": 120, "hue": 46000, "sat": 200, "ct": 366, "xy": [0.2, 0.3], "colormode": "hs"}

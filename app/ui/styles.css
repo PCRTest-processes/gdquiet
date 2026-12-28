@@ -651,7 +651,7 @@ ol.steps code{font-family:var(--mono);font-size:11.5px;color:var(--accent-ink);b
 .death-head{margin-bottom:10px}
 .death-head .select-sm{max-width:260px}
 .death-empty{font-size:12px;color:var(--faint)}
-.death-chart{position:relative;display:flex;align-items:flex-end;gap:2px;height:110px;border-bottom:1px solid var(--line)}
+.death-chart{position:relative;display:flex;align-items:flex-end;gap:2px;height:110px;padding-top:13px;border-bottom:1px solid var(--line)}   /* (room for "mute 55%": a tall bar next to it covered it) */
 .death-chart .col{flex:1;min-width:0;background:#3591a4;border-radius:4px 4px 0 0;min-height:0}
 .death-chart .col.zero{background:transparent}
 .death-chart .col:hover{background:#82d1e0}

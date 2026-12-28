@@ -79,7 +79,7 @@ class NotesTests(unittest.TestCase):
         check("- New terms", "")
 
     def test_additional_information_goes_to_the_bottom_of_the_release(self) -> None:
-        """The workflow writes it (what it says: test_addinfo.py), and the bot looks for it by the same heading."""
+        """The workflow writes it (what it says: test_addinfo.py); the bot (through index.js) and the app look for it by the same heading."""
         root = rel.ROOT
         self.assertRegex((root / "app" / "updater.py").read_text(encoding="utf-8"), r'(?m)^MORE_INFO = """')
         flow = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
@@ -87,7 +87,9 @@ class NotesTests(unittest.TestCase):
         heading = flow.index('echo "### Additional information"')
         self.assertLess(flow.index('echo "### Install GD Quiet"'), heading)
         self.assertLess(heading, flow.index("cat out/more_info.txt"))
-        self.assertIn("### Additional information", (root / "cloudflare" / "src" / "bot.js").read_text(encoding="utf-8"))
+        for reader in ("cloudflare/src/index.js", "app/updater.py"):
+            self.assertIn("### Additional information", (root / reader).read_text(encoding="utf-8"), reader)
+        self.assertIn("additionalInfo(", (root / "cloudflare" / "src" / "bot.js").read_text(encoding="utf-8"))
 
     def test_the_newest_version_by_its_numbers(self) -> None:
         with patch.object(rel, "run", return_value="v8.9.9\nv10.0.0\nv9.1.0\nv11.0.0-mic\n"):
