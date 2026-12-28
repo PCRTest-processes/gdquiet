@@ -18,11 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.9.0"
+APP_VERSION = "8.9.1"
 PATCH_NOTES = """
-- New: GD Quiet Watcher has its own tab under Settings once it's on. Switch each thing it notes on or off: attempts, the level's own numbers, time in levels, and when Geometry Dash is open. With the first three off, it doesn't read the game's memory at all
-- New: the window that shows what you played while GD Quiet was closed also has the coins you got since last time. GD Quiet reads those from Geometry Dash's save file, the Watcher doesn't
-- Its other options (starting with Windows, the window, what it noted last time) are on that tab now too
+- New: a refresh arrow next to Install update. If a newer version came out since GD Quiet found one, it finds that one, in the sidebar and under Settings
+- Coins look much better: sharper, and without the thick ring that hid most of them
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their
@@ -32,7 +31,7 @@ MORE_INFO = """
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_LIST_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=100"
-RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases"
+RELEASES_PAGE_URL = "https://plugtopower.com/gdquiet/"   # (the page players are sent to: never the repo)
 RELEASES_LATEST_WEB_URL = f"https://github.com/{GITHUB_REPO}/releases/latest"
 _VERSION_RE = re.compile(
     r"^[vV]?(?P<release>\d+(?:\.\d+)*)(?:-(?P<prerelease>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
@@ -174,7 +173,7 @@ def _fallback_latest_from_web(current_version: str, timeout_s: float) -> UpdateI
         return None
     latest_version = tag_name.lstrip("vV") or current_version
     download_url = f"https://github.com/{GITHUB_REPO}/releases/download/{tag_name}/GDQuiet-Setup.exe"
-    release_url = f"https://github.com/{GITHUB_REPO}/releases/tag/{tag_name}"
+    release_url = RELEASES_PAGE_URL
     return UpdateInfo(
         current_version=current_version,
         latest_version=latest_version,
@@ -389,7 +388,7 @@ def check_for_update(
 
     tag_name = str(data.get("tag_name") or "").strip()
     latest_version = tag_name.lstrip("vV") or current_version
-    release_url = str(data.get("html_url") or RELEASES_PAGE_URL)
+    release_url = RELEASES_PAGE_URL
     release_notes = str(data.get("body") or "").strip()
 
     raw_assets = data.get("assets")

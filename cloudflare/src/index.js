@@ -174,8 +174,8 @@ async function route(request, env, ctx) {
   if (path === "/v1/admin/instatus/incident" && method === "POST") return instatusIncident(request, env, "", ctx);
   c = path.match(/^\/v1\/admin\/instatus\/incident\/([A-Za-z0-9_-]{5,60})\/update$/);
   if (c && method === "POST") return instatusIncident(request, env, c[1], ctx);
-  if (path === "/v1/releases" && method === "GET") return releasesResponse(url, env, ctx, false);
-  if (path === "/v1/releases/latest" && method === "GET") return releasesResponse(url, env, ctx, true);
+  if (path === "/v1/releases" && method === "GET") return releasesResponse(url, env, ctx, false, fromBrowser(request));
+  if (path === "/v1/releases/latest" && method === "GET") return releasesResponse(url, env, ctx, true, fromBrowser(request));
   if (path === "/v1/notes" && method === "GET") return notesResponse(url, env, ctx);
   if (path === "/v1/addons" && method === "GET") return addonsResponse(env, ctx);
 
@@ -518,13 +518,28 @@ function linksFor(releases, env, newLinks) {
 const APP_TAG = /^v\d+(\.\d+)*(-(beta|rc)[0-9A-Za-z.]*)?$/;   // (an add-on's is v1.0.0-lights)
 const APP_RELEASES_KEPT = 10;   // the app versions every release list has, however many add-ons came after
 
-async function releasesResponse(url, env, ctx, latestOnly) {
+/** A web page or someone opening the address in a browser (which always sends these), not the app or launcher. */
+function fromBrowser(request) {
+  return Boolean(request.headers.get("Sec-Fetch-Mode") || request.headers.get("Origin"));
+}
+
+/** A release for a browser: no links to where it's built. (The app and launchers that are out only take a
+ *  file with its original link, so they still get it.) */
+function webRelease(r) {
+  return {
+    tag_name: r.tag_name, name: r.name, prerelease: Boolean(r.prerelease), published_at: r.published_at, created_at: r.created_at,
+    body: String(r.body || "").replace(/https?:\/\/[^\s)>\]"']*github[^\s)>\]"']*/gi, "https://plugtopower.com/gdquiet/"),
+    assets: (r.assets || []).map((a) => ({ name: a.name, size: a.size, digest: a.digest, ...(a.mirror_url ? { mirror_url: a.mirror_url } : {}) })),
+  };
+}
+
+async function releasesResponse(url, env, ctx, latestOnly, web = false) {
   const cache = caches.default;
   // The query matters (per_page, lite): keep it, in a fixed order, in the cache key.
   const perPage = Math.max(1, Math.min(100, parseInt(url.searchParams.get("per_page") || "100", 10) || 100));
   const lite = url.searchParams.get("lite") === "1";
   const newLinks = url.searchParams.get("links") === "2";
-  const cacheKey = new Request(`${url.origin}${url.pathname}?per_page=${perPage}&lite=${lite ? 1 : 0}&links=${newLinks ? 2 : 1}`, { method: "GET" });
+  const cacheKey = new Request(`${url.origin}${url.pathname}?per_page=${perPage}&lite=${lite ? 1 : 0}&links=${newLinks ? 2 : 1}&web=${web ? 1 : 0}`, { method: "GET" });
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
@@ -542,8 +557,9 @@ async function releasesResponse(url, env, ctx, latestOnly) {
     body = body.concat(apps.filter((r) => !body.includes(r)));
     if (lite) body = body.map(liteRelease);
   }
+  if (web) body = latestOnly ? webRelease(body) : body.map(webRelease);
   // Public data: web pages may read it too (plugtopower.com/gdquiet shows the version from it).
-  const resp = json(body, 200, { "Cache-Control": `public, max-age=${EDGE_CACHE_S}`, "Access-Control-Allow-Origin": "*" });
+  const resp = json(body, 200, { "Cache-Control": `public, max-age=${EDGE_CACHE_S}`, "Access-Control-Allow-Origin": "*", "Vary": "Sec-Fetch-Mode, Origin" });
   ctx.waitUntil(cache.put(cacheKey, resp.clone()));
   return resp;
 }
@@ -560,7 +576,7 @@ async function download(tag, name, env, ctx, method) {
   const github = String(asset.browser_download_url || "");
   const digest = String(asset.digest || "").toLowerCase();
   const ours = github.startsWith(DOWNLOAD_PREFIX) || (oldPrefix(env) && github.startsWith(oldPrefix(env)));
-  if (!ours || !digest.startsWith("sha256:")) return Response.redirect(github || `https://github.com/${REPO}/releases`, 302);
+  if (!ours || !digest.startsWith("sha256:")) return ours ? passOn(github, name, method) : json({ error: "not found" }, 404);
 
   // Stored by content, so a rebuilt file (the permanent installer) never serves an old copy.
   const key = `assets/${digest.slice(7)}`;
@@ -576,9 +592,29 @@ async function download(tag, name, env, ctx, method) {
     });
     return new Response(method === "HEAD" ? null : object.body, { headers });
   }
-  // Not copied yet: send this download to GitHub and copy the file meanwhile.
+  // Not copied yet: pass it on from GitHub (never a redirect: that shows where it is) and copy it meanwhile.
   if ((asset.size || 0) > 0 && asset.size <= MAX_FILE_BYTES) ctx.waitUntil(mirror(github, key, asset.size, env));
-  return Response.redirect(github, 302);
+  return passOn(github, name, method);
+}
+
+/** A file straight from GitHub, under GD Quiet's own address. */
+async function passOn(github, name, method) {
+  let resp;
+  try {
+    resp = await fetch(github, { method, headers: { "User-Agent": "GDQuiet-API" }, redirect: "follow" });
+  } catch (_) {
+    resp = null;
+  }
+  if (!resp || !resp.ok) return json({ error: "not available right now" }, 502);
+  const headers = new Headers({
+    "Content-Type": "application/octet-stream",
+    "Content-Disposition": `attachment; filename="${name}"`,
+    "Cache-Control": "no-cache",
+    "X-GDQuiet-Source": "origin",
+  });
+  const length = resp.headers.get("Content-Length");
+  if (length) headers.set("Content-Length", length);
+  return new Response(method === "HEAD" ? null : resp.body, { headers });
 }
 
 async function mirror(github, key, size, env) {
@@ -1188,7 +1224,7 @@ async function pushReleases(request, env, ctx) {
 
 // Files kept in R2: those of the newest KEEP_RELEASES releases (and the permanent
 // installer). Each release adds a ~64 MB zip; kept forever they'd pass R2's free
-// 10 GB in a few months. Older versions still download, from GitHub (a redirect).
+// 10 GB in a few months. Older versions still download, passed on from GitHub.
 const KEEP_RELEASES = 30;
 
 async function pruneFiles(env, releases) {

@@ -416,8 +416,11 @@ function moreInfo(r) {
   const lines = own.split("\n");
   while (lines.length > 1 && lines.join("\n").length > 960) lines.pop();
   const some = lines.join("\n");
-  return (some.length > 960 ? some.slice(0, 959).replace(/\s+\S*$/, "") + "…" : some) + "\n- The rest is on GitHub.";
+  return (some.length > 960 ? some.slice(0, 959).replace(/\s+\S*$/, "") + "…" : some) + "\n- The rest is in GD Quiet, with the update's notes.";
 }
+
+// Where a post's title leads: the website, never the repo.
+const SITE_URL = "https://plugtopower.com/gdquiet/";
 
 /** (kind: which of the three it is, update_roles.js updateKind: said above the title.) */
 export function releaseEmbed(r, kind = null) {
@@ -427,7 +430,7 @@ export function releaseEmbed(r, kind = null) {
   return {
     author: kind ? { name: kind.one } : undefined,
     title: `GD Quiet ${tag.slice(1)} is out`,
-    url: r.html_url || undefined,
+    url: SITE_URL,
     color: kind ? kind.color : COLORS.accent,
     description: (notes || "No notes for this version.") + "\n\nGD Quiet updates itself: open it, or use Check for updates.",
     fields: more ? [{ name: "Additional information", value: more }] : undefined,   // (at the bottom)
@@ -443,7 +446,7 @@ export function addonEmbed(r) {
   const notes = notesText(r, 1500);
   return {
     title: `Add-on: ${name} ${m ? versionOf(m).join(".") : ""}${beta ? " (Beta)" : ""}`.trim(),
-    url: r.html_url || undefined,
+    url: SITE_URL,
     color: beta ? COLORS.problems : COLORS.accent,
     description: [clean(d.description, 400), notes].filter(Boolean).join("\n\n") || "A new version of this add-on.",
     footer: { text: beta ? "Beta add-ons show for players who turned on Beta add-ons on the Add-ons tab." : "Install or update it on GD Quiet's Add-ons tab." },

@@ -79,6 +79,14 @@ function applyState(state) {
     bannerInstallBtn.textContent = state.updating ? state.update_btn_text || "Updating..." : "Update now";
   }
 
+  // An update that's waiting: the arrow next to it looks whether a newer one came out since.
+  for (const id of ["sidebar-update-again", "settings-update-again"]) {
+    const again = $(id);
+    again.hidden = !(state.pending_update && state.pending_update.latest_version) || Boolean(state.updating);
+    again.disabled = isBusy;
+    again.classList.toggle("busy", Boolean(state.checking_updates));
+  }
+
   const downBanner = $("downgrade-banner");
   const downBannerBtn = $("downgrade-banner-btn");
   const setDownBtn = $("settings-downgrade-btn");
@@ -117,7 +125,7 @@ function applyState(state) {
     updBtn.classList.remove("has-update");
     if (setUpdBtn) setUpdBtn.textContent = state.update_btn_text || "Checking...";
   } else if (state.pending_update && state.pending_update.latest_version) {
-    $("sidebar-update-txt").textContent = `Install v${state.pending_update.latest_version} update`;
+    $("sidebar-update-txt").textContent = `Install v${state.pending_update.latest_version}`;   // (short: the arrow is next to it)
     updBtn.classList.add("has-update");
     if (setUpdBtn) {
       setUpdBtn.textContent = `Install v${state.pending_update.latest_version} update`;

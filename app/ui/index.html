@@ -242,9 +242,12 @@
         <button type="button" class="btn ghost block" id="sidebar-restore-btn">Unmute &amp; undeafen all</button>
         <div class="ver">
           <span id="app-version">v</span>
-          <button type="button" id="sidebar-update-btn">
-            <span id="sidebar-update-txt">Check updates</span>
-          </button>
+          <div class="ver-upd">
+            <button type="button" class="upd-again" id="sidebar-update-again" title="Check for a newer version" aria-label="Check for a newer version" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.2"/><path d="M20 4.5V11h-6.5"/></svg></button>
+            <button type="button" id="sidebar-update-btn">
+              <span id="sidebar-update-txt">Check updates</span>
+            </button>
+          </div>
         </div>
         <div class="foot-msg" id="footer-msg"></div>
       </div>
@@ -2254,6 +2257,7 @@
                 <div class="togrow"><span>Automatically check for updates</span><button type="button" class="toggle" data-bool-key="auto_check_updates" aria-label="Automatically check for updates"></button></div>
                 <div class="panel-foot-inner">
                   <button type="button" class="btn ghost sm" id="settings-check-updates-btn">Check for updates now</button>
+                  <button type="button" class="btn ghost sm upd-again" id="settings-update-again" title="Check for a newer version" aria-label="Check for a newer version" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.2"/><path d="M20 4.5V11h-6.5"/></svg></button>
                   <button type="button" class="btn ghost sm" id="settings-downgrade-btn" style="display:none">Downgrade to latest stable</button>
                 </div>
                 <p class="set-note" id="settings-beta-note" style="display:none"></p>

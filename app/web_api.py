@@ -200,6 +200,9 @@ class WebApi:
     def check_or_install_update(self) -> dict[str, Any]:
         return self._app.check_or_install_update()
 
+    def check_update_again(self) -> dict[str, Any]:
+        return self._app.check_update_again()
+
     def install_pending_update(self) -> dict[str, Any]:
         return self._app.install_pending_update()
 

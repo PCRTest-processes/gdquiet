@@ -54,4 +54,29 @@ sqlite.prepare("UPDATE release_cache SET body = ?").run(JSON.stringify([...many,
 const got = await links({ DB }, "");
 assert.equal(got.length, 32);
 assert.deepEqual(got.slice(-2), [`${NEW}v7.5.1/GDQuiet-App.zip`, `${NEW}v7.5.0/GDQuiet-App.zip`]);
+
+// A browser (a web page, or the address opened by hand) never gets a link to where it's built.
+sqlite.prepare("UPDATE release_cache SET body = ?").run(JSON.stringify([{ ...release("v7.5.1", NEW), html_url: "https://github.com/x/y/releases/tag/v7.5.1",
+  body: "### What's New\n- A thing\n\n[All of it](https://github.com/x/y/compare/a...b) and https://raw.githubusercontent.com/x/y/main/z." }]));
+for (const headers of [{ "Sec-Fetch-Mode": "navigate" }, { Origin: "https://plugtopower.com" }]) {
+  for (const path of ["/v1/releases", "/v1/releases/latest", "/v1/releases?lite=1&links=2"]) {
+    const resp = await worker.fetch(new Request("https://api.example" + path, { headers }), { DB }, { waitUntil() {} });
+    const text = await resp.text(), rel = [].concat(JSON.parse(text))[0];
+    assert.ok(!/github/i.test(text), path + " " + text);
+    assert.deepEqual([rel.tag_name, rel.assets[0].name, /A thing/.test(rel.body)], ["v7.5.1", "GDQuiet-App.zip", !path.includes("lite")]);
+    assert.ok(rel.assets[0].mirror_url.startsWith("https://api.example/dl/v7.5.1/"));
+  }
+}
+assert.ok((await (await worker.fetch(new Request("https://api.example/v1/releases/latest"), { DB }, { waitUntil() {} })).json()).assets[0].browser_download_url, "the app still gets it");
+
+// A file that isn't copied yet is passed on, never a redirect that shows where it is.
+const FILES = { get: async () => null, head: async () => null, put: async () => {}, delete: async () => {} };
+const file = async (method) => worker.fetch(new Request("https://api.example/dl/v7.5.1/GDQuiet-App.zip", { method }), { DB, FILES }, { waitUntil: (p) => p.catch(() => {}) });
+assert.equal((await file("GET")).status, 502, "GitHub down: the app falls back by itself");
+globalThis.fetch = async (url) => { assert.equal(url, `${NEW}v7.5.1/GDQuiet-App.zip`); return new Response("Z", { headers: { "Content-Length": "1", "X-From": "github.com" } }); };
+for (const method of ["GET", "HEAD"]) {
+  const resp = await file(method);
+  assert.deepEqual([resp.status, resp.headers.get("Location"), resp.headers.get("Content-Length"), await resp.text()], [200, null, "1", method === "GET" ? "Z" : ""]);
+  assert.ok(!/github/i.test(JSON.stringify([...resp.headers])));
+}
 console.log("ok");

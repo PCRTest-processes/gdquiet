@@ -450,7 +450,7 @@ assert.equal(calls.filter((c) => c.path === "/channels/222222/messages").length,
   const long = Array.from({ length: 30 }, (_, i) => `- **Thing ${i + 1}:** a line that says something about it, in full.`);
   const cut = bottom(long.join("\n"))[0].value.split("\n");
   assert.ok(cut.length > 10 && cut.join("\n").length <= 1024);
-  assert.deepEqual([cut.slice(0, -1), cut.at(-1)], [long.slice(0, cut.length - 1), "- The rest is on GitHub."], "whole lines only");
+  assert.deepEqual([cut.slice(0, -1), cut.at(-1)], [long.slice(0, cut.length - 1), "- The rest is in GD Quiet, with the update's notes."], "whole lines only");
   assert.equal(bottom('None\n\n<!-- gdquiet-site {"terms": [], "privacy": "December 27, 2026"} -->')[0].value, "None", "what the next version compares with isn't shown");
   assert.ok(!bot.releaseEmbed(rel("v8.5.3", body("- New terms."), 1000)).description.includes("New terms"), "not among what's new");
 }

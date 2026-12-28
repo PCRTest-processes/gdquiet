@@ -91,6 +91,26 @@ class FacesTests(unittest.TestCase):
         with patch("font_reader.game_folder_for_process", return_value=None), patch.object(di, "steam_game_folders", return_value=[]):
             self.assertEqual(di.DifficultyIcons(self.cache).get(), old)
 
+    def test_a_coin_is_cut_without_the_rings_around_it(self) -> None:
+        n, mid = 176, 87.5
+        ring = lambda x, y: ((x - mid) ** 2 + (y - mid) ** 2) ** 0.5
+        coin = Image.new("RGBA", (n, n))
+        coin.putdata([(0, 0, 0, 0) if ring(x, y) > 88 else (255, 255, 255, 255) if ring(x, y) > 82 else (0, 0, 0, 255) if ring(x, y) > 75
+                      else (235, 137, 0, 255) for y in range(n) for x in range(n)])
+        got = di._coin_only(coin)
+        self.assertEqual((got.width, got.getpixel((0, 0))[3], got.getpixel((got.width // 2, got.width // 2))), (152, 0, (235, 137, 0, 255)))
+        seen = [p for p in got.getdata() if p[3] > 128]
+        self.assertFalse([p for p in seen if p[:3] == (255, 255, 255)], "none of the white ring")
+        self.assertGreater(sum(p[:3] == (235, 137, 0) for p in seen) / len(seen), 0.95)
+
+    def test_the_copy_with_the_old_coins_is_cut_again_from_its_own_folder(self) -> None:
+        old = {k: "data:image/png;base64,QQ==" for k in di.ALL_KEYS}
+        (self.cache / di.CACHE_FILE).write_text(json.dumps({"v": 3, "size": 160, "folder": str(self.game), "icons": old}), encoding="utf-8")
+        with patch("font_reader.game_folder_for_process", return_value=None), patch.object(di, "steam_game_folders", return_value=[]):
+            self.assertEqual(di.DifficultyIcons(self.cache).get(), di.icons_from_game_folder(self.game))
+            (self.cache / di.CACHE_FILE).write_text(json.dumps({"v": 3, "folder": str(self.tmp / "gone"), "icons": old}), encoding="utf-8")
+            self.assertEqual(di.DifficultyIcons(self.cache).get(), old, "the game's gone: the old ones still show")
+
     def test_steam_libraries_are_found(self) -> None:
         steam = self.tmp / "Program Files (x86)" / "Steam"
         (steam / "steamapps").mkdir(parents=True)

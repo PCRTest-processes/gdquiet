@@ -63,6 +63,9 @@ function bindEvents() {
   $("sidebar-update-btn").addEventListener("click", async () => {
     await mutate((a) => a.check_or_install_update());
   });
+  for (const id of ["sidebar-update-again", "settings-update-again"]) {
+    $(id).addEventListener("click", () => mutate((a) => a.check_update_again()));
+  }
 
   // Banners
   $("update-banner-install").addEventListener("click", async () => {

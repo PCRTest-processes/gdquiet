@@ -43,13 +43,16 @@ COIN_FRAMES = {
 }
 ALL_KEYS = (*ICON_FRAMES, *COIN_FRAMES)
 COIN_SIZE = 64
+# The game's coin has a thick white and a black ring around it: shown as small as in a row of the Levels
+# list, they left hardly any room for the coin. This much of its width is kept: the coin itself.
+COIN_KEEP = 0.86
 SHEETS = ("GJ_GameSheet03-uhd", "GJ_GameSheet03-hd", "GJ_GameSheet03")
 # Kept as big as the game's own (only ever made smaller): GD Replay shows a face at 120 px, and at
 # 48 px (the size until 8.7.2) it was blurry. The saved copy says its size: an older, smaller one
 # is cut again, from the game folder it remembers (or Steam's), without the game having to be open.
 ICON_SIZE = 160
 CACHE_FILE = "difficulty_icons.json"
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 
 
 def _rect(frame: dict) -> tuple[int, int, int, int, bool] | None:
@@ -67,6 +70,23 @@ def _rect(frame: dict) -> tuple[int, int, int, int, bool] | None:
 def _tinted(img: Image.Image, colour: tuple[int, int, int]) -> Image.Image:
     *rgb, alpha = img.split()
     return Image.merge("RGBA", [c.point([v * part // 255 for v in range(256)]) for c, part in zip(rgb, colour)] + [alpha])
+
+
+def _coin_only(img: Image.Image) -> Image.Image:
+    """The coin without the rings around it, its edge smooth. (No ImageDraw: older versions, which update
+    packs run on, came without it.)"""
+    w, h = img.size
+    radius = min(w, h) * COIN_KEEP / 2
+    cx, cy = (w - 1) / 2, (h - 1) / 2
+    alpha = img.getchannel("A").tobytes()
+    inside = bytes(
+        round(alpha[y * w + x] * min(1.0, max(0.0, radius + 0.5 - ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5)))
+        for y in range(h) for x in range(w)
+    )
+    out = img.copy()
+    out.putalpha(Image.frombytes("L", (w, h), inside))
+    left, top = max(0, round(w / 2 - radius)), max(0, round(h / 2 - radius))
+    return out.crop((left, top, w - left, h - top))
 
 
 def _data_url(img: Image.Image, size: int = ICON_SIZE) -> str:
@@ -113,7 +133,7 @@ def icons_from_game_folder(game_dir: Path | None) -> dict[str, str]:
         for key, (frame_name, colour) in COIN_FRAMES.items():
             tile = cut(frame_name)
             if tile is not None:
-                icons[key] = _data_url(tile if colour is None else _tinted(tile, colour), COIN_SIZE)
+                icons[key] = _data_url(_coin_only(tile if colour is None else _tinted(tile, colour)), COIN_SIZE)
         if icons:
             return icons
     return {}
@@ -172,8 +192,11 @@ class DifficultyIcons:
                         self._icons = {k: v for k, v in saved["icons"].items() if k in ALL_KEYS and isinstance(v, str)}
                         self._folder = str(saved.get("folder") or "")
                     elif isinstance(saved, dict):
-                        # (From before CACHE_VERSION: shown until bigger ones are cut.)
-                        self._icons = {k: v for k, v in saved.items() if k in ALL_KEYS and isinstance(v, str)}
+                        # (From before CACHE_VERSION: shown until new ones are cut, from the folder it
+                        # says, if it says one.)
+                        old = saved["icons"] if isinstance(saved.get("icons"), dict) else saved
+                        self._icons = {k: v for k, v in old.items() if k in ALL_KEYS and isinstance(v, str)}
+                        self._folder = str(saved.get("folder") or "")
                         self._stale = bool(self._icons)
                 except Exception:
                     pass

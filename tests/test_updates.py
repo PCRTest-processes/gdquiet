@@ -45,6 +45,40 @@ class UpdateCheckTests(unittest.TestCase):
         finally:
             done()
 
+    def test_2_the_arrow_finds_a_newer_one_than_the_one_waiting(self) -> None:
+        """An update that's waiting was only ever installed by a click: nothing looked for a newer one by hand."""
+        web_ui, app, done = make_app()
+        try:
+            found = lambda v: web_ui.UpdateInfo(current_version="1", latest_version=v, tag_name="v" + v, update_available=True,
+                                                download_url="", release_url="", asset_name="", size_bytes=0, sha256="", release_notes="")
+            app._is_beta_build = False
+            app._refresh_latest_stable_locked = lambda: None
+            app._notify_update = lambda _v: None
+            app._pending_update, app._dismissed_update_version = found("98.0.0"), "98.0.0"
+
+            def press(answer) -> dict:
+                with patch("app_updates.check_for_update", side_effect=answer), patch.object(app, "install_pending_update") as installs:
+                    app.check_update_again()
+                    until = time.monotonic() + 10
+                    while app._checking_updates and time.monotonic() < until:
+                        time.sleep(0.01)
+                installs.assert_not_called()
+                return app.get_state()
+
+            state = press(OSError("offline"))
+            self.assertEqual((state["pending_update"]["latest_version"], state["update_btn_text"]), ("98.0.0", "Install v98.0.0 update"))
+            self.assertFalse(press([found("98.0.0")])["show_update_banner"], "put off, and still the newest")
+            state = press([found("99.0.0")])
+            self.assertEqual((state["pending_update"]["latest_version"], state["update_btn_text"]), ("99.0.0", "Install v99.0.0 update"))
+            self.assertTrue(state["show_update_banner"], "a newer one is said again")
+            app._updating = True
+            with patch("app_updates.check_for_update", side_effect=AssertionError("checked while updating")):
+                app.check_update_again()
+            self.assertFalse(app._checking_updates)
+        finally:
+            app._updating = False
+            done()
+
 
 class LauncherSelfUpdateTests(unittest.TestCase):
     def setUp(self) -> None:

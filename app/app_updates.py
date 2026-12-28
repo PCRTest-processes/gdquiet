@@ -187,6 +187,16 @@ class UpdatesMixin(AppPart):
         if self._pending_update is not None and self._pending_update.update_available:
             return self.install_pending_update()
         self._dismissed_update_version = ""
+        return self._start_update_check()
+
+    def check_update_again(self) -> dict[str, Any]:
+        """The arrow next to an update that's waiting: whether a newer one came out since it was found.
+        The one that's waiting stays offered if the check fails."""
+        if self._updating or self._checking_updates:
+            return self.get_state()
+        return self._start_update_check()
+
+    def _start_update_check(self) -> dict[str, Any]:
         self._checking_updates = True
         self._update_btn_text = "Checking..."
         self._footer_message = "Checking for updates..."

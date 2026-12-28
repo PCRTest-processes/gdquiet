@@ -122,6 +122,15 @@ nav button.on svg{opacity:1;color:var(--accent-ink)}
 .ver button{color:var(--muted);font-size:11px;text-align:right}
 .ver button:hover{color:var(--ink);text-decoration:underline}
 .ver button.has-update{color:var(--accent-ink);font-weight:600}
+.ver-upd{display:flex;align-items:center;gap:5px}
+.btn.upd-again{padding-left:9px;padding-right:9px}
+.upd-again{display:inline-flex;align-items:center;justify-content:center;flex:none}
+.upd-again[hidden]{display:none}
+.upd-again svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ver .upd-again{padding:3px}
+.upd-again.busy svg{animation:upd-turn .9s linear infinite}
+@keyframes upd-turn{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.upd-again.busy svg{animation:none}}
 .foot-msg{font-size:11px;color:var(--muted);padding:0 2px;line-height:1.35}
 .foot-msg:empty{display:none}
 
@@ -553,9 +562,10 @@ ol.steps code{font-family:var(--mono);font-size:11.5px;color:var(--accent-ink);b
 /* Faces shown by name: the pictures are in one style sheet (faceStyles), not in every row. */
 .face-bg{display:inline-block;background:center/contain no-repeat}
 .coins{display:inline-flex;gap:2px;vertical-align:-3px}
-.coin{width:14px;height:14px;flex:none}
+.coin{width:15px;height:15px;flex:none;border-radius:50%}
+:root[data-theme="light"] .coin{box-shadow:0 0 0 1px rgba(0,0,0,.22)}
 .coin.none{opacity:.28}
-.ovl-stats .coins{display:inline-flex;vertical-align:-2px}
+.ovl-stats .coins{display:inline-flex;vertical-align:-3px}
 .ovl-stats .coin{width:17px;height:17px}
 .ovl-stats.with-coins{grid-template-columns:repeat(6,minmax(0,1fr))}
 /* The end of the Levels list while there are more rows to show (they're added as it scrolls into view). */
@@ -998,7 +1008,7 @@ textarea.inp.txt{height:auto;min-height:56px;padding:6px 7px;line-height:1.45;re
    Every item has a dot in front; the list is pulled left by one dot's width and clipped, so the
    dot in front of whichever item starts a line is hidden (no stray "·" at a line's start or end). */
 .lvl-main .lvl-line{display:block;overflow:hidden}
-.lvl-main .lvl-bits{display:flex;flex-wrap:wrap;margin-left:-12px}
+.lvl-main .lvl-bits{display:flex;flex-wrap:wrap;margin-left:-12px;align-items:baseline}
 .lvl-main .lvl-bits .bit{white-space:nowrap}
 .lvl-main .lvl-bits .bit::before{content:"·";display:inline-block;width:12px;text-align:center;color:var(--faint)}
 /* Long names get two lines before they're cut off. */

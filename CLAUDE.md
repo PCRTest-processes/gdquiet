@@ -121,6 +121,11 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   date or title is asked about again, a changed text isn't. The page `gdquiet/terms.html` shows the same file:
   its `readTerms()` and `parse_terms()` must read it the same way. What GD Quiet sends online goes on the
   website's privacy page: the Setup's terms call that page the complete list, so keep it complete.
+  The page shows the Setup's own terms from `gdquiet/setup-terms.txt`, a copy of `installer/TERMS.txt`.
+- No links to the GitHub repo where players look: not on the website, in the app, in Discord posts or in what the server
+  answers a browser (`webRelease`, `passOn` in `cloudflare/src/index.js`). Downloads go through
+  `gdquiet-api.plugtopower.com/dl/`, never a redirect. Launchers and apps that are out still need the original
+  links in `/v1/releases`, so what's asked without a browser keeps them.
 - Shortcuts: "P-C" means commit and push the changes. "PCR" means commit,
   push, and make a new release the same way as previous releases.
 - Stable and add-ons: there is no beta channel any more. GD Quiet is the stable app,
