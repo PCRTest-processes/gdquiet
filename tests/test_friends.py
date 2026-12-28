@@ -246,6 +246,18 @@ class WatcherSwitchTests(AppCase):
         self.assertEqual(self.calls[-1], ("/v1/inbox/key", None, "DELETE"))
         self.assertEqual((self.app.cfg["background_messages"], self.app.cfg["background_messages_key_enc"]), (False, ""))
 
+    def test_the_key_is_read_whatever_types_others_gave_windows_functions(self) -> None:
+        import ctypes
+
+        from auth import _dpapi
+        stored = base64.b64encode(_dpapi(b"gdqm_x", protect=True)).decode()
+        shared = ctypes.windll.crypt32.CryptUnprotectData
+        before, shared.argtypes = shared.argtypes, [ctypes.c_int] * 7
+        try:
+            self.assertEqual(W.open_key(stored), "gdqm_x")
+        finally:
+            shared.argtypes = before
+
     def test_no_key_means_its_not_on(self) -> None:
         self.app.cfg.update(background_on=True, background_terms=B.TERMS_VERSION)
         self.answers["/v1/inbox/key"] = OSError("Couldn't reach GD Quiet's server.")

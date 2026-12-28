@@ -39,12 +39,13 @@ def open_key(stored: str) -> str:
         raw = base64.b64decode(stored)
         kept = ctypes.create_string_buffer(raw, len(raw))
         given, out = _Blob(len(raw), ctypes.cast(kept, ctypes.POINTER(ctypes.c_char))), _Blob()
-        if not ctypes.windll.crypt32.CryptUnprotectData(ctypes.byref(given), None, None, None, None, 1, ctypes.byref(out)):
+        if not ctypes.WinDLL("crypt32").CryptUnprotectData(   # (its own copy: ctypes.windll's is shared, with whatever types others gave it)
+                ctypes.byref(given), None, None, None, None, 1, ctypes.byref(out)):
             return ""
         try:
             return ctypes.string_at(out.data, out.size).decode("utf-8")
         finally:
-            ctypes.windll.kernel32.LocalFree(ctypes.cast(out.data, ctypes.c_void_p))
+            ctypes.WinDLL("kernel32").LocalFree(ctypes.cast(out.data, ctypes.c_void_p))
     except (ValueError, OSError):
         return ""
 
