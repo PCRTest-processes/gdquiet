@@ -182,8 +182,11 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
     and sends the DMs players asked for (help answers, the weekly challenge's end, new versions,
     news; table `dm_more`): the status checks stay with the Apps Script. The status message shows the status page's parts merged with
     the `/admin` flags (the worse of the two wins).
-  - releases channel: each new GD Quiet version (pings the releases role), with "Additional
-    information" at the bottom (from its GitHub release: `addinfo.md` and `MORE_INFO`, above); add-on
+  - releases channel: each new GD Quiet version, saying which of three kinds it is by which number changed
+    against the version before it, and pinging only that kind's role (`src/update_roles.js`): Major Updates
+    (9.0.0), Medium Updates (8.9.0), Small Updates (8.8.6). Under it an Update roles button, where members pick
+    theirs. (The /setup releases_role is one role for every version instead of the three: none is set now.)
+    "Additional information" is at the bottom (from its GitHub release: `addinfo.md` and `MORE_INFO`, above); add-on
     releases channel: each new add-on version (pings the add-on role). Both come from
     the release workflow's push, each version once (`bot_announced`).
 - The server: categories start here (welcome, rules, download, faq), updates (status,
@@ -193,8 +196,9 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   the bot can post. Roles, top to bottom: Developer, the bot, Staff, Beta Tester, the
   demon flair roles (Extreme to Easy Demon), Streamer, Content Creator, Level Creator,
   Beta Interested, GD Quiet User, New to GD Quiet, Classic, Platformer, Español,
-  Português, then the ping roles Updates (new versions) and Add-on Updates (add-on versions),
-  and the bot's own alert roles by Instatus severity, which replaced the single Status Alerts role:
+  Português, then the ping roles Major Updates, Medium Updates and Small Updates (new versions, by which number
+  changed: made by the bot, table `bot_update_roles`; they replaced the single Updates role) and Add-on Updates
+  (add-on versions), and the bot's own alert roles by Instatus severity, which replaced the single Status Alerts role:
   Outage, Partial Outage, Slowdown and Maintenance Alerts (made by the bot, table `bot_status_roles`;
   members pick theirs with the status message's Alert roles button). The server's onboarding questions hand most of them
   out; Beta Tester is given through an application (#apply, below). "New to GD Quiet" is taken off 14 days after
@@ -242,8 +246,8 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   on the next request or by the daily hook (no cron). Tables `discord_links`, `help_threads`, `bot_posts`,
   `race_posts`, `challenges`, `challenge_entries`. Tested by `tests/worker_link.mjs` and
   `tests/test_discord_link.py`.
-- Changing the bot: test with `tests/worker_bot.mjs`, `worker_applications.mjs`, `worker_staff.mjs` and
-  `worker_community.mjs` (a fake Discord). Pushing a change to `cloudflare/` on main deploys
+- Changing the bot: test with `tests/worker_bot.mjs`, `worker_update_roles.mjs`, `worker_applications.mjs`,
+  `worker_staff.mjs` and `worker_community.mjs` (a fake Discord). Pushing a change to `cloudflare/` on main deploys
   it: `.github/workflows/deploy_server.yml` runs every `worker_*.mjs`, applies `schema.sql` and
   runs `wrangler deploy` (secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; without the
   token it skips, and `npx wrangler deploy` from `cloudflare/` still works). New tables go in

@@ -19,8 +19,9 @@
 //     reply for each new status, so people get notified). Once an incident is resolved its
 //     message and replies are deleted, and anything else the bot left there is tidied away: the
 //     status message is the only thing that stays.
-//   - releases channel: each new GD Quiet version, once; add-on versions too, unless an add-ons
-//     channel was picked (then they go there)
+//   - releases channel: each new GD Quiet version, once, saying which kind it is (major, medium or
+//     small, by which number changed) and pinging that kind's role (update_roles.js); add-on versions
+//     too, unless an add-ons channel was picked (then they go there)
 //
 // The status comes from the status page (its public summary.json and v2/components.json)
 // and the /admin flags. It's checked when the Google Apps Script watching the status page
@@ -35,6 +36,7 @@ import { onProfileCommand, dmAddonUpdate } from "./link.js";
 import { onRaceCommand, onRaceButton, finishRaces } from "./races.js";
 import { onChallengeCommand, finishChallenges } from "./challenge.js";
 import { dmUpdate } from "./notify.js";
+import { updateKind, updateRoles, updateButtons, updateRolesMenu, setUpdateRoles } from "./update_roles.js";
 
 const API = "https://discord.com/api/v10";
 const MANAGE_GUILD = 0x20n;
@@ -105,6 +107,8 @@ export async function interactions(request, env, ctx) {
     }
     if (it.type === 3 && cid === "status:roles") return reply(await alertRolesMenu(env, it));
     if (it.type === 3 && cid === "status:roles:set") return reply(await setAlertRoles(env, it));
+    if (it.type === 3 && cid === "updates:roles") return reply(await updateRolesMenu(env, it));
+    if (it.type === 3 && cid === "updates:roles:set") return reply(await setUpdateRoles(env, it));
     if (it.type === 3 && cid.startsWith("bug:")) return await onBugButton(it, env);
     if (it.type === 5 && cid.startsWith("bugform:")) return await onBugForm(it, env, ctx);
     if (it.type === 3 && cid.startsWith("race:")) return await onRaceButton(it, env, ctx);
@@ -139,7 +143,7 @@ function option(it, name) {
 
 // The roles /setup can ping, each for its own kind of post (bot_guilds column, option name, what it's for).
 export const PING_ROLES = [
-  ["ping_role", "releases_role", "new GD Quiet versions"],
+  ["ping_role", "releases_role", "new GD Quiet versions"],   // (every version: without one, the three of update_roles.js)
   ["status_role", "status_role", "problems and outages (each new incident)"],
   ["addon_role", "addons_role", "new add-on versions"],
 ];
@@ -184,6 +188,7 @@ async function setup(it, env, ctx) {
   for (const [col, , what] of PING_ROLES) {
     if (roles[col]) lines.push(`Pinged for ${what}: <@&${roles[col]}>`);
   }
+  if (releasesChannel && !roles.ping_role) lines.push("Update roles (Major, Medium and Small Updates, by which number changed) are made by the bot; members pick theirs with the Update roles button under each new version.");
   if (statusChannel) lines.push("Alert roles by severity (Outage, Partial Outage, Slowdown and Maintenance Alerts) are made by the bot; members pick theirs with the status message's Alert roles button.");
   if (!env.DISCORD_BOT_TOKEN) lines.push("Posting starts once the bot's token is added to the server (DISCORD_BOT_TOKEN).");
   return lines.join("\n");
@@ -414,14 +419,16 @@ function moreInfo(r) {
   return (some.length > 960 ? some.slice(0, 959).replace(/\s+\S*$/, "") + "…" : some) + "\n- The rest is on GitHub.";
 }
 
-export function releaseEmbed(r) {
+/** (kind: which of the three it is, update_roles.js updateKind: said above the title.) */
+export function releaseEmbed(r, kind = null) {
   const tag = String(r.tag_name || "");
   const notes = notesText(r, 3500);
   const more = moreInfo(r);
   return {
+    author: kind ? { name: kind.one } : undefined,
     title: `GD Quiet ${tag.slice(1)} is out`,
     url: r.html_url || undefined,
-    color: COLORS.accent,
+    color: kind ? kind.color : COLORS.accent,
     description: (notes || "No notes for this version.") + "\n\nGD Quiet updates itself: open it, or use Check for updates.",
     fields: more ? [{ name: "Additional information", value: more }] : undefined,   // (at the bottom)
     timestamp: r.published_at || r.created_at || undefined,
@@ -488,7 +495,7 @@ async function latestEmbed(env) {
   const list = (await releases(env)).filter((r) => !r.prerelease && STABLE_TAG.test(String(r.tag_name || "")));
   list.sort((a, b) => newer(versionOf(STABLE_TAG.exec(b.tag_name)), versionOf(STABLE_TAG.exec(a.tag_name))));
   if (!list.length) return { title: "GD Quiet", description: "Couldn't find the newest version just now.", color: COLORS.problems };
-  return releaseEmbed(list[0]);
+  return releaseEmbed(list[0], updateKind(list[0].tag_name, list));
 }
 
 export function addonsList(list) {
@@ -589,22 +596,47 @@ const SEVERITY_RANK = { DEGRADEDPERFORMANCE: 1, PARTIALOUTAGE: 2, MAJOROUTAGE: 3
 /** The impact an incident pings for (maintenance is its own kind; an unknown impact pings no severity role). */
 export const incidentImpact = (i) => (i.status === "MAINTENANCE" ? "UNDERMAINTENANCE" : SEVERITY_ROLES.some((r) => r.impact === i.impact) ? i.impact : "");
 
-/** This server's severity roles ({impact: role id}), made the first time they're needed: a role of
+// The tables that remember the roles the bot made, and what each role in them is for.
+const ROLE_TABLES = { bot_status_roles: "impact", bot_update_roles: "kind" };
+
+/** Roles the bot has in a server ({key: role id}), made the first time they're needed: a role of
  *  the same name already in the server is used rather than a second one made. */
-export async function severityRoles(env, g) {
-  const { results } = await env.DB.prepare("SELECT impact, role_id FROM bot_status_roles WHERE guild_id = ?").bind(g.guild_id).all();
-  const have = Object.fromEntries((results || []).map((r) => [r.impact, String(r.role_id)]));
-  const missing = SEVERITY_ROLES.filter((r) => !have[r.impact]);
+export async function ownRoles(env, g, table, wanted) {
+  const col = ROLE_TABLES[table];
+  const { results } = await env.DB.prepare(`SELECT ${col} AS key, role_id FROM ${table} WHERE guild_id = ?`).bind(g.guild_id).all();
+  const have = Object.fromEntries((results || []).map((r) => [r.key, String(r.role_id)]));
+  const missing = wanted.filter((r) => !have[r.key]);
   if (!missing.length || !env.DISCORD_BOT_TOKEN) return have;
   const existing = (await discord(env, "GET", `/guilds/${g.guild_id}/roles`)) || [];
   for (const r of missing) {
     let role = existing.find((x) => x && x.name === r.name);
     if (!role) role = await discord(env, "POST", `/guilds/${g.guild_id}/roles`, { name: r.name, color: r.color, mentionable: true, permissions: "0" });
     if (!role || !role.id) continue;
-    have[r.impact] = String(role.id);
-    await env.DB.prepare("INSERT OR REPLACE INTO bot_status_roles (guild_id, impact, role_id) VALUES (?, ?, ?)").bind(g.guild_id, r.impact, String(role.id)).run();
+    have[r.key] = String(role.id);
+    await env.DB.prepare(`INSERT OR REPLACE INTO ${table} (guild_id, ${col}, role_id) VALUES (?, ?, ?)`).bind(g.guild_id, r.key, String(role.id)).run();
   }
   return have;
+}
+
+/** This server's severity roles ({impact: role id}). */
+export const severityRoles = (env, g) => ownRoles(env, g, "bot_status_roles", SEVERITY_ROLES.map((r) => ({ ...r, key: r.impact })));
+
+/** A roles menu's picks: of the roles it manages, the picked ones given and the others taken back.
+ *  The picked ones, or null when Discord said no. */
+export async function matchRoles(env, g, it, managed) {
+  const user = String(it.member.user.id);
+  const want = new Set(((it.data && it.data.values) || []).map(String).filter((v) => managed.includes(v)));
+  const mine = new Set((it.member.roles || []).map(String));
+  try {
+    for (const role of managed) {
+      if (want.has(role) && !mine.has(role)) await discord(env, "PUT", `/guilds/${g.guild_id}/members/${user}/roles/${role}`);
+      if (!want.has(role) && mine.has(role)) await discord(env, "DELETE", `/guilds/${g.guild_id}/members/${user}/roles/${role}`);
+    }
+  } catch (err) {
+    console.error("bot roles menu:", String(err && err.message || err));
+    return null;
+  }
+  return [...want];
 }
 
 /** Who a new incident pings: Status Alerts (not for maintenance) and its severity's role. */
@@ -669,22 +701,11 @@ async function alertRolesMenu(env, it) {
 /** The picks from the alert roles menu: roles given and taken back to match. */
 async function setAlertRoles(env, it) {
   const g = await env.DB.prepare("SELECT * FROM bot_guilds WHERE guild_id = ?").bind(String(it.guild_id || "")).first();
-  const user = it.member && it.member.user && String(it.member.user.id);
-  if (!g || !user) return { type: 7, data: { content: "Status alerts aren't set up in this server.", components: [] } };
+  if (!g || !(it.member && it.member.user)) return { type: 7, data: { content: "Status alerts aren't set up in this server.", components: [] } };
   const sev = await severityRoles(env, g);
-  const managed = [String(g.status_role || ""), ...SEVERITY_ROLES.map((r) => sev[r.impact] || "")].filter(Boolean);
-  const want = new Set(((it.data && it.data.values) || []).map(String).filter((v) => managed.includes(v)));
-  const mine = new Set(((it.member && it.member.roles) || []).map(String));
-  try {
-    for (const role of managed) {
-      if (want.has(role) && !mine.has(role)) await discord(env, "PUT", `/guilds/${g.guild_id}/members/${user}/roles/${role}`);
-      if (!want.has(role) && mine.has(role)) await discord(env, "DELETE", `/guilds/${g.guild_id}/members/${user}/roles/${role}`);
-    }
-  } catch (err) {
-    console.error("bot alert roles:", String(err && err.message || err));
-    return { type: 7, data: { content: "Couldn't change your roles just now. Try again in a minute.", components: [] } };
-  }
-  const names = [...want].map((r) => `<@&${r}>`);
+  const picked = await matchRoles(env, g, it, [String(g.status_role || ""), ...SEVERITY_ROLES.map((r) => sev[r.impact] || "")].filter(Boolean));
+  if (!picked) return { type: 7, data: { content: "Couldn't change your roles just now. Try again in a minute.", components: [] } };
+  const names = picked.map((r) => `<@&${r}>`);
   return { type: 7, data: { content: names.length ? `Saved. You'll be pinged for: ${names.join(", ")}` : "Saved. You won't be pinged for status alerts.",
                             components: [], allowed_mentions: NO_PINGS } };
 }
@@ -990,9 +1011,10 @@ export async function announceReleases(env, list) {
     const claim = await env.DB.prepare("INSERT OR IGNORE INTO bot_announced (tag, announced_at) SELECT value, ? FROM json_each(?)")
       .bind(now(), JSON.stringify(tags)).run();
     if (!claim || !claim.meta || !(claim.meta.changes > 0)) continue;
-    const embed = stable ? releaseEmbed(r) : tags.length > 1 ? addonsTogetherEmbed(tags.map((t) => byTag.get(t))) : addonEmbed(r);
+    const kind = stable ? updateKind(r.tag_name, list) : null;   // (major, medium or small)
+    const embed = stable ? releaseEmbed(r, kind) : tags.length > 1 ? addonsTogetherEmbed(tags.map((t) => byTag.get(t))) : addonEmbed(r);
     // Players who asked GD Quiet for a DM: a new GD Quiet version (notify.js), an add-on they have (link.js).
-    if (stable) await dmUpdate(env, releaseEmbed(r)).catch((err) => console.error("update DMs:", String(err)));
+    if (stable) await dmUpdate(env, embed).catch((err) => console.error("update DMs:", String(err)));
     if (!stable) {
       for (const t of tags) {
         await dmAddonUpdate(env, ADDON_TAG.exec(t)[4], addonEmbed(byTag.get(t))).catch((err) => console.error("add-on DMs:", String(err)));
@@ -1003,11 +1025,14 @@ export async function announceReleases(env, list) {
       const channel = stable ? g.releases_channel : g.addons_channel || g.releases_channel;
       if (!channel) continue;
       try {
-        // New versions ping the releases role, add-ons the add-on role (each if picked).
-        const role = stable ? g.ping_role : g.addon_role;
+        // A new version pings its kind's role (or the one /setup picked for every version), an add-on
+        // the add-on role (if picked).
+        const three = stable && !g.ping_role ? await updateRoles(env, g).catch((err) => { console.error("bot update roles:", String(err && err.message || err)); return {}; }) : null;
+        const role = !stable ? g.addon_role : three ? three[kind.kind] : g.ping_role;
         const msg = await discord(env, "POST", `/channels/${channel}/messages`, {
           content: role ? `<@&${role}>` : undefined,
           embeds: [embed],
+          components: three && Object.keys(three).length ? updateButtons() : undefined,
           allowed_mentions: role ? { roles: [role] } : NO_PINGS,
         });
         announced += 1;

@@ -1,6 +1,7 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
 import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList, instatusSeconds, retireStatusRole } from "./bot.js";
+import { replaceUpdatesRole } from "./update_roles.js";
 import { staffMe, staffConfidence, discordUser, staffStatus, adminPerks, adminRoles } from "./staff.js";
 import { addonTest, testCounts, news, shareCompletion, postBugToInbox, bugWebhook, rememberBugPost, bugReply, bugAnswerBack, bugAccount, staffBugs, staffBugAnswer } from "./community.js";
 import { races } from "./races.js";
@@ -156,6 +157,12 @@ async function route(request, env, ctx) {
   if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env, ctx);
   if (path === "/v1/admin/roles" && method === "GET") return (await isAdmin(request, env)) ? adminRoles(env) : json({ error: "unauthorized" }, 401);
   // (Once: Status Alerts replaced by the severity alert roles; src/bot.js retireStatusRole.)
+  // (Once: Updates replaced by Major, Medium and Small Updates; src/update_roles.js. A dry run unless {"dry": false}.)
+  if (path === "/v1/admin/update-roles/replace" && method === "POST") {
+    if (!(await isAdmin(request, env))) return json({ error: "unauthorized" }, 401);
+    const body = await request.json().catch(() => ({}));
+    return json(await replaceUpdatesRole(env, { dry: !(body && body.dry === false) }));
+  }
   if (path === "/v1/admin/status-roles/retire" && method === "POST") return (await isAdmin(request, env)) ? json(await retireStatusRole(env)) : json({ error: "unauthorized" }, 401);
   if (path === "/v1/admin/perks" && (method === "GET" || method === "POST")) {
     return (await isAdmin(request, env)) ? adminPerks(request, env) : json({ error: "unauthorized" }, 401);

@@ -152,6 +152,14 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-4000:])
         self.assertEqual(out.stdout.strip(), "ok")
 
+    def test_discord_update_roles(self) -> None:
+        # Major, Medium and Small Updates: which kind a new version is, whom it pings, the menu to pick
+        # them, and the one Updates role replaced by them (update_roles.js).
+        out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_update_roles.mjs")],
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-4000:])
+        self.assertEqual(out.stdout.strip(), "ok")
+
     def test_discord_bot(self) -> None:
         # Slash commands (signed requests only), /setup, the status message and incidents,
         # and each new release posted once (cloudflare/src/bot.js).

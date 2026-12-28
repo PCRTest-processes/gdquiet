@@ -135,7 +135,7 @@ CREATE TABLE IF NOT EXISTS bot_guilds (
   releases_channel TEXT,
   addons_channel   TEXT,   -- new add-on versions (none: in the releases channel)
   applications_channel TEXT,   -- Staff and Beta Tester applications go here (src/applications.js)
-  ping_role        TEXT,   -- pinged for new GD Quiet versions
+  ping_role        TEXT,   -- pinged for every new GD Quiet version (none: the role of its kind, bot_update_roles)
   status_role      TEXT,   -- pinged for each new incident (problems and outages)
   addon_role       TEXT,   -- pinged for new add-on versions
   live_message     TEXT,   -- the status message's id (edited in place)
@@ -166,6 +166,14 @@ CREATE TABLE IF NOT EXISTS bot_status_roles (
   impact   TEXT NOT NULL,
   role_id  TEXT NOT NULL,
   PRIMARY KEY (guild_id, impact)
+);
+-- The roles for each kind of new GD Quiet version (major, medium, small: which number changed), made
+-- by the bot in each server without one role for every version (src/update_roles.js UPDATE_KINDS).
+CREATE TABLE IF NOT EXISTS bot_update_roles (
+  guild_id TEXT NOT NULL,
+  kind     TEXT NOT NULL,
+  role_id  TEXT NOT NULL,
+  PRIMARY KEY (guild_id, kind)
 );
 -- The worst severity an open incident has pinged for, so an update that makes it worse pings once more.
 CREATE TABLE IF NOT EXISTS bot_incident_pings (

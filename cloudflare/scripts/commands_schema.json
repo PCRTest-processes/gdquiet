@@ -88,7 +88,7 @@
       },
       {
         "name": "releases_role",
-        "description": "A role to ping for each new GD Quiet version",
+        "description": "One role for every new version, instead of the bot's Major, Medium and Small Updates",
         "type": 8,
         "required": false
       },
