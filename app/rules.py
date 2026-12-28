@@ -98,6 +98,8 @@ VARIABLES: dict[str, tuple[str, str]] = {
     "level.difficulty": ("Difficulty (like extreme_demon)", "text"),
     "level.difficulty_name": ("Difficulty (like Extreme Demon)", "text"),
     "level.stars": ("Stars", "number"),
+    "level.coins": ("Coins you have in this level", "number"),
+    "level.coins_total": ("Coins in this level", "number"),
     "level.best": ("Best % on this level", "number"),
     "level.attempts": ("Attempts on this level", "number"),
     "level.saved": ("Level is saved in GD Quiet", "yes/no"),

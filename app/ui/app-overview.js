@@ -51,6 +51,14 @@ function renderOvLevel(state) {
   $("ovl-attempts").textContent = l.attempts ? String(l.attempts) : "—";
   $("ovl-practice").textContent = l.practice_best ? ovlPct(l.practice_best) : "—";
   $("ovl-zone").textContent = levelZoneText(l);
+  const coins = $("ovl-coins");
+  const coinsNow = coinsHtml(l.coins);
+  $("ovl-coins-cell").hidden = !coinsNow;
+  $("ovl-coins-cell").parentElement.classList.toggle("with-coins", Boolean(coinsNow));
+  if (coins.dataset.shown !== coinsNow) {
+    coins.dataset.shown = coinsNow;
+    coins.innerHTML = coinsNow;
+  }
   renderOvDeaths();
 }
 

@@ -520,9 +520,10 @@ class LevelsMixin(AppPart):
         if lists is not None:
             lists.refresh_if_due()
         lists_rev = lists.rev if lists is not None else -1
+        coins_rev = self._coins_rev
         cached = getattr(self, "_levels_cache", None)
         if (cached is not None and cached[0] is profiles and cached[1] == grouping and cached[2] == playing
-                and cached[4] is cat_settings and cached[5] == use_game and cached[6] == lists_rev):
+                and cached[4] is cat_settings and cached[5] == use_game and cached[6] == lists_rev and cached[7] == coins_rev):
             return cached[3]
         parents = startpos_parents(profiles) if grouping else {}
         rows = []
@@ -543,6 +544,7 @@ class LevelsMixin(AppPart):
                     **self._level_stats_for_display(profile, use_game),
                     "active": key == playing,
                     "stars": profile.get("stars") if isinstance(profile.get("stars"), int) else None,
+                    "coins": self.coins_of(profile.get("level_id")),
                     "difficulty": str(profile.get("difficulty") or ""),
                     "difficulty_name": DIFFICULTY_NAMES.get(str(profile.get("difficulty") or ""), ""),
                     "favorite": bool(profile.get("favorite", False)),
@@ -565,7 +567,7 @@ class LevelsMixin(AppPart):
                 }
             )
         rows.sort(key=lambda r: r["name"].casefold())
-        self._levels_cache = (profiles, grouping, playing, rows, cat_settings, use_game, lists_rev)
+        self._levels_cache = (profiles, grouping, playing, rows, cat_settings, use_game, lists_rev, coins_rev)
         return rows
 
     @staticmethod

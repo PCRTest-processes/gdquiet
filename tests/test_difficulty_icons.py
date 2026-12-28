@@ -28,8 +28,8 @@ def fake_game(folder: Path) -> Path:
     """A game folder with a UHD sheet holding every face, each 120 px."""
     res = folder / "Resources"
     res.mkdir(parents=True)
-    names = list(di.ICON_FRAMES.values())
-    sheet = Image.new("RGBA", (FACE * 4, FACE * 3), (0, 0, 0, 0))
+    names = [*di.ICON_FRAMES.values(), *dict.fromkeys(name for name, _colour in di.COIN_FRAMES.values())]
+    sheet = Image.new("RGBA", (FACE * 4, FACE * 4), (0, 0, 0, 0))
     frames = {}
     for i, name in enumerate(names):
         x, y = (i % 4) * FACE, (i // 4) * FACE
@@ -58,7 +58,7 @@ class FacesTests(unittest.TestCase):
 
     def test_faces_are_kept_as_big_as_the_games(self) -> None:
         icons = di.icons_from_game_folder(self.game)
-        self.assertEqual(len(icons), len(di.ICON_FRAMES))
+        self.assertEqual(len(icons), len(di.ALL_KEYS))
         self.assertEqual(size_of(icons["extreme_demon"]), (FACE, FACE), "not shrunk to 48 px any more")
 
     def test_an_old_small_copy_is_cut_again_from_steam_with_the_game_closed(self) -> None:

@@ -539,6 +539,8 @@ class GDQuietWebApp(
             threading.Thread(target=self._start_remote, daemon=True).start()   # (Settings > Phone remote)
         if self._stats_source() == "save_file":
             self._stats_source_changed("save_file")
+        elif self._coins_wanted():
+            self._coins_changed()
 
         self._background_begin()   # (what you played while GD Quiet was closed: app_background.py)
         self._start_tray_icon()
@@ -1601,6 +1603,8 @@ class GDQuietWebApp(
             self._start_remote()
         elif key == "auto_snapshots" and value:
             self.snapshot_now()   # today's straight away
+        elif key == "read_coins":
+            self._coins_changed()
         elif key in ("level_stats_source", "memory_read_stats"):
             self._stats_source_changed(str(self.cfg.get("level_stats_source") or ""))
         elif key == "language":

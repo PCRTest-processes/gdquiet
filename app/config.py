@@ -193,6 +193,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "memory_gd_version": "auto",
     # Game memory options (Game memory tab).
     "memory_read_difficulty": True,     # stars and difficulty for the Levels tab
+    "read_coins": True,                 # each level's coins, from GD's save file (kept on this PC)
     "memory_read_stats": True,          # GD's own best % and attempts (memory or the save file)
     # Settings > Best % and attempts: "memory" (GD's own, from game memory), "save_file" (GD's
     # own, from its save file: gd_save.py) or "screen" (counted by GD Quiet). memory_read_stats

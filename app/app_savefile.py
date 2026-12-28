@@ -9,6 +9,10 @@ overlay, rules, the Tracker) works the same with either. Only the one picked wri
 Like game memory, the save file only raises them: a lower number is never written over a
 higher one (level sync keeps the higher one too).
 
+Coins (Settings > Where GD Quiet reads from > Coins) are only in the save file, so it's read
+for them wherever the rest comes from. They're kept in memory, never on the saved levels:
+what's on those is synced online, and coins stay on this PC.
+
 Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
 
 from __future__ import annotations
@@ -39,20 +43,46 @@ class SaveFileMixin(AppPart):
     _savefile_levels: dict[int, gd_save.SavedLevel] = {}
     _savefile_status: dict[str, Any] = {"ok": None, "message": "", "at": 0.0, "levels": 0, "matched": 0}
 
+    _coins: dict[str, list[Any]] = {}   # level ID -> [coins you have, coins it has, "gold" / "silver" / "bronze"]
+    _coins_rev = 0                      # goes up when they change (the page's level rows are kept until then)
+
+    def _coins_wanted(self) -> bool:
+        return bool(self.cfg.get("read_coins", True))
+
+    def _set_coins(self, levels: dict[int, gd_save.SavedLevel]) -> None:
+        coins: dict[str, list[Any]] = {
+            str(lid): [lv.coins_got, lv.coins, lv.coin_kind] for lid, lv in levels.items() if lv.coins
+        } if self._coins_wanted() else {}
+        if coins != self._coins:
+            self._coins = coins
+            self._coins_rev += 1
+
+    def coins_of(self, level_id: Any) -> list[Any] | None:
+        """[coins you have, coins it has, kind] of a level; None if it has none (or they aren't read)."""
+        return self._coins.get(str(level_id or ""))
+
+    def _coins_changed(self) -> None:
+        """Settings > Coins was switched: read them right away, or forget them."""
+        if self._coins_wanted():
+            self._savefile_mtime = 0.0
+            threading.Thread(target=self._read_save_file, daemon=True, name="GDQuiet-SaveFile").start()
+        else:
+            self._set_coins({})
+
     def _stats_source(self, cfg: dict[str, Any] | None = None) -> str:
         cfg = self.cfg if cfg is None else cfg
         source = cfg.get("level_stats_source")
         return source if source in STATS_SOURCES else ("memory" if cfg.get("memory_read_stats", True) else "screen")
 
     def _savefile_loop(self) -> None:
-        """While the save file is picked: read it whenever Geometry Dash has saved it."""
+        """While the save file is picked, or coins are read: read it whenever Geometry Dash has saved it."""
         while not self._closing:
             for _ in range(int(self.SAVE_FILE_CHECK_S)):
                 if self._closing:
                     return
                 time.sleep(1.0)
             with self.cfg_lock:
-                wanted = self._stats_source() == "save_file"
+                wanted = self._stats_source() == "save_file" or self._coins_wanted()
             if not wanted:
                 continue
             try:
@@ -82,6 +112,7 @@ class SaveFileMixin(AppPart):
                 return False
             self._savefile_mtime = mtime
             self._savefile_levels = levels
+            self._set_coins(levels)
             matched, changed = self._apply_save_file_stats(levels)
             self._savefile_status = {
                 "ok": True, "at": time.time(), "levels": len(levels), "matched": matched,

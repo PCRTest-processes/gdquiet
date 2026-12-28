@@ -3,13 +3,18 @@
 Windows OCR sometimes reads GD's outlined digits wrong (7 as 1) or drops the
 decimal point. This reader compares each character on screen with known shapes:
 
-1. Seed shapes from Geometry Dash's own font (bigFont / Pusab), loaded at
-   runtime from the player's GD install, so GD Quiet never ships RobTop's font.
+1. Seed shapes from Geometry Dash's own fonts (bigFont / Pusab, and the gold one some
+   mods change the % to past your best), loaded at runtime from the player's GD
+   install, so GD Quiet never ships RobTop's fonts.
 2. Learned shapes from the player's own screen. Mods, texture packs and Eclipse
    can change the % font, so whenever OCR reads the % and the value continues
    smoothly from the previous frame (so it's almost certainly right), the shape
    of each character is saved. Learned shapes match the real font, size and
-   outline exactly and take over from the seed shapes.
+   outline exactly and are tried before the seed shapes. A font that changes during
+   a run is learned next to the first one, so going back to it still works.
+
+The game's other fonts (gjFont01 to 59: mods let players pick one) are only loaded, on
+a thread of their own, once a number shows up on the screen that none of these fit.
 
 It only answers when every character matches confidently and the result is a
 valid percentage; otherwise it returns None and the caller uses OCR instead.
@@ -26,10 +31,12 @@ from PIL import Image, ImageChops, ImageStat
 
 GLYPHS = "0123456789.%"
 _NORM_W, _NORM_H = 24, 30
-_FONT_FILES = ("bigFont-uhd", "bigFont-hd", "bigFont")
+_FONT_SIZES = ("-uhd", "-hd", "")
+_FONTS = ("bigFont", "goldFont")   # the % is in the first one; mods change it to the other
 _PERCENT_TEXT_RE = re.compile(r"^(\d{1,3})(?:\.(\d{1,2}))?%$")
 _FILL_LUM = 200
 _FILL_ALPHA = 200
+_GOLD_LUM = 130     # the gold font's fill goes down to a dark orange
 
 
 def _normalise(mask: Image.Image) -> Image.Image:
@@ -55,6 +62,7 @@ class _Piece:
     y0: int
     y1: int
     mask: Image.Image   # cropped fill mask (not normalised)
+    norm: Image.Image | None = None     # normalised, once it was compared with something
 
     @property
     def height(self) -> int:
@@ -64,20 +72,28 @@ class _Piece:
 @dataclass
 class FontPercentReader:
     seeds: dict[str, _Shape] = field(default_factory=dict)
+    more_seeds: list[dict[str, _Shape]] = field(default_factory=list)   # the game's other fonts
     learned: dict[str, list[_Shape]] = field(default_factory=dict)
 
     MAX_LEARNED = 6         # examples kept per character
     MIN_SEED_SCORE = 0.80   # a seed (GD font) match must be at least this good
     MIN_LEARNED_SCORE = 0.86
+    MIN_PARTLY_LEARNED = 0.95   # some digits not seen yet: a 6 looks a lot like the 0 it does know
     MIN_MARGIN = 0.03       # ...and beat the next-best character by this much
+    SAME_SHAPE = 0.97       # a shape this close to a learned one isn't learned again
+    MAX_RUNS = 6            # places in a picture that are tried, from the right
+    MAX_MORE = 3            # other fonts kept close at hand once they were seen
 
     def __post_init__(self) -> None:
         self._lock = threading.Lock()
+        self.folder: Path | None = None     # the game's, for its other fonts
+        self.spare: list[dict[str, _Shape]] = []
+        self._spare_asked = False
 
     # ---- loading the GD font ----
 
     @classmethod
-    def from_font_files(cls, fnt_path: Path, png_path: Path) -> "FontPercentReader":
+    def from_font_files(cls, fnt_path: Path, png_path: Path, fill_lum: int = _FILL_LUM) -> "FontPercentReader":
         reader = cls()
         try:
             atlas = Image.open(png_path).convert("RGBA")
@@ -90,7 +106,7 @@ class FontPercentReader:
             masks: dict[str, Image.Image] = {}
             for ch, f in chars.items():
                 glyph = atlas.crop((f["x"], f["y"], f["x"] + f["width"], f["y"] + f["height"]))
-                lum = glyph.convert("L").point([255 if v > _FILL_LUM else 0 for v in range(256)])
+                lum = glyph.convert("L").point([255 if v > fill_lum else 0 for v in range(256)])
                 alpha = glyph.getchannel("A").point([255 if v > _FILL_ALPHA else 0 for v in range(256)])
                 fill = ImageChops.multiply(lum, alpha)
                 box = fill.getbbox()
@@ -109,13 +125,28 @@ class FontPercentReader:
     def from_game_folder(cls, game_dir: Path | None) -> "FontPercentReader":
         if game_dir is not None:
             resources = game_dir / "Resources"
-            for name in _FONT_FILES:
-                fnt, png = resources / f"{name}.fnt", resources / f"{name}.png"
-                if fnt.is_file() and png.is_file():
-                    reader = cls.from_font_files(fnt, png)
-                    if reader.seeds:
-                        return reader
+            found: list[dict[str, _Shape]] = []
+            for font in _FONTS:
+                for size in _FONT_SIZES:
+                    fnt, png = resources / f"{font}{size}.fnt", resources / f"{font}{size}.png"
+                    if fnt.is_file() and png.is_file():
+                        seeds = cls.from_font_files(fnt, png, _GOLD_LUM if font == "goldFont" else _FILL_LUM).seeds
+                        if seeds:
+                            found.append(seeds)
+                            break
+            if found:
+                return cls(seeds=found[0], more_seeds=found[1:])
         return cls()
+
+    def want_spare(self) -> None:
+        """Load the game's other fonts in the background (once; about 1.5 s for all of them)."""
+        if self._spare_asked or self.folder is None:
+            return
+        self._spare_asked = True
+        threading.Thread(target=self._load_spare, daemon=True).start()
+
+    def _load_spare(self) -> None:
+        self.spare = spare_fonts(self.folder) if self.folder is not None else []
 
     # ---- segmenting the screen ----
 
@@ -145,6 +176,21 @@ class FontPercentReader:
                 pieces.append(_Piece(x0, x1, box[1], box[3], mask))
         return pieces
 
+    @classmethod
+    def runs(cls, ink: Image.Image) -> list[tuple[list[_Piece], float]]:
+        """Every row of text-like pieces that could be the %, from the right, with its digit
+        height. Decorations next to the % make rows of their own."""
+        left = cls._pieces(ink)
+        out: list[tuple[list[_Piece], float]] = []
+        while len(left) >= 2 and len(out) < cls.MAX_RUNS:
+            run, digit_h = cls._number_run(left)
+            if not run:
+                break
+            if len(run) >= 2 and digit_h >= 6:
+                out.append((run, digit_h))
+            left = [p for p in left if p.x1 <= run[0].x0]
+        return out
+
     @staticmethod
     def _number_run(pieces: list[_Piece]) -> tuple[list[_Piece], float]:
         """The right-most run of text-like pieces (the % reading) and the digit height."""
@@ -167,28 +213,33 @@ class FontPercentReader:
 
     # ---- matching ----
 
-    def _classify(self, piece: _Piece, digit_h: float) -> tuple[str, float, float, bool]:
-        """(char, score, margin over the next-best char, matched a learned shape)."""
-        norm = _normalise(piece.mask)
+    @staticmethod
+    def _score(norm: Image.Image, piece: _Piece, digit_h: float, shape: _Shape) -> float:
+        """How well a piece (`norm`: its mask, normalised) fits a shape; 1.0 is perfect."""
         aspect = piece.mask.width / max(1, piece.mask.height)
-        rel_h = piece.height / max(1.0, digit_h)
+        return (
+            _agreement(norm, shape.mask)
+            - 0.25 * abs(aspect - shape.aspect) / max(shape.aspect, 0.3)
+            - 0.5 * abs(piece.height / max(1.0, digit_h) - shape.rel_height)
+        )
+
+    def _classify(
+        self, piece: _Piece, digit_h: float, learned: dict[str, list[_Shape]], seeds: dict[str, _Shape]
+    ) -> tuple[str, float, float, bool]:
+        """(char, score, margin over the next-best char, matched a learned shape)."""
+        if piece.norm is None:
+            piece.norm = _normalise(piece.mask)
+        norm = piece.norm
         per_char: dict[str, tuple[float, bool]] = {}
-        with self._lock:
-            learned = {ch: list(shapes) for ch, shapes in self.learned.items() if shapes}
         for ch in GLYPHS:
             shapes = learned.get(ch)
             from_learned = bool(shapes)
             if not shapes:
-                seed = self.seeds.get(ch)
+                seed = seeds.get(ch)
                 if seed is None:
                     continue
                 shapes = [seed]
-            best = max(
-                _agreement(norm, s.mask)
-                - 0.25 * abs(aspect - s.aspect) / max(s.aspect, 0.3)
-                - 0.5 * abs(rel_h - s.rel_height)
-                for s in shapes
-            )
+            best = max(self._score(norm, piece, digit_h, s) for s in shapes)
             per_char[ch] = (best, from_learned)
         if len(per_char) < 2:
             return "", 0.0, 0.0, False
@@ -202,21 +253,60 @@ class FontPercentReader:
         screen_reader._extract_ink). Returns (text, bbox) or None when unsure."""
         if ink.width < 8 or ink.height < 6 or not (self.seeds or self.learned):
             return None
-        run, digit_h = self._number_run(self._pieces(ink))
-        if len(run) < 2 or digit_h < 6:
+        with self._lock:
+            learned = {ch: list(shapes) for ch, shapes in self.learned.items() if shapes}
+        # What was learned on the screen first, then each of the game's fonts on its own:
+        # the % can be in another font than the one learned (some mods change it past your best).
+        fonts = ([(learned, self.seeds)] if learned else []) + [({}, s) for s in (self.seeds, *self.more_seeds) if s]
+        for run, digit_h in self.runs(ink):
+            for shapes, seeds in fonts:
+                found = self._read_run(run, digit_h, shapes, seeds)
+                if found is not None:
+                    return found[0], found[1]
+        return None
+
+    def read_spare(self, ink: Image.Image) -> tuple[str, tuple[int, int, int, int]] | None:
+        """Like read(), with the game's other fonts: the one that fits best. It's kept with
+        the known ones, so this is only needed once for each font."""
+        if not self.spare:
             return None
+        for run, digit_h in self.runs(ink)[:2]:
+            fits = []
+            last = run[-1]
+            norm = _normalise(last.mask)
+            for seeds in self.spare:
+                # Its % sign first: most fonts are out after that one look.
+                if self._score(norm, last, digit_h, seeds["%"]) < self.MIN_SEED_SCORE:
+                    continue
+                found = self._read_run(run, digit_h, {}, seeds)
+                if found is not None:
+                    fits.append((found[2], found, seeds))
+            if fits:
+                _score, found, seeds = max(fits, key=lambda f: f[0])
+                self.more_seeds = [seeds, *(s for s in self.more_seeds if s is not seeds)][: self.MAX_MORE]
+                return found[0], found[1]
+        return None
+
+    def _read_run(
+        self, run: list[_Piece], digit_h: float, learned: dict[str, list[_Shape]], seeds: dict[str, _Shape]
+    ) -> tuple[str, tuple[int, int, int, int], float] | None:
+        """(text, where, how well it fits on average), or None when unsure."""
         chars = []
+        total = 0.0
+        all_known = all(learned.get(d) for d in "0123456789")
+        least = self.MIN_LEARNED_SCORE if all_known else self.MIN_PARTLY_LEARNED
         for piece in run:
-            ch, score, margin, from_learned = self._classify(piece, digit_h)
-            floor = self.MIN_LEARNED_SCORE if from_learned else self.MIN_SEED_SCORE
+            ch, score, margin, from_learned = self._classify(piece, digit_h, learned, seeds)
+            floor = least if from_learned else self.MIN_SEED_SCORE
             if not ch or score < floor or margin < self.MIN_MARGIN:
                 return None
             chars.append(ch)
+            total += score
         text = "".join(chars)
         if _PERCENT_TEXT_RE.match(text) is None or float(text[:-1]) > 100.0:
             return None
         bbox = (min(p.x0 for p in run), min(p.y0 for p in run), max(p.x1 for p in run), max(p.y1 for p in run))
-        return text, bbox
+        return text, bbox, total / len(run)
 
     # ---- learning the on-screen font ----
 
@@ -230,9 +320,11 @@ class FontPercentReader:
         with self._lock:
             for piece, ch in zip(run, text):
                 shapes = self.learned.setdefault(ch, [])
-                shapes.append(
-                    _Shape(_normalise(piece.mask), piece.mask.width / max(1, piece.mask.height), piece.height / digit_h)
-                )
+                mask = _normalise(piece.mask)
+                # Known already: leave the room for the same character in another font.
+                if len(shapes) > 1 and any(_agreement(mask, s.mask) >= self.SAME_SHAPE for s in shapes):
+                    continue
+                shapes.append(_Shape(mask, piece.mask.width / max(1, piece.mask.height), piece.height / digit_h))
                 del shapes[: -self.MAX_LEARNED]
         return True
 
@@ -250,6 +342,22 @@ class FontPercentReader:
 
 _cache_lock = threading.Lock()
 _seed_cache: dict[str, FontPercentReader] = {}
+_spare_lock = threading.Lock()
+_spare_cache: dict[str, list[dict[str, _Shape]]] = {}
+
+
+def spare_fonts(folder: Path) -> list[dict[str, _Shape]]:
+    """The shapes of every other font in the game's folder that has all it takes for a %."""
+    with _spare_lock:
+        key = str(folder)
+        if key not in _spare_cache:
+            found = []
+            for fnt in sorted((folder / "Resources").glob("gjFont??-uhd.fnt")):
+                seeds = FontPercentReader.from_font_files(fnt, fnt.with_suffix(".png"), _GOLD_LUM).seeds
+                if len(seeds) == len(GLYPHS):
+                    found.append(seeds)
+            _spare_cache[key] = found
+        return _spare_cache[key]
 
 
 def game_folder_for_process(process_name: str) -> Path | None:
@@ -273,4 +381,6 @@ def reader_for_process(process_name: str) -> FontPercentReader:
         if key not in _seed_cache:
             _seed_cache[key] = FontPercentReader.from_game_folder(folder)
         seeded = _seed_cache[key]
-    return FontPercentReader(seeds=dict(seeded.seeds))
+    reader = FontPercentReader(seeds=dict(seeded.seeds), more_seeds=list(seeded.more_seeds))
+    reader.folder = folder
+    return reader

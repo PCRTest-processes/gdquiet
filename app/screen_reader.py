@@ -15,6 +15,8 @@ import winrt.windows.graphics.imaging as wgi
 import winrt.windows.media.ocr as wmo
 import winrt.windows.storage.streams as wss
 
+import percent_ink
+
 from level_text import (  # noqa: F401  (moved to level_text.py; screen_reader.X still works)
     LevelNameTracker,
     OcrLine,
@@ -30,6 +32,7 @@ from level_text import (  # noqa: F401  (moved to level_text.py; screen_reader.X
     same_level_label,
     split_level_id,
 )
+from percent_ink import Row, Tint
 from percent_state import (  # noqa: F401  (moved to percent_state.py; screen_reader.X still works)
     PercentStateDebouncer,
 )
@@ -396,14 +399,23 @@ def _prepare_ocr_gray(
     if bbox is None:
         return None, None
 
-    x0, y0, x1, y1 = bbox
     # Pad around the foreground ink so short strings like "8%" keep line context.
     # Use generous left padding (80px) to avoid clipping leading digits (e.g. "26%" -> "6%").
-    cropped = ink.crop((max(0, x0 - 80), max(0, y0 - 20), min(ink.width, x1 + 60), min(ink.height, y1 + 20)))
+    return _enlarge_ink(ink, (bbox[0] - 80, bbox[1] - 20, bbox[2] + 60, bbox[3] + 20)), bbox
+
+
+OCR_LARGEST = 10000     # Windows OCR refuses a picture with a longer side than this
+
+
+def _enlarge_ink(ink: Image.Image, box: tuple[int, int, int, int]) -> Image.Image:
+    """That part of the ink, as big as Windows OCR likes it, with paper around it."""
+    cropped = ink.crop((max(0, box[0]), max(0, box[1]), min(ink.width, box[2]), min(ink.height, box[3])))
     scale = 3 if cropped.height < 80 else (2 if cropped.height < 150 else 1)
+    while scale > 1 and cropped.width * scale + 48 > OCR_LARGEST:    # a very wide screen
+        scale -= 1
     if scale > 1:
         cropped = cropped.resize((cropped.width * scale, cropped.height * scale), Image.Resampling.BILINEAR)
-    return ImageOps.expand(cropped, border=24, fill=255), bbox
+    return ImageOps.expand(cropped, border=24, fill=255)
 
 
 def preprocess_for_ocr(img: Image.Image, luma_fallback: bool = False) -> Image.Image:
@@ -473,6 +485,11 @@ MEMORY_READ_WAIT_S = {"fast": 0.01, "normal": 0.02, "saver": 0.05}
 MEMORY_LEVEL_WAIT_S = {"fast": 0.25, "normal": 0.5, "saver": 1.0}
 
 
+# One way of telling the text from the background: False for white text, True for anything
+# bright, or a colour of its own.
+Look = bool | Tint
+
+
 class WinRtPercentOcr:
     """Thread-affine Windows.Media.Ocr recognizer for fast in-memory crops."""
 
@@ -493,6 +510,13 @@ class WinRtPercentOcr:
         # the watcher once the game is found. None = OCR only.
         self.font: Any = None
         self.last_source = "ocr"
+        # The colour the % was last seen in (None: white or bright), and the rows of the
+        # picture it was in: (top, bottom, the picture's height, when).
+        self._tint: Tint | None = None
+        self._row: tuple[int, int, int, float] | None = None
+        self._box_is_text = False
+        self._quick_reads = 0
+        self._unknown_reads = 0
 
     def _note_decimals(self, text: str) -> None:
         """Learn how many decimals the game shows from successful readings."""
@@ -517,39 +541,25 @@ class WinRtPercentOcr:
     def available(self) -> bool:
         return self._engine is not None
 
-    def recognize_gray(self, gray_img: Image.Image) -> str:
+    def _recognize(self, img: Image.Image) -> Any:
+        """Windows OCR's result for a picture (grey, or anything as RGBA); None without an engine."""
         if self._engine is None:
-            return ""
-        img = gray_img if gray_img.mode == "L" else gray_img.convert("L")
+            return None
+        if img.mode not in ("L", "RGBA"):
+            img = img.convert("RGBA")
+        if max(img.size) > OCR_LARGEST:
+            img = img.crop((0, 0, min(img.width, OCR_LARGEST), min(img.height, OCR_LARGEST)))
         dw = wss.DataWriter()
         dw.write_bytes(img.tobytes())
-        ibuf = dw.detach_buffer()
-        sb = wgi.SoftwareBitmap.create_copy_from_buffer(
-            ibuf,
-            wgi.BitmapPixelFormat.GRAY8,
-            img.width,
-            img.height,
-        )
-        res = self._loop.run_until_complete(self._engine.recognize_async(sb))
-        return str(getattr(res, "text", "") or "").strip()
+        kind = wgi.BitmapPixelFormat.GRAY8 if img.mode == "L" else wgi.BitmapPixelFormat.RGBA8
+        bitmap = wgi.SoftwareBitmap.create_copy_from_buffer(dw.detach_buffer(), kind, img.width, img.height)
+        return self._loop.run_until_complete(self._engine.recognize_async(bitmap))
 
-    def recognize_text(self, rgba_img: Image.Image) -> str:
-        if self._engine is None:
-            return ""
-        if rgba_img.mode == "L":
-            return self.recognize_gray(rgba_img)
-        img = rgba_img if rgba_img.mode == "RGBA" else rgba_img.convert("RGBA")
-        dw = wss.DataWriter()
-        dw.write_bytes(img.tobytes())
-        ibuf = dw.detach_buffer()
-        sb = wgi.SoftwareBitmap.create_copy_from_buffer(
-            ibuf,
-            wgi.BitmapPixelFormat.RGBA8,
-            img.width,
-            img.height,
-        )
-        res = self._loop.run_until_complete(self._engine.recognize_async(sb))
-        return str(getattr(res, "text", "") or "").strip()
+    def recognize_gray(self, gray_img: Image.Image) -> str:
+        return self.recognize_text(gray_img if gray_img.mode == "L" else gray_img.convert("L"))
+
+    def recognize_text(self, img: Image.Image) -> str:
+        return str(getattr(self._recognize(img), "text", "") or "").strip()
 
     def recognize_lines(self, rgba_img: Image.Image) -> str:
         """Like recognize_text, but keeps each OCR line on its own line.
@@ -561,19 +571,7 @@ class WinRtPercentOcr:
 
     def recognize_line_boxes(self, rgba_img: Image.Image, scale: float = 1.0) -> list[OcrLine]:
         """OCR lines with the position of each line's first word, divided by `scale`."""
-        if self._engine is None:
-            return []
-        img = rgba_img if rgba_img.mode == "RGBA" else rgba_img.convert("RGBA")
-        dw = wss.DataWriter()
-        dw.write_bytes(img.tobytes())
-        ibuf = dw.detach_buffer()
-        sb = wgi.SoftwareBitmap.create_copy_from_buffer(
-            ibuf,
-            wgi.BitmapPixelFormat.RGBA8,
-            img.width,
-            img.height,
-        )
-        res = self._loop.run_until_complete(self._engine.recognize_async(sb))
+        res = self._recognize(rgba_img if rgba_img.mode == "RGBA" else rgba_img.convert("RGBA"))
         out: list[OcrLine] = []
         for line in getattr(res, "lines", None) or []:
             text = str(getattr(line, "text", "") or "").strip()
@@ -595,13 +593,25 @@ class WinRtPercentOcr:
     # smoothly from the last one: GD's % only creeps up between frames.
     LEARN_MAX_STEP = 1.5
 
+    # A % this far from the last one, or below it, is looked at once more before it's believed.
+    LIKELY_MAX_STEP = 5.0
+    MAX_STRIPS = 3          # numbers handed to Windows OCR on their own in one read (about 5 ms each)
+    QUICK_COLOURS_EVERY = 3  # in the menus: every how many reads the colours are looked through
+    UNKNOWN_FONT_AFTER = 5  # reads of a number in an unknown font before the game's others are loaded
+    ROW_KEPT_S = 3.0        # how long the place the % was last in is looked at on its own
+
+    def _ink(self, captured: Image.Image, look: "Look") -> Image.Image:
+        if isinstance(look, Tint):
+            return percent_ink.ink(captured, look)
+        return _extract_ink(captured, luma_fallback=look)
+
     def _read_with_font(
-        self, captured: Image.Image, last_percent: float | None, prefer_luma: bool
+        self, ink: Image.Image, last_percent: float | None, spare: bool = False
     ) -> tuple[float, str, tuple[int, int, int, int]] | None:
         if self.font is None:
             return None
         try:
-            found = self.font.read(_extract_ink(captured, luma_fallback=prefer_luma))
+            found = self.font.read_spare(ink) if spare else self.font.read(ink)
         except Exception:
             return None
         if found is None:
@@ -613,17 +623,26 @@ class WinRtPercentOcr:
         self._note_decimals(text)
         return pct, text, bbox
 
-    def _learn_font(self, captured: Image.Image, pct: float, last_percent: float | None, prefer_luma: bool) -> None:
+    def _learn_font(
+        self, captured: Image.Image, pct: float, last_percent: float | None, prefer_luma: "Look"
+    ) -> None:
         """Teach the shape matcher this frame's characters if the OCR reading is safe."""
-        if self.font is None or last_percent is None or self.decimal_places is None:
+        places = self.decimal_places
+        if places is None and self._no_decimal_streak >= self.DECIMALS_LEARN_AFTER:
+            places = 0      # whole numbers, read a few times in a row
+        if self.font is None or last_percent is None or places is None:
             return
         if not (0.0 <= pct - last_percent <= self.LEARN_MAX_STEP):
             return
-        text = f"{pct:.{self.decimal_places}f}%"
+        text = f"{pct:.{places}f}%"
         try:
-            self.font.learn(_extract_ink(captured, luma_fallback=prefer_luma), text)
+            self.font.learn(self._ink(captured, prefer_luma), text)
         except Exception:
             pass
+
+    def _likely(self, pct: float, last_percent: float | None) -> bool:
+        """The % only creeps up: one that goes down or jumps is a respawn, or a misread."""
+        return last_percent is None or -0.01 <= pct - last_percent <= self.LIKELY_MAX_STEP
 
     def read_percent_with_meta(
         self,
@@ -632,43 +651,126 @@ class WinRtPercentOcr:
         prefer_luma: bool = False,
         quick: bool = False,
     ) -> tuple[float | None, str, tuple[int, int, int, int] | None, bool]:
-        """`quick` (nothing seen for a while: the menus): one OCR pass with `prefer_luma`'s
+        """(the %, the text read, where it is, whether the bright-text look found it).
+
+        `quick` (nothing seen for a while: the menus): one OCR pass with `prefer_luma`'s
         preprocessing only. A read that finds nothing otherwise costs two or three passes
         (about 150 ms here), several times a second for as long as you're in the menus;
         the caller alternates `prefer_luma`, so both are still tried every other frame."""
-        by_shape = self._read_with_font(captured, last_percent, prefer_luma)
-        if by_shape is not None:
-            self.last_source = "font"
-            pct, text, bbox = by_shape
-            return pct, text, bbox, prefer_luma
+        now = time.monotonic()
+        row = self._row
+        if row is not None and row[2] == captured.height and now - row[3] < self.ROW_KEPT_S and not quick:
+            # Where the % was a moment ago: nothing above or below it can get in the way.
+            found = self._read_in(captured.crop((0, row[0], captured.width, row[1])), last_percent, prefer_luma, False)
+            if found[0] is not None and self._likely(found[0], last_percent):
+                pct, text, box, look = found
+                if box is not None:
+                    box = (box[0], box[1] + row[0], box[2], box[3] + row[0])
+                return self._found(captured, pct, text, box, look, prefer_luma)
+            pct, text, box, look = self._read_in(captured, last_percent, prefer_luma, quick, again=True)
+            if pct is None and found[0] is not None:
+                pct, text, _box, look = found
+                box = None if _box is None else (_box[0], _box[1] + row[0], _box[2], _box[3] + row[0])
+        else:
+            pct, text, box, look = self._read_in(captured, last_percent, prefer_luma, quick)
+        if pct is None:
+            return None, text, None, prefer_luma
+        return self._found(captured, pct, text, box, look, prefer_luma)
+
+    def _found(
+        self, captured: Image.Image, pct: float, text: str, box: tuple[int, int, int, int] | None,
+        look: "Look", prefer_luma: bool,
+    ) -> tuple[float, str, tuple[int, int, int, int] | None, bool]:
+        """Remember what the % looked like and where it was, for the next read."""
+        self._tint = look if isinstance(look, Tint) else None
+        if box is not None and self._box_is_text:
+            room = max(4, (box[3] - box[1]) // 3)
+            self._row = (max(0, box[1] - room), min(captured.height, box[3] + room), captured.height, time.monotonic())
+        return pct, text, box, prefer_luma if isinstance(look, Tint) else look
+
+    def _read_in(
+        self, captured: Image.Image, last_percent: float | None, prefer_luma: bool, quick: bool, again: bool = False
+    ) -> tuple[float | None, str, tuple[int, int, int, int] | None, "Look"]:
+        # `again`: the same picture's row with the % in it was just read in every way there is.
+        # The shapes first, in the colour the % had last. Cheap, and they are sure or say nothing.
+        self.last_source = "font"
+        self._box_is_text = True
+        looks: list[Look] = [prefer_luma]
+        if self._tint is not None:
+            looks.insert(0, self._tint)
+        rows: list[tuple[Row, Look, Image.Image]] = []
+        for look in looks:
+            ink = self._ink(captured, look)
+            by_shape = self._read_with_font(ink, last_percent)
+            if by_shape is not None:
+                self._unknown_reads = 0
+                return *by_shape, look
+            rows.extend((row, look, ink) for row in percent_ink.number_rows(ink))
+        self._quick_reads = self._quick_reads + 1 if quick else 0
+        if not again and (not quick or self._quick_reads % self.QUICK_COLOURS_EVERY == 1):
+            for tint in percent_ink.tints(captured):
+                ink = self._ink(captured, tint)
+                by_shape = self._read_with_font(ink, last_percent)
+                if by_shape is not None:
+                    self._unknown_reads = 0
+                    return *by_shape, tint
+                rows.extend((row, tint, ink) for row in percent_ink.number_rows(ink))
+        rows.sort(key=lambda r: r[0].score, reverse=True)
+        del rows[1 if quick else self.MAX_STRIPS:]
+        if rows and self.font is not None and not again:
+            if not quick:
+                # A number none of the known shapes fit, a few reads in a row: another of the game's fonts?
+                self._unknown_reads += 1
+                if self._unknown_reads >= self.UNKNOWN_FONT_AFTER:
+                    self.font.want_spare()
+            for _row, look, ink in rows:
+                by_shape = self._read_with_font(ink, last_percent, spare=True)
+                if by_shape is not None:
+                    self._unknown_reads = 0
+                    return *by_shape, look
+
+        # Then Windows OCR: the likeliest numbers on their own, then the whole picture.
         self.last_source = "ocr"
         first_text = ""
+        unlikely: tuple[float, str, tuple[int, int, int, int] | None, Look] | None = None
+        for row, look, ink in rows:
+            text = self.recognize_gray(percent_ink.strip(ink, row))
+            read = percent_ink.number_from_strip(text, row)
+            if read is None:
+                continue
+            shown, sure = read
+            pct = float(shown[:-1])
+            if self._likely(pct, last_percent) and (sure or last_percent is not None):
+                return self._from_ocr(captured, pct, shown, last_percent, look, row.box)
+            if sure and unlikely is None:
+                unlikely = (pct, shown, row.box, look)
         for use_luma in (prefer_luma,) if quick else (prefer_luma, not prefer_luma):
-            gray, bbox = _prepare_ocr_gray(captured, luma_fallback=use_luma)
+            gray, box = _prepare_ocr_gray(captured, luma_fallback=use_luma)
             if gray is None:
                 continue
             text = self.recognize_gray(gray)
-            if not first_text and text:
-                first_text = text
-            self._note_decimals(text)
-            pct = parse_percent_from_text(text, last_percent=last_percent, decimal_places=self.decimal_places)
-            if pct is not None:
-                self._learn_font(captured, pct, last_percent, use_luma)
-                return pct, text, bbox, use_luma
-        # Fallback: try raw RGBA OCR when preprocessing fails to find text.
-        if not quick and not first_text and captured.width >= 16 and captured.height >= 8:
-            raw_text = self.recognize_text(
-                captured if captured.mode == "RGBA" else captured.convert("RGBA")
-            )
-            if raw_text:
-                first_text = raw_text
-                self._note_decimals(raw_text)
-                pct = parse_percent_from_text(
-                    raw_text, last_percent=last_percent, decimal_places=self.decimal_places
-                )
-                if pct is not None:
-                    return pct, raw_text, None, prefer_luma
-        return None, first_text, None, prefer_luma
+            first_text = first_text or text
+            read_pct = parse_percent_from_text(text, last_percent=last_percent, decimal_places=self.decimal_places)
+            if read_pct is None:
+                continue
+            if self._likely(read_pct, last_percent):
+                self._box_is_text = False       # everything bright, not just the %
+                return self._from_ocr(captured, read_pct, text, last_percent, use_luma, box)
+            if unlikely is None:
+                self._box_is_text = False
+                unlikely = (read_pct, text, box, use_luma)
+        if unlikely is None:
+            return None, first_text, None, prefer_luma
+        pct, text, box, look = unlikely
+        return self._from_ocr(captured, pct, text, last_percent, look, box)
+
+    def _from_ocr(
+        self, captured: Image.Image, pct: float, text: str, last_percent: float | None, look: "Look",
+        box: tuple[int, int, int, int] | None,
+    ) -> tuple[float, str, tuple[int, int, int, int] | None, "Look"]:
+        self._note_decimals(text)
+        self._learn_font(captured, pct, last_percent, look)
+        return pct, text, box, look
 
     def read_percent(
         self,

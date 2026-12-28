@@ -371,8 +371,8 @@ async function loadDifficultyIcons() {
       }
     }
   } catch (_) {}
-  // Until all 12 faces are in (the game wasn't open yet): ask again, less and less often.
-  if (Object.keys(diffIcons).length < 12) {
+  // Until all 12 faces and 3 coins are in (the game wasn't open yet): ask again, less and less often.
+  if (Object.keys(diffIcons).length < 15) {
     diffIconsWait = Math.min(diffIconsWait * 2, 60000);
     setTimeout(loadDifficultyIcons, diffIconsWait);
   }
@@ -398,6 +398,16 @@ function faceStyles() {
 function faceTag(difficulty, cls, label) {
   if (!diffIcons[difficulty] || !/^[a-z_]+$/.test(difficulty)) return "";
   return `<span class="${cls} face-bg f-${difficulty}" role="img" aria-label="${escapeHtml(label || "")}" title="${escapeHtml(label || "")}"></span>`;
+}
+// A level's coins the way the game shows them: one for each, the ones you don't have dimmed.
+// `coins`: [how many you have, how many it has, "gold" / "silver" / "bronze"].
+function coinsHtml(coins) {
+  if (!coins) return "";
+  const [got, total, kind] = coins;
+  const label = `${Number(got)} of ${Number(total)} coins`;
+  if (!diffIcons["coin_" + kind]) return label;
+  const one = (i) => `<i class="coin face-bg f-coin_${escapeHtml(kind)}${i < got ? "" : " none"}"></i>`;
+  return `<span class="coins" role="img" aria-label="${label}" title="${label}">${Array.from({ length: total }, (_, i) => one(i)).join("")}</span>`;
 }
 // The Levels list shows this many rows, and more as you scroll down to the end of it
 // (drawing hundreds at once made every change to the list slow).
@@ -606,6 +616,7 @@ const LEVEL_FILTERS = [
   ["demons", "Demons", (l) => (l.difficulty || "").endsWith("_demon")],
   ["on", "Switched on", (l) => l.enabled],
   ["off", "Switched off", (l) => !l.enabled],
+  ["coins", "Coins missing", (l) => Boolean(l.coins) && l.coins[0] < l.coins[1]],
   ["zone", "Mute zone", (l) => l.until !== null && l.until !== undefined && l.until < 100],
 ];
 let levelFilter = null; // set from settings on first render
@@ -830,12 +841,14 @@ function renderLevels(allLevels) {
       // Rounded down, so 99.99% never reads "100%" (it isn't a completion).
       const bestTxt = (v) => { const n = Math.floor(Number(v) * 100 + 1e-6) / 100; return `${Number.isInteger(n) ? n : n.toFixed(2)}%`; };
       const statsTxt =
-        l.best || l.attempts || l.practice_best
+        l.best || l.attempts || l.practice_best || l.coins
           ? bits(
               [
-                `<span${l.stats_from_game ? ' title="From Geometry Dash"' : ""}>Best ${bestTxt(l.best)}</span>`,
+                l.best || l.attempts || l.practice_best
+                  ? `<span${l.stats_from_game ? ' title="From Geometry Dash"' : ""}>Best ${bestTxt(l.best)}</span>` : "",
                 l.attempts ? `${l.attempts} ${l.attempts === 1 ? "attempt" : "attempts"}` : "",
                 l.practice_best ? `Practice ${bestTxt(l.practice_best)}` : "",
+                coinsHtml(l.coins),
               ],
               "lvl-stats",
             )

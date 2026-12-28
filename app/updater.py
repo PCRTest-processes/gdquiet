@@ -18,11 +18,13 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.8.8"
+APP_VERSION = "8.8.9"
 PATCH_NOTES = """
-- Fixed: the Levels tab lagged when you scrolled a long list. It's smooth now, also with hundreds of levels
-- Levels: changing one level only draws that level again, not the whole list
-- Every tab uses less of your PC while GD Quiet's window is open
+- Fixed: a coloured % wasn't read from the screen, so your apps weren't muted. Any colour works now, also when it only changes once you're past your best
+- The % is read in other fonts too, like the ones mods and texture packs use
+- New: coins. The Levels tab and the Overview show which of a level's coins you have, and a filter shows the levels with coins missing. They're read from Geometry Dash's save file, which gets new coins when you close the game
+- Rules can use a level's coins
+- Fixed: reading the % could fail on very wide screens
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their

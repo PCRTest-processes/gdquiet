@@ -108,6 +108,7 @@ class RulesMixin(AppPart):
                          and isinstance(status, tuple) and status[0] in ("ok", "menu"))
         name, level_id = split_level_id(self._active_level_name) if self._active_level_name else ("", None)
         difficulty = (profile or {}).get("difficulty") or self._active_level_difficulty or ""
+        coins = self.coins_of((profile or {}).get("level_id") or level_id)
         best = attempts = stars = None
         if profile is not None:
             # As Settings > Best % and attempts says (the same as the Levels tab).
@@ -146,6 +147,8 @@ class RulesMixin(AppPart):
             "level.difficulty": str(difficulty or ""),
             "level.difficulty_name": DIFFICULTY_NAMES.get(str(difficulty), "") if difficulty else "",
             "level.stars": stars,
+            "level.coins": coins[0] if coins else None,
+            "level.coins_total": coins[1] if coins else None,
             "level.best": best,
             "level.attempts": attempts,
             "level.saved": profile is not None,

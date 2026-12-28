@@ -100,6 +100,69 @@ class SaveFileReadingTests(unittest.TestCase):
         self.assertNotIn('"w', src)
 
 
+def coins(*keys: str) -> list[str]:
+    return [f"<k>{k}</k><s>1</s>" for k in keys]
+
+
+class CoinTests(unittest.TestCase):
+    XML = save_xml({
+        "GLM_01": [level_xml(1, "Stereo Madness", 12, 100, extra="<k>k64</k><i>3</i>")],
+        "GLM_03": [level_xml(500, "Silver ones", 5, 100, extra="<k>k64</k><i>3</i>"),
+                   level_xml(600, "Bronze ones", 5, 100, extra="<k>k64</k><i>2</i>").replace("<k>k65</k><t />", ""),
+                   level_xml(700, "No coins", 5, 100)],
+        "GS_3": coins("500_1", "500_3", "99999_1"),
+        "GS_4": coins("600_2", "600_3", "700_1"),      # (600 only has two, 700 none)
+        "GS_11": coins("500_2"),                        # another list: not coins you have
+    }).replace(b"<k>1</k><s>12345</s>", b"<k>1</k><s>12345</s><k>unique_1_2</k><s>1</s><k>500_2</k><s>1</s>", 1)
+
+    def app(self):
+        _web, app, done = make_app({**BASE_CONFIG, "level_profiles": {
+            "id:500": {"name": "Silver ones", "level_id": "500"}, "id:700": {"name": "No coins", "level_id": "700"},
+            "own": {"name": "My own level"}}})
+        self.addCleanup(done)
+        app.cfg["read_coins"] = True
+        return app
+
+    def test_which_coins_you_have(self) -> None:
+        got = {lid: (lv.coins_got, lv.coins, lv.coin_kind) for lid, lv in gd_save.parse(self.XML).items()}
+        self.assertEqual(got, {1: (1, 3, "gold"), 500: (2, 3, "silver"), 600: (1, 2, "bronze"), 700: (0, 0, "")})
+
+    def test_the_levels_show_them_and_nothing_is_kept_on_the_level(self) -> None:
+        app = self.app()
+        before = json.dumps(app.cfg["level_profiles"], sort_keys=True)
+        rows = lambda: {r["name"]: r["coins"] for r in app._levels_state(app.cfg)}
+        self.assertEqual(set(rows().values()), {None})
+        app._set_coins(gd_save.parse(self.XML))
+        self.assertEqual(rows(), {"Silver ones": [2, 3, "silver"], "No coins": None, "My own level": None})
+        self.assertEqual(json.dumps(app.cfg["level_profiles"], sort_keys=True), before)     # (levels are synced online)
+        app._active_level_key, app._active_level_name = "id:500", "Silver ones (500)"
+        values = app._rule_values()
+        self.assertEqual((values["level.coins"], values["level.coins_total"]), (2, 3))
+
+    def test_switched_off_they_are_forgotten_and_not_read(self) -> None:
+        app = self.app()
+        app._set_coins(gd_save.parse(self.XML))
+        rev = app._coins_rev
+        app._set_coins(gd_save.parse(self.XML))
+        self.assertEqual(app._coins_rev, rev)       # the same again: the list isn't drawn again
+        with patch.object(gd_save, "read_levels") as read:
+            app.set_setting("read_coins", False)
+        read.assert_not_called()
+        self.assertIsNone(app.coins_of("500"))
+        app._set_coins(gd_save.parse(self.XML))     # a read that was still going
+        self.assertIsNone(app.coins_of("500"))
+
+    def test_they_are_read_with_the_numbers_from_game_memory(self) -> None:
+        app = self.app()
+        app.cfg["level_stats_source"] = "memory"
+        folder = Path(tempfile.mkdtemp())
+        (folder / gd_save.SAVE_NAME).write_bytes(gd_save.encode(self.XML))
+        with patch.object(gd_save, "save_path", return_value=folder / gd_save.SAVE_NAME):
+            self.assertTrue(app._read_save_file())
+        self.assertEqual(app.coins_of("500"), [2, 3, "silver"])
+        self.assertNotIn("gd_best", app.cfg["level_profiles"]["id:500"])    # (those come from memory)
+
+
 class SourceSettingTests(unittest.TestCase):
     def test_saved_settings_keep_where_their_numbers_came_from(self) -> None:
         for before, want in ((True, "memory"), (False, "screen")):

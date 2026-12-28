@@ -16,7 +16,10 @@ plist in Geometry Dash's own short form (<d> dict, <k> key, <s> text, <i> whole 
 and in each level: k1 level ID, k2 name, k18 attempts, k19 best % (normal mode),
 k20 best % in practice, k26 stars, and its difficulty: k9/k10 its rating (votes and their
 sum, as GD's level server gives them), k25 demon, k76 demon tier, k33 auto, k7 the face of
-GD's own levels. Your own levels (in CCLocalLevels.dat) have no ID and
+GD's own levels, k64 how many coins it has, k65 whether they're verified (silver). The coins
+you have are lists of their own, "<level ID>_<which coin>": GS_3 the silver ones, GS_4 the
+bronze (not verified) ones, and in GS_value, as "unique_<level ID>_<which coin>", the gold
+ones of the official levels. Your own levels (in CCLocalLevels.dat) have no ID and
 aren't read."""
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from __future__ import annotations
 import base64
 import io
 import os
+import re
 import xml.etree.ElementTree as ET
 import zlib
 from dataclasses import dataclass
@@ -50,6 +54,9 @@ class SavedLevel:
     practice_best: int
     stars: int | None = None
     difficulty: str | None = None   # a memory_reader.DIFFICULTIES key or "unrated"; None if the save doesn't say
+    coins: int = 0          # how many it has (0-3)
+    coins_got: int = 0      # how many of them you have
+    coin_kind: str = ""     # "gold" (official levels), "silver" (verified) or "bronze"; "" without coins
 
 
 def save_path() -> Path:
@@ -105,6 +112,23 @@ def _difficulty(level_id: int, values: dict[str, ET.Element], stars: int | None)
     )
 
 
+_COIN_LISTS = ("GS_3", "GS_4", "GS_value")
+_COIN_RE = re.compile(r"(?:unique_)?(\d+)_([123])")
+
+
+def _coins_in(name: str, el: ET.Element) -> set[tuple[int, int]]:
+    """(level ID, which coin) of every coin in one of the save's coin lists."""
+    found = set()
+    kids = list(el)
+    for key, value in zip(kids[0::2], kids[1::2]):
+        text = key.text or ""
+        # (GS_value has numbers of all kinds: only its unique_ ones are coins.)
+        match = _COIN_RE.fullmatch(text) if text.startswith("unique_") == (name == "GS_value") else None
+        if match and _true(value):
+            found.add((int(match.group(1)), int(match.group(2))))
+    return found
+
+
 def _level(el: ET.Element) -> SavedLevel | None:
     kids = list(el)
     values: dict[str, ET.Element] = {}
@@ -124,6 +148,8 @@ def _level(el: ET.Element) -> SavedLevel | None:
         practice_best=max(0, min(100, _number(values.get("k20")) or 0)),
         stars=stars if stars is not None and stars >= 0 else None,
         difficulty=_difficulty(level_id, values, stars if stars is not None and stars >= 0 else None),
+        coins=max(0, min(3, _number(values.get("k64")) or 0)),
+        coin_kind="silver" if _true(values.get("k65")) else "bronze",
     )
 
 
@@ -131,6 +157,9 @@ def parse(xml: bytes) -> dict[int, SavedLevel]:
     """Every level with an ID in the save's level lists, by ID. A level in more than one
     list (a daily you also saved) keeps the higher numbers."""
     out: dict[int, SavedLevel] = {}
+    official: set[int] = set()
+    got: set[tuple[int, int]] = set()
+    top_key = ""
     depth = 0
     in_list = 0          # depth of the level list being read (0: not in one)
     want_list = False    # the top-level key just read names a level list
@@ -143,16 +172,20 @@ def parse(xml: bytes) -> dict[int, SavedLevel]:
                 continue
             # "end"
             if depth == 3 and el.tag == "k":
-                want_list = (el.text or "") in LEVEL_LISTS
+                top_key = el.text or ""
+                want_list = top_key in LEVEL_LISTS
             elif in_list and depth == in_list + 1 and el.tag == "d":
                 level = _level(el)
                 if level is not None:
+                    if top_key == "GLM_01":
+                        official.add(level.level_id)
                     old = out.get(level.level_id)
                     if old is not None:
                         level = SavedLevel(level.level_id, level.name or old.name, max(level.attempts, old.attempts),
                                            max(level.best, old.best), max(level.practice_best, old.practice_best),
                                            level.stars if level.stars is not None else old.stars,
-                                           level.difficulty or old.difficulty)
+                                           level.difficulty or old.difficulty, max(level.coins, old.coins),
+                                           coin_kind="silver" if "silver" in (level.coin_kind, old.coin_kind) else "bronze")
                     out[level.level_id] = level
                 el.clear()
             elif depth == in_list and el.tag == "d":
@@ -161,11 +194,16 @@ def parse(xml: bytes) -> dict[int, SavedLevel]:
                 el.clear()
             elif depth == 3:
                 if el.tag != "k":
+                    if top_key in _COIN_LISTS and el.tag == "d":
+                        got |= _coins_in(top_key, el)
                     want_list = False
                 el.clear()   # top-level values GD Quiet doesn't need: let them go as they're read
             depth -= 1
     except ET.ParseError as exc:
         raise SaveFileError("Geometry Dash's save file is incomplete (it may be saving right now)") from exc
+    for lid, level in out.items():
+        level.coins_got = sum(1 for n in range(1, level.coins + 1) if (lid, n) in got)
+        level.coin_kind = "" if not level.coins else "gold" if lid in official else level.coin_kind
     return out
 
 

@@ -764,6 +764,9 @@ function renderUndo(undo) {
 // save file, or GD Quiet's own count (and, for the save file, how reading it went).
 function renderStatsSource(state, memoryUnlocked) {
   const info = state.save_file || {};
+  const coins = $("set-coins-source");
+  const coinsWant = (state.cfg || {}).read_coins === false ? "off" : "save_file";
+  if (document.activeElement !== coins && coins.value !== coinsWant) coins.value = coinsWant;
   const sel = $("set-stats-source");
   const memOpt = sel.querySelector('option[value="memory"]');
   memOpt.disabled = !memoryUnlocked;

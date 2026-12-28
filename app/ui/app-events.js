@@ -696,6 +696,10 @@ function bindEvents() {
     await mutate((a) => a.set_setting("level_stats_source", $("set-stats-source").value));
     flashSaved();
   });
+  $("set-coins-source").addEventListener("change", async () => {
+    await mutate((a) => a.set_setting("read_coins", $("set-coins-source").value !== "off"));
+    flashSaved();
+  });
   $("savefile-read-btn").addEventListener("click", () => mutate((a) => a.read_save_file_now()));
   document.querySelectorAll('input[name="plat-mode"]').forEach((r) => r.addEventListener("change", async () => {
     if (!r.checked) return;
