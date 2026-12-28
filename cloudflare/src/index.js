@@ -1,5 +1,7 @@
 import { DASHBOARD_HTML } from "./dashboard.js";
 import { HEART_PAGE_HTML } from "./heart_page.js";
+import { friendsApi, inbox, inboxDone, inboxKey } from "./friends.js";
+import { goalReached } from "./pocket.js";
 import { interactions, syncStatus, incidentPosted, announceReleases, statusHook, dailyHook, addonsList, instatusSeconds, retireStatusRole } from "./bot.js";
 import { replaceUpdatesRole } from "./update_roles.js";
 import { staffMe, staffConfidence, discordUser, staffStatus, adminPerks, adminRoles } from "./staff.js";
@@ -56,6 +58,8 @@ import { goBack, isHeld, offered, readGoBack } from "./go_back.js";
 //                              all in src/community.js
 //   POST /v1/races, /v1/races/join, /leave, /sync   friend races (the Friend race add-on): src/races.js
 //   POST /v1/discord/link, /unlink   roles from GD Quiet (GD Quiet User, demon flair) and what to DM;
+//   GET /v1/friends, POST /v1/friends/<what>, GET /v1/inbox, POST /v1/inbox/done, /v1/inbox/key   friends, and
+//                                    what GD Quiet picks up from Discord (src/friends.js); POST /v1/goals/reached (src/pocket.js)
 //   GET/POST /v1/help, POST /v1/help/<thread>/reply, GET/POST /v1/suggest   #help and #suggestions
 //                              from the app: src/link.js
 //   GET  /v1/challenge, POST /v1/challenge/best   the weekly challenge: src/challenge.js
@@ -149,6 +153,13 @@ async function route(request, env, ctx) {
   if (path === "/v1/help" && method === "POST") return askHelp(request, env);
   c = path.match(/^\/v1\/help\/(\d{5,25})\/(reply|solved)$/);
   if (c && method === "POST") return c[2] === "reply" ? helpReply(c[1], request, env) : helpSolved(c[1], request, env);
+  if (path === "/v1/friends" && method === "GET") return friendsApi("", request, env, ctx);
+  c = path.match(/^\/v1\/friends\/(accept|decline|remove|block|unblock)$/);
+  if (c && method === "POST") return friendsApi(c[1], request, env, ctx);
+  if (path === "/v1/inbox" && method === "GET") return inbox(request, env);
+  if (path === "/v1/inbox/done" && method === "POST") return inboxDone(request, env);
+  if (path === "/v1/inbox/key" && (method === "POST" || method === "DELETE")) return inboxKey(request, env);
+  if (path === "/v1/goals/reached" && method === "POST") return goalReached(request, env);
   if (path === "/v1/suggest" && method === "GET") return suggestTags(env);
   if (path === "/v1/suggest" && method === "POST") return suggest(request, env);
   if (path === "/v1/challenge" && method === "GET") return challengeNow(request, env);

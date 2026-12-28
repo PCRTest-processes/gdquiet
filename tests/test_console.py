@@ -101,7 +101,7 @@ class OnlyWhatsListedTests(unittest.TestCase):
             "theme", "text_size", "language", "long_texts", "page_motion", "always_on_top", "side_card_extra",
             "mute_at_percent", "mute_until_percent", "audio_mode", "ducking_volume", "fade_in_mode", "missing_timeout_s",
             "unmute_on_death", "unmute_on_pause", "unmute_at_100", "mute_only_full_runs", "level_demons_only", "level_overall_mute",
-            "auto_deafen", "sound_feedback", "alert_new_best_sound",
+            "auto_deafen", "sound_feedback", "alert_new_best_sound", "hype_song", "hype_volume",
             "watch_enabled", "scan_interval_playing_ms", "scan_interval_idle_ms", "level_auto_add",
             "notify_enabled", "notify_best", "notify_goal", "notify_update", "popup_on", "dnd_while_muted",
         })
@@ -118,9 +118,15 @@ class OnlyWhatsListedTests(unittest.TestCase):
 
     def test_the_commands_there_are(self) -> None:
         self.assertEqual(set(NAMES), {"help", "settings", "reset", "open", "clear", "status", "mute", "unmute", "pause", "resume", "why", "apps",
-                                      "level", "levels", "rules", "profiles", "version", "addons", "perf", "errors", "update", "reload", "restart"})
+                                      "level", "levels", "rules", "profiles", "version", "addons", "ask", "perf", "errors", "update", "reload", "restart"})
         for name in NAMES:
             self.assertTrue(callable(getattr(app_console.ConsoleMixin, f"_con_{name}", None)), name)
+
+    def test_a_long_question_is_never_cut(self) -> None:
+        question = " ".join(["why"] * 300)
+        self.assertEqual(read_line(f"  ask   {question}"), ("ask", question))
+        self.assertGreater(len(read_line("ask " + "x" * 3000)[1]), app_console.MAX_ASK)   # (so it can say that's too long)
+        self.assertLessEqual(len(read_line("asked " + "x" * 3000)[1]), app_console.MAX_LINE)
 
     def test_no_name_means_two_things(self) -> None:
         self.assertEqual(set(NAMES) & set(BY_NAME), set())

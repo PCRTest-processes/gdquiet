@@ -39,7 +39,8 @@ app_exe = EXE(PYZ(app.pure), app.scripts, [], exclude_binaries=True, name="GDQui
               version=about("GD Quiet", "GDQuietApp.exe", VERSION))
 
 # GD Quiet Watcher only reads Geometry Dash and writes what you played: it starts from a file
-# of its own and has nothing in it that could mute, press keys or go online.
+# of its own and has nothing in it that could mute or press keys. (friend_watch.py, off until it's turned on, asks through
+# Windows' own WinHTTP: Python's parts that go online stay out.)
 back = Analysis([str(ROOT / "app" / "gdquiet_background.py")], pathex=[str(ROOT / "app")],
                 excludes=["tkinter", "PIL", "webview", "clr", "av", "winrt", "bleak", "pystray", "pycaw", "comtypes", "mss", "numpy",
                           "urllib.request", "http", "ssl", "_ssl", "socket", "_socket", "sqlite3", "unittest", "pydoc"])

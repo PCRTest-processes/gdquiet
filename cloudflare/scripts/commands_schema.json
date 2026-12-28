@@ -301,5 +301,185 @@
         ]
       }
     ]
+  },
+  {
+    "name": "friend",
+    "description": "Your GD Quiet friends",
+    "type": 1,
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0
+    ],
+    "options": [
+      {
+        "name": "add",
+        "description": "Ask someone here to be friends: they get a DM, and see it in GD Quiet",
+        "type": 1,
+        "options": [
+          {
+            "name": "user",
+            "description": "Who",
+            "type": 6,
+            "required": true
+          }
+        ]
+      },
+      {
+        "name": "list",
+        "description": "Your friends and requests",
+        "type": 1
+      },
+      {
+        "name": "remove",
+        "description": "Take someone out of your friends",
+        "type": 1,
+        "options": [
+          {
+            "name": "user",
+            "description": "Who",
+            "type": 6,
+            "required": true
+          }
+        ]
+      },
+      {
+        "name": "block",
+        "description": "No more requests or messages from someone",
+        "type": 1,
+        "options": [
+          {
+            "name": "user",
+            "description": "Who",
+            "type": 6,
+            "required": true
+          }
+        ]
+      },
+      {
+        "name": "unblock",
+        "description": "Undo a block",
+        "type": 1,
+        "options": [
+          {
+            "name": "user",
+            "description": "Who",
+            "type": 6,
+            "required": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "message",
+    "description": "Send a friend a message: as a DM, or on their screen in GD Quiet",
+    "type": 1,
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0
+    ],
+    "options": [
+      {
+        "name": "user",
+        "description": "Which friend",
+        "type": 6,
+        "required": true
+      },
+      {
+        "name": "text",
+        "description": "Your message (no links)",
+        "type": 3,
+        "required": true,
+        "max_length": 200
+      }
+    ]
+  },
+  {
+    "name": "goal",
+    "description": "Set a goal in your GD Quiet from here",
+    "type": 1,
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0,
+      1
+    ],
+    "options": [
+      {
+        "name": "level",
+        "description": "The level's name (one you have in GD Quiet)",
+        "type": 3,
+        "required": true,
+        "max_length": 80
+      },
+      {
+        "name": "percent",
+        "description": "The % to reach (100, beating it, if left out)",
+        "type": 4,
+        "required": false,
+        "min_value": 1,
+        "max_value": 100
+      },
+      {
+        "name": "days",
+        "description": "In how many days",
+        "type": 4,
+        "required": false,
+        "min_value": 1,
+        "max_value": 365
+      }
+    ]
+  },
+  {
+    "name": "remind",
+    "description": "GD Quiet shows you this the next time you're in Geometry Dash",
+    "type": 1,
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0,
+      1
+    ],
+    "options": [
+      {
+        "name": "text",
+        "description": "What to remind you of",
+        "type": 3,
+        "required": true,
+        "max_length": 200
+      }
+    ]
+  },
+  {
+    "name": "compare",
+    "description": "Your levels next to a friend's",
+    "type": 1,
+    "integration_types": [
+      0
+    ],
+    "contexts": [
+      0
+    ],
+    "options": [
+      {
+        "name": "user",
+        "description": "Who (a friend, or someone on the leaderboard)",
+        "type": 6,
+        "required": true
+      },
+      {
+        "name": "level",
+        "description": "Only this level",
+        "type": 3,
+        "required": false,
+        "max_length": 80
+      }
+    ]
   }
 ]

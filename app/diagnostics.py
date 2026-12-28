@@ -290,7 +290,7 @@ _CONFIG_KEYS = (
     "memory_reading_accepted", "memory_gd_version", "level_demons_only", "mute_only_full_runs",
     "app_mute_volumes", "mute_stages", "pause_apps", "obs_clip_enabled", "obs_clip_rename", "obs_clip_folders",
     "obs_clip_trim", "obs_clip_long_attempts", "hide_game_audio", "obs_clip_on_best", "obs_clip_on_complete",
-    "obs_ws_port", "level_group_startpos", "overlay_style",
+    "obs_ws_port", "level_group_startpos", "overlay_style", "heart_nerves", "hype_song", "hype_volume",
 )
 
 

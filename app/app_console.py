@@ -35,6 +35,7 @@ from updater import APP_VERSION, launcher_path
 # What's made ready while GD Quiet opens (app-preload.js; Settings > Preloading has the same four).
 PRELOAD = ("full", "all", "tabs", "off")
 MAX_LINE = 400
+MAX_ASK = 1800   # (a question after `ask`: what the help forum takes)
 LEVEL_ROWS = 60
 WHY_ROWS = 12
 ERROR_LINES = 25
@@ -118,6 +119,8 @@ SETTINGS: tuple[tuple[str, tuple[Setting, ...]], ...] = (
         Setting("deafen", "auto_deafen", T("Deafen you on Discord while your apps are muted.")),
         Setting("chime", "sound_feedback", T("Play a sound when your apps are muted or unmuted.")),
         Setting("best-sound", "alert_new_best_sound", T("Play a sound on a new best.")),
+        Setting("hype-song", "hype_song", T("Play your hype song when you beat a level.")),
+        Setting("hype-volume", "hype_volume", T("How loud the hype song is for an extreme demon. Easier levels get less."), unit="%"),
     )),
     (T("Reading the game"), (
         Setting("watch", "watch_enabled", T("Watch Geometry Dash. Off: nothing is muted.")),
@@ -173,6 +176,7 @@ COMMANDS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         ("version", T("Which GD Quiet this is.")),
         ("addons", T("Your add-ons, and whether they're running.")),
         ("perf", T("How much of your PC GD Quiet uses.")),
+        ("ask <question>", T("Post a question in the GD Quiet Discord's help forum, with your Discord name. The answers show up in GD Quiet.")),
         ("errors", T("The last problems GD Quiet wrote down.")),
         ("update", T("Look for a new version.")),
         ("update install", T("Install the new version.")),
@@ -240,10 +244,14 @@ class ConsoleError(Exception):
         self.parts = list(parts)
 
 
+ASK = re.compile(r"[\s/>›]*ask\s", re.I)
+
+
 def read_line(line: Any) -> tuple[str, str]:
     """(the command or setting, what's after it) in what was typed. "preload = off", "set preload
     off", "turn off preload" and "/preload off" are all "preload off"."""
-    text = " ".join(str(line or "")[:MAX_LINE].split()).lstrip("/>› ")
+    text = str(line or "")
+    text = " ".join(text[:8000 if ASK.match(text) else MAX_LINE].split()).lstrip("/>› ")
     name, _, rest = re.sub(r"^([\w-]+) ?= ?", r"\1 ", text).partition(" ")
     name, rest = name.lower(), rest.strip()
     if name in ("set", "get", "show", "change") and rest:
@@ -663,6 +671,18 @@ class ConsoleMixin(AppPart):
             pairs.append((T("Launcher"), launcher))
         pairs += [(T("Add-ons running"), str(len(self._addon_parts))), ("Windows", f"{'11' if build >= 22000 else '10'} ({build})")]
         return [rows(*pairs)]
+
+    def _con_ask(self, rest: str) -> list[dict[str, Any]]:
+        if len(rest) > MAX_ASK:   # (never cut: half a question helps nobody)
+            raise ConsoleError(say(T("That's too long: {0} characters at most, and it has {1}."), str(MAX_ASK), str(len(rest)), tone="bad"))
+        if len(rest) < 10:
+            return [say(T("Write your question after it, in a few words more: {0}"), "ask why doesn't it mute my browser?", tone="hint")]
+        if not self.auth.user_id():
+            raise ConsoleError(say(T("Sign in with Discord first (Settings › Discord account)."), tone="bad"))
+        done = self.help_ask(rest if len(rest) <= 90 else f"{rest[:87]}...", rest, False)
+        if not done["ok"]:
+            raise ConsoleError(say(done["message"], tone="bad"))
+        return [say(T("Asked! Answers show up here, and in the GD Quiet Discord."), tone="good"), say(T("Your questions: {0}"), tab("report"), tone="hint")]
 
     def _con_addons(self, _rest: str) -> list[dict[str, Any]]:
         running = {str(e["id"]): e for e in addons.loaded}

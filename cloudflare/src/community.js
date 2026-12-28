@@ -527,8 +527,8 @@ export async function rpc(env, fn, args) {
 }
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
-const bestOf = (p) => Math.max(num(p.gd_best), num(p.best_percent));
-const attemptsOf = (p) => Math.max(num(p.gd_attempts), num(p.attempts));
+export const bestOf = (p) => Math.max(num(p.gd_best), num(p.best_percent));
+export const attemptsOf = (p) => Math.max(num(p.gd_attempts), num(p.attempts));
 
 /** A player's synced levels, summed up. */
 export function statsOf(levels) {

@@ -156,6 +156,7 @@ export async function unlink(request, env) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM discord_links WHERE discord_id = ?").bind(user.discord_id),
     env.DB.prepare("DELETE FROM dm_more WHERE discord_id = ?").bind(user.discord_id),
+    env.DB.prepare("DELETE FROM inbox_seen WHERE discord_id = ?").bind(user.discord_id),   // (nothing shows messages there now)
   ]);
   return out({ ok: true });
 }

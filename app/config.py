@@ -91,6 +91,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "heart_rate_enabled": False,
     "pulsoid_token_enc": "",        # the Pulsoid token, encrypted to this Windows account (DPAPI)
     "heart_overlay": True,          # show BPM on the OBS overlay
+    "heart_nerves": False,          # Nerves mode (nerves.py): it jumps near your best, your apps fade instead of cutting out
     "heart_source": "bluetooth",    # "bluetooth" (free, straight from the monitor) or "pulsoid" (BRO)
     "heart_ble_address": "",        # the Bluetooth monitor picked in the Heart rate tab
     "heart_ble_name": "",
@@ -280,6 +281,15 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "background_time": True,
     "background_open": True,
     "background_coins": True,
+    # Messages while GD Quiet is closed (friend_watch.py; off): friends' messages and reminders, asked
+    # for with a key that can read nothing else (encrypted for this Windows account).
+    "background_messages": False,
+    "background_messages_key_enc": "",
+    # Friends in the GD Quiet Discord (app_friends.py): shown while you play; the last messages, and
+    # what was picked up from Discord already.
+    "friend_messages": True,
+    "friend_inbox": [],
+    "inbox_had": [],
     "background_last": {},
     "background_added": [],
     # The "You're staff" banner (Staff role in the GD Quiet Discord): the account it was hidden for ("Got it").
@@ -365,6 +375,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Settings > Sounds: the player's own .wav for "best", "mute" and "unmute" (app_sounds.py):
     # kind -> the original file's name (the copy is in GD Quiet's sounds folder). This PC only.
     "custom_sounds": {},
+    # The hype song (hype.py), when a level is beaten: "hype" in custom_sounds is the player's own.
+    # How loud it is for an extreme demon; easier levels get less.
+    "hype_song": False,
+    "hype_volume": 70,
     # Settings > Backup > Daily snapshots (app_snapshots.py): a backup a day, the newest 14
     # kept, on this PC. Off until turned on.
     "auto_snapshots": False,
@@ -527,6 +541,7 @@ NUMERIC_BOUNDS: dict[str, tuple[float, float, bool]] = {
     "mute_at_percent": (0.0, 100.0, False),
     "mute_until_percent": (0.0, 100.0, False),
     "ducking_volume": (0.0, 100.0, False),
+    "hype_volume": (5.0, 100.0, True),
     "missing_timeout_s": (0.05, 5.0, False),
     "remute_interval_s": (0.1, 5.0, False),
     "scan_interval_playing_ms": (5.0, 500.0, True),

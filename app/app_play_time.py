@@ -20,6 +20,7 @@ import play_time
 from app_helpers import AppPart
 from config import app_data_dir
 from diagnostics import log
+from memory_reader import DIFFICULTIES
 
 
 def awake_since() -> float | None:
@@ -79,6 +80,29 @@ class PlayTimeMixin(AppPart):
                 self._play_trouble = True
                 log().warning("Couldn't note that Geometry Dash is open: %s", exc)
 
+    THEN_MIN_BEST = 20.0   # (a day that only got to 3% isn't worth a line)
+
+    def _on_this_day(self, today: _dt.date) -> dict[str, Any] | None:
+        """The Overview's "A year ago today": the best thing done on this day a year ago, or two or
+        more, else half a year or a month ago: {months, name, best, beaten}. None: nothing then.
+        (Only runs from the start: getting to the end from a start position isn't beating it.)"""
+        for months in (12, 24, 36, 48, 60, 6, 1):
+            year, month = divmod(today.year * 12 + today.month - 1 - months, 12)
+            try:
+                day = _dt.date(year, month + 1, today.day)
+            except ValueError:
+                continue   # (February 30)
+            done = [lv for lv in self.run_stats.on_day(day.isoformat()) if lv["best"] >= self.THEN_MIN_BEST]
+            if not done:
+                continue
+            with self.cfg_lock:
+                profiles = self.cfg.get("level_profiles") or {}
+                hard = {lv["key"]: str((profiles.get(lv["key"]) or {}).get("difficulty") or "") for lv in done}
+            order = {name: i for i, name in enumerate(DIFFICULTIES)}
+            top = max(done, key=lambda lv: (lv["best"] >= 100, order.get(hard[lv["key"]], -1), lv["best"]))
+            return {"months": months, "name": top["name"], "best": round(top["best"], 2), "beaten": top["best"] >= 100}
+        return None
+
     def get_play_time(self) -> dict[str, Any]:
         """The Overview's "Time in Geometry Dash": {days: [[day, seconds], ...] (the last 30, oldest first),
         longest: the longest session in them, since: the day it's been noted from ("" if it never was; the days
@@ -90,6 +114,6 @@ class PlayTimeMixin(AppPart):
         spans = play_time.played(self.run_stats.times_since(start), self.play_time.spans(start))
         each = play_time.by_day(spans)
         first = self.play_time.first()
-        return {"days": [[day, each.get(day, 0)] for day in days], "longest": max((end - begin for begin, end in spans), default=0),
+        return {"then": self._on_this_day(today), "days": [[day, each.get(day, 0)] for day in days], "longest": max((end - begin for begin, end in spans), default=0),
                 "since": play_time.day_of(first) if first is not None else "",
                 "watcher": True if self._background_on() else False if self._background_exe() is not None else None}

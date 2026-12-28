@@ -28,6 +28,7 @@ import urllib.request
 from typing import Any
 
 import online_api
+from app_friends import EMPTY
 from app_helpers import AppPart
 from diagnostics import log
 from run_stats import FULL_START
@@ -99,7 +100,7 @@ class DiscordLinkMixin(AppPart):
 
     # ---- talking to the helper ----
 
-    def _link_call(self, url: str, body: Any = None, token: str | None = None, timeout: float = 12.0) -> dict[str, Any]:
+    def _link_call(self, url: str, body: Any = None, token: str | None = None, timeout: float = 12.0, method: str = "") -> dict[str, Any]:
         """A request to GD Quiet's helper (GET without a body). Raises on failure; an error answer
         raises RuntimeError with what the helper said."""
         headers = {"User-Agent": UA}
@@ -109,7 +110,7 @@ class DiscordLinkMixin(AppPart):
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
-        req = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET", headers=headers)
+        req = urllib.request.Request(url, data=data, method=method or ("POST" if body is not None else "GET"), headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8") or "{}")
@@ -184,6 +185,9 @@ class DiscordLinkMixin(AppPart):
         self._link_sent, self._link_at, self._link_result = "", float("-inf"), {}
         with self._help_lock:
             self._help_threads, self._help_account = [], ""
+        self._friends_list, self._friends_count, self._inbox_requests = EMPTY, 0, 0
+        self._set_cfg_quietly("friend_inbox", [])
+        self._background_messages_off()
         if not token:
             return
 

@@ -255,6 +255,12 @@ class RunStats:
             level = self._levels.get(key)
             return sum(level["ends"].values()) if level else 0
 
+    def on_day(self, day: str) -> list[dict[str, Any]]:
+        """The levels played on a day ("2026-12-28"): {key, name, best (from the start)}."""
+        with self._lock:
+            return [{"key": key, "name": level["name"], "best": level["days"][day][0]}
+                    for key, level in self._levels.items() if day in level["days"]]
+
     def summary(self, key: str) -> dict[str, Any] | None:
         with self._lock:
             level = self._levels.get(key)

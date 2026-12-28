@@ -29,6 +29,8 @@
 // right away after /v1/admin/instatus/incident (index.js calls incidentPosted) or a flag.
 // New releases come from the release workflow's push (index.js calls announceReleases).
 
+import { onFriendCommand, onMessageCommand, onFriendButton, onMessageForm } from "./friends.js";
+import { onGoalCommand, onRemindCommand, onCompareCommand } from "./pocket.js";
 import { COMPONENTS, STATUS_PAGE, readFlags, loadReleaseCache, whatsNew, additionalInfo, newestFirst, pastIncidents, incidentName } from "./index.js";
 import { onButton, onForm } from "./applications.js";
 import { offered, readGoBack } from "./go_back.js";
@@ -114,6 +116,8 @@ export async function interactions(request, env, ctx) {
     if (it.type === 3 && cid.startsWith("bug:")) return await onBugButton(it, env);
     if (it.type === 5 && cid.startsWith("bugform:")) return await onBugForm(it, env, ctx);
     if (it.type === 3 && cid.startsWith("race:")) return await onRaceButton(it, env, ctx);
+    if (it.type === 3 && /^(friend|msg):/.test(cid)) return await onFriendButton(it, env, ctx);
+    if (it.type === 5 && cid.startsWith("msgform:")) return await onMessageForm(it, env);
     if (it.type === 3) return await onButton(it, env, ctx);
     if (it.type === 5) return await onForm(it, env);
   } catch (err) {
@@ -131,6 +135,11 @@ export async function interactions(request, env, ctx) {
     if (name === "profile") return await onProfileCommand(it, env);
     if (name === "race") return await onRaceCommand(it, env);
     if (name === "challenge") return await onChallengeCommand(it, env);
+    if (name === "friend") return await onFriendCommand(it, env, ctx);
+    if (name === "message") return await onMessageCommand(it, env);
+    if (name === "goal") return await onGoalCommand(it, env);
+    if (name === "remind") return await onRemindCommand(it, env);
+    if (name === "compare") return await onCompareCommand(it, env);
   } catch (err) {
     console.error("bot command failed:", name, err && err.stack || String(err));
     return reply({ type: 4, data: { content: "Something went wrong there. Try again in a minute.", flags: EPHEMERAL } });

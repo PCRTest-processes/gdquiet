@@ -835,7 +835,7 @@ function renderSounds(state) {
   document.querySelectorAll(".sound-row[data-sound]").forEach((row) => {
     const name = names[row.dataset.sound] || "";
     const file = row.querySelector(".sound-file");
-    const text = name || t("GD Quiet's chime");
+    const text = name || t(row.dataset.sound === "hype" ? "GD Quiet's own" : "GD Quiet's chime");
     if (file.textContent !== text) file.textContent = text;
     file.classList.toggle("custom", Boolean(name));
     row.querySelector('[data-sound-do="clear"]').hidden = !name;

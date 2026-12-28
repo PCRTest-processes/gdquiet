@@ -38,7 +38,7 @@ ALSO = {
     "capture": ["screen_reading", "font_reader"], "memory": ["memory_reader"], "apps": ["audio"], "deafen": ["discord_app"], "recording": ["obs_clips"], "watcher": ["background"],
     "tabs": ["nav_subtabs", "page_smoke", "ui_look"], "update": ["updates", "update_packs", "launcher"], "installer": ["build", "launcher"],
     "startpos": ["start_positions"], "report": ["bug_report"], "server": ["cloudflare", "worker_"], "bot": ["worker_"], "discord": ["discord", "worker_link", "worker_bot"],
-    "account": ["auth", "level_sync"], "staff": ["owner", "staff"], "saves": ["savebackup", "save_file"], "goals": ["practice_goals"], "coins": ["difficulty_icons"],
+    "account": ["auth", "level_sync"], "staff": ["owner", "staff"], "saves": ["savebackup", "save_file"], "goals": ["practice_goals"], "coins": ["difficulty_icons"], "messages": ["popup", "friends"], "nerves": ["nerves", "heart"],
 }
 
 

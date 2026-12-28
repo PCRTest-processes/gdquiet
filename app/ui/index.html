@@ -498,6 +498,9 @@
           </div>
         </div>
 
+        <!-- What you did on this day a year ago, or a month (app_play_time.py): there when there was something. -->
+        <p class="ov-then" id="ov-then" data-no-i18n hidden></p>
+
         <!-- Every coin you have, from Geometry Dash's save file (app_savefile.py): there once you have one. -->
         <div class="panel-group" id="ovc-group" style="margin-top:14px" hidden>
           <div class="panel-title">Your coins</div>
@@ -1212,6 +1215,8 @@
                   <div class="hr-connect" id="hr-connect"></div>
                   <div class="togrow"><div><span>Show BPM on the OBS overlay</span><span class="sub-desc">Adds &#9829; and your BPM to the overlay on the OBS tab.</span></div>
                     <button type="button" class="toggle" data-bool-key="heart_overlay" aria-label="Show BPM on the OBS overlay"></button></div>
+                  <div class="togrow"><div><span>Nerves mode</span><span class="sub-desc">When your heart rate jumps in the last 20% before your mute %, and you're within 20% of your best, your apps go down bit by bit instead of cutting out. They're still muted at your mute %.</span></div>
+                    <button type="button" class="toggle" data-bool-key="heart_nerves" aria-label="Nerves mode"></button></div>
                 </div>
               </div>
               <div class="panel-group">
@@ -2174,6 +2179,15 @@
                   <div class="sound-row" data-sound="unmute"><span class="l">Unmuting</span><span class="sound-file" data-no-i18n></span><button type="button" class="btn ghost sm" data-sound-do="choose">Choose…</button><button type="button" class="btn ghost sm" data-sound-do="test">Play</button><button type="button" class="link-btn" data-sound-do="clear">Default</button></div>
                 </div>
                 <div class="togrow">
+                  <div><span>Hype song</span><span class="sub-desc">A sound or song when you beat a level, louder the harder the demon. It plays for up to a minute, and stops when you start another run.</span></div>
+                  <button type="button" class="toggle" data-bool-key="hype_song" aria-label="Hype song"></button>
+                </div>
+                <div class="sound-picks">
+                  <span class="sub-desc">Your own: an .mp3 or .wav file. Play has it as loud as for an extreme demon; press it again to stop.</span>
+                  <div class="sound-row" data-sound="hype"><span class="l">Hype song</span><span class="sound-file" data-no-i18n></span><button type="button" class="btn ghost sm" data-sound-do="choose">Choose…</button><button type="button" class="btn ghost sm" data-sound-do="test">Play</button><button type="button" class="link-btn" data-sound-do="clear">Default</button></div>
+                </div>
+                <div class="setrow"><span class="l">Hype song volume<span class="sub-desc">For an extreme demon. An easy demon gets half of it, other levels a little less.</span></span><div class="val"><input class="inp" data-num-key="hype_volume" aria-label="Hype song volume" /><span class="unit">%</span></div><span class="apply-state" data-state-for="hype_volume" role="status"></span></div>
+                <div class="togrow">
                   <div><span>Pop-ups on the OBS overlay</span><span class="sub-desc">The overlay shows a pop-up for new bests, completions and when you pass your mute %.</span></div>
                   <button type="button" class="toggle" data-bool-key="alert_overlay" aria-label="Pop-ups on the OBS overlay"></button>
                 </div>
@@ -2251,6 +2265,24 @@
                   <button type="button" class="toggle" data-bool-key="online_level_lookup" aria-label="Look up difficulty online"></button>
                 </div>
                 <div class="diff-pcts" id="set-diff-pcts" hidden></div>
+              </div>
+            </div>
+            <!-- Friends in the GD Quiet Discord (app-friends.js). -->
+            <div class="panel-group" id="friends-group">
+              <div class="panel-title" data-icon="chat">Friends</div>
+              <div class="panel pad-rows">
+                <p class="set-note" id="friends-signin" hidden>Sign in with Discord (Settings › Discord account) to have friends here.</p>
+                <p class="set-note" id="friends-how">Add someone with /friend in the GD Quiet Discord, and write to them with /message there.</p>
+                <p class="set-note bgd-warn" id="friends-error" role="status" hidden></p>
+                <div class="friend-list" id="friends-list"></div>
+                <div class="togrow">
+                  <div><span>Friends' messages while you play</span><span class="sub-desc">In the small window, like GD Quiet's other messages, but never while you're far into a level. With this off, friends can only DM you. Reminders you set with /remind come up either way.</span></div>
+                  <button type="button" class="toggle" data-bool-key="friend_messages" aria-label="Friends' messages while you play"></button>
+                </div>
+                <div id="friends-messages-box" hidden>
+                  <div class="friend-head"><span>Last messages</span><button type="button" class="link-btn" id="friends-clear">Clear</button></div>
+                  <div class="help-list" id="friends-messages"></div>
+                </div>
               </div>
             </div>
             <div class="panel-group">
@@ -2535,6 +2567,10 @@
                 <div class="togrow" id="bgd-popup-row">
                   <div><span>Show me what it noted</span><span class="sub-desc">A window with all of it as you open GD Quiet, when there's something new.</span></div>
                   <button type="button" class="toggle" data-bool-key="background_popup" aria-label="Show me what it noted"></button>
+                </div>
+                <div class="togrow" id="bgd-messages-row">
+                  <div><span>Messages while GD Quiet is closed</span><span class="sub-desc">Friends' messages (/message) and your reminders (/remind) from the GD Quiet Discord, in a small window, only while you're not in a level. For this alone the Watcher asks GD Quiet's server every few minutes. Nothing you play is sent. Needs the Discord sign-in.</span></div>
+                  <button type="button" class="toggle" data-bool-key="background_messages" aria-label="Messages while GD Quiet is closed"></button>
                 </div>
                 <div class="togrow" id="bgd-last-row" hidden>
                   <div><span>Last time</span><span class="sub-desc" id="bgd-last"></span></div>
@@ -3240,8 +3276,8 @@
       <h2 id="bgd-title">GD Quiet Watcher: terms and conditions</h2>
       <button type="button" class="modal-x" id="bgd-x" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </div>
-    <div class="modal-body bgd-terms" id="bgd-terms" data-version="2" tabindex="0">
-      <p class="bgd-ver">Version 2, December 27, 2026. GD Quiet's own terms of use apply as well.</p>
+    <div class="modal-body bgd-terms" id="bgd-terms" data-version="3" tabindex="0">
+      <p class="bgd-ver">Version 3, December 28, 2026. GD Quiet's own terms of use apply as well.</p>
       <div class="bgd-box">
         <p><b>Lists may count reading game memory as a hack.</b></p>
         <p>Each list decides for itself what it allows, and may count any tool that reads Geometry Dash's memory as a hack. This one reads it while GD Quiet looks closed. <b>Records made while it's on may not be approved.</b> Turn it off before runs you plan to submit.</p>
@@ -3255,19 +3291,22 @@
         <li>your %;</li>
         <li>the attempts and best % Geometry Dash keeps for that level.</li>
       </ul>
-      <p>To know when Geometry Dash is open, it looks for its name among the programs running, every few seconds. It also reads GD Quiet's settings, to know it's still turned on. It doesn't look at your screen, keyboard, microphone, sound, files or other programs.</p>
+      <p>To know when Geometry Dash is open, it looks for its name among the programs running, every few seconds. It also reads GD Quiet's settings, to know it's still turned on. With Messages while GD Quiet is closed on, it looks whether Geometry Dash is open for that too. It doesn't look at your screen, keyboard, microphone, sound, files or other programs.</p>
       <h3>3. What it keeps</h3>
       <p>One file on this PC, in GD Quiet's own folder: when Geometry Dash was opened and closed, each attempt (the level, where it started and ended, and when), how long you were in each level, and the level's numbers above. The next time you open GD Quiet, it adds them to your levels, runs, Where you die, goals, time in Geometry Dash and GD Replay, and deletes that file.</p>
       <p>From then on they're part of your GD Quiet stats, and treated like the rest of them. For example, your levels sync if you're signed in with Discord. When Geometry Dash was opened and closed isn't sent anywhere.</p>
-      <h3>4. What it never does</h3>
-      <p>It never mutes or deafens anything, runs your rules, saves clips, shows windows or messages, presses keys, or changes Geometry Dash or your progress. It never goes online: it doesn't send anything anywhere.</p>
-      <h3>5. Your part</h3>
+      <h3>4. Messages while GD Quiet is closed</h3>
+      <p>This has a switch of its own (Settings › Watcher), and is off until you turn it on. While it's on and GD Quiet is closed, the Watcher asks GD Quiet's server for messages from your friends in the GD Quiet Discord and for your reminders: every 5 minutes, or every minute while Geometry Dash is open. It shows them in a small window, only while you're not in a level.</p>
+      <p>What it sends: a key that can only read those, whether Geometry Dash is open, its own version, and which messages were shown. It never sends the level you're in, your % or your attempts.</p>
+      <h3>5. What it never does</h3>
+      <p>It never mutes or deafens anything, runs your rules, saves clips, presses keys, or changes Geometry Dash or your progress. With the switch in section 4 off, it never shows a window and never goes online. What it notes about your playing isn't sent anywhere by it, with that switch on or off.</p>
+      <h3>6. Your part</h3>
       <p>Lists have their own rules about tools like this one. It's up to you to check them, and to turn this off when you need to. You don't need it to use GD Quiet: everything else works the same without it.</p>
-      <h3>6. Turning it off</h3>
+      <h3>7. Turning it off</h3>
       <p>You can turn it off any time, in Settings. It closes right away, doesn't start with Windows any more, its file is deleted once GD Quiet has added what was in it, and your agreement ends. Uninstalling GD Quiet removes it too.</p>
-      <h3>7. If something goes wrong</h3>
+      <h3>8. If something goes wrong</h3>
       <p>Like GD Quiet, it's provided as it is, without a warranty. It can miss attempts, or stop working after a Geometry Dash update. As far as the law allows, GD Quiet's developer isn't responsible for records that aren't approved or stats that are lost.</p>
-      <h3>8. If these terms change</h3>
+      <h3>9. If these terms change</h3>
       <p>It stops, and stays off until you've read the new ones and agreed to them.</p>
     </div>
     <div class="modal-foot bgd-foot">
@@ -3509,6 +3548,7 @@
 <script src="app-balance.js"></script>
 <script src="app-discord.js"></script>
 <script src="app-community.js"></script>
+<script src="app-friends.js"></script>
 <script src="app-staff.js"></script>
 <script src="app-i18n.js"></script>
 <script src="app-guide.js"></script>

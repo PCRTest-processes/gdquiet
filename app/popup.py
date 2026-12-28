@@ -15,12 +15,16 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import functools
+import logging
+import sys
 import time
 from ctypes import wintypes
+from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from common import _resource_path
-from diagnostics import log
+# (Nothing of GD Quiet's own is imported: GD Quiet Watcher shows messages with this too.)
+log = functools.partial(logging.getLogger, "gdquiet")   # diagnostics.LOG_NAME's
+ICON_FILE = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent) / "assets" / "gdquiet.ico"
 
 Rect = tuple[int, int, int, int]                    # left, top, right, bottom
 Spot = tuple[int, int, int, int, float]             # x, y, width, height, the screen's scaling
@@ -220,7 +224,7 @@ def draw(dc: Any, text: str, w: int, h: int, scale: float) -> None:
     fill((0, 0, w, h), LINE, frame=True)
     fill((0, 0, px(BAR), h), MARK)
     left, top = px(BAR + PAD), px(PAD - 2)
-    icon = u.LoadImageW(None, str(_resource_path("assets/gdquiet.ico")), 1, px(ICON), px(ICON), 0x10)
+    icon = u.LoadImageW(None, str(ICON_FILE), 1, px(ICON), px(ICON), 0x10)
     if icon:
         u.DrawIconEx(dc, left, top, icon, px(ICON), px(ICON), 0, None, 3)
         u.DestroyIcon(icon)

@@ -55,6 +55,7 @@ class GoalsMixin(AppPart):
             self._announce(f"Daily goal done: {text}" if daily else f"Goal reached: {text}", sound=True)
             self._notify("goal", "Goal reached", "Daily goal done: {0}" if daily else "Goal reached: {0}", text)
             self._rules_event("goal_reached")
+            self._discord_goal_reached(g)   # (set with /goal: the bot DMs you)
 
     def _goals_add_days(self, days: set[str]) -> None:
         """Runs from days gone by were added (GD Quiet Watcher): daily goals met on them."""

@@ -49,6 +49,7 @@ function showPage(page) {
   addonsPage(page);   // (a beta add-on's tab: app-addons.js)
   if (page === "practice") practiceLoop();
   if (page === "goals") goalsLoop();
+  if (page === "settings") friendsLoop();
   if (page === "overview") ovlLoop();
   if (page === "overview") ptLoop();
   if (page === "deafen") dappFillLoop();

@@ -10,8 +10,12 @@ closed. It writes one file with them:
     %APPDATA%\\GDQuiet\\background\\played.jsonl      one line for each run, level and time it was open
 
 When GD Quiet opens it takes that file and adds it to your levels, runs, deaths, goals, play time
-and GD Replay (app_background.py). That's all it does: this file, and everything it imports, has nothing
-that mutes, deafens, presses keys, runs rules, shows windows or goes online.
+and GD Replay (app_background.py). It never mutes, deafens, presses keys or runs rules, and never sends
+what's played anywhere.
+
+With "Messages while GD Quiet is closed" on (off until the player turns that on as well) it also shows
+friends' messages and reminders: friend_watch.py, the only part that goes online or shows a window, and
+only loaded then.
 
 `allowed()` is asked before anything else, each time it starts and whenever the settings change:
 without the player's agreement to the terms as they are now, it closes.
@@ -33,7 +37,7 @@ from run_tracker import RunTracker
 
 # Raised when the terms change (background-terms in app/ui/index.html): it then stays closed
 # until the player has agreed to the new ones.
-TERMS_VERSION = 2
+TERMS_VERSION = 3
 
 _NAMES = os.environ.get("GDQUIET_TEST_NAMES", "")   # (tests run whole copies next to a real one)
 MUTEX = "Local\\GDQuiet.Background" + _NAMES          # held while it runs (launcher.py has these two too)
@@ -509,6 +513,8 @@ class Background:
         self._level_read_at = 0.0
         self._level_misses = 0   # reads in a row that didn't give the level
         self._game_seen_at = 0.0
+        self._game_open = False
+        self.messages: Any = None   # (friend_watch.FriendMessages, once they're turned on)
         self._launcher_noted = Path(os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")) / "GDQuiet" / "launcher.txt"
         self._launcher_seen = self._launcher_started_at()
 
@@ -588,6 +594,21 @@ class Background:
         except OSError:
             pass
 
+    # ---- friends' messages (only with their own switch on) ----
+
+    def _follow_messages(self, now: bool = True) -> None:
+        """`now`: it's its turn (GD Quiet is closed, and it isn't paused)."""
+        on = now and self._settings.get("background_messages") is True
+        stored = str(self._settings.get("background_messages_key_enc") or "") if on else ""
+        if self.messages is None:
+            if not stored:
+                return
+            from friend_watch import FriendMessages
+
+            self.messages = FriendMessages(self.version, note=log_line)
+        free = not self._game_open or (self.reader is not None and self.reader.in_level is False)
+        self.messages.follow(stored, self._game_open, free)
+
     # ---- the three things it does ----
 
     def _stop_reading(self) -> None:
@@ -628,11 +649,13 @@ class Background:
             return -1.0
         if gd_quiet_open():
             self._stop_reading()   # GD Quiet keeps track itself
+            self._follow_messages(False)
             self.say("standby")
             return STAND_BY_S
         until = paused_until(self._settings)
         if until:
             self._stop_reading()   # nothing at all: it doesn't even look whether Geometry Dash is open
+            self._follow_messages(False)
             self.say("paused")
             return min(LOOK_FOR_GAME_S, max(0.5, until - time.time()))
         game = str(self._settings.get("target_process") or "geometrydash.exe")
@@ -640,17 +663,21 @@ class Background:
         if not self.recorder.wanted & FROM_MEMORY:
             if self.reader is not None:
                 self._stop_reading()
-            is_open = "open" in self.recorder.wanted and find_process(game) is not None
+            looks = "open" in self.recorder.wanted or self._settings.get("background_messages") is True
+            self._game_open = looks and find_process(game) is not None
+            is_open = "open" in self.recorder.wanted and self._game_open
             self.recorder.game(is_open)
+            self._follow_messages()
             self.say("watching" if is_open else "waiting")
             return STAND_BY_S if is_open else LOOK_FOR_GAME_S
         other = self.reader is None or self.reader.process_name != game.lower()
         now = time.monotonic()
         if other or now - self._game_seen_at >= LOOK_FOR_GAME_S:
-            is_open = find_process(game) is not None
+            is_open = self._game_open = find_process(game) is not None
             if other or not is_open:
                 self._stop_reading()
             if not is_open:
+                self._follow_messages()
                 self.say("waiting")
                 return LOOK_FOR_GAME_S
             self._game_seen_at = now
@@ -660,6 +687,7 @@ class Background:
 
             self.reader = GameLevelReader(game, version=str(self._settings.get("memory_gd_version") or "auto"))
             self._level_read_at, self._level_misses = -1e9, 0
+        self._follow_messages()
         return 0.0
 
     def run(self) -> int:
@@ -694,6 +722,8 @@ class Background:
                     break
         finally:
             try:
+                if self.messages is not None:
+                    self.messages.close()
                 self._stop_reading()
             finally:
                 self.say("closed")

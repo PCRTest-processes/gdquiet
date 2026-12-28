@@ -569,6 +569,7 @@ class ScreenMixin(AppPart):
             effective_mute = bool(not testing and watch_enabled and level_ok and should_mute)
         fade_volume = None
         stage_volume = None
+        nerves = self._nerves_fade(reading.percent, threshold, bool(reading.stalled))   # (asked at every reading: it learns the usual heart rate)
         if (self._tray_audio_override is None and rule_mute is None and not testing and watch_enabled and level_ok
                 and not effective_mute and plat is None):
             # Mute stages: steps that turn apps down before the threshold.
@@ -577,6 +578,8 @@ class ScreenMixin(AppPart):
             # The apply worker turns that into each app's own volume, so every
             # app fades toward its Audio mixer level.
             fade_volume = fade_volume_for_percent(reading.percent, threshold, fade_mode, 0.0)
+            if nerves is not None:
+                fade_volume = nerves if fade_volume is None else min(nerves, fade_volume)
             if (reading.percent is None and reading.is_playing) or reading.confirming_mute:
                 # The % went unreadable for a moment mid-run, or it's just past the mute %
                 # and the next reading has to agree first: keep apps where they are
@@ -666,12 +669,14 @@ class ScreenMixin(AppPart):
             elif event["type"] == "complete" and event.get("full") is False:
                 self._note_startpos_complete(key, event.get("start"))   # the Tracker add-on's StartPOS best
             elif event["type"] == "complete" and event.get("full") is not False:
-                self._announce(f"{self._level_display_name() or 'Level'} complete!", sound=True)
+                self._announce(f"{self._level_display_name() or 'Level'} complete!", sound=not self._hype_play())
                 self._notify("best", "Level beaten!", "{0} complete!", self._level_display_name() or "Level")
                 self._auto_clip("complete", 100.0, event.get("started_at"))
         if events or (self.runs.level, self.runs.start, self.runs._started) != was:
             self._run_best_before = self._best_to_beat(key)
         new_attempt = self.runs._started and (self.runs._started, self.runs.started_at, self.runs.level) != attempt_before
         if new_attempt:
+            if reading.percent is not None and reading.percent < 90.0:   # (not the end screen's 100%)
+                self.hype.stop()
             self._heart_note_new_run(self.runs.level)
         self._rules_on_runs(events, bool(new_attempt))

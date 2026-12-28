@@ -396,3 +396,48 @@ CREATE TABLE IF NOT EXISTS bot_state (
   key    TEXT PRIMARY KEY,
   value  TEXT NOT NULL
 );
+-- Friends (src/friends.js), one row for each two players (a is the lower ID).
+CREATE TABLE IF NOT EXISTS friends (
+  a         TEXT NOT NULL,
+  b         TEXT NOT NULL,
+  name_a    TEXT NOT NULL,
+  name_b    TEXT NOT NULL,
+  status    TEXT NOT NULL,        -- asked | friends | no (declined) | back (the one who asked took it back)
+  asked_by  TEXT NOT NULL,
+  at        INTEGER NOT NULL,     -- when that was
+  PRIMARY KEY (a, b)
+);
+CREATE INDEX IF NOT EXISTS friends_b ON friends (b);
+CREATE TABLE IF NOT EXISTS friend_blocks (
+  who       TEXT NOT NULL,
+  blocked   TEXT NOT NULL,
+  name      TEXT NOT NULL,
+  at        INTEGER NOT NULL,
+  PRIMARY KEY (who, blocked)
+);
+-- What a player's GD Quiet picks up: friends' messages, /goal and /remind (src/friends.js, src/pocket.js).
+CREATE TABLE IF NOT EXISTS app_inbox (
+  id          TEXT PRIMARY KEY,
+  discord_id  TEXT NOT NULL,      -- whose
+  kind        TEXT NOT NULL,      -- message | goal | remind
+  from_id     TEXT NOT NULL DEFAULT '',
+  body        TEXT NOT NULL,      -- JSON
+  at          INTEGER NOT NULL,
+  done_at     INTEGER,            -- when it arrived (a message sent as a DM: right away)
+  told        INTEGER NOT NULL DEFAULT 0,  -- a goal: the DM that it's reached went out; a message: it was reported
+  popped      INTEGER NOT NULL DEFAULT 0   -- a message: the Watcher showed it (GD Quiet still gets it, for Last messages)
+);
+CREATE INDEX IF NOT EXISTS app_inbox_who ON app_inbox (discord_id, done_at);
+-- When a player's GD Quiet last asked for its inbox (noted once an hour), and whether it shows messages.
+CREATE TABLE IF NOT EXISTS inbox_seen (
+  discord_id  TEXT PRIMARY KEY,
+  at          INTEGER NOT NULL,
+  popups      INTEGER NOT NULL
+);
+-- GD Quiet Watcher's keys, one a PC: they can only read messages and reminders. Only their hash is kept.
+CREATE TABLE IF NOT EXISTS inbox_keys (
+  key_hash    TEXT PRIMARY KEY,
+  discord_id  TEXT NOT NULL,
+  at          INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS inbox_keys_who ON inbox_keys (discord_id);

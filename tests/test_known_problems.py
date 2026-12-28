@@ -131,6 +131,13 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-4000:])
         self.assertEqual(out.stdout.strip(), "ok")
 
+    def test_friends_and_messages(self) -> None:
+        # /friend, /message, /goal, /remind and /compare, and what GD Quiet and its Watcher pick up (friends.js, pocket.js).
+        out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_friends.mjs")],
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-4000:])
+        self.assertEqual(out.stdout.strip(), "ok")
+
     def test_online_save_backups(self) -> None:
         # The Save backup add-on's online copies, a perk for boosting the GD Quiet Discord (saves.js).
         out = subprocess.run(["node", "--no-warnings", str(ROOT / "tests" / "worker_saves.mjs")],

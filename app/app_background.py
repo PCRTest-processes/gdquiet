@@ -165,6 +165,7 @@ class BackgroundMixin(AppPart):
         with self.cfg_lock:
             self.cfg.update(background_on=False, background_terms=0, background_agreed_at=0, background_paused_until=0)
         self._save_cfg()
+        self._background_messages_off()
         self._background_stop()   # (first of all: nothing below can leave it running)
         try:
             self._background_take_in()

@@ -95,8 +95,10 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   and X, 400 x 128 inside it): something new it has to show goes into that same look.
 - GD Quiet Watcher (`app/background.py`, `gdquiet_background.py`; GD Quiet's side is `app/app_background.py`):
   the opt-in program that notes what's played while GD Quiet is closed. It only ever reads the game and
-  writes its own file: it never mutes, presses keys, runs rules, shows windows or goes online (tests check
-  what it imports, `app.spec` leaves those modules out). If what it does changes, its terms change with it:
+  writes its own file: it never mutes, presses keys or runs rules, and never sends what's played (tests check
+  what it imports, `app.spec` leaves those modules out). Its one exception, with its own switch (off): "Messages while GD Quiet is
+  closed" (`background_messages`), friends' messages and reminders in a small window, only while no level is being played.
+  That's `app/friend_watch.py`, only loaded with the switch on: WinHTTP through ctypes, with a key that can only read those. If what it does changes, its terms change with it:
   `#bgd-terms` in `app/ui/index.html` with a higher `data-version`, the same `TERMS_VERSION` in
   `background.py` (everyone is then asked again), the website's privacy page and, if it makes a line of
   `installer/TERMS.txt` wrong, an entry in the website's `gdquiet/terms.txt` (next rule).
@@ -177,7 +179,7 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
 - Commands (`cloudflare/scripts/commands_schema.json`, registered by
   `.github/workflows/register_commands.yml` when they change, or
   `node cloudflare/scripts/register_commands.mjs`): `/status`, `/latest`, `/addons`,
-  `/mystats`, `/level`, `/leaderboard`, `/profile`, `/race`, `/challenge`, and `/setup` (Manage Server) with `status_channel`,
+  `/mystats`, `/level`, `/leaderboard`, `/profile`, `/race`, `/challenge`, `/friend`, `/message`, `/compare`, `/goal`, `/remind`, and `/setup` (Manage Server) with `status_channel`,
   `releases_channel`, `addons_channel`, `applications_channel`, `releases_role`,
   `status_role`, `addons_role`.
 - It posts on its own, so there's nothing extra to do:
@@ -263,6 +265,12 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   on the next request or by the daily hook (no cron). Tables `discord_links`, `help_threads`, `bot_posts`,
   `race_posts`, `challenges`, `challenge_entries`. Tested by `tests/worker_link.mjs` and
   `tests/test_discord_link.py`.
+- Friends (`cloudflare/src/friends.js`; `/goal`, `/remind` and `/compare` in `src/pocket.js`): `/friend` asks someone in the
+  server (a DM with buttons, and in the app), `/message` asks whether to DM a friend or show it in their GD Quiet: only between friends,
+  no links, reportable. One inbox (`app_inbox`) for messages, goals and reminders, picked up by `app/app_friends.py`
+  (Settings > Friends, `app/ui/app-friends.js`) or the Watcher. Messages show with `tell_player(..., calm=True, overlay=False)`:
+  never far into a level, never on the OBS overlay. Tables `friends`, `friend_blocks`, `app_inbox`, `inbox_seen`, `inbox_keys`.
+  Tested by `tests/worker_friends.mjs` and `tests/test_friends.py`.
 - Changing the bot: test with `tests/worker_bot.mjs`, `worker_update_roles.mjs`, `worker_applications.mjs`,
   `worker_staff.mjs` and `worker_community.mjs` (a fake Discord). Pushing a change to `cloudflare/` on main deploys
   it: `.github/workflows/deploy_server.yml` runs every `worker_*.mjs`, applies `schema.sql` and

@@ -12,6 +12,7 @@ import { dmUser } from "./link.js";
 import { finishRaces } from "./races.js";
 import { finishChallenges } from "./challenge.js";
 import { clearResolvedBugs } from "./community.js";
+import { tidyInbox } from "./friends.js";
 
 export const KINDS = ["help", "challenge", "updates", "news"];
 export const DM_MAX = 200;      // DMs sent for one post at most
@@ -125,7 +126,7 @@ export async function dmChallengeEnd(env, c, rows) {
 export async function everyFewMinutes(env) {
   const out = {};
   for (const [name, job] of [["races", finishRaces], ["challenges", finishChallenges], ["help", checkHelpAnswers], ["news", checkNews],
-                             ["bugs", clearResolvedBugs], ["status", recheckStatus]]) {
+                             ["bugs", clearResolvedBugs], ["status", recheckStatus], ["inbox", tidyInbox]]) {
     try {
       out[name] = await job(env);
     } catch (err) {

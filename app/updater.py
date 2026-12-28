@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.9.5"
+APP_VERSION = "8.9.6"
 PATCH_NOTES = """
 - GD Replay: save your year as a picture to share, with the new button on its last slide (GD Replay is here until January 7)
 - Overview: Your coins shows every coin you have, in all and by kind (gold, silver, bronze)

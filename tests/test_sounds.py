@@ -60,7 +60,7 @@ class CustomSoundTests(unittest.TestCase):
         with patch.object(self.app, "_file_dialog", return_value=str(src)) as dialog:
             self.api.choose_custom_sound("best")
         self.assertEqual(dialog.call_args.kwargs["file_types"], app_sounds.SOUND_FILE_TYPES)
-        self.assertEqual(self.app.get_state(False, True)["sounds"], {"best": "yay.wav", "mute": "", "unmute": ""})
+        self.assertEqual(self.app.get_state(False, True)["sounds"], {"best": "yay.wav", "mute": "", "unmute": "", "hype": ""})
         kept = app_sounds.sound_dir() / "best.wav"
         self.assertTrue(kept.is_file())
         src.unlink()                                          # the original can go: GD Quiet kept a copy

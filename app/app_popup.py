@@ -18,7 +18,7 @@ import os
 import re
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 import addons
 import languages
@@ -36,12 +36,16 @@ class PopupMixin(AppPart):
     POPUP_READ_S = 2.5        # taken away sooner than this (a level was opened): shown again later
     POPUP_LOOK_S = 0.25
     POPUP_OPEN_S = 0.05
+    POPUP_FAR_PCT = 20.0      # from here on a friend's message waits (tell_player's `calm`)
 
-    def tell_player(self, text: str, *args: Any, kind: str = "", quick: bool = False, overlay: bool = True) -> str:
+    def tell_player(self, text: str, *args: Any, kind: str = "", quick: bool = False, overlay: bool = True, calm: bool = False,
+                    shown: Callable[[], None] | None = None) -> str:
         """Say something to whoever plays. `text` is in English, with {0}, {1}... for `args`, and is shown in
         the app's language (in_language). `kind`: a newer one takes the place of one still waiting.
         `quick`: only about right now, never shown later. `overlay`: on the OBS overlay too (not for
-        anything private: viewers see that). Gives the text as it's shown."""
+        anything private: viewers see that). `calm`: never far into a level, on another screen either.
+        `shown`: called once it's up; one with this always waits its turn, however many there are. Gives the
+        text as it's shown."""
         said = re.sub(r"[\x00-\x1f]+", " ", self.in_language(text, *args)).strip()[:popup.MAX_TEXT]
         if not said:
             return ""
@@ -50,7 +54,7 @@ class PopupMixin(AppPart):
         with self.cfg_lock:
             on = bool(self.cfg.get("popup_on", True))
         if on:
-            self._popup_add(said, kind, quick)
+            self._popup_add(said, kind, quick, **({"calm": calm, "shown": shown} if calm or shown else {}))
         return said
 
     def in_language(self, text: str, *args: Any) -> str:
@@ -66,13 +70,14 @@ class PopupMixin(AppPart):
 
     # ---- showing them ----
 
-    def _popup_add(self, text: str, kind: str, quick: bool) -> None:
+    def _popup_add(self, text: str, kind: str, quick: bool, calm: bool = False, shown: Callable[[], None] | None = None) -> None:
         if os.environ.get("GDQUIET_NO_POPUPS"):
             return
         with self._popup_lock:
             waiting = [m for m in self._popup_waiting if not kind or m["kind"] != kind]
-            waiting.append({"text": text, "kind": kind, "until": time.monotonic() + self.POPUP_QUICK_S if quick else None})
-            self._popup_waiting = waiting[-self.POPUP_MOST:]
+            waiting.append({"text": text, "kind": kind, "calm": calm, "shown": shown, "until": time.monotonic() + self.POPUP_QUICK_S if quick else None})
+            too_many = [m for m in waiting if not m.get("shown")][:-self.POPUP_MOST]
+            self._popup_waiting = [m for m in waiting if not any(m is old for old in too_many)]
             if self._popup_thread is None:
                 self._popup_thread = threading.Thread(target=self._popup_run, daemon=True, name="GDQuiet-Messages")
                 self._popup_thread.start()
@@ -117,7 +122,8 @@ class PopupMixin(AppPart):
                                 self._popup_waiting.insert(0, up)
             return
         with self._popup_lock:
-            first = self._popup_waiting[0] if self._popup_waiting else None
+            waiting = list(self._popup_waiting)
+        first = next((m for m in waiting if not m.get("calm")), None) if waiting and self._popup_far() else next(iter(waiting), None)
         if first is None:
             return
         spot = popup.find_spot(first["text"], self._popup_game, self._popup_may_open())
@@ -127,6 +133,8 @@ class PopupMixin(AppPart):
             self._popup_waiting = [m for m in self._popup_waiting if m is not first]
         if window.open(first["text"], spot):
             self._popup_up = first, time.monotonic()
+            if first.get("shown"):
+                first["shown"]()
 
     def _popup_game(self) -> popup.Rect | None:
         """The game's window, without its frame (None: not open, or minimized)."""
@@ -157,6 +165,14 @@ class PopupMixin(AppPart):
         seen = getattr(self, "_last_percent_seen_at", None)
         return (on and self._in_level_now() and seen is not None and time.monotonic() - seen < self.IN_LEVEL_RECENT_S
                 and self._platformer_level() is None)
+
+    def _popup_far(self) -> bool:
+        """Far into a level, or in one without a % (nobody knows how far)."""
+        if self._popup_nothing_played():
+            return False
+        seen = getattr(self, "_last_percent_seen_at", None)
+        fresh = seen is not None and time.monotonic() - seen < self.IN_LEVEL_RECENT_S
+        return not fresh or float(getattr(self, "_last_percent_value", None) or 0.0) >= self.POPUP_FAR_PCT
 
     def _popup_may_open(self) -> bool:
         """May it come up over the game right now?"""

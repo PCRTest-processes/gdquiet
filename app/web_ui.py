@@ -29,6 +29,8 @@ from diagnostics import (build_report, had_hard_crash, install_crash_logging, lo
 from difficulty_icons import DifficultyIcons
 from dnd import DndSwitch
 from settings_cloud import SettingsCloud
+from hype import HypePlayer
+from nerves import Nerves
 from heart_rate import CLIENT_ID as PULSOID_CLIENT_ID, KEYS_PAGE as PULSOID_KEYS_PAGE
 from heart_rate import DeviceLogin, HeartRateMonitor, HeartRateStore, NotReady, PulsoidError, check_widget_url, scan_heart_monitors, validate_token
 from level_lookup import LevelLookup
@@ -150,6 +152,7 @@ from app_discord_app import DiscordAppMixin
 from app_sidecard import SIDE_CARD_KINDS, SideCardMixin
 from app_startpos import StartPosMixin
 from app_notify import NotifyMixin
+from app_friends import FriendsMixin
 from app_popup import PopupMixin
 from app_betas import BetasMixin
 from app_window import WindowMixin
@@ -237,7 +240,7 @@ class GDQuietWebApp(
     WorkerMixin,
     HeartMixin, TelemetryMixin, ObsMixin, UpdatesMixin, LevelsMixin, AudioMixin, MemoryMixin, RulesMixin,
     DeckMixin, BackupMixin, PracticeMixin, GoalsMixin, LevelCategoriesMixin, MuteHereMixin, UndoMixin,
-    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, PopupMixin, BetasMixin,
+    DevMixin, DiscordAppMixin, SideCardMixin, StartPosMixin, NotifyMixin, PopupMixin, FriendsMixin, BetasMixin,
     LanguagesMixin, SaveFileMixin, SetupsMixin, ClipPostMixin, OwnerMixin, SoundsMixin, SnapshotsMixin, PresenceMixin, RemoteMixin,
     MuteLogMixin, ListsMixin, PlatformerMixin, FeaturesMixin, AddonsMixin, ConsoleMixin, StaffConsoleMixin, CommunityMixin,
     DiscordLinkMixin, StaffMixin, HistoryMixin, ReplayMixin, PlayTimeMixin, BackgroundMixin, TermsMixin,
@@ -444,6 +447,8 @@ class GDQuietWebApp(
             open_page=self._open_widget_page,
         )
         self.heart_login: DeviceLogin | None = None
+        self.nerves = Nerves()
+        self.hype = HypePlayer()   # (before the watcher too)
         self.heart.start()
 
         # Runs, deaths and alerts: set up before the OBS overlay server and the screen
@@ -536,6 +541,7 @@ class GDQuietWebApp(
         threading.Thread(target=self._presence_loop, daemon=True, name="GDQuiet-Presence").start()
         # News from the GD Quiet Discord and answers to bug reports (app_community.py).
         threading.Thread(target=self._community_loop, daemon=True, name="GDQuiet-Community").start()
+        threading.Thread(target=self._inbox_loop, daemon=True, name="GDQuiet-Friends").start()
         if self.cfg.get("remote_enabled", False):
             threading.Thread(target=self._start_remote, daemon=True).start()   # (Settings > Phone remote)
         if self._stats_source() == "save_file":
@@ -1037,7 +1043,7 @@ class GDQuietWebApp(
                       "pulsoid_token_enc", "heart_online_key_enc", "heart_widget_url_enc", "google_refresh_enc",
                       "tracker_memory", "rules", "rules_webhook_enc", "deck_token",
                       "discord_app_secret_enc", "discord_app_tokens_enc", "setup_profiles", "remote_token",
-                      "background_last", "background_added")   # (the Rules tab asks for its rules itself)
+                      "background_last", "background_added", "background_messages_key_enc", "friend_inbox", "inbox_had")   # (the Rules tab asks for its rules itself)
     # (google_refresh_enc and tracker_memory are the Tracker add-on's: left out while it isn't there too.)
 
     def get_state(self, want_preview: bool = True, slim: bool = False, levels_sig: str = "") -> dict[str, Any]:
@@ -1463,7 +1469,8 @@ class GDQuietWebApp(
                        "level_category_settings", "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc",
                        "discord_deafen_mode", "startpos_done", "page_prefs",
                        "setup_profiles", "setup_profile_active", "custom_sounds", "remote_token",
-                       "beta_updates", "addons_wanted", "addons_moved", "addons_beta", "leaderboard_to_save")
+                       "beta_updates", "addons_wanted", "addons_moved", "addons_beta", "leaderboard_to_save",
+                       "background_messages_key_enc", "friend_inbox", "inbox_had")
 
     def set_setting(self, key: str, value: Any) -> dict[str, Any]:
         self._clear_input_error()
@@ -1534,6 +1541,8 @@ class GDQuietWebApp(
             value = clean_overlay_style(value)
         if key == "obs_ws_password_enc":
             return self.get_state()   # only set_obs_password() stores it (encrypted)
+        if key == "background_messages":
+            return self.set_background_messages(value)   # (gets the Watcher's key, or takes it back)
         if key == "deck_enabled":
             return self.set_deck_enabled(value)
         if key == "remote_enabled":
@@ -2059,6 +2068,7 @@ class GDQuietWebApp(
         single_instance.say_closing()
         self._rule_stop.set()   # a rule waiting ("wait") stops now
         self._addons_close()
+        self.hype.stop()
         # Without this line a normal close and a crash looked the same in the log.
         log().info("GD Quiet closing")
         try:

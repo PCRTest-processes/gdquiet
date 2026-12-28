@@ -230,6 +230,26 @@ class GDQuietTests(unittest.TestCase):
         self.assertEqual((shown["days"][0][0], shown["days"][-1][0]), (day[29], day[0]))
         self.assertEqual((shown["longest"], shown["since"]), (7200, day[2]))
 
+    def test_a_year_ago_today(self) -> None:
+        today = _dt.date(2027, 3, 15)
+        noon = lambda y, m, d: time.mktime((y, m, d, 12, 0, 0, 0, 0, -1))   # noqa: E731
+        then, add = self.app._on_this_day, self.app.run_stats.add
+        self.assertIsNone(then(today))
+        add("id:1", "Easy one", 0, 95, at=noon(2027, 2, 15))
+        self.assertEqual(then(today), {"months": 1, "name": "Easy one", "best": 95.0, "beaten": False})
+        self.app.cfg["level_profiles"] = {"id:2": {"name": "Bloodbath", "difficulty": "extreme_demon"}, "id:3": {"name": "Jumper", "difficulty": "easy"}}
+        add("id:1", "Easy one", 0, 12, at=noon(2026, 3, 15))                 # (too little to say)
+        self.assertEqual(then(today)["months"], 1)
+        add("id:1", "Easy one", 0, 95, at=noon(2026, 3, 15))
+        add("id:2", "Bloodbath", 0, 74, at=noon(2026, 3, 15))
+        self.assertEqual(then(today), {"months": 12, "name": "Bloodbath", "best": 74.0, "beaten": False})
+        add("id:3", "Jumper", 0, 100, completed=True, at=noon(2026, 3, 15))
+        self.assertEqual(then(today), {"months": 12, "name": "Jumper", "best": 100.0, "beaten": True})
+        add("id:9", "Practised", 60, 100, completed=True, at=noon(2026, 3, 16))
+        self.assertIsNone(then(_dt.date(2027, 3, 16)))                       # (the end from a start position: not beaten)
+        self.assertIsNone(then(_dt.date(2028, 2, 29)))                       # (no February 29 the year before)
+        self.assertIsNone(self.app.get_play_time()["then"])
+
     def test_it_says_whether_gd_quiet_watcher_counts_the_rest(self) -> None:
         for on, exe, said in ((False, None, None), (False, Path("x.exe"), False), (True, Path("x.exe"), True)):
             with patch.object(self.app, "_background_on", lambda on=on: on), patch.object(self.app, "_background_exe", lambda exe=exe: exe):

@@ -32,8 +32,8 @@ _CHIMES = {
 }
 
 
-def _write_chime(path: Path, notes: tuple[float, float], amplitude: float = 0.12) -> None:
-    rate, note_s = 44100, 0.11
+def _write_chime(path: Path, notes: tuple[float, ...], amplitude: float = 0.12, note_s: float = 0.11) -> None:
+    rate = 44100
     frames = bytearray()
     for freq in notes:
         total = int(rate * note_s)

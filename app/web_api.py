@@ -652,6 +652,15 @@ class WebApi:
     def suggest_tags(self) -> list[dict[str, str]]:
         return self._app.suggest_tags()
 
+    def get_friends(self) -> dict[str, Any]:
+        return self._app.get_friends()
+
+    def friend_act(self, act: str, friend_id: str) -> dict[str, Any]:
+        return self._app.friend_act(act, friend_id)
+
+    def clear_friend_messages(self) -> dict[str, Any]:
+        return self._app.clear_friend_messages()
+
     def suggest_send(self, title: str, text: str, tag: str = "") -> dict[str, Any]:
         return self._app.suggest_send(title, text, tag)
 

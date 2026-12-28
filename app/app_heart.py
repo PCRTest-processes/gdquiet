@@ -162,6 +162,24 @@ class HeartMixin(AppPart):
         with self.cfg_lock:
             return bool(self.cfg.get("heart_rate_accepted", False) and self.cfg.get("heart_rate_enabled", False))
 
+    def _nerves_fade(self, percent: float | None, threshold: float, stalled: bool = False) -> float | None:
+        """Nerves mode's fade right now, like fade_volume_for_percent's (None: it isn't fading)."""
+        with self.cfg_lock:
+            on = bool(self.cfg.get("heart_nerves", False))
+        if not on or not self._heart_on():
+            self.nerves.run_over()
+            return None
+        now = time.monotonic()
+        self.nerves.heart(now, self.heart.live_bpm)
+        best = 0.0
+        if percent is not None and self.nerves.close(percent, threshold):
+            best = self._saved_best(self._active_level_key)
+        was = self.nerves.fading
+        fade = self.nerves.fade(now, percent, threshold, best, may_start=not stalled)
+        if self.nerves.fading and not was:
+            log().info("Nerves mode: heart rate up close to the best, fading from %g%%", percent or 0.0)
+        return fade
+
     def _heart_context(self) -> tuple[str, str, float | None, bool]:
         """(level key, level name, %, in a level) for a heart-rate reading."""
         with self.reading_lock:

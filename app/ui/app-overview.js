@@ -444,6 +444,7 @@ const ptLong = (seconds) => hrMinutes(Math.round(seconds / 60));
 function ptRender(d) {
   if (!d || !d.days) return;
   ptData = d;
+  ptThen(d.then);
   const days = d.days;
   const last = (n) => days.slice(-n).reduce((sum, [, seconds]) => sum + seconds, 0);
   const some = last(days.length) >= 60;
@@ -466,6 +467,18 @@ function ptRender(d) {
     rows: days.map(([day, seconds]) => ({ values: [seconds / (inHours ? 3600 : 60)], colors: [before(day) ? CH_TEXT : CH_ACCENT],
       tip: [hrDayLabel(day), ptLong(seconds)] })),
   }));
+}
+
+// "A year ago today you got 74% on Bloodbath": what was done on this day, if anything was.
+function ptThen(then) {
+  $("ov-then").hidden = !then;
+  if (!then) return;
+  const years = then.months / 12;
+  const text = then.beaten
+    ? { 1: "A month ago today you beat {0}.", 6: "Six months ago today you beat {0}.", 12: "A year ago today you beat {0}." }[then.months] || "{1} years ago today you beat {0}."
+    : { 1: "A month ago today you got {2} on {0}.", 6: "Six months ago today you got {2} on {0}.", 12: "A year ago today you got {2} on {0}." }[then.months] || "{1} years ago today you got {2} on {0}.";
+  const fill = { "{0}": then.name, "{1}": String(years), "{2}": ovlPct(then.best) };
+  $("ov-then").textContent = t(text).replace(/\{[012]\}/g, (part) => fill[part]);
 }
 
 async function ptLoad() {

@@ -1012,7 +1012,7 @@ class AddedToGDQuietTests(unittest.TestCase):
 
         keys = {k for k in config.DEFAULT_CONFIG if k.startswith("background_")}
         self.assertEqual(keys, {"background_on", "background_paused_until", "background_terms", "background_agreed_at", "background_autostart", "background_popup", "background_last", "background_added",
-                                "background_coins", *B.KEEPS.values()})
+                                "background_coins", "background_messages", "background_messages_key_enc", *B.KEEPS.values()})
         self.assertLessEqual(keys, set(backup.THIS_PC_KEYS))
         self.assertFalse(set(backup.cloud_settings({k: 1 for k in keys})))
         self.assertFalse(B.allowed(dict(config.DEFAULT_CONFIG)))   # off for everyone until they say yes
@@ -1039,11 +1039,21 @@ class NothingElseInItTests(unittest.TestCase):
                         todo.append(other)
                     elif not (name == "memory_reader" and other == "psutil"):   # (an empty stand-in there: gdquiet_background.py)
                         self.assertNotIn(other, self.NEVER, f"{name}.py imports {other}")
-        self.assertEqual(seen, {"gdquiet_background", "background", "beta_overlay", "memory_reader", "play_time", "run_tracker"})
+        self.assertEqual(seen, {"gdquiet_background", "background", "beta_overlay", "memory_reader", "play_time", "run_tracker", "friend_watch", "popup"})
+
+    def test_what_goes_online_is_only_loaded_with_its_switch_on(self) -> None:
+        """friend_watch.py (and the window it shows) is asked for in one place: once there's a key for it."""
+        for name in ("gdquiet_background", "background", "beta_overlay", "memory_reader", "play_time", "run_tracker"):
+            tree = ast.parse((ROOT / "app" / f"{name}.py").read_text(encoding="utf-8"))
+            for node in tree.body:
+                names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+                self.assertFalse({"friend_watch", "popup"} & set(names), name)
+            self.assertNotIn("winhttp", (ROOT / "app" / f"{name}.py").read_text(encoding="utf-8").lower())
+        self.assertEqual((ROOT / "app" / "background.py").read_text(encoding="utf-8").count("friend_watch import"), 1)
 
     def test_the_real_thing_loads_without_them(self) -> None:
         code = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import gdquiet_background as g; print(g.main()); "
-                "print(sorted(set(sys.modules) & {'socket', '_socket', 'ssl', 'http', 'urllib.request', 'asyncio', 'tkinter', 'subprocess', 'web_ui'}))")
+                "print(sorted(set(sys.modules) & {'socket', '_socket', 'ssl', 'http', 'urllib.request', 'asyncio', 'tkinter', 'subprocess', 'web_ui', 'friend_watch', 'popup'}))")
         out = subprocess.run([sys.executable, "-c", code, str(ROOT / "app"), "--check"], capture_output=True, text=True, timeout=60)
         self.assertEqual(out.stdout.split("\n")[:2], ["0", "[]"], out.stderr)
 

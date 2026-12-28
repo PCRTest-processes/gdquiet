@@ -66,6 +66,8 @@ export const quiet = {
   get_page_prefs: () => ({}),
   get_language_pack: () => ({ code: "", version: "", strings: null }),
   get_owner_info: () => ({ owner: false }),
+  get_friends: () => ({ signed_in: true, friends: [{ id: "11", name: "Friend one" }], requests: [{ id: "12", name: "Friend two" }], sent: [], blocked: [],
+    messages: [{ from: "11", name: "Friend one", text: "gg on that run", at: 1798400000 }], error: "" }),
   get_rules: () => ({ rules: [], enabled: true, triggers: [], actions: [], variables: [], ops: [] }),
   get_notifications: () => ({ items: [] }),
   get_performance: () => ({}),
