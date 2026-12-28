@@ -18,13 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.8.7"
+APP_VERSION = "8.8.8"
 PATCH_NOTES = """
-- Fixed: scrolling up and down in the Heart rate tab lagged a lot. It's smooth now, also while your heart rate comes in
-- Every other tab scrolls more smoothly too, and GD Quiet's window uses less of your PC while it's open
-- Fixed: Audio mixer, Close-up look: "Leave alone" stuck out of its button in a small window
-- Fixed: Audio mixer, Rows look: in a small window with bigger text, the sliders were tiny or gone. They have their own line there now
-- Fixed: Levels: the hint in the search box was cut off in most window sizes
+- Fixed: the Levels tab lagged when you scrolled a long list. It's smooth now, also with hundreds of levels
+- Levels: changing one level only draws that level again, not the whole list
+- Every tab uses less of your PC while GD Quiet's window is open
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their

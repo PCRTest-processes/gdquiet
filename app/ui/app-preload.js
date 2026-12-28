@@ -75,7 +75,7 @@ async function preloadOpen(page, waiting, until) {
   const view = $("view-" + page);
   if (!view) return;
   const frames = [...view.querySelectorAll("iframe")].map((f) => [f, f.src, new Promise((done) => f.addEventListener("load", done, { once: true }))]);
-  if (page === "replay") document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v === view));
+  if (page === "replay") showView(page);
   else showPage(page);
   const end = Math.min(until, Date.now() + PRELOAD_TAB_MAX_MS), late = () => Date.now() >= end;
   if (page === "capture") applyState(await api().get_state(true, true, (latestState && latestState.levels_sig) || ""));   // (with the picture)

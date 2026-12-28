@@ -211,6 +211,8 @@ function bindEvents() {
   const fillParentMenu = (e) => {
     if (e.target.matches && e.target.matches("select[data-level-parent]")) levelParentMenu(e.target);
   };
+  // (first, before the list is drawn again for it)
+  ["pointerdown", "click", "focusin", "input", "change"].forEach((what) => levelList.addEventListener(what, levelTouch, true));
   levelList.addEventListener("pointerdown", fillParentMenu);
   levelList.addEventListener("focusin", fillParentMenu);
   levelList.addEventListener("click", async (e) => {

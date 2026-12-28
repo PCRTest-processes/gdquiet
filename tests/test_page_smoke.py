@@ -238,6 +238,9 @@ class PageSmokeTests(unittest.TestCase):
         # A refresh with nothing new; Heart rate: its session, its bars by %, its attempts.
         self.assertEqual(result["refresh"]["set_again"], [])
         self.assertEqual(result["refresh"]["heart"], [[True, True, True], [True, False, True], [True, True, False]])
+        # The Levels list: level b changed; then c was clicked in and a changed; then a was gone (b is as it was).
+        self.assertEqual(result["refresh"]["levels"], [[True, False, True], [False, True, False], ["id:b", "id:c"], True])
+        self.assertEqual(result["refresh"]["views"], ["replay", "levels"])
         # The Overview's "Time in Geometry Dash" (the days before sessions were noted are grey: from the runs).
         played = result["play_time"]
         self.assertEqual((played["shown"], played["tiles"]), (True, ["7 min", "0 min", "3 h 14 min", "18 h 42 min", "2 h 5 min"]))

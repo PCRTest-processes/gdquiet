@@ -97,11 +97,30 @@ function renderSideLevel(l) {
 // The biggest card that fits under the tabs: with the extra part, then all rows with your
 // pick as one line, then the short rows with that line, then the short rows only, then
 // just the name and best (when a tab's group is open in a normal-size window), then
-// none (only when even that doesn't fit). It's fitted again on every refresh (~5 a second).
+// none (only when even that doesn't fit). Asked for on every refresh (~5 a second), and only
+// tried again when something in the sidebar or its size changed: trying the sizes lays the page out each time.
 const SIDE_TIERS = ["full", "line", "short", "base", "mini"];
 const SIDE_EXTRA_TIERS = new Set(["full", "line", "short"]);
-function sideLevelFit() {
+let sideWatch = null;      // notes what changes in the sidebar
+let sideFitted = "";       // what the card was last fitted for ("": fit it again)
+function sideNoted(changes) {
+  // (Set again to what it already was: not a change.)
+  if (changes.some((c) => c.type !== "attributes" || c.target.getAttribute(c.attributeName) !== c.oldValue)) sideFitted = "";
+}
+function sideLevelFit(again) {
   const card = $("side-level");
+  const looks = `${sideKind()}|${document.documentElement.className}|${document.body.className}`;
+  if (sideWatch) sideNoted(sideWatch.takeRecords());
+  if (!again && sideFitted === looks) return;
+  sideFitNow(card);
+  if (!sideWatch) {
+    sideWatch = new MutationObserver(sideNoted);
+    sideWatch.observe(card.parentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeOldValue: true });
+  }
+  sideWatch.takeRecords();   // (its own changes)
+  sideFitted = looks;
+}
+function sideFitNow(card) {
   if (card.hidden) return;
   const showedExtra = !card.classList.contains("no-room") && SIDE_EXTRA_TIERS.has(card.dataset.tier);
   card.classList.remove("no-room");
@@ -278,11 +297,12 @@ function sideBind() {
   // Fit right away when the space under the tabs changes size (maximize, restore,
   // snapping), not only at the next refresh.
   const box = card.parentElement;
-  let boxH = -1;
+  let boxSize = "";
   new ResizeObserver(() => {
-    if (box.clientHeight === boxH) return;
-    boxH = box.clientHeight;
-    sideLevelFit();
+    const size = box.clientWidth + "x" + box.clientHeight;
+    if (size === boxSize) return;
+    boxSize = size;
+    sideLevelFit(true);
   }).observe(box);
   // Right-click the card: pick what it shows, at any size (also in Settings > Sidebar).
   const menu = $("side-ctx");

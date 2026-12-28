@@ -376,7 +376,7 @@ function renderMixScope(state) {
   const sel = $("mix-scope");
   const m = state.mixer || {};
   const levels = (state.levels || []).slice().sort((a, b) =>
-    (b.key === m.playing_level) - (a.key === m.playing_level) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+    (b.key === m.playing_level) - (a.key === m.playing_level) || levelNames.compare(a.name, b.name)
   );
   if (mixScope && !levels.some((l) => l.key === mixScope)) mixScope = ""; // that level was removed
   $("mix-scope-wrap").hidden = !levels.length;

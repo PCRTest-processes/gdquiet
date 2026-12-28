@@ -71,6 +71,19 @@ class LookTests(unittest.TestCase):
             for name in ("bg", "sidebar"):
                 self.assertRegex(colors[:colors.index("}")], rf"--{name}:#[0-9a-f]{{6}};")
 
+    def test_a_long_levels_list_scrolls_smoothly(self) -> None:
+        """Up to 8.8.7, with hundreds of levels: every row was drawn again while scrolling, all of them were made again to
+        add more at the end, and the whole page's styles were worked out again each time any text changed."""
+        self.assertRegex(CSS, r"\.lvl-row\{content-visibility:auto;contain-intrinsic-size:auto \d+px")
+        self.assertIn(".lvl-row.menu-open{content-visibility:visible}", CSS)     # (its menu goes past the row)
+        self.assertIn('" menu-open"', JS)
+        self.assertNotRegex(JS, r"\blist\.innerHTML = \[?(\.\.\.sections|take\()")
+        # What fills the workspace goes by the box's data-view: a :has() looking inside the page for it is what was slow.
+        self.assertNotRegex(CSS, r"(main|\.main-scroll|\.app|body|html):has\(")
+        for page in ("replay", "console", "staffconsole"):
+            self.assertIn(f'[data-view="{page}"]', CSS)
+        self.assertIn('document.querySelector(".app").dataset.view = page;', JS)
+
     def test_the_mixer_and_the_search_box_in_a_small_window(self) -> None:
         self.assertIn(".mxc-quick .ch-btn{flex:1;min-width:max-content;", CSS)       # ("Leave alone" stuck out of its button)
         rows = CSS[CSS.index("@container page (max-width:712px){\n  .mxr-scale,.mx-rows{"):]
@@ -248,7 +261,7 @@ class MixTests(unittest.TestCase):
     def test_categories_can_be_hidden(self) -> None:
         self.assertIn('id="lvl-hidden-cats"', view("levels"))
         self.assertIn('data-cat-hide', JS)
-        self.assertIn('if (name && hiddenCats.has(name) && !query) return "";', JS)   # search still finds them
+        self.assertIn('if (name && hiddenCats.has(name) && !query) return [];', JS)   # search still finds them
         self.assertIn('prefSet("gdq-hidden-categories"', JS)
 
     def test_rules_and_settings_keep_their_columns_level(self) -> None:

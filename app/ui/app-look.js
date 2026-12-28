@@ -39,7 +39,7 @@ function renderLook(cfg) {
     root.dataset.zoom = zoom;
     root.style.zoom = zoom === "1" ? "" : zoom;
     root.style.setProperty("--zoom", zoom);
-    if (typeof sideLevelFit === "function") sideLevelFit();
+    if (typeof sideLevelFit === "function") sideLevelFit(true);
   }
   $("set-theme-booster").hidden = !booster;
   lookAccent(cfg);

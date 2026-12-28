@@ -161,6 +161,20 @@ const refresh = {};
   const first = show(() => {}), kept = show(() => {}), next = show((h) => { h.level.by_pct[0].avg = 125; }), last = show((h) => { h.level.attempts.unshift({ ...attempt, peak_pct: 70 }); });
   const same = (a, b) => a.map((x, i) => Boolean(x) && x === b[i]);
   refresh.heart = [same(first, kept), same(kept, next), same(next, last)];
+  // The Levels list: only the row that says something else is made again, or the one you clicked in.
+  const rowsOf = () => Object.fromEntries([...el("lvl-list").querySelectorAll(".lvl-row")].map((r) => [r.dataset.key, r]));
+  window.showPage("levels");
+  const levels = ["a", "b", "c"].map((k) => ({ key: "id:" + k, name: "Level " + k, level_id: k, enabled: true, best: 10, attempts: 5 }));
+  const list = () => { window.renderLevels(JSON.parse(JSON.stringify(levels))); return rowsOf(); };
+  const kept3 = (a, b) => levels.map((l) => Boolean(a[l.key]) && a[l.key] === b[l.key]);
+  const one = list(); levels[1].best = 20; const two = list(), first3 = kept3(one, two);
+  two["id:c"].querySelector("[data-level-fav]").dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
+  levels[0].best = 30; const three = list(), then3 = kept3(two, three);
+  levels.reverse(); levels.pop(); const four = list();
+  refresh.levels = [first3, then3, Object.keys(four), four["id:b"] === three["id:b"]];
+  // Tabs that fill the workspace: said on the box around everything.
+  refresh.views = ["replay", "levels"].map((p) => { window.showView(p); return window.document.querySelector(".app").dataset.view; });
+  again();
 }
 // Settings > Language, and its Long texts.
 const longTexts = [];

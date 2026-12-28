@@ -16,13 +16,21 @@ async function appsRefreshLoop() {
   appsRefreshTimer = setTimeout(appsRefreshLoop, 4000);
 }
 
+// Which tab's page is up. The box around everything says it too (data-view), for the tabs that fill the
+// whole workspace: a style rule that looks inside the page for it (:has) is worked out again, for every
+// element there is, each time any text changes.
+function showView(page) {
+  document.querySelectorAll(".view").forEach((v) => {
+    v.classList.toggle("on", v.id === "view-" + page);
+  });
+  document.querySelector(".app").dataset.view = page;
+}
+
 function showPage(page) {
   document.querySelectorAll("nav button[data-page]").forEach((btn) => {
     btn.classList.toggle("on", btn.dataset.page === page);
   });
-  document.querySelectorAll(".view").forEach((v) => {
-    v.classList.toggle("on", v.id === "view-" + page);
-  });
+  showView(page);
   if (page === "processing") perfLoop();
   if (page === "heart") heartLoop();
   if (page === "replay") replayOpen();
@@ -394,6 +402,7 @@ function faceTag(difficulty, cls, label) {
 // The Levels list shows this many rows, and more as you scroll down to the end of it
 // (drawing hundreds at once made every change to the list slow).
 const LEVELS_BATCH = 100;
+const LEVELS_MORE = 40;   // (few enough that making them doesn't hold up the scrolling)
 let levelsShown = LEVELS_BATCH;
 let levelsShownFor = "";
 // The levels a startpos copy can go under (filled into its "Under" menu when it's opened).
@@ -650,13 +659,15 @@ function renderLevelMoveBar() {
   }
 }
 
+// (One for all: localeCompare makes its own for every two names, on every refresh.)
+const levelNames = new Intl.Collator(undefined, { sensitivity: "base" });
 function sortLevels(levels, how) {
   const by = LEVEL_SORTS[how] || LEVEL_SORTS.name;
   return [...levels].sort(
     (a, b) =>
       (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) ||
       by(a, b) ||
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+      levelNames.compare(a.name, b.name)
   );
 }
 
@@ -756,7 +767,7 @@ function renderLevels(allLevels) {
   // Levels a startpos copy can go under: every level that isn't a copy itself.
   levelParentChoices = allLevels
     .filter((p) => !p.startpos)
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+    .sort((a, b) => levelNames.compare(a.name, b.name))
     .map((p) => [p.key, p.name]);
   // Only so many rows (the one being played always): "Show more" (or scrolling to it) adds more.
   let budget = levelsShown;
@@ -837,7 +848,7 @@ function renderLevels(allLevels) {
       const catPick = cats.length
         ? `<label class="lvl-under lvl-cat-pick" title="The category this level is listed under"><span>Category</span><select data-level-cat aria-label="Category for ${escapeHtml(l.name)}">${categoryOptions(l.category || "")}</select></label>`
         : "";
-      return `<div class="lvl-row${l.enabled ? "" : " off"}${l.active ? " active" : ""}${l.favorite ? " fav" : ""}${child ? " child" : ""}${open ? " group-open" : ""}" data-key="${key}">
+      return `<div class="lvl-row${l.enabled ? "" : " off"}${l.active ? " active" : ""}${l.favorite ? " fav" : ""}${child ? " child" : ""}${open ? " group-open" : ""}${levelMenuKey === l.key ? " menu-open" : ""}" data-key="${key}">
           ${pick}${fav}${face}<div class="lvl-main">
             <b title="${escapeHtml(l.name)}">${spTag}<span class="lvl-name">${escapeHtml(l.name)}</span>${group}</b>
             ${bits([
@@ -878,7 +889,7 @@ function renderLevels(allLevels) {
   // With categories (and not one category's filter): a section per category, folded
   // or open, then "No category". Startpos copies stay with their level.
   if (!cats.length || levelFilter.startsWith("cat:")) {
-    list.innerHTML = take(rows).map(rowHtml).join("") + moreRows();
+    fillLevelList(list, [...take(rows).map(rowHtml), moreRows()]);
     watchMoreRows();
     return;
   }
@@ -889,10 +900,10 @@ function renderLevels(allLevels) {
     sections.get(section).push(r);
   });
   const allShown = levelFilter === "all" && !query;
-  list.innerHTML = [...sections.entries()]
-    .map(([name, items]) => {
-      if (!items.length && !(name && allShown)) return "";
-      if (name && hiddenCats.has(name) && !query) return "";   // hidden (search still finds its levels)
+  const parts = [...sections.entries()]
+    .flatMap(([name, items]) => {
+      if (!items.length && !(name && allShown)) return [];
+      if (name && hiddenCats.has(name) && !query) return [];   // hidden (search still finds its levels)
       const open = !closedCats.has(name) || Boolean(query) || items.some((r) => r.l.active);
       const label = name ? `<span class="lvl-cat-name" data-no-i18n>${escapeHtml(name)}</span>` : `<span class="lvl-cat-name">No category</span>`;
       let acts = "";
@@ -918,19 +929,56 @@ function renderLevels(allLevels) {
       }
       if (levelSelectMode && items.length) acts += `<button type="button" class="lvl-cat-act" data-cat-pickall>Select all</button>`;
       const counted = items.filter((r) => !r.child).length;   // levels, not their startpos copies
-      return `<div class="lvl-cat-head${open ? " open" : ""}" data-cat="${escapeHtml(name)}">
+      return [`<div class="lvl-cat-head${open ? " open" : ""}" data-cat="${escapeHtml(name)}">
           <button type="button" class="lvl-cat-toggle" data-cat-toggle aria-expanded="${open}"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>${label}<span class="n">${counted}</span></button>
           <span class="lvl-cat-acts">${acts}</span>
-        </div>${settings}${open ? take(items).map(rowHtml).join("") : ""}${open && !items.length ? '<div class="lvl-cat-empty">No levels here yet. Pick this category on a level, or use Select to move several.</div>' : ""}`;
-    })
-    .join("") + moreRows();
+        </div>${settings}`, ...(open ? take(items).map(rowHtml) : []), open && !items.length ? '<div class="lvl-cat-empty">No levels here yet. Pick this category on a level, or use Select to move several.</div>' : ""];
+    });
+  fillLevelList(list, [...parts, moreRows()]);
   watchMoreRows();
+}
+
+// The list's parts (a level's row, a category's heading...) as they were put on the page. Only the
+// ones that say something else now are made again: making hundreds of rows for a change to one of
+// them (or to add more at the end) stopped the scrolling for a moment.
+let levelParts = [];   // [{ html, nodes }]
+const levelTouched = new WeakSet();   // parts clicked or typed in: they may not show what their html says any more
+function levelTouch(e) {
+  let el = e.target;
+  while (el && el.parentNode !== e.currentTarget) el = el.parentNode;
+  if (el) levelTouched.add(el);
+}
+function fillLevelList(list, htmls) {
+  const have = new Map();
+  levelParts.forEach((p) => {
+    if (p.nodes.every((n) => n.parentNode === list && !levelTouched.has(n))) have.set(p.html, p);
+  });
+  const next = htmls.filter(Boolean).map((html) => {
+    const same = have.get(html);
+    if (same) {
+      have.delete(html);
+      return same;
+    }
+    const box = document.createElement("template");
+    box.innerHTML = html;
+    return { html, nodes: [...box.content.children] };
+  });
+  const keep = new Set(next.flatMap((p) => p.nodes));
+  [...list.childNodes].forEach((n) => {
+    if (!keep.has(n)) n.remove();
+  });
+  let at = list.firstChild;
+  keep.forEach((n) => {
+    if (n === at) at = at.nextSibling;
+    else list.insertBefore(n, at);
+  });
+  levelParts = next;
 }
 
 // More rows of the Levels list as "Show more levels" scrolls into view (or is clicked).
 let moreRowsWatch = null;
 function showMoreLevels() {
-  levelsShown += LEVELS_BATCH;
+  levelsShown += LEVELS_MORE;
   if (latestState) renderLevels(latestState.levels || []);
 }
 function watchMoreRows() {
@@ -942,7 +990,7 @@ function watchMoreRows() {
       moreRowsWatch.disconnect();
       setTimeout(showMoreLevels, 0);
     }
-  }, { rootMargin: "300px" });
+  }, { root: btn.closest(".main-scroll"), rootMargin: "1500px" });   // (well before you get there)
   moreRowsWatch.observe(btn);
 }
 // A startpos copy's "Under" menu, when it's opened: every level it can go under.

@@ -52,7 +52,7 @@ class PreloadTests(unittest.TestCase):
         """Opened one after another, they'd all be seen if the page loaded again with GD Quiet open."""
         js = (UI / "app-preload.js").read_text(encoding="utf-8")
         self.assertIn('const full = much === "full" && Boolean(a.draw_unseen && await a.draw_unseen());', js)
-        self.assertIn('if (page === "replay") document.querySelectorAll(".view")', js, "GD Replay isn't started, or marked as watched")
+        self.assertIn('if (page === "replay") showView(page);', js, "GD Replay isn't started, or marked as watched")
 
     def test_gd_quiets_own_tabs_first_then_the_add_ons(self) -> None:
         js = (UI / "app-preload.js").read_text(encoding="utf-8")
