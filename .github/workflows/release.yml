@@ -91,7 +91,9 @@ jobs:
           if ($seen.Count -eq 0) { Write-Output "No add-ons released yet"; exit 0 }
           $env:GDQUIET_ADDONS_DIR = (Resolve-Path dist/addoncheck/addons).Path
           $env:GDQUIET_CHECK_OUT = Join-Path (Resolve-Path dist).Path "addoncheck.json"
-          $p = Start-Process -FilePath dist/GDQuietApp/GDQuietApp.exe -ArgumentList '--check-imports' -Wait -PassThru
+          $p = Start-Process -FilePath dist/GDQuietApp/GDQuietApp.exe -ArgumentList '--check-imports' -PassThru
+          $null = $p.Handle   # (without it, PowerShell has no exit code)
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); $p.WaitForExit() }   # (stuck on an error box nobody can close)
           $said = if (Test-Path $env:GDQUIET_CHECK_OUT) { (Get-Content $env:GDQUIET_CHECK_OUT -Raw | ConvertFrom-Json).addons } else { $null }
           if ($p.ExitCode -ne 0 -or -not $said) {
             Write-Output "::warning::The newest add-ons ($($seen.Keys -join ', ')) don't all load on this app (exit $($p.ExitCode)): release new ones"
@@ -139,13 +141,17 @@ jobs:
             $env:GDQUIET_PATCH_DIR = (Resolve-Path "dist/pp-$base/out/pack").Path
             $env:GDQUIET_CHECK_OUT = Join-Path (Resolve-Path dist).Path "patchcheck-$base.json"
             Remove-Item $env:GDQUIET_CHECK_OUT -ErrorAction SilentlyContinue
-            $p = Start-Process -FilePath "dist/pp-$base/app/GDQuietApp.exe" -ArgumentList '--check-imports' -Wait -PassThru
+            $p = Start-Process -FilePath "dist/pp-$base/app/GDQuietApp.exe" -ArgumentList '--check-imports' -PassThru
+            $null = $p.Handle   # (without it, PowerShell has no exit code)
+            # A pack that can't start there (it needs something that app didn't come with) stops on an
+            # error box nobody can close: that version gets the whole app instead of a pack.
+            if (-not $p.WaitForExit(90000)) { $p.Kill(); $p.WaitForExit() }
             $said = if (Test-Path $env:GDQUIET_CHECK_OUT) { (Get-Content $env:GDQUIET_CHECK_OUT -Raw | ConvertFrom-Json).version } else { "" }
             if ($p.ExitCode -eq 0 -and $said -eq $env:TAG.TrimStart('v')) {
               Copy-Item "dist/pp-$base/out/GDQuiet-Patch-*.zip" dist/
               Write-Output "The update pack from $base loads on that app"
             } else {
-              Write-Output "No update pack from ${base}: exit $($p.ExitCode), version '$said' (older apps can't use update packs)"
+              Write-Output "::warning::No update pack from ${base}: exit $($p.ExitCode), version '$said' (older apps can't use update packs)"
             }
           }
 

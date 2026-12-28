@@ -9,11 +9,13 @@ and to Windows OCR if the font is an unknown one (strip() and number_from_strip(
 
 from __future__ import annotations
 
+import base64
 import functools
 import re
+import zlib
 from dataclasses import dataclass
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops
 
 from font_reader import FontPercentReader
 
@@ -141,15 +143,55 @@ _LOOKALIKES = str.maketrans({
 _WHOLE_RE = re.compile(r"^(\d{1,3})\.(\d{1,2})%")
 
 
+# Those words as pictures (width, then its grey pixels packed): black on white, _STRIP_H * 2 high.
+# Not drawn here: Pillow's ImageDraw and ImageFont aren't in the apps before 8.8.9, and an
+# update pack runs on what those came with.
+_WORDS = {
+    "Progress is": (281, (
+        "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")),
+    "and": (97, (
+        "eNrtlnlIVEEcxzfbXH1WXu2mFhomlhJWtJGKimJiJGIYhR12WP0hCdEfSYcuRthhokSR+UcHUohQktlhSka3HZRpqSkRimGGeZHrlb72N+/5nJ"
+        "m3m/NfIPP9Q3/XzOfNezO/WVHk4uLi4uLimqb6oLFoDwdwAAdMS0DbjdQQf73W3jUw4eQnPHHVUq4D41t2tKfOyTfqVIN60i9ZlpzOO+Gy2Qag"
+        "PFyDK/y5CtCVMlNJxzZR029QUh6l1gDd8RpKdjkUoN4bTwv38eHXBDyX+l4F6FuhUauCALQYyKzQMjn8PDUyRgVIRvGg/LddI4MdVel65PqNY4"
+        "BZyy1/HLdcKi87FynNkqiMrpqBlry9omOotThmgoID3qFI5sSEYm8iCrzEAKDdnZL/VFpMu5w2L0Sv/pXslghqwE4IJGGB4QCImEhArpKu04Jf"
+        "IHu54Lg1K9kn9jRg1Nnia1vxd5YPJbsIQAKW3geBFMke9wGnCMueoAH9eftj/eKJXfUMf8sSANu34m0IrJdfGPpe+OARw9QnuQFK4nCAAU83QS"
+        "RCsjPAPk6MPjg1oBFK1uGAODz9CyJrJDsK7MfE6Mp/A8aai/Z6ouOKAw7gJQMQMUq2B9g9xAw/bQDGWquvZGwzKqeSAGTilYMQWYXMITDnUDO5"
+        "WgE0moIF6kASgBwbAPS0XtRkPirAZ6oXGVSAszYAbapNZFEQDSh2wCZ3DDPV1DMD0Ao8KUAgBbgjT61dtvHo9dpROKvMAPQNBAqwgAR0uaFmlV"
+        "w9qIReMwPQZJofxPx/dCTgDJToHoj0mtgAqH3eJQAfqW1qBD+dKDmN2joTIBvsNGL0BQrgAv4LoiQMQlFMAPS4LgN4eiUFQM23Fq+oQN88jAkg"
+        "rgbnEJa9RXdTdGHkYRXy9WhkA5SiLVKmJL/qacBW8N0nb4x786RdG8AGkNqdtlC+EGu8VDfaIxRwv9iHLoeba5UfIIyAdumBQovahjsfJttZuZ"
+        "M3y79U/EODfaX8jmjwzWwA8Y0z2Wi8XCiAOZIsmF8iHob/lYwAsW4JPlzfoGp2o1lOWD6rXz5paawA8fexyVa86buVbir2FiQtddPOXRxxpHIY"
+        "tRhY9exuVoAo9hQmLhIcvENMtVbbNRcXFxcXF9d/11/4FsMM")),
+}
+
+
 @functools.lru_cache(maxsize=4)
-def _word(text: str) -> Image.Image | None:
-    try:
-        font = ImageFont.truetype("arial.ttf", 55)
-    except OSError:
-        return None
-    img = Image.new("L", (int(font.getlength(text)) + 4, _STRIP_H * 2), 255)
-    ImageDraw.Draw(img).text((0, 60), text, font=font, fill=0, anchor="ls")
-    return img
+def _word(text: str) -> Image.Image:
+    width, packed = _WORDS[text]
+    return Image.frombytes("L", (width, _STRIP_H * 2), zlib.decompress(base64.b64decode(packed)))
 
 
 def strip(ink: Image.Image, row: Row) -> Image.Image:
@@ -158,12 +200,11 @@ def strip(ink: Image.Image, row: Row) -> Image.Image:
     number = ink.crop(row.box)
     number = number.resize((max(1, round(number.width * _STRIP_H / number.height)), _STRIP_H), Image.Resampling.BICUBIC)
     parts = [(_word(_BEFORE), 0), (number, _STRIP_H // 2), (_word(_BETWEEN), 0), (number, _STRIP_H // 2)]
-    out = Image.new("L", (30 + sum(p.width + 30 for p, _y in parts if p is not None), _STRIP_H * 2), 255)
+    out = Image.new("L", (30 + sum(p.width + 30 for p, _y in parts), _STRIP_H * 2), 255)
     x = 30
     for part, y in parts:
-        if part is not None:
-            out.paste(part, (x, y))
-            x += part.width + 30
+        out.paste(part, (x, y))
+        x += part.width + 30
     return out
 
 

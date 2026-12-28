@@ -198,5 +198,18 @@ class FontTests(unittest.TestCase):
         self.assertIs(reader.more_seeds[0], seeds)      # kept: the next read has it at once
 
 
+class UpdatePackTests(unittest.TestCase):
+    def test_the_app_only_needs_what_older_apps_came_with(self) -> None:
+        # Pillow's drawing parts aren't in the apps before 8.8.9: with an update pack that needs them, they couldn't start.
+        for path in sorted((Path(__file__).resolve().parents[1] / "app").glob("*.py")):
+            for part in ("ImageDraw", "ImageFont"):
+                self.assertNotRegex(path.read_text(encoding="utf-8"), rf"import .*\b{part}\b", path.name)
+
+    def test_the_words_around_the_number(self) -> None:
+        for text in (pi._BEFORE, pi._BETWEEN):
+            word = pi._word(text)
+            self.assertEqual((word.height, word.getextrema()), (pi._STRIP_H * 2, (0, 255)), text)
+
+
 if __name__ == "__main__":
     unittest.main()
