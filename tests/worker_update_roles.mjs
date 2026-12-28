@@ -107,6 +107,7 @@ assert.deepEqual([kind("v8.9.0", "v8.8.9"), kind("v8.9.0"), kind("v8.9.1", "v8.9
 assert.equal(kind("v9.0.0", "v8.9.9", "v8.9.8"), "major");
 assert.equal(kind("v8.9.1", "v8.8.5"), "medium", "8.9.0 was skipped: the middle number is what changed");
 assert.equal(kind("v8.8.6", "v8.9.0", "v8.8.5"), "small", "a newer one doesn't count");
+assert.equal(roles.updateKind("v9.0.1", [rel("v9.0.0", { prerelease: true }), rel("v8.9.9")]).kind, "small", "the fix of one held back: a pre-release meanwhile");
 assert.equal(roles.updateKind("v8.8.6", [rel("v8.8.5", { draft: true }), rel("v8.7.9")]).kind, "medium", "nor one that never came out");
 assert.deepEqual([kind("v8.8.6"), kind("v9.1.0"), kind("v9.0.0")], ["small", "medium", "major"], "with nothing to compare, its own numbers");
 assert.equal(kind("v1.0.3-warmup", "v8.8.5"), undefined, "an add-on isn't one of them");

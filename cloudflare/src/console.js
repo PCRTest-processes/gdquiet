@@ -22,6 +22,8 @@ export const ENDPOINTS = [
   ["POST", "/v1/admin/instatus/incident/<id>/update", "update or resolve one"],
   ["GET", "/v1/admin/perks", "the boost perks given without boosting"],
   ["POST", "/v1/admin/perks", 'give or take them: {"username": "...", "remove": false}'],
+  ["GET", "/v1/admin/go-back", "the version players may go back to, and the one held back"],
+  ["POST", "/v1/admin/go-back", 'hold the newest version back: {"from": "v8.9.5", "to": "v8.9.3", "message": "what is wrong"}, or {"off": true}'],
   ["GET", "/v1/admin/roles", "the Discord server's roles and their IDs"],
   ["POST", "/v1/admin/addons/confidence", "the developer's confidence in an add-on"],
   ["POST", "/v1/admin/update-roles/replace", "once: the old Updates role replaced (a dry run unless dry is false)"],

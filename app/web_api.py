@@ -112,6 +112,12 @@ class WebApi:
     def get_owner_info(self, refresh: Any = False) -> dict[str, Any]:
         return self._app.get_owner_info(bool(refresh))
 
+    def owner_go_back(self, tag: Any = "", broken: Any = "", message: Any = "") -> dict[str, Any]:
+        return self._app.owner_go_back(_text(tag), _text(broken), _text(message))
+
+    def owner_go_back_off(self) -> dict[str, Any]:
+        return self._app.owner_go_back_off()
+
     def owner_install(self, tag: Any = "") -> dict[str, Any]:
         return self._app.owner_install(_text(tag))
 
@@ -227,6 +233,12 @@ class WebApi:
     def dismiss_staff_banner(self) -> dict[str, Any]:
         return self._app.dismiss_staff_banner()
 
+    def go_back_version(self) -> dict[str, Any]:
+        return self._app.go_back_version()
+
+    def dismiss_go_back(self) -> dict[str, Any]:
+        return self._app.dismiss_go_back()
+
     def dismiss_downgrade_banner(self) -> dict[str, Any]:
         return self._app.dismiss_downgrade_banner()
 
@@ -253,6 +265,9 @@ class WebApi:
 
     def set_startpos_all_done(self, level: str, which: str) -> dict[str, Any]:
         return self._app.set_startpos_all_done(_text(level), _text(which))
+
+    def save_replay_picture(self, picture: Any = "") -> dict[str, Any]:
+        return self._app.save_replay_picture(picture)
 
     def get_replay(self) -> dict[str, Any]:
         return self._app.get_replay()

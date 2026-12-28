@@ -71,7 +71,7 @@ function renderOwner() {
   // Releases
   const rel = Array.isArray(d.releases) ? d.releases : null;
   if (rel) {
-    const stable = rel.find((r) => !r.prerelease && r.tag !== "installer");
+    const stable = rel.find((r) => !r.prerelease && !r.held && r.tag !== "installer");
     const beta = rel.find((r) => r.prerelease);
     const rows = rel.filter((r) => r.tag !== "installer").map((r) => {
       const what = [r.has_app ? "whole app" : "", r.beta_pack ? "beta pack" : "",
@@ -82,13 +82,15 @@ function renderOwner() {
       const btn = mine ? '<span class="own-tag">this copy</span>'
         : under ? '<span class="own-tag" title="Under this copy\'s pack: Settings › Beta updates › Go back to stable tests it">under the pack</span>'
         : r.has_app ? `<button type="button" class="btn ghost sm" data-own-install="${escapeHtml(r.tag)}">${ownerArmed === r.tag ? "Click to install" : "Install"}</button>` : "";
-      return `<div class="own-row"><span class="own-main"><b>${escapeHtml(r.tag)}</b>${r.prerelease ? ' <span class="own-tag beta">beta</span>' : ""}<span class="sub-desc"> ${escapeHtml(ownAgo(r.published_at))} · ${escapeHtml(what || "—")}${r.setup ? ` · Setup ${escapeHtml(r.setup)}…` : ""}</span></span>${btn}<button type="button" class="link-btn" data-own-url="${escapeHtml(r.url)}">GitHub</button></div>`;
+      return `<div class="own-row"><span class="own-main"><b>${escapeHtml(r.tag)}</b>${r.prerelease ? ' <span class="own-tag beta">beta</span>' : ""}${r.held ? ' <span class="own-tag beta">held back</span>' : ""}<span class="sub-desc"> ${escapeHtml(ownAgo(r.published_at))} · ${escapeHtml(what || "—")}${r.setup ? ` · Setup ${escapeHtml(r.setup)}…` : ""}</span></span>${btn}<button type="button" class="link-btn" data-own-url="${escapeHtml(r.url)}">GitHub</button></div>`;
     }).join("");
     $("own-releases").innerHTML =
       `<div class="dev-kvs">${ownKv("Newest stable", stable ? stable.tag : "")}${ownKv("Newest beta", beta ? beta.tag : "")}</div>` + rows;
   } else {
     $("own-releases").innerHTML = ownErr(d.releases);
   }
+
+  renderOwnerBack(d, l);
 
   // GitHub
   const runs = Array.isArray(d.runs) ? d.runs : [];
@@ -142,6 +144,44 @@ function renderOwner() {
   }
 }
 
+// Going back a version: which one's approved, or the ones that could be.
+let ownerBackSays = "";
+function renderOwnerBack(d, l) {
+  const box = $("own-back"), back = d.go_back;
+  const says = ownerBackSays ? `<p class="sub-desc own-bad">${escapeHtml(ownerBackSays)}</p>` : "";
+  if (!l.admin_key || !back || back.error) {
+    box.innerHTML = says + (!l.admin_key ? '<p class="sub-desc">This needs the admin key file on this PC.</p>' : ownErr(back) || '<p class="sub-desc">No answer from the helper.</p>');
+    return;
+  }
+  const armed = (what, text, go) => `<button type="button" class="btn ghost sm" data-own-back="${what}" data-from="${escapeHtml(back.newest)}">${ownerArmed === `back-${what}` ? go : text}</button>`;
+  if (back.on) {
+    const fixed = back.newest !== back.on.bad;
+    box.innerHTML = `${says}<div class="dev-kvs">${ownKv("Players can go back to", back.on.good, "own-ok")}${ownKv("Held back", back.on.bad, "own-bad")}`
+      + `${ownKv("What they read", back.on.message || "(nothing about what's wrong)")}${ownKv("Since", ownAgo(new Date(back.on.at * 1000).toISOString()))}</div>`
+      + (fixed ? `<p class="sub-desc">${escapeHtml(back.newest)} is out since: everyone gets it. This can be switched off.</p>` : "")
+      + `<div class="row-btns own-btns">${armed("off", "Switch off", `Click again: ${escapeHtml(back.newest)} is offered again`)}</div>`;
+    return;
+  }
+  const kept = ["select", "input"].map((x) => (box.querySelector(x) || { value: "" }).value);
+  const could = (Array.isArray(d.releases) ? d.releases : []).filter((r) => r.has_app && !r.prerelease && /^v\d/.test(r.tag) && r.tag !== back.newest);
+  if (!could.length) {
+    box.innerHTML = `${says}<p class="sub-desc">There's no older version to go back to.</p>`;
+    return;
+  }
+  box.innerHTML = `${says}<div class="own-back"><label>From ${escapeHtml(back.newest)} back to <select class="inp">${could.map((r) => `<option>${escapeHtml(r.tag)}</option>`).join("")}</select></label>`
+    + `<input class="inp" maxlength="200" placeholder="What's wrong, for players. Like: It doesn't unmute after a level." aria-label="What's wrong, for players"></div>`
+    + `<div class="row-btns own-btns">${armed("on", "Let players go back", `Click again: ${escapeHtml(back.newest)} is held back`)}</div>`;
+  if (could.some((r) => r.tag === kept[0])) box.querySelector("select").value = kept[0];
+  box.querySelector("input").value = kept[1];
+}
+
+function ownerArm(what) {   // the first click arms it, for 4 seconds
+  ownerArmed = what;
+  clearTimeout(ownerArmTimer);
+  ownerArmTimer = setTimeout(() => { ownerArmed = ""; renderOwner(); }, 4000);
+  renderOwner();
+}
+
 function ownerBind() {
   $("own-refresh").addEventListener("click", () => ownerLoad(true));
   $("view-owner").addEventListener("click", async (e) => {
@@ -157,14 +197,26 @@ function ownerBind() {
       if (a && a.owner_open) a.owner_open(link.dataset.ownUrl || "");
       return;
     }
+    const back = e.target.closest("[data-own-back]");
+    if (back) {
+      const what = back.dataset.ownBack;
+      if (ownerArmed !== `back-${what}`) {
+        ownerArm(`back-${what}`);
+        return;
+      }
+      ownerArmed = "";
+      const [to, why] = ["select", "input"].map((x) => ($("own-back").querySelector(x) || { value: "" }).value);
+      back.disabled = true;
+      const got = await (what === "on" ? api().owner_go_back(to, back.dataset.from, why) : api().owner_go_back_off());
+      ownerBackSays = got.ok ? got.note || "" : `Not changed: ${got.error}`;
+      await ownerLoad(true);
+      return;
+    }
     const inst = e.target.closest("[data-own-install]");
     if (inst) {
       const tag = inst.dataset.ownInstall;
       if (ownerArmed !== tag) {   // first click arms it (installing restarts GD Quiet)
-        ownerArmed = tag;
-        clearTimeout(ownerArmTimer);
-        ownerArmTimer = setTimeout(() => { ownerArmed = ""; renderOwner(); }, 4000);
-        renderOwner();
+        ownerArm(tag);
         return;
       }
       ownerArmed = "";

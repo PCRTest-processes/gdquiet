@@ -3,8 +3,8 @@ OWNER_USERNAMES, signed in through Settings > Discord account). Everything about
 GitHub and GD Quiet's online services in one place, plus installing any released version
 to test it.
 
-The sign-in only decides whether the tab shows. Nothing in it is secret or can change
-anything for players: the read-only parts use public APIs (GitHub's, GD Quiet's helper),
+The sign-in only decides whether the tab shows. Nothing in it is secret, and only Going back
+(below) changes anything for players, which needs the admin key too: the read-only parts use public APIs (GitHub's, GD Quiet's helper),
 and the players' reports and stats need the helper's admin key, read from the developer's
 own %USERPROFILE%\\.gdquiet-admin-key on this PC (never in GD Quiet, the repo or its
 settings; only ever sent to GD Quiet's helper, over HTTPS). A PC without that file just
@@ -17,6 +17,9 @@ from __future__ import annotations
 import concurrent.futures
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -31,13 +34,15 @@ from app_helpers import AppPart
 from config import app_data_dir
 from diagnostics import log
 from online_api import API_BASE
-from updater import APP_VERSION, GITHUB_REPO, is_prerelease_version, launcher_path
+from updater import APP_VERSION, GITHUB_REPO, is_newer_version, is_prerelease_version, launcher_path
 
 OWNER_USERNAMES = ("couskody",)
 GITHUB_API = f"https://api.github.com/repos/{GITHUB_REPO}"
 GITHUB_WEB = f"https://github.com/{GITHUB_REPO}"
 OWNER_CACHE_S = 90.0
+GO_BACK_URL = f"{API_BASE}/v1/admin/go-back"
 OWNER_TIMEOUT_S = 8.0
+LAUNCHER_API_DOWN, LAUNCHER_API_SKIP_S = "helper-down.txt", 12 * 3600   # (as in launcher.py)
 OWNER_LINKS: dict[str, str] = {
     "repo": GITHUB_WEB,
     "actions": f"{GITHUB_WEB}/actions",
@@ -76,12 +81,13 @@ def read_admin_key() -> str:
 
 
 def get_json(url: str, headers: dict[str, str] | None = None, timeout: float = OWNER_TIMEOUT_S,
-             error_body_is_data: bool = False) -> Any:
-    """GET `url` as JSON. An error answer raises, saying what the server said (GitHub's
+             error_body_is_data: bool = False, send: dict[str, Any] | None = None) -> Any:
+    """GET `url` as JSON (with `send`: POST that). An error answer raises, saying what the server said (GitHub's
     "API rate limit exceeded" was shown as no builds and no pull requests). Only where an
     error answer IS the data (the helper's /health: 503 with its checks) is it returned."""
-    request = urllib.request.Request(url, headers={"User-Agent": "GDQuiet (creator tools)", "Accept": "application/json",
-                                                   **(headers or {})})
+    request = urllib.request.Request(url, data=None if send is None else json.dumps(send).encode("utf-8"),
+                                     headers={"User-Agent": "GDQuiet (creator tools)", "Accept": "application/json",
+                                              **({} if send is None else {"Content-Type": "application/json"}), **(headers or {})})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
@@ -96,11 +102,56 @@ def get_json(url: str, headers: dict[str, str] | None = None, timeout: float = O
         raise RuntimeError(f"HTTP {exc.code}" + (f": {str(said)[:120]}" if said else "")) from exc
 
 
+def held_back(releases: Any, good: str, bad: str) -> list[dict[str, Any]]:
+    """The versions after `good` up to `bad`, out of GitHub's list."""
+    return [r for r in releases if isinstance(r, dict) and re.fullmatch(r"v\d+\.\d+\.\d+", str(r.get("tag_name") or ""))
+            and is_newer_version(r["tag_name"], good) and not is_newer_version(r["tag_name"], bad)]
+
+
+def mark_on_github(good: str, bad: str, held: bool, newest: str = "") -> str:
+    """Mark the versions held back as pre-releases on GitHub (or as normal ones again), with the GitHub program
+    signed in on this PC: the app and the launcher ask GitHub while GD Quiet's server is down, and never take a
+    pre-release. What went wrong, or ""."""
+    try:
+        found: list[dict[str, Any]] = []
+        for page in range(1, 11):   # (every add-on version is a release too: a round of them is a page)
+            got = expect(get_json(f"{GITHUB_API}/releases?per_page=100&page={page}"), list, "GitHub's releases")
+            found += held_back(got, good, bad)
+            if len(got) < 100 or any(isinstance(r, dict) and r.get("tag_name") == good for r in got):
+                break
+        tags = [str(r["tag_name"]) for r in found if bool(r.get("prerelease")) != held]
+        if not tags:
+            return f"{bad} isn't on GitHub" if held and not found else ""
+        gh = shutil.which("gh") or str(Path(os.environ.get("ProgramFiles") or r"C:\Program Files") / "GitHub CLI" / "gh.exe")
+        edits = [[tag, f"--prerelease={'true' if held else 'false'}"] for tag in tags]
+        latest = good if held else newest if newest in tags else ""
+        if latest:
+            edits.append([latest, "--latest"])
+        for what in edits:
+            done = subprocess.run([gh, "release", "edit", *what, "--repo", GITHUB_REPO], capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", stdin=subprocess.DEVNULL, timeout=40, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if done.returncode:
+                return f"{what[0]}: " + (" ".join((done.stderr or "").split())[:200] or f"gh said {done.returncode}")
+    except FileNotFoundError:
+        return "the GitHub program (gh) isn't on this PC"
+    except Exception as exc:
+        return str(exc) or exc.__class__.__name__
+    return ""
+
+
 def expect(value: Any, kind: type, what: str) -> Any:
     """`value` if it's the kind of answer expected, else an error saying so."""
     if not isinstance(value, kind):
         raise RuntimeError(f"unexpected answer for {what}")
     return value
+
+
+def ask_github_next() -> None:
+    """The launcher's next start asks GitHub for the versions, not GD Quiet's server, which leaves out the ones held
+    back: its own note that the server didn't answer (launcher.py), good for a few minutes."""
+    path = Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "GDQuiet" / LAUNCHER_API_DOWN
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(str(time.time() - LAUNCHER_API_SKIP_S + 300), encoding="utf-8")
 
 
 def release_row(r: dict[str, Any]) -> dict[str, Any]:
@@ -181,6 +232,7 @@ class OwnerMixin(AppPart):
         if key:
             jobs["admin"] = lambda: expect(get_json(f"{API_BASE}/v1/admin/summary", headers={"Authorization": f"Bearer {key}"}),
                                            dict, "the reports")
+            jobs["go_back"] = lambda: expect(get_json(GO_BACK_URL, headers={"Authorization": f"Bearer {key}"}), dict, "going back")
         out: dict[str, Any] = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=len(jobs)) as pool:
             futures = {name: pool.submit(job) for name, job in jobs.items()}
@@ -189,6 +241,12 @@ class OwnerMixin(AppPart):
                     out[name] = future.result(timeout=OWNER_TIMEOUT_S + 4)
                 except Exception as exc:
                     out[name] = {"error": str(exc) or exc.__class__.__name__}
+        rows, held = out.get("releases"), (out.get("go_back") or {}).pop("held", None)
+        if isinstance(rows, list) and isinstance(held, list):   # (not in what's offered: still here, to install and find the bug)
+            have = {r["tag"] for r in rows}
+            rows += [{**release_row(r), "held": True} for r in held if isinstance(r, dict) and str(r.get("tag_name") or "") not in have]
+            if len(rows) > len(have):
+                rows.sort(key=lambda r: r["published_at"], reverse=True)
         admin = out.get("admin")
         if isinstance(admin, dict) and "error" not in admin:
             # Only what the tab shows (the totals and the newest reports).
@@ -206,6 +264,45 @@ class OwnerMixin(AppPart):
                 self._owner_cache = cached
         return {"owner": True, "local": self._owner_local(), "links": sorted(OWNER_LINKS),
                 "fetched_at": time.time() - (time.monotonic() - cached[0]), **cached[1]}
+
+    def owner_go_back(self, tag: Any = "", broken: Any = "", message: Any = "") -> dict[str, Any]:
+        """Let players go back to `tag` from `broken`, the newest version, which stops being offered (the server says no
+        if a newer one came out meanwhile). It never moves anyone: whoever has the broken version gets a button
+        (app_updates.py)."""
+        if not tag or not broken:
+            return {"ok": False, "error": "say which version to go back to, and which one is broken"}
+        return self._owner_back(str(tag), str(broken), str(message or ""))
+
+    def owner_go_back_off(self) -> dict[str, Any]:
+        """The version held back is offered to everyone again."""
+        return self._owner_back("", "", "")
+
+    def _owner_back(self, tag: str, broken: str, message: str) -> dict[str, Any]:
+        key = read_admin_key()
+        if not self._is_owner() or not key:
+            return {"ok": False, "error": "This needs the admin key file on this PC."}
+        ask = lambda send=None: expect(get_json(GO_BACK_URL, headers={"Authorization": f"Bearer {key}"}, send=send), dict, "going back")
+        note = ""
+        try:
+            if tag:
+                got = ask({"from": broken, "to": tag, "message": message})
+                on = got.get("on") or {}
+                wrong = mark_on_github(str(on.get("good") or tag), str(on.get("bad") or ""), True)
+                if wrong:
+                    note = f"It's on, but GitHub still offers the broken version, for whenever GD Quiet's server is down: {wrong}"
+            else:   # (GitHub first: once it's off here, nothing says which versions were marked there)
+                was = ask()
+                on = was.get("on") or {}
+                wrong = mark_on_github(on["good"], on["bad"], False, str(was.get("newest") or "")) if on else ""
+                if wrong:
+                    return {"ok": False, "error": f"it's still marked as a pre-release on GitHub: {wrong}"}
+                got = ask({"off": True})
+        except Exception as exc:
+            return {"ok": False, "error": str(exc) or exc.__class__.__name__}
+        log().info("Creator tools: %s", f"players can go back to {tag}" if tag else "going back is off")
+        with self._owner_lock:
+            self._owner_cache = None   # (the releases offered changed too)
+        return {"ok": True, "note": note, **got}
 
     def owner_install(self, tag: Any) -> dict[str, Any]:
         """Install exactly this released version (the whole app, through the launcher), to
@@ -228,6 +325,12 @@ class OwnerMixin(AppPart):
         if launcher_path() is None:
             self._footer_message = "Installing a version needs GD Quiet installed with its launcher (not run from the code)."
             return self.get_state()
+        if row.get("held"):
+            try:
+                ask_github_next()
+            except OSError as exc:
+                self._footer_message = f"{tag} is held back, and the launcher couldn't be told to get it from GitHub: {exc}"
+                return self.get_state()
         log().info("Creator tools: installing %s", tag)
         self._updating = True   # (like every update: no second one starts meanwhile)
         self._restart_for_packs(tag.lstrip("vV"), self._update_btn_text, target_tag=tag)

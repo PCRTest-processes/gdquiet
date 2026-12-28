@@ -547,7 +547,129 @@ function rpOutro(el, s) {
   const again = rpLine("button", "rp-again", "Watch again", 1.6);
   again.type = "button";
   again.addEventListener("click", (e) => { e.stopPropagation(); rpGo(0); });
-  el.append(rpLine("p", "rp-sub", `See you in ${s.year + 1}.`, 1.3), again);
+  const save = rpEl("button", "rp-again rp-save", "Save as a picture");
+  save.type = "button";
+  save.addEventListener("click", (e) => { e.stopPropagation(); rpSavePicture(save, s); });
+  const row = rpLine("div", "rp-end", null, 1.6);
+  again.classList.remove("rp-in");
+  row.append(save, again);
+  el.append(rpLine("p", "rp-sub", `See you in ${s.year + 1}.`, 1.3), row);
+}
+
+// ---- your year as one picture (1080 x 1350), to share: made here and saved where you pick, sent nowhere ----
+const RP_PIC = { w: 1080, h: 1350, font: '"Segoe UI Variable Display","Segoe UI Variable","Segoe UI",system-ui,sans-serif' };
+
+function rpPictureFace(diff) {   // (null when Geometry Dash's own pictures weren't found)
+  const src = rpFaceSrc(diff);
+  if (!src) return Promise.resolve(null);
+  return new Promise((done) => {
+    const img = new Image();
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
+    img.src = src;
+  });
+}
+
+async function rpPicture(s) {
+  const tr = typeof t === "function" ? t : (x) => x;
+  const { w, h, font } = RP_PIC, cv = document.createElement("canvas");
+  cv.width = w;
+  cv.height = h;
+  const played = s.most_played, demon = s.hardest_demon;
+  const [face, demonFace] = await Promise.all([rpPictureFace(played.difficulty), demon ? rpPictureFace(demon.difficulty) : null]);
+  rpWorldPicture(cv, "night");
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.textBaseline = "alphabetic";
+  const text = (str, x, y, size, weight, color, align = "left", spacing = 0) => {
+    ctx.font = `${weight} ${size}px ${font}`;
+    ctx.letterSpacing = `${spacing}px`;
+    ctx.fillStyle = color;
+    ctx.textAlign = align;
+    ctx.fillText(str, x, y);
+  };
+  // `str` in one line of `room`: a little smaller first, then cut with "…".
+  const fit = (str, x, y, room, size, smallest, weight, color, align) => {
+    let sz = size, out = String(str);
+    const wide = (v) => { ctx.font = `${weight} ${sz}px ${font}`; ctx.letterSpacing = "0px"; return ctx.measureText(v).width; };
+    while (wide(out) > room && sz > smallest) sz -= 1;
+    if (wide(out) > room) {
+      const all = [...out];
+      while (all.length > 1 && wide(all.join("") + "…") > room) all.pop();
+      out = all.join("").trimEnd() + "…";
+    }
+    text(out, x, y, sz, weight, color, align);
+  };
+
+  // GD REPLAY and the year, as on the first slide.
+  ctx.font = `900 92px ${font}`;
+  ctx.letterSpacing = "2px";
+  const gd = ctx.measureText("GD ").width, all = gd + ctx.measureText("REPLAY").width;
+  text("GD", (w - all) / 2, 150, 92, 900, "#ffd25e", "left", 2);
+  text("REPLAY", (w - all) / 2 + gd, 150, 92, 900, "#ffffff", "left", 2);
+  text(String(s.year), w / 2, 262, 116, 900, "#9be7ff", "center", -3);
+
+  // The numbers.
+  const X = 70, W = w - 2 * X, gap = 16;
+  const box = (x, y, bw, bh) => {
+    ctx.fillStyle = "rgba(14,18,46,.9)";
+    ctx.strokeStyle = "rgba(255,255,255,.2)";
+    ctx.lineWidth = 2;
+    rpRoundRect(ctx, x, y, bw, bh, 8);
+    ctx.fill();
+    ctx.stroke();
+  };
+  const LABEL = "rgba(255,255,255,.7)";
+  const label = (str, x, y, room, align) => fit(tr(str).toLocaleUpperCase(rpLoc()), x, y, room, 21, 14, 700, LABEL, align);
+  let y = 312;
+  box(X, y, W, 178);
+  fit(rpN(s.attempts || s.runs), w / 2, y + 104, W - 60, 104, 60, 900, "#ffffff", "center");
+  label("attempts", w / 2, y + 148, W - 60, "center");
+  y += 178 + gap;
+  const row = (cells) => {
+    const cw = (W - gap * (cells.length - 1)) / cells.length;
+    cells.forEach(([name, value], i) => {
+      const x = X + i * (cw + gap);
+      box(x, y, cw, 124);
+      fit(value, x + 24, y + 64, cw - 48, 46, 24, 800, "#ffffff");
+      label(name, x + 24, y + 98, cw - 48);
+    });
+    y += 124 + gap;
+  };
+  row([["played", s.seconds ? rpHours(s.seconds) : "-"], ["levels played", rpN(s.levels_played)], ["days played", rpN(s.days_played)]]);
+  row([["levels beaten", rpN(s.beaten.length)], ["demons", rpN(s.demons_beaten)], ["play style", s.personality ? tr(s.personality) : "-"]]);
+  const wide = (name, value, img) => {
+    box(X, y, W, 124);
+    if (img) ctx.drawImage(img, X + 22, y + 19, 86, 86);
+    const at = X + (img ? 128 : 24);
+    fit(value, at, y + 64, X + W - at - 24, 46, 28, 800, "#ffffff");
+    label(name, at, y + 98, X + W - at - 24);
+    y += 124 + gap;
+  };
+  wide("most played", played.name, face);
+  if (demon) wide("hardest demon", demon.name, demonFace);
+
+  // The cube, over the first spikes of its level; and where this comes from.
+  const ground = h * RP_GROUND, B = 58;
+  rpRunSpike(ctx, 236, ground, B);
+  rpRunSpike(ctx, 236 + B, ground, B);
+  rpRunCube(ctx, 150, ground - B * 1.7, B, 24);
+  rpRunBlock(ctx, w - 70 - B * 3, ground - B, B * 3, B, B);
+  text("plugtopower.com/gdquiet", w / 2, h - 36, 28, 700, "#ffffff", "center");
+  return cv;
+}
+
+async function rpSavePicture(btn, s) {
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const got = await api().save_replay_picture((await rpPicture(s)).toDataURL("image/png"));
+    if (got.cancelled) return;
+    btn.textContent = got.ok ? "Saved" : "Couldn't save it";
+    setTimeout(() => { btn.textContent = "Save as a picture"; }, 2500);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 // ---- building and moving through the slides ----

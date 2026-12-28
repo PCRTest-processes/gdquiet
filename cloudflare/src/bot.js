@@ -31,6 +31,7 @@
 
 import { COMPONENTS, STATUS_PAGE, readFlags, loadReleaseCache, whatsNew, additionalInfo, newestFirst, pastIncidents, incidentName } from "./index.js";
 import { onButton, onForm } from "./applications.js";
+import { offered, readGoBack } from "./go_back.js";
 import { onBugButton, onBugForm, onStatsCommand } from "./community.js";
 import { onProfileCommand, dmAddonUpdate } from "./link.js";
 import { onRaceCommand, onRaceButton, finishRaces } from "./races.js";
@@ -496,10 +497,11 @@ export function addonsTogetherEmbed(list) {
 }
 
 async function latestEmbed(env) {
-  const list = (await releases(env)).filter((r) => !r.prerelease && STABLE_TAG.test(String(r.tag_name || "")));
+  const all = await releases(env);
+  const list = offered(all, await readGoBack(env)).filter((r) => !r.prerelease && STABLE_TAG.test(String(r.tag_name || "")));
   list.sort((a, b) => newer(versionOf(STABLE_TAG.exec(b.tag_name)), versionOf(STABLE_TAG.exec(a.tag_name))));
   if (!list.length) return { title: "GD Quiet", description: "Couldn't find the newest version just now.", color: COLORS.problems };
-  return releaseEmbed(list[0], updateKind(list[0].tag_name, list));
+  return releaseEmbed(list[0], updateKind(list[0].tag_name, all));
 }
 
 export function addonsList(list) {

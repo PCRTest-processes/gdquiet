@@ -498,6 +498,19 @@
           </div>
         </div>
 
+        <!-- Every coin you have, from Geometry Dash's save file (app_savefile.py): there once you have one. -->
+        <div class="panel-group" id="ovc-group" style="margin-top:14px" hidden>
+          <div class="panel-title">Your coins</div>
+          <div class="panel ovl">
+            <div class="ovl-stats ovc-stats">
+              <div><span>All of them</span><b id="ovc-all">—</b></div>
+              <div><span>Gold</span><b id="ovc-gold">—</b></div>
+              <div><span>Silver</span><b id="ovc-silver">—</b></div>
+              <div><span>Bronze</span><b id="ovc-bronze">—</b></div>
+            </div>
+          </div>
+        </div>
+
         <!-- How long Geometry Dash was open (app_play_time.py, app-overview.js): there once it was. -->
         <div class="panel-group" id="ovp-group" style="margin-top:14px" hidden>
           <div class="panel-title">Time in Geometry Dash</div>
@@ -2807,6 +2820,11 @@
               <div class="panel-title">Releases</div>
               <div class="panel pad" id="own-releases"><p class="sub-desc">Loading…</p></div>
               <p class="sub-desc own-note">Install puts exactly that version on this PC through the launcher (to test it). Add-ons come through the Add-ons tab. Releasing: <code>python scripts/release.py stable X.Y.Z</code>, and <code>addon &lt;id&gt; A.B.C</code> for an add-on that changed.</p>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">Going back a version</div>
+              <div class="panel pad" id="own-back"><p class="sub-desc">Loading…</p></div>
+              <p class="sub-desc own-note">For a major bug. The newest version stops being offered, and players who have it get a button to go back. Nobody is moved by itself, and the next version you release goes out as usual.</p>
             </div>
           </div>
           <div class="stack">

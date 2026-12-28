@@ -110,7 +110,7 @@ It does four things, and says what it found:
 3. looks at what that left behind: warnings in the log, memory, threads
 4. runs that feature's own tests from the code on your PC, each round in another order
 
-You see tabs opening while it does the first part. It never changes a setting, and it won't run while you're in a level. Ctrl+C stops it.
+You see tabs opening while it does the first part. It never changes a setting, and it won't run while you're in a level. A small bar at the bottom says which part it's at, with a Stop button: that or Ctrl+C stops it.
 A line that says `SOMETIMES: 1 of 5 times` is a test that isn't reliable; the seed it gives runs the same order again.
 
 The last part works without GD Quiet open too, from any prompt in the code's folder:
@@ -131,6 +131,7 @@ It finds the code where GitHub Desktop puts it. Somewhere else: `cd` to it first
 | `server list` | everything it takes, from the server itself |
 | `server admin/status` | asks for something (`admin/status` is `/v1/admin/status`) |
 | `server admin/status {"component": "website", "status": "working"}` | with something in { } after it, it's sent |
+| `server admin/go-back` | the version players can go back to, if one is approved (easier: Creator tools > Going back a version) |
 | `server delete some/path` | another method: get, post, put or delete first |
 | `server run status` | brings the #status channel up to date now |
 | `server run cron` | what it does every 5 minutes, now |

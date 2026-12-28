@@ -84,7 +84,7 @@ def _test(app: Any, rest: str) -> str:
         raise Barrier("test <feature or tab> [rounds], like: test heart 5")
     if app._in_level_now():
         raise Barrier("Not while you're in a level: it opens tabs.")
-    known, problems = staff_checks.look_at(app, web_api.WebApi(app), what, rounds, run.say, run.check)
+    known, problems = staff_checks.look_at(app, web_api.WebApi(app), what, rounds, run.say, run.check, run.number)
     if known:
         run.say("In the app: " + ("nothing wrong" if not problems else f"{len(problems)} to look at\n  - " + "\n  - ".join(problems)))
     if script:

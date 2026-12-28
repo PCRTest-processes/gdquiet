@@ -49,6 +49,7 @@ class SaveFileMixin(AppPart):
     _savefile_status: dict[str, Any] = {"ok": None, "message": "", "at": 0.0, "levels": 0, "matched": 0}
 
     _coins: dict[str, list[Any]] = {}   # level ID -> [coins you have, coins it has, "gold" / "silver" / "bronze"]
+    _coins_total: dict[str, int] | None = None   # {"gold", "silver", "bronze"}: how many you have in all (None: not read)
     _coins_rev = 0                      # goes up when they change (the page's level rows are kept until then)
 
     _coins_tried = False                # the save file has been read, or couldn't be, since GD Quiet opened
@@ -62,6 +63,7 @@ class SaveFileMixin(AppPart):
         coins: dict[str, list[Any]] = {
             str(lid): [lv.coins_got, lv.coins, lv.coin_kind] for lid, lv in levels.items() if lv.coins
         } if self._coins_wanted() else {}
+        self._coins_total = dict(levels.coins) if self._coins_wanted() and isinstance(levels, gd_save.SavedLevels) else None
         if coins != self._coins:
             self._coins = coins
             self._coins_rev += 1

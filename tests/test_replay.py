@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import datetime as _dt
 import json
 import os
@@ -13,6 +14,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
@@ -257,8 +259,37 @@ class PageTests(unittest.TestCase):
         self.assertEqual((saw["paused"], saw["moved_on"]), (True, [False, False, "days"]))
         self.assertEqual((saw["count_start"], saw["count_end"]), (["4,321", "0"], "4,321"))
         self.assertEqual(saw["last"], ["outro", ["outro"]])
+        self.assertEqual(saw["picture"], [["save_replay_picture", "data:image/png;base64,AAAA"], "Saved", False, "outro"])
+        self.assertIn("4,321", saw["drawn"])
+        self.assertIn(stats["most_played"]["name"], saw["drawn"])
         self.assertEqual(saw["back_from_last"], saw["slides"][-2])
         self.assertEqual(saw["pace"], [[0, False, 1, False], [1, True, 0.6, False], [2, True, 0.6, True], [2, True, 0.6, True]])
+
+
+class PictureTests(unittest.TestCase):
+    PNG = b"\x89PNG\r\n\x1a\n" + b"made up"
+
+    def test_only_a_picture_is_saved_and_only_where_the_player_says(self) -> None:
+        _web_ui, app, done = make_app()
+        self.addCleanup(done)
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        app._replay_year = lambda: 2026
+        good = "data:image/png;base64," + base64.b64encode(self.PNG).decode()
+        bad = [None, "", 5, "data:text/html;base64,PGI+", "data:image/png;base64,%%%",
+               "data:image/png;base64," + base64.b64encode(b"MZ not a picture").decode(), good + "A" * app.PICTURE_MAX]
+        with patch.object(app, "_file_dialog", return_value=str(folder / "mine")) as ask:
+            for what in bad:
+                self.assertEqual(app.save_replay_picture(what), {"ok": False})
+            ask.assert_not_called()
+            self.assertEqual(app.save_replay_picture(good), {"ok": True, "name": "mine.png"})
+            self.assertEqual(ask.call_args.kwargs["save_filename"], "GD Replay 2026.png")
+        self.assertEqual((folder / "mine.png").read_bytes(), self.PNG)
+        with patch.object(app, "_file_dialog", return_value=None):
+            self.assertEqual(app.save_replay_picture(good), {"ok": False, "cancelled": True})
+        with patch.object(app, "_file_dialog", return_value=str(folder / "no such folder" / "x.png")):
+            self.assertEqual(app.save_replay_picture(good), {"ok": False})
+        self.assertEqual([p.name for p in folder.iterdir()], ["mine.png"])
 
 
 class SmoothTests(unittest.TestCase):

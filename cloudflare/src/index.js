@@ -12,6 +12,7 @@ import { history } from "./history.js";
 import { everyFewMinutes } from "./notify.js";
 import { staffApplications, staffDecide } from "./applications.js";
 import { listed, runJob } from "./console.js";
+import { goBack, isHeld, offered, readGoBack } from "./go_back.js";
 
 // GD Quiet's online helper (Cloudflare Worker).
 //
@@ -41,6 +42,7 @@ import { listed, runJob } from "./console.js";
 //   GET/POST /v1/admin/status  read / set those flags (Bearer ADMIN_KEY)
 //   GET  /v1/admin             these, listed; POST /v1/admin/run {job}: one of the server's jobs, now (Bearer ADMIN_KEY: src/console.js)
 //   GET/POST /v1/admin/perks   the booster perks given without boosting, by username (Bearer ADMIN_KEY: src/staff.js)
+//   GET/POST /v1/admin/go-back a version with a major bug held back, and the one to go back to (Bearer ADMIN_KEY: src/go_back.js)
 //   GET  /v1/admin/roles       the GD Quiet server's roles and their IDs (Bearer ADMIN_KEY), for TEAM_ROLE_IDS
 //   GET  /v1/addons/confidence the staff's confidence in each beta add-on (the Add-ons tab's
 //                              "Staff confidence" step: CONFIDENCE_NEEDED to pass it)
@@ -161,6 +163,9 @@ async function route(request, env, ctx) {
     const body = await request.json().catch(() => null);
     const ran = await runJob(env, body && body.job);
     return ran ? json(ran) : json({ error: "no such job", jobs: listed().jobs }, 400);
+  }
+  if (path === "/v1/admin/go-back" && (method === "GET" || method === "POST")) {
+    return (await isAdmin(request, env)) ? goBack(request, env) : json({ error: "unauthorized" }, 401);
   }
   if (path === "/v1/admin/status" && method === "GET") return adminStatus(request, env);
   if (path === "/v1/admin/status" && method === "POST") return setStatus(request, env, ctx);
@@ -362,14 +367,16 @@ async function notesResponse(url, env, ctx) {
   } catch (_) {
     rows = [];   // the table isn't there yet: no notes
   }
+  // (The ones held back for a major bug are pre-releases on GitHub meanwhile: what they changed is in the fix too.)
+  const back = await readGoBack(env);
   const isSince = (r) => withSince && since && compareTags(r.tag, "v" + since) === 0;
   const list = rows
-    .filter((r) => isSince(r) || ((betas || !r.prerelease)
+    .filter((r) => isSince(r) || ((betas || !r.prerelease || isHeld(r.tag, back))
       && (!since || compareTags(r.tag, "v" + since) > 0)
       && (!until || compareTags(r.tag, "v" + until) <= 0)))
     .sort((a, b) => compareTags(b.tag, a.tag))
     .slice(0, NOTES_MAX)
-    .map((r) => ({ tag: r.tag, version: r.tag.replace(/^[vV]/, ""), prerelease: Boolean(r.prerelease), published_at: r.published_at, notes: r.notes }));
+    .map((r) => ({ tag: r.tag, version: r.tag.replace(/^[vV]/, ""), prerelease: Boolean(r.prerelease) && !isHeld(r.tag, back), published_at: r.published_at, notes: r.notes }));
   const resp = json(list, 200, { "Cache-Control": `public, max-age=${EDGE_CACHE_S}`, "Access-Control-Allow-Origin": "*" });
   ctx.waitUntil(cache.put(cacheKey, resp.clone()));
   return resp;
@@ -495,6 +502,7 @@ function latestStable(releases) {
 function liteRelease(r) {
   return {
     tag_name: r.tag_name, name: r.name, draft: r.draft, prerelease: r.prerelease, published_at: r.published_at,
+    ...(r.go_back ? { go_back: r.go_back } : {}),
     assets: (r.assets || []).map((a) => ({
       name: a.name, size: a.size, digest: a.digest, browser_download_url: a.browser_download_url,
       ...(a.mirror_url ? { mirror_url: a.mirror_url } : {}),
@@ -552,7 +560,7 @@ async function releasesResponse(url, env, ctx, latestOnly, web = false) {
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
 
-  const releases = linksFor(withMirrors(await releaseList(env, ctx), url.origin), env, newLinks);
+  const releases = linksFor(withMirrors(offered(await releaseList(env, ctx), await readGoBack(env)), url.origin), env, newLinks);
   let body;
   if (latestOnly) {
     body = latestStable(releases);
@@ -741,7 +749,7 @@ async function crashSpike(env, version, signature, sender, now) {
   const cached = await loadReleaseCache(env);
   const releases = cached && Array.isArray(cached.releases) ? cached.releases : [];
   const published = releases.some((r) => r && !r.draft && String(r.tag_name || "") === `v${version}`);
-  const best = latestStable(releases);
+  const best = latestStable(offered(releases, await readGoBack(env)));   // (what players get)
   if (!published || !best) return { counted: false };
   if (compareTags(`v${version}`, best.tag_name) < 0) return { counted: false };   // an old version
   await crashSpikeTables(env);
@@ -1571,7 +1579,7 @@ async function health(env) {
   try {
     const cached = await loadReleaseCache(env);
     const releases = cached && Array.isArray(cached.releases) ? cached.releases : [];
-    const best = latestStable(releases);
+    const best = latestStable(offered(releases, await readGoBack(env)));   // (what players get)
     checks.releases = best ? "ok" : "failing";
     latest = best ? best.tag_name : null;
     // The newest release's app zip must be in R2, or every download falls back to GitHub.

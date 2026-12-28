@@ -1535,6 +1535,8 @@ details.fold > summary.panel-title:hover{color:var(--ink)}
 .ovl-die-head span:last-child{color:var(--faint)}
 .ovl-chart{height:70px}
 .ovp-stats{margin-top:0}
+.ovc-stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:0}
+.ovc-stats .coins{margin-right:5px}
 .hr-cbox.ovp-chart{min-height:120px;margin-top:12px}
 .ovp-chart ~ .sub-desc{margin:8px 0 0}
 
@@ -1910,6 +1912,16 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .own-when{margin-left:auto;font-size:11.5px;color:var(--faint)}
 .own-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .own-note{margin-top:6px}
+/* While the Staff console's `test` opens a tab again and again: how far it is, and Stop */
+.staff-bar{position:fixed;left:50%;bottom:16px;z-index:900;transform:translateX(-50%);display:flex;align-items:center;gap:12px;width:min(460px,90vw);padding:9px 12px;
+  background:var(--surface);border:1px solid var(--line2);border-radius:3px;font-size:12px;color:var(--ink)}
+.staff-bar span{white-space:nowrap;font-variant-numeric:tabular-nums}
+.staff-bar i{--at:0%;flex:1;height:4px;background:var(--line);overflow:hidden}
+.staff-bar i::before{content:"";display:block;height:100%;width:var(--at);background:var(--accent)}
+.own-back{display:flex;flex-direction:column;gap:8px}
+.own-back label{display:flex;align-items:center;gap:6px;font-size:12px}
+.own-back select{width:auto}
+.own-back input{text-align:left}
 .own-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px}
 .own-row:first-child{border-top:none}
 .own-main{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2706,6 +2718,10 @@ nav button > .nav-until{flex:none;margin-left:auto;font-size:11px;color:var(--fa
 .rp-card-cell span{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.66)}
 .rp-again{position:relative;z-index:8!important;margin-top:8px;padding:11px 26px;border-radius:999px;background:#fff;color:#141032;font-size:14px;font-weight:800}
 .rp-again:hover{background:#e6ecff}
+.rp-end{position:relative;z-index:8!important;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.rp-save{background:rgba(8,10,24,.62);color:#fff;border:1px solid rgba(255,255,255,.4)}
+.rp-save:hover{background:rgba(8,10,24,.85)}
+.rp-save:disabled{opacity:.6}
 
 /* A shorter window: everything a little smaller */
 @media (max-height:640px){

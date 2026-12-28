@@ -10,6 +10,7 @@ import time
 import webbrowser
 from typing import Any
 
+import beta_overlay
 import online_api
 from app_helpers import AppPart
 from diagnostics import log
@@ -49,6 +50,50 @@ class UpdatesMixin(AppPart):
             if not self._updating and self.cfg.get("auto_check_updates", True):
                 self._check_updates_sync(silent=True)
             self._check_known_problems()
+
+    # ---- Going back to an older version ----
+    # Only when the developer approved one for a version with a major bug (Creator tools): the server then
+    # stops offering the broken one, or the older one would update itself right back to it. Nobody is moved
+    # by it: the player gets a button.
+
+    _go_back_to: UpdateInfo | None = None
+    _go_back_hidden = ""
+
+    def _go_back_state(self) -> dict[str, Any] | None:
+        info = self._go_back_to
+        if info is None:
+            return None
+        return {"version": info.latest_version, "why": info.go_back or "", "show": self._go_back_hidden != info.latest_version}
+
+    def dismiss_go_back(self) -> dict[str, Any]:
+        """Later: the banner goes until GD Quiet is opened again. The button in Settings stays."""
+        if self._go_back_to is not None:
+            self._go_back_hidden = self._go_back_to.latest_version
+        return self.get_state()
+
+    def go_back_version(self) -> dict[str, Any]:
+        info = self._go_back_to
+        if info is None or self._updating or self._checking_updates:
+            return self.get_state()
+        if not is_packaged_executable() or launcher_path() is None:
+            webbrowser.open(info.release_url)
+            return self.get_state()
+        log().info("Going back to v%s", info.latest_version)
+        self._updating = True   # (like every update: no second one starts meanwhile)
+        self._drop_update_packs()
+        self._restart_for_packs(info.latest_version, self._idle_update_btn_text(), target_tag=info.tag_name)
+        return self.get_state()
+
+    def _drop_update_packs(self) -> None:
+        """The broken version is often an update pack on top of the one to go back to, which would put it
+        straight back on. Without its list of files a pack isn't used, by any version."""
+        self._pending_patch = None
+        for folder in (beta_overlay.data_dir() / beta_overlay.PATCH_NEXT_DIR, beta_overlay.patch_dir()):
+            try:
+                (folder / beta_overlay.MANIFEST).unlink(missing_ok=True)
+            except OSError as exc:
+                log().warning("Couldn't drop the update pack in %s: %s", folder.name, exc)
+        beta_overlay.sync_version_file(beta_overlay.built_version())
 
     # ---- Known problems (the status page) ----
 
@@ -134,6 +179,7 @@ class UpdatesMixin(AppPart):
             if not silent or result != getattr(self, "_last_update_log", None):
                 log().info("Update check: %s", result)
             self._last_update_log = result
+            self._go_back_to = info if info.go_back is not None and not info.update_available else None
             self._refresh_latest_stable_locked()
             try:
                 self._stable_patch_for(info)   # (an update pack instead of the whole app: app_betas.py)

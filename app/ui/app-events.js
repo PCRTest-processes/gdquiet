@@ -91,10 +91,10 @@ function bindEvents() {
     if (api() && latestState && latestState.discord_invite) api().open_url(latestState.discord_invite);
   });
   $("downgrade-banner-btn").addEventListener("click", async () => {
-    await mutate((a) => a.downgrade_to_stable());
+    await mutate((a) => (latestState && latestState.go_back ? a.go_back_version() : a.downgrade_to_stable()));
   });
   $("downgrade-banner-later").addEventListener("click", async () => {
-    await mutate((a) => a.dismiss_downgrade_banner());
+    await mutate((a) => (latestState && latestState.go_back ? a.dismiss_go_back() : a.dismiss_downgrade_banner()));
   });
   // Discord account
   $("acct-signin-btn").addEventListener("click", async () => {
@@ -818,7 +818,7 @@ function bindEvents() {
     await mutate((a) => a.check_or_install_update());
   });
   $("settings-downgrade-btn").addEventListener("click", async () => {
-    await mutate((a) => a.downgrade_to_stable());
+    await mutate((a) => (latestState && latestState.go_back ? a.go_back_version() : a.downgrade_to_stable()));
   });
   $("open-config-btn").addEventListener("click", () => {
     api() && api().open_config_folder();

@@ -80,6 +80,86 @@ class UpdateCheckTests(unittest.TestCase):
             done()
 
 
+class GoingBackTests(unittest.TestCase):
+    """A version with a major bug, and an older one the developer lets players go back to (Creator tools)."""
+
+    def check(self, current: str, latest: str = "8.9.3", said: object = None):
+        release = {"tag_name": f"v{latest}", "html_url": "x", "body": "", "assets": [
+            {"name": name, "browser_download_url": "x", "size": 1, "digest": "sha256:" + "a" * 64}
+            for name in ("GDQuiet-App.zip", "GDQuiet-Setup.exe")]}
+        if said is not None:
+            release["go_back"] = said
+        with patch.object(updater, "_from_helper", return_value=release):
+            return updater.check_for_update(current)
+
+    def test_only_the_versions_held_back_can_go_back(self) -> None:
+        said = {"from": "v8.9.5", "message": "It  crashes\nas it opens."}
+        self.assertEqual(self.check("8.9.5", said=said).go_back, "It crashes as it opens.")
+        self.assertEqual(self.check("8.9.4", said=said).go_back, "It crashes as it opens.")      # (between them: held back too)
+        self.assertEqual(self.check("8.9.5", said={"from": "v8.9.5"}).go_back, "")               # nothing said: still on
+        self.assertIsNone(self.check("8.9.5").go_back)                                           # older, but not approved
+        self.assertIsNone(self.check("8.9.3", said=said).go_back)                                # on the good one
+        self.assertIsNone(self.check("8.9.6", said=said).go_back)                                # newer than the broken one
+        self.assertTrue(self.check("8.9.2", said=said).update_available)                         # an older one updates to it
+        for odd in ("v8.9.5", {"from": "x"}, {"from": None}, []):
+            self.assertIsNone(self.check("8.9.5", said=odd).go_back)
+
+    def app(self):
+        _web, app, done = make_app()
+        self.addCleanup(done)
+        app._is_beta_build = False
+        app._refresh_latest_stable_locked = lambda: None
+        return app
+
+    def info(self, go_back: "str | None", version: str = "8.9.3"):
+        return updater.UpdateInfo(current_version="8.9.5", latest_version=version, tag_name="v" + version, update_available=False,
+                                  download_url="", release_url="page", asset_name="", size_bytes=0, sha256="", release_notes="",
+                                  go_back=go_back)
+
+    def test_it_is_offered_and_never_done_by_itself(self) -> None:
+        app = self.app()
+        with patch.object(app, "_restart_for_packs") as restart:
+            with patch("app_updates.check_for_update", return_value=self.info("It crashes.")):
+                app._check_updates_sync(silent=True)
+            self.assertEqual(app.get_state()["go_back"], {"version": "8.9.3", "why": "It crashes.", "show": True})
+            self.assertFalse(app.dismiss_go_back()["go_back"]["show"])        # the banner's gone, the button isn't
+            with patch("app_updates.check_for_update", return_value=self.info(None)):
+                app._check_updates_sync(silent=True)
+            self.assertIsNone(app.get_state()["go_back"])                      # switched off again
+            app.go_back_version()                                              # nothing to go back to
+            restart.assert_not_called()
+
+    def test_going_back_drops_the_packs_and_restarts_to_that_version(self) -> None:
+        import app_updates
+        import beta_overlay
+
+        app = self.app()
+        app._go_back_to = self.info("It crashes.")
+        folders = [beta_overlay.patch_dir(), beta_overlay.data_dir() / beta_overlay.PATCH_NEXT_DIR]
+        for folder in folders:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / beta_overlay.MANIFEST).write_text("{}", encoding="utf-8")
+            (folder / "other.txt").write_text("x", encoding="utf-8")
+            self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        with patch.object(app, "_restart_for_packs") as restart, patch.object(app_updates.webbrowser, "open") as opened, \
+                patch.object(beta_overlay, "sync_version_file"):
+            with patch.object(app_updates, "is_packaged_executable", return_value=False):
+                app.go_back_version()                                          # from the code: its page
+            opened.assert_called_once_with("page")
+            restart.assert_not_called()
+            self.assertTrue((folders[0] / beta_overlay.MANIFEST).exists())
+            with patch.object(app_updates, "is_packaged_executable", return_value=True), \
+                    patch.object(app_updates, "launcher_path", return_value=Path("x")):
+                app.go_back_version()
+                app.go_back_version()                                          # a second click
+        self.assertEqual(restart.call_count, 1)
+        self.assertEqual((restart.call_args.args[0], restart.call_args.kwargs["target_tag"]), ("8.9.3", "v8.9.3"))
+        for folder in folders:
+            self.assertFalse((folder / beta_overlay.MANIFEST).exists())
+            self.assertTrue((folder / "other.txt").exists())
+        app._updating = False
+
+
 class LauncherSelfUpdateTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp())

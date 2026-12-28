@@ -13,8 +13,10 @@ const [indexPath, dataPath] = process.argv.slice(2);
 const data = JSON.parse(readFileSync(dataPath, "utf8"));
 const saw = {};
 
-const window = await openPage(indexPath, (name) => {
+const sent = [], drawn = [];
+const window = await openPage(indexPath, (name, ...args) => {
   if (name === "get_replay") return data.replay;
+  if (name === "save_replay_picture") { sent.push([name, ...args.flat()]); return { ok: true, name: "x.png" }; }
   return quiet[name] ? quiet[name]() : data.state;
 }, (win) => {
   // (jsdom has no layout and no canvas: a stage of a size, and a canvas that takes everything drawn on it.)
@@ -24,7 +26,11 @@ const window = await openPage(indexPath, (name) => {
   const canvas = { createLinearGradient: gradient, createRadialGradient: gradient };
   for (const k of ["setTransform", "clearRect", "fillRect", "strokeRect", "drawImage", "beginPath", "closePath", "moveTo", "lineTo", "arc", "arcTo",
     "ellipse", "rect", "quadraticCurveTo", "bezierCurveTo", "fill", "stroke", "clip", "save", "restore", "translate", "rotate", "scale"]) canvas[k] = nothing;
+  canvas.roundRect = nothing;
+  canvas.measureText = (s) => ({ width: String(s).length * 10 });
+  canvas.fillText = (s) => drawn.push(String(s));
   win.HTMLCanvasElement.prototype.getContext = () => canvas;
+  win.HTMLCanvasElement.prototype.toDataURL = () => "data:image/png;base64,AAAA";
 });
 const id = (x) => window.document.getElementById(x);
 const js = (code) => window.eval(code);
@@ -97,6 +103,12 @@ for (let i = 0; i < saw.slides.length; i++) {
   await wait(60);
 }
 saw.last = [slide(), on()];
+// Saved as a picture: one goes to the app, and the slide stays.
+const save = window.document.querySelector(".rp-slide.on .rp-save");
+save.click();
+await wait(120);
+saw.picture = [sent[0], save.textContent, save.disabled, slide()];
+saw.drawn = drawn;
 id("rp-prev").click();
 saw.back_from_last = slide();
 // A slow PC: frames that come late make the scene lighter, twice at most. (From as it starts: this fake

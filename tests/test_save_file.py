@@ -127,6 +127,19 @@ class CoinTests(unittest.TestCase):
         got = {lid: (lv.coins_got, lv.coins, lv.coin_kind) for lid, lv in gd_save.parse(self.XML).items()}
         self.assertEqual(got, {1: (1, 3, "gold"), 500: (2, 3, "silver"), 600: (1, 2, "bronze"), 700: (0, 0, "")})
 
+    def test_how_many_you_have_in_all(self) -> None:
+        self.assertEqual(gd_save.parse(self.XML).coins, {"gold": 1, "silver": 3, "bronze": 3})
+        counted = self.XML.replace(b"<k>unique_1_2</k>", b"<k>8</k><s>60</s><k>12</k><s>9</s><k>unique_1_2</k>", 1)
+        self.assertEqual(gd_save.parse(counted).coins, {"gold": 60, "silver": 9, "bronze": 3})    # Geometry Dash's own count
+        self.assertEqual(gd_save.parse(save_xml({})).coins, {"gold": 0, "silver": 0, "bronze": 0})
+        app = self.app()
+        self.assertIsNone(app.get_state()["coins_total"])
+        app._set_coins(gd_save.parse(counted))
+        self.assertEqual(app.get_state()["coins_total"], {"gold": 60, "silver": 9, "bronze": 3})
+        with patch.object(gd_save, "read_levels"):
+            app.set_setting("read_coins", False)
+        self.assertIsNone(app.get_state()["coins_total"])
+
     def test_the_levels_show_them_and_nothing_is_kept_on_the_level(self) -> None:
         app = self.app()
         before = json.dumps(app.cfg["level_profiles"], sort_keys=True)

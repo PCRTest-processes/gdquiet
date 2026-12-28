@@ -126,6 +126,13 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   answers a browser (`webRelease`, `passOn` in `cloudflare/src/index.js`). Downloads go through
   `gdquiet-api.plugtopower.com/dl/`, never a redirect. Launchers and apps that are out still need the original
   links in `/v1/releases`, so what's asked without a browser keeps them.
+- Going back a version: when a release has a major bug, the creator approves an older one in Creator tools > Going back a
+  version (`cloudflare/src/go_back.js`, table `go_back`, `/v1/admin/go-back` with the admin key). It never moves anyone:
+  players on the broken version get a banner and a button in Settings. Meanwhile the server stops offering the broken
+  version (`offered`), or going back would update right back to it; Creator tools also marks it as a pre-release on GitHub
+  (`mark_on_github`, with `gh` on the creator's PC), which is what's asked while the server is down: on the server, a
+  held back version (`isHeld`) still counts as a version. A newer fix goes out as usual. Never approve one
+  yourself: that's the creator's to do.
 - Shortcuts: "P-C" means commit and push the changes. "PCR" means commit,
   push, and make a new release the same way as previous releases.
 - Stable and add-ons: there is no beta channel any more. GD Quiet is the stable app,

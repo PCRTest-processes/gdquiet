@@ -334,6 +334,12 @@ class RenamedAccountTests(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-4000:])
         self.assertEqual(out.stdout.strip(), "ok")
 
+    def test_a_broken_version_is_held_back_while_going_back_is_on(self) -> None:
+        script = Path(__file__).resolve().parent / "worker_go_back.mjs"
+        out = subprocess.run(["node", "--no-warnings", str(script)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-4000:])
+        self.assertEqual(out.stdout.strip(), "ok")
+
     def test_patch_notes_are_kept_on_the_helper(self) -> None:
         script = Path(__file__).resolve().parent / "worker_notes.mjs"
         out = subprocess.run(["node", "--no-warnings", str(script)], capture_output=True, text=True, timeout=120)

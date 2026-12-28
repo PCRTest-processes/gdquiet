@@ -517,10 +517,28 @@ class TestCommandTests(PromptCase):
         self.assertIn("get_heart: asked 50 times", got["out"])
         self.assertIn("nothing wrong", got["out"])
         self.assertIn('showPage("staffconsole")', self.asked[-1], "back to the console")
+        bars = [a for a in self.asked if "staffCheck.bar(" in a]
+        self.assertEqual(bars[15], f'staffCheck.bar("Heart rate", 16, 16, {self.app._console_now.number})')
+        self.assertIn("staffCheck.bar('', 0)", bars[-1], "and the bar goes")
         self.wrong = ['a text says "undefined%"']
         got = self.run_cmd("test heart 1")
         self.assertFalse(got["ok"])
         self.assertIn('a text says "undefined%"', got["out"])
+
+    def test_stopped_while_its_tab_is_opened(self) -> None:
+        opened = [0]
+        real = self.app.window.evaluate_js
+
+        def evaluate(code: str) -> object:
+            opened[0] += "staffCheck.look(" in code
+            if opened[0] == 3:   # (Stop, on the bar)
+                self.api.staff_console_stop(self.app._console_now.number)
+            return real(code)
+
+        self.app.window = SimpleNamespace(evaluate_js=evaluate)
+        self.assertFalse(self.run_cmd("test heart 20")["ok"])
+        self.assertEqual(opened[0], 3)
+        self.assertIn("staffCheck.bar('', 0), showPage(\"staffconsole\")", self.asked[-1])
 
     def test_something_that_fails(self) -> None:
         with patch.object(self.app, "get_heart", side_effect=ValueError("no belt")):

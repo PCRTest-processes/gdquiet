@@ -153,10 +153,22 @@ def _level(el: ET.Element) -> SavedLevel | None:
     )
 
 
-def parse(xml: bytes) -> dict[int, SavedLevel]:
+class SavedLevels(dict[int, SavedLevel]):
+    """Every level by ID, and `coins`: how many you have in all, {"gold", "silver", "bronze"}. Gold (GD's own
+    levels and the ones got elsewhere in the game) and silver are Geometry Dash's own counters, so they're the
+    numbers on its Stats page, also for levels that aren't in the save any more."""
+
+    coins: dict[str, int]
+
+
+_COIN_COUNTERS = {"gold": "8", "silver": "12"}   # (their keys in GS_value)
+
+
+def parse(xml: bytes) -> SavedLevels:
     """Every level with an ID in the save's level lists, by ID. A level in more than one
     list (a daily you also saved) keeps the higher numbers."""
-    out: dict[int, SavedLevel] = {}
+    out = SavedLevels()
+    coins = {"gold": 0, "silver": 0, "bronze": 0}
     official: set[int] = set()
     got: set[tuple[int, int]] = set()
     top_key = ""
@@ -195,7 +207,15 @@ def parse(xml: bytes) -> dict[int, SavedLevel]:
             elif depth == 3:
                 if el.tag != "k":
                     if top_key in _COIN_LISTS and el.tag == "d":
-                        got |= _coins_in(top_key, el)
+                        found = _coins_in(top_key, el)
+                        got |= found
+                        kind = {"GS_3": "silver", "GS_4": "bronze", "GS_value": "gold"}[top_key]
+                        coins[kind] = max(coins[kind], len(found))
+                        if top_key == "GS_value":
+                            kids = list(el)
+                            counted = {k.text: _number(v) or 0 for k, v in zip(kids[0::2], kids[1::2])}
+                            for kind, counter in _COIN_COUNTERS.items():
+                                coins[kind] = max(coins[kind], min(1_000_000, counted.get(counter, 0)))
                     want_list = False
                 el.clear()   # top-level values GD Quiet doesn't need: let them go as they're read
             depth -= 1
@@ -204,10 +224,11 @@ def parse(xml: bytes) -> dict[int, SavedLevel]:
     for lid, level in out.items():
         level.coins_got = sum(1 for n in range(1, level.coins + 1) if (lid, n) in got)
         level.coin_kind = "" if not level.coins else "gold" if lid in official else level.coin_kind
+    out.coins = coins
     return out
 
 
-def read_levels(path: Path | None = None) -> dict[int, SavedLevel]:
+def read_levels(path: Path | None = None) -> SavedLevels:
     """Read and decode the save file. Raises SaveFileError with a sentence for the player."""
     path = path or save_path()
     try:

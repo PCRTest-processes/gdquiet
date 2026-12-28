@@ -19,6 +19,7 @@ function ovlPct(v) {   // 99.99 never reads as 100% (it isn't a completion)
 }
 
 function renderOvLevel(state) {
+  renderOvCoins(state);
   const cfg = state.cfg || {};
   renderSideCardSetting(cfg);
   const levels = state.levels || [];
@@ -60,6 +61,21 @@ function renderOvLevel(state) {
     coins.innerHTML = coinsNow;
   }
   renderOvDeaths();
+}
+
+// Every coin you have: gold and silver as on Geometry Dash's Stats page, bronze from levels whose coins aren't verified.
+function renderOvCoins(state) {
+  const have = state.coins_total;
+  const all = have ? have.gold + have.silver + have.bronze : 0;
+  $("ovc-group").hidden = !all;
+  if (!all) return;
+  const show = (id, html) => { const el = $(id); if (el.dataset.shown !== html) { el.dataset.shown = html; el.innerHTML = html; } };
+  const n = (v) => Number(v).toLocaleString(typeof i18nLocale === "function" ? i18nLocale() : undefined);
+  show("ovc-all", n(all));
+  for (const kind of ["gold", "silver", "bronze"]) {
+    const icon = diffIcons[`coin_${kind}`] ? `<span class="coins"><i class="coin face-bg f-coin_${kind}" aria-hidden="true"></i></span>` : "";
+    show(`ovc-${kind}`, icon + n(have[kind]));
+  }
 }
 
 // Its own %, else its category's, and where its mute zone ends if it does.

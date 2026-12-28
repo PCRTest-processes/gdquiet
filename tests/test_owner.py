@@ -3,10 +3,12 @@ GD Quiet (the admin key is read from the developer's own file, and only sent to 
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -44,6 +46,8 @@ def fake_get_json(asked: list):
                                        "html_url": "https://github.com/PCRTest-processes/gdquiet/actions/runs/1"}]}
         if "/pulls" in url:
             return [{"number": 7, "title": "Bump av", "user": {"login": "dependabot[bot]"}, "html_url": "x"}]
+        if url.endswith("/v1/admin/go-back"):
+            return {"on": False, "newest": "v9.0.1", "versions": ["v9.0.0"]}
         if url.endswith("/v1/admin/summary"):
             return {"totals": {"installs_7d": 12, "reports_7d": 2}, "reports": [{"id": "abcd1234", "kind": "crash"}] * 15,
                     "versions": [], "daily": [1] * 30}
@@ -96,12 +100,99 @@ class OwnerTests(unittest.TestCase):
         self.assertEqual(len(info["admin"]["reports"]), 10)                   # only what the tab shows
         self.assertNotIn("daily", info["admin"])
         self.assertEqual(again["releases"], info["releases"])
-        self.assertEqual(len(asked), 7)                                        # one fetch, seven requests
+        self.assertEqual(len(asked), 8)                                        # one fetch, eight requests
+        self.assertEqual(info["go_back"]["versions"], ["v9.0.0"])
         sent_key = [h for url, h in asked if h.get("Authorization")]
-        self.assertEqual(sent_key, [{"Authorization": f"Bearer {KEY}"}])
+        self.assertEqual(sent_key, [{"Authorization": f"Bearer {KEY}"}] * 2)   # (the summary, and going back)
         self.assertTrue(all(url.startswith(app_owner.API_BASE) for url, h in asked if h.get("Authorization")))
         self.assertNotIn(KEY, repr(info))                                      # never handed to the page
         self.assertNotIn(KEY, repr(self.app.get_state(False, False)))
+
+    def test_going_back_is_approved_only_with_the_account_and_the_key(self) -> None:
+        with patch.object(app_owner, "get_json") as get:
+            self.assertFalse(self.api.owner_go_back("v9.0.0", "v9.0.1", "x")["ok"])     # signed out
+            self.sign_in("someone_else")
+            (self.home / ".gdquiet-admin-key").write_text(KEY, encoding="utf-8")
+            self.assertFalse(self.api.owner_go_back("v9.0.0", "v9.0.1", "x")["ok"])     # the key, another account
+            get.assert_not_called()
+        self.sign_in("couskody")
+        with patch.object(app_owner, "get_json") as get:                       # its bare name in the console: nothing changes
+            self.assertFalse(self.api.owner_go_back()["ok"])
+            self.assertFalse(self.api.owner_go_back("v9.0.0")["ok"])
+            get.assert_not_called()
+        self.app._owner_cache = {"owner": True}
+        on = {"on": {"good": "v9.0.0", "bad": "v9.0.1"}, "newest": "v9.0.1"}
+        with patch.object(app_owner, "get_json", return_value=on) as get, patch.object(app_owner, "mark_on_github", return_value="") as mark:
+            self.assertEqual(self.api.owner_go_back("v9.0.0", "v9.0.1", "It crashes."), {"ok": True, "note": "", **on})
+            self.assertEqual(get.call_args.args, (app_owner.GO_BACK_URL,))
+            self.assertEqual(get.call_args.kwargs["send"], {"from": "v9.0.1", "to": "v9.0.0", "message": "It crashes."})
+            mark.assert_called_once_with("v9.0.0", "v9.0.1", True)
+            self.assertIsNone(self.app._owner_cache)                           # the next look asks again
+            self.assertTrue(self.api.owner_go_back_off()["ok"])
+            self.assertEqual(get.call_args.kwargs["send"], {"off": True})
+            mark.assert_called_with("v9.0.0", "v9.0.1", False, "v9.0.1")
+            mark.return_value = "no gh"                                        # GitHub didn't work:
+            said = self.api.owner_go_back("v9.0.0", "v9.0.1", "")
+            self.assertTrue(said["ok"])                                        # on anyway, and it says so
+            self.assertIn("no gh", said["note"])
+            get.reset_mock()
+            self.assertFalse(self.api.owner_go_back_off()["ok"])             # never off here and still marked there
+            self.assertEqual([c.kwargs.get("send") for c in get.call_args_list], [None])
+        with patch.object(app_owner, "get_json", side_effect=RuntimeError("HTTP 400: No such version")):
+            said = self.api.owner_go_back("v1.0.0", "v9.0.1", "")
+        self.assertEqual(said, {"ok": False, "error": "HTTP 400: No such version"})
+
+    def test_the_broken_versions_are_marked_on_github_too(self) -> None:
+        def ask(held: bool, marked: tuple = (), code: int = 0, **kw):
+            tags = ["v9.0.2", "v9.0.1", "v9.0.0", "v8.9.9", "v9.0.1-lights", "installer"]
+            releases = [{"tag_name": t, "prerelease": t in marked or t.endswith("lights")} for t in tags]
+            with patch.object(app_owner, "get_json", return_value=releases), patch.object(app_owner.shutil, "which", return_value="gh"), \
+                    patch.object(app_owner.subprocess, "run") as run:
+                run.return_value.returncode, run.return_value.stderr = code, "not\nsigned in"
+                said = app_owner.mark_on_github("v8.9.9", "v9.0.1", held, **kw)
+            return said, [c.args[0][3:-2] for c in run.call_args_list]
+
+        both = ("v9.0.1", "v9.0.0")
+        self.assertEqual(ask(True), ("", [["v9.0.1", "--prerelease=true"], ["v9.0.0", "--prerelease=true"], ["v8.9.9", "--latest"]]))
+        self.assertEqual(ask(True, both), ("", []))                            # already
+        self.assertEqual(ask(False, both, newest="v9.0.1"), ("", [["v9.0.1", "--prerelease=false"], ["v9.0.0", "--prerelease=false"], ["v9.0.1", "--latest"]]))
+        self.assertEqual(ask(False, both, newest="v9.0.2"), ("", [["v9.0.1", "--prerelease=false"], ["v9.0.0", "--prerelease=false"]]))   # the fix stays the newest
+        self.assertEqual(ask(False, newest="v9.0.1"), ("", []))                # never marked: nothing needed
+        # A week of add-ons later they're on another page of GitHub's list; and one that's gone never blocks switching off.
+        pages = [[{"tag_name": f"v1.0.{i}-lights", "prerelease": True} for i in range(100)],
+                 [{"tag_name": "v9.0.1", "prerelease": True}, {"tag_name": "v8.9.9"}]]
+        with patch.object(app_owner, "get_json", side_effect=lambda url, **_kw: pages[int(url.rsplit("=", 1)[1]) - 1]), \
+                patch.object(app_owner.shutil, "which", return_value="gh"), patch.object(app_owner.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.assertEqual(app_owner.mark_on_github("v8.9.9", "v9.0.1", False, "v9.0.2"), "")
+            self.assertEqual([c.args[0][3] for c in run.call_args_list], ["v9.0.1"])
+        with patch.object(app_owner, "get_json", return_value=[]):
+            self.assertEqual(app_owner.mark_on_github("v8.9.9", "v9.0.1", False), "")
+            self.assertIn("isn't on GitHub", app_owner.mark_on_github("v8.9.9", "v9.0.1", True))
+        self.assertEqual(ask(True, code=1), ("v9.0.1: not signed in", [["v9.0.1", "--prerelease=true"]]))
+
+    def test_a_version_held_back_can_still_be_installed_here(self) -> None:
+        import launcher
+
+        self.assertEqual((app_owner.LAUNCHER_API_DOWN, app_owner.LAUNCHER_API_SKIP_S), (launcher.API_DOWN_FILE, launcher.API_SKIP_S))
+        self.sign_in("couskody")
+        (self.home / ".gdquiet-admin-key").write_text(KEY, encoding="utf-8")
+        get, held = fake_get_json([]), {"tag_name": "v9.0.5", "published_at": "2026-12-22T00:00:00Z", "assets": [{"name": "GDQuiet-App.zip"}]}
+        back = {"on": {"good": "v9.0.1", "bad": "v9.0.5"}, "newest": "v9.0.5", "held": [held]}
+        with patch.object(app_owner, "get_json", lambda url, **kw: json.loads(json.dumps(back)) if url == app_owner.GO_BACK_URL else get(url, **kw)):
+            info = self.api.get_owner_info(True)
+        self.assertEqual([(r["tag"], r.get("held", False)) for r in info["releases"]], [("v9.0.5", True), ("v9.0.2-beta.1", False), ("v9.0.1", False)])
+        local = Path(tempfile.mkdtemp())
+        with patch.dict(os.environ, {"LOCALAPPDATA": str(local)}), patch.object(app_owner, "launcher_path", return_value=Path("x")), \
+                patch.object(self.app, "_restart_for_packs") as restart:
+            self.api.owner_install("v9.0.1")
+            self.app._updating = False
+            self.assertTrue(launcher._api_down_path().parent == local / "GDQuiet" and not launcher._api_down_path().exists())
+            self.api.owner_install("v9.0.5")
+            self.app._updating = False
+            self.assertEqual([c.kwargs["target_tag"] for c in restart.call_args_list], ["v9.0.1", "v9.0.5"])
+            noted = float(launcher._api_down_path().read_text(encoding="utf-8"))
+            self.assertTrue(0 < launcher.API_SKIP_S - (time.time() - noted) <= 300)     # the launcher asks GitHub, for 5 minutes
 
     def test_without_the_key_file_no_reports_are_asked_for(self) -> None:
         self.sign_in("couskody")

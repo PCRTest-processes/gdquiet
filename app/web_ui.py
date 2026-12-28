@@ -1217,6 +1217,8 @@ class GDQuietWebApp(
             "dnd_available": self.dnd.available,
             "latest_stable": latest_stable_dict,
             "show_downgrade_banner": show_downgrade_banner,
+            "go_back": self._go_back_state(),
+            "coins_total": self._coins_total,
             "config_path": str(config_path()),
             "cfg": {k: v for k, v in cfg_copy.items() if k not in self.PAGE_SKIPS_CFG} if slim else cfg_copy,
             "status": {

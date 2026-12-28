@@ -29,14 +29,15 @@ const numbers = (tag) => { const m = STABLE.exec(String(tag || "")); return m ? 
 const compare = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 
 /** Which kind a version is: what SAID says, or the first of its numbers that isn't the version before's (from the list
- *  of releases; without one before it there, its own numbers say it: 9.0.0, 8.9.0). */
+ *  of releases; without one before it there, its own numbers say it: 9.0.0, 8.9.0). A version held back for a major bug
+ *  is a pre-release on GitHub meanwhile (go_back.js), and still the version before its fix. */
 export function updateKind(tag, list = []) {
   const own = numbers(tag);
   if (!own) return null;
   if (SAID[tag]) return UPDATE_KINDS.find((k) => k.kind === SAID[tag]);
   let before = null;
   for (const r of list || []) {
-    const v = r && !r.draft && !r.prerelease ? numbers(r.tag_name) : null;
+    const v = r && !r.draft ? numbers(r.tag_name) : null;
     if (v && compare(v, own) < 0 && (!before || compare(v, before) > 0)) before = v;
   }
   return UPDATE_KINDS[before ? own.findIndex((n, i) => n !== before[i]) : own[2] ? 2 : own[1] ? 1 : 0];

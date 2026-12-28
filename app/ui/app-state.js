@@ -91,7 +91,19 @@ function applyState(state) {
   const downBannerBtn = $("downgrade-banner-btn");
   const setDownBtn = $("settings-downgrade-btn");
   const betaNote = $("settings-beta-note");
-  if (state.is_beta_build) {
+  if (state.go_back) {   // (this version has a major bug, and the developer lets players go back: app_updates.py)
+    const back = state.go_back, name = `Go back to v${back.version}`;
+    setDownBtn.style.display = "inline-flex";
+    setDownBtn.disabled = isBusy;
+    setDownBtn.textContent = name;
+    betaNote.style.display = "none";
+    $("downgrade-banner-txt").textContent = back.why
+      ? `There's a problem in v${state.app_version}: ${back.why} Until it's fixed, you can go back to v${back.version}. Your levels and settings stay.`
+      : `There's a problem in v${state.app_version}. Until it's fixed, you can go back to v${back.version}. Your levels and settings stay.`;
+    downBannerBtn.disabled = isBusy;
+    downBannerBtn.textContent = state.updating ? state.update_btn_text || name : name;
+    downBanner.classList.toggle("show", back.show);
+  } else if (state.is_beta_build) {
     const stableVer = state.latest_stable && state.latest_stable.version;
     if (setDownBtn) {
       setDownBtn.style.display = "inline-flex";

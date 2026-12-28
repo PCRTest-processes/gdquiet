@@ -1,13 +1,18 @@
 """GD Replay: your year in Geometry Dash (the Replay tab, December to the first week of January).
 
 Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature. The numbers are worked out
-in replay.py from what GD Quiet keeps on this PC; nothing is sent anywhere."""
+in replay.py from what GD Quiet keeps on this PC; nothing is sent anywhere. "Save as a picture" at its end
+(drawn by app-replay.js) saves one where the player picks."""
 
 from __future__ import annotations
 
+import base64
 import datetime as _dt
 import time
+from pathlib import Path
 from typing import Any
+
+import webview
 
 import goals as goals_mod
 import replay
@@ -24,6 +29,33 @@ class ReplayMixin(AppPart):
 
     def _replay_year(self) -> int | None:
         return replay.replay_year(_dt.date.today())
+
+    PICTURE_MAX = 24 * 1024 * 1024
+    _PNG = "data:image/png;base64,"
+
+    def save_replay_picture(self, picture: Any = "") -> dict[str, Any]:
+        """The page's picture of the year, saved where the player says: {ok, name} or {cancelled}."""
+        if not isinstance(picture, str) or not picture.startswith(self._PNG) or len(picture) > self.PICTURE_MAX:
+            return {"ok": False}
+        try:
+            png = base64.b64decode(picture[len(self._PNG):], validate=True)
+        except ValueError:
+            return {"ok": False}
+        if not png.startswith(b"\x89PNG\r\n\x1a\n"):
+            return {"ok": False}
+        year = self._replay_year() or _dt.date.today().year
+        dest = self._file_dialog(webview.SAVE_DIALOG, file_types=("PNG picture (*.png)",), save_filename=f"GD Replay {year}.png")
+        if not dest:
+            return {"ok": False, "cancelled": True}
+        path = Path(dest)
+        if path.suffix.lower() != ".png":
+            path = path.with_name(path.name + ".png")
+        try:
+            path.write_bytes(png)
+        except OSError as exc:
+            log().warning("Couldn't save the Replay's picture: %s", exc)
+            return {"ok": False}
+        return {"ok": True, "name": path.name}
 
     def get_replay(self) -> dict[str, Any]:
         """The Replay: {available, year, stats} (stats only in its weeks)."""

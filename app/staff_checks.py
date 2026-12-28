@@ -85,6 +85,28 @@ PAGE_JS = r"""
       return [...new Set(bad)].slice(0, 40);
     },
     errors: () => errors.splice(0),
+    // How far it is, with a button that stops it: the console isn't on screen while the tabs are opened.
+    bar(name, at, all, run) {
+      let bar = document.querySelector(".staff-bar");
+      if (!at) {
+        if (bar) bar.remove();
+        return;
+      }
+      if (!bar) {
+        bar = document.createElement("div");
+        bar.className = "staff-bar";
+        bar.dataset.noI18n = "";
+        bar.innerHTML = '<span></span><i></i><button type="button" class="btn ghost sm">Stop</button>';
+        bar.lastChild.addEventListener("click", (e) => {
+          e.target.disabled = true;
+          e.target.textContent = "Stopping...";
+          api().staff_console_stop(run);
+        });
+        document.body.appendChild(bar);
+      }
+      bar.firstChild.textContent = `Testing ${name}: ${at} of ${all}`;
+      bar.children[1].style.setProperty("--at", `${(100 * at) / all}%`);
+    },
   };
   return true;
 })()
@@ -134,8 +156,9 @@ def methods_about(api: Any, words: list[str]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def look_at(app: Any, api: Any, what: str, rounds: int, say: Callable[[str], None], check: Callable[[], None]) -> tuple[bool, list[str]]:
-    """(it's something in the app, what's wrong)."""
+def look_at(app: Any, api: Any, what: str, rounds: int, say: Callable[[str], None], check: Callable[[], None],
+            run: int = 0) -> tuple[bool, list[str]]:
+    """(it's something in the app, what's wrong). `run`: the console's line, for the bar's Stop."""
     window = getattr(app, "window", None)
     page: dict[str, Any] | None = None
     if window is not None:
@@ -155,11 +178,12 @@ def look_at(app: Any, api: Any, what: str, rounds: int, say: Callable[[str], Non
         found: dict[str, int] = {}
         try:
             window.evaluate_js("staffCheck.errors()")
-            for _ in range(rounds * VISITS):
+            for visit in range(1, rounds * VISITS + 1):
                 check()
                 if app._in_level_now():
                     problems.append("stopped: you started playing a level")
                     break
+                window.evaluate_js(f"staffCheck.bar({json.dumps(page['name'])}, {visit}, {rounds * VISITS}, {int(run)})")
                 window.evaluate_js("staffCheck.open('overview' === staffCheck.now() ? 'settings' : 'overview')")
                 times.append(float(window.evaluate_js(f"staffCheck.open({json.dumps(page['page'])})") or 0.0))
                 time.sleep(0.15)   # (what it asks for has come by then, mostly)
@@ -167,7 +191,7 @@ def look_at(app: Any, api: Any, what: str, rounds: int, say: Callable[[str], Non
                     found[bad] = found.get(bad, 0) + 1
             errors = window.evaluate_js("staffCheck.errors()") or []
         finally:
-            window.evaluate_js(f"showPage({json.dumps(back)})")
+            window.evaluate_js(f"staffCheck.bar('', 0), showPage({json.dumps(back)})")
         if times:
             times.sort()
             say(f"{page['name']} tab: opened {len(times)} times, usually {times[len(times) // 2]:.0f} ms, at most {times[-1]:.0f} ms")

@@ -116,7 +116,7 @@ function rpWorldResize(w, h, dpr) {
 }
 
 function rpWorldDraw(now, dt) {
-  const cv = $("rp-world");
+  const cv = RPW.cv || $("rp-world");
   if (!cv || !RPW.w || !RPW.cur) return;
   RPW.t += dt;
   const t = RPW.t, { w, h, dpr } = RPW;
@@ -358,6 +358,24 @@ function rpWorldDraw(now, dt) {
     RPW.vignette = { cv: v, sig: vigSig };
   }
   ctx.drawImage(RPW.vignette.cv, 0, 0, w, h);
+}
+
+// The same scene once, on a canvas of its own (GD Replay as a picture): what's on the stage isn't touched.
+function rpWorldPicture(cv, theme) {
+  rpWorldInit();
+  const kept = { ...RPW };
+  const colors = {};
+  for (const [k, v] of Object.entries(RP_THEMES[theme])) colors[k] = rpHex(v);
+  const low = document.createElement("canvas");
+  low.width = Math.ceil(cv.width / 4);
+  low.height = Math.ceil(cv.height / 4);
+  try {
+    Object.assign(RPW, { cv, w: cv.width, h: cv.height, dpr: 1, low, cur: colors, want: colors, t: 21, run: 0, runNow: 0, shoot: null, lite: false,
+      scroll: { back: 300, far: 620, near: 180, trees: 90, ground: 0 }, layers: {}, moon: null, vignette: null });
+    rpWorldDraw(0, 0);
+  } finally {
+    Object.assign(RPW, { cv: null }, kept);
+  }
 }
 
 // How one of the aurora's curtains fades, top to bottom, in its colour: a thin strip, drawn again only when

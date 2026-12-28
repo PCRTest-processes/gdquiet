@@ -109,6 +109,15 @@ CREATE TABLE IF NOT EXISTS status_flags (
   updated_at  INTEGER NOT NULL
 );
 
+-- A version with a major bug held back, and the one players may go back to (src/go_back.js): one row, or none.
+CREATE TABLE IF NOT EXISTS go_back (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  good        TEXT NOT NULL,      -- the version to go back to (v8.9.3)
+  bad         TEXT NOT NULL,      -- the newest there was then: it and what's between them isn't offered
+  message     TEXT NOT NULL,      -- what's wrong, for players
+  at          INTEGER NOT NULL    -- unix seconds
+);
+
 -- Crash spikes (index.js crashSpike): who sent which crash on which version (7 days), and
 -- the crashes already posted to the status page (once each per version).
 CREATE TABLE IF NOT EXISTS crash_seen (signature TEXT NOT NULL, app_version TEXT NOT NULL, sender TEXT NOT NULL, created_at INTEGER NOT NULL);

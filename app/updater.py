@@ -18,9 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.9.4"
+APP_VERSION = "8.9.5"
 PATCH_NOTES = """
-- Small behind-the-scenes fixes: nothing you use looks or works differently
+- GD Replay: save your year as a picture to share, with the new button on its last slide (GD Replay is here until January 7)
+- Overview: Your coins shows every coin you have, in all and by kind (gold, silver, bronze)
+- If a new version ever has a serious problem, GD Quiet can offer you a button to go back to the one before it. It never goes back by itself, and your levels and settings stay
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their
@@ -57,6 +59,9 @@ class UpdateInfo:
     is_downgrade: bool = False
     # The same file from GD Quiet's Cloudflare helper (tried first; GitHub is the backup).
     mirror_url: str = ""
+    # The version in use has a major bug, and the developer lets players go back to this one
+    # (cloudflare/src/go_back.js): what's wrong, or None.
+    go_back: str | None = None
 
 
 def parse_version(version_str: str) -> tuple[int, ...]:
@@ -325,6 +330,15 @@ def _notes_since(
     return notes
 
 
+def _go_back(release: dict, latest: str, current: str) -> str | None:
+    """What's wrong with the version in use, when the server holds it back for `latest`; else None."""
+    said = release.get("go_back")
+    bad = str(said.get("from") or "") if isinstance(said, dict) else ""
+    if not _VERSION_RE.fullmatch(bad) or _compare_versions(latest, current) >= 0 or _compare_versions(current, bad) > 0:
+        return None
+    return " ".join(str(said.get("message") or "").split())[:200]
+
+
 def check_for_update(
     current_version: str = APP_VERSION,
     timeout_s: float = 10.0,
@@ -437,6 +451,7 @@ def check_for_update(
         release_notes=release_notes,
         is_installer=_is_installer_asset_name(asset_name),
         mirror_url=mirror_url,
+        go_back=_go_back(data, latest_version, current_version),
     )
 
 
