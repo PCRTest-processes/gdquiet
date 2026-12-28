@@ -13,6 +13,7 @@ import os
 import subprocess
 import threading
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -150,7 +151,7 @@ class BackgroundMixin(AppPart):
         if self._background_exe() is None:
             return self._refused("GD Quiet Watcher only works in the installed GD Quiet.")
         with self.cfg_lock:
-            self.cfg.update(background_on=True, background_terms=background.TERMS_VERSION, background_agreed_at=int(time.time()))
+            self.cfg.update(background_on=True, background_terms=background.TERMS_VERSION, background_agreed_at=int(time.time()), background_paused_until=0)
         self._save_cfg()
         log().info("GD Quiet Watcher: terms %s agreed to, turned on", background.TERMS_VERSION)
         self._footer_message = "GD Quiet Watcher is on. It starts keeping track when you close GD Quiet."
@@ -162,7 +163,7 @@ class BackgroundMixin(AppPart):
     def turn_off_background(self) -> dict[str, Any]:
         """Turn it off: it closes, leaves Windows' startup list, and the agreement is withdrawn."""
         with self.cfg_lock:
-            self.cfg.update(background_on=False, background_terms=0, background_agreed_at=0)
+            self.cfg.update(background_on=False, background_terms=0, background_agreed_at=0, background_paused_until=0)
         self._save_cfg()
         self._background_stop()   # (first of all: nothing below can leave it running)
         try:
@@ -186,6 +187,20 @@ class BackgroundMixin(AppPart):
         self._background_forget_view()
         return self.get_state()
 
+    def pause_background(self, how_long: Any = "") -> dict[str, Any]:
+        """Pause it for an hour ("hour") or until tomorrow morning ("tomorrow"); anything else: go on now.
+        It keeps running and reads this from the settings; it goes on by itself."""
+        now = datetime.now()
+        until = now + timedelta(hours=1) if how_long == "hour" else (now + timedelta(days=1)).replace(hour=6, minute=0, second=0, microsecond=0)
+        with self.cfg_lock:
+            if not background.allowed(self.cfg):
+                return self.get_state()
+            self.cfg["background_paused_until"] = int(until.timestamp()) if how_long in ("hour", "tomorrow") else 0
+        self._save_cfg()
+        log().info("GD Quiet Watcher: %s", f"paused until {until:%Y-%m-%d %H:%M}" if how_long in ("hour", "tomorrow") else "not paused")
+        self._background_forget_view()
+        return self.get_state()
+
     def _background_forget_view(self) -> None:
         self._background_view = (float("-inf"), None)
 
@@ -198,13 +213,14 @@ class BackgroundMixin(AppPart):
             on = background.allowed(self.cfg)
             asked_again = bool(self.cfg.get("background_on")) and not on   # (the terms changed)
             starts = bool(self.cfg.get("background_autostart", True))
+            paused = background.paused_until(self.cfg) if on else 0
             agreed_at, last = _whole(self.cfg.get("background_agreed_at")), dict(self.cfg.get("background_last") or {})
         installed = self._background_exe() is not None
         note = self._background_note
         if on and starts and installed and not note and autostart.disabled_in_windows(autostart.BACKGROUND_NAME):
             note = "It's switched off in Windows' own startup list, so Windows skips it. Turn it on in Task Manager > Startup apps."
         view = {"on": on, "installed": installed, "running": on and background.running(), "terms": background.TERMS_VERSION,
-                "terms_changed": asked_again, "agreed_at": agreed_at if on else 0, "autostart": starts, "note": note,
+                "terms_changed": asked_again, "agreed_at": agreed_at if on else 0, "autostart": starts, "note": note, "paused_until": paused,
                 "last": {k: v for k, v in last.items() if k not in ("levels", "opened")} or None}
         self._background_view = (time.monotonic(), view)
         return view

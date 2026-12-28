@@ -263,6 +263,9 @@ class WebApi:
     def turn_off_background(self) -> dict[str, Any]:
         return self._app.turn_off_background()
 
+    def pause_background(self, how_long: Any = "") -> dict[str, Any]:
+        return self._app.pause_background(how_long)
+
     def set_background_autostart(self, on: Any = False) -> dict[str, Any]:
         return self._app.set_background_autostart(on is True)
 

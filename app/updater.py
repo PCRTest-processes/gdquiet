@@ -18,10 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.9.1"
+APP_VERSION = "8.9.2"
 PATCH_NOTES = """
-- New: a refresh arrow next to Install update. If a newer version came out since GD Quiet found one, it finds that one, in the sidebar and under Settings
-- Coins look much better: sharper, and without the thick ring that hid most of them
+- New: pause GD Quiet Watcher for an hour or until tomorrow morning, on its tab under Settings. While it's paused it notes nothing and doesn't read the game, and it goes on by itself after that
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their

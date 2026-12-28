@@ -1520,7 +1520,7 @@ class GDQuietWebApp(
             isinstance(value, str) and value.startswith("cat:") and 4 < len(value) <= 44
         ):
             return self.get_state()
-        if key in ("background_on", "background_terms", "background_agreed_at", "background_autostart", "background_last", "background_added"):
+        if key in ("background_on", "background_terms", "background_agreed_at", "background_autostart", "background_paused_until", "background_last", "background_added"):
             return self.get_state()   # only GD Quiet Watcher's own actions set these (its terms are agreed to there)
         if key == "terms_agreed":
             return self.get_state()   # only accept_terms() does, for terms that were on screen

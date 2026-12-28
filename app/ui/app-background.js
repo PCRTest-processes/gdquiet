@@ -41,9 +41,12 @@ function bgdRender(v) {
   toggle.classList.toggle("on", v.on);
   toggle.setAttribute("aria-pressed", v.on ? "true" : "false");
   $("bgd-auto").classList.toggle("on", v.autostart);
+  const paused = v.on && v.paused_until ? bgdPaused(v.paused_until) : "";
+  document.querySelectorAll("[data-bgd-pause]").forEach((b) => { b.hidden = Boolean(paused) === Boolean(b.dataset.bgdPause); });
+  addonText("bgd-pause-txt", paused || "Until then it notes nothing and doesn't read the game. It goes on by itself.");
   const state = v.terms_changed ? "Its terms have changed, so it's off until you've agreed to the new ones."
     : !v.installed ? "Only in the installed GD Quiet."
-      : v.note ? v.note
+      : v.note ? v.note : paused ? paused
         : v.on ? (v.running ? "On: it's waiting for you to close GD Quiet." : "On: it starts when you close GD Quiet.") : "";
   $("bgd-state").hidden = !state;
   $("bgd-state").classList.toggle("warn", Boolean(v.terms_changed || v.note));
@@ -59,6 +62,12 @@ function bgdRender(v) {
       $("bgd-last").replaceChildren(...parts.flatMap((p, i) => { const s = document.createElement("span"); s.textContent = p; return i ? [" · ", s] : [s]; }));
     }
   }
+}
+
+// "Paused until 6:00 AM tomorrow."
+function bgdPaused(until) {
+  const at = new Date(until * 1000), time = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return at.toDateString() === new Date().toDateString() ? `Paused until ${time}.` : `Paused until ${time} tomorrow.`;
 }
 
 async function bgdLoop() {
@@ -97,6 +106,10 @@ function backgroundBind() {
     await mutate((a) => a.set_background_autostart(!$("bgd-auto").classList.contains("on"))).then(flashSaved);
     bgdLoop();
   });
+  document.querySelectorAll("[data-bgd-pause]").forEach((b) => b.addEventListener("click", async () => {
+    await mutate((a) => a.pause_background(b.dataset.bgdPause)).then(flashSaved);
+    bgdLoop();
+  }));
   $("bgd-read").addEventListener("click", () => bgdModal(true));
   $("bgd-agree").addEventListener("change", () => { $("bgd-ok").disabled = !$("bgd-agree").checked; });
   $("bgd-ok").addEventListener("click", async () => {

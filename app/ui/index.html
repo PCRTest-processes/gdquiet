@@ -2507,6 +2507,14 @@
             <div class="panel-group">
               <div class="panel-title">How it runs</div>
               <div class="panel pad-rows">
+                <div class="togrow" id="bgd-pause-row">
+                  <div><span>Pause it</span><span class="sub-desc" id="bgd-pause-txt">Until then it notes nothing and doesn't read the game. It goes on by itself.</span></div>
+                  <span class="bgd-pause">
+                    <button type="button" class="btn ghost sm" data-bgd-pause="hour">1 hour</button>
+                    <button type="button" class="btn ghost sm" data-bgd-pause="tomorrow">Until tomorrow</button>
+                    <button type="button" class="btn ghost sm" data-bgd-pause="" hidden>Resume</button>
+                  </span>
+                </div>
                 <div class="togrow" id="bgd-auto-row">
                   <div><span>Start it with Windows</span><span class="sub-desc">So it's there before you've opened GD Quiet.</span></div>
                   <button type="button" class="toggle" id="bgd-auto" aria-label="Start GD Quiet Watcher with Windows"></button>

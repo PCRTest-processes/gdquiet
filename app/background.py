@@ -98,6 +98,17 @@ def wanted(settings: dict[str, Any]) -> frozenset[str]:
     return frozenset(what for what, key in KEEPS.items() if settings.get(key, True) is not False)
 
 
+LONGEST_PAUSE_S = 48 * 3600   # (until tomorrow, at most: past this the PC's clock was changed, and it goes on)
+
+
+def paused_until(settings: dict[str, Any], now: float | None = None) -> int:
+    """When it goes on again (seconds since 1970) while it's paused; 0 when it isn't."""
+    until, now = settings.get("background_paused_until"), time.time() if now is None else now
+    if isinstance(until, bool) or not isinstance(until, (int, float)) or not now < until <= now + LONGEST_PAUSE_S:
+        return 0
+    return int(until)
+
+
 # ---- the file ----
 
 
@@ -619,6 +630,11 @@ class Background:
             self._stop_reading()   # GD Quiet keeps track itself
             self.say("standby")
             return STAND_BY_S
+        until = paused_until(self._settings)
+        if until:
+            self._stop_reading()   # nothing at all: it doesn't even look whether Geometry Dash is open
+            self.say("paused")
+            return min(LOOK_FOR_GAME_S, max(0.5, until - time.time()))
         game = str(self._settings.get("target_process") or "geometrydash.exe")
         self.recorder.wanted = wanted(self._settings)
         if not self.recorder.wanted & FROM_MEMORY:

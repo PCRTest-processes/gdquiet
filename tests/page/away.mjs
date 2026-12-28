@@ -11,7 +11,7 @@ import { errors, openPage, quiet, wait } from "./page.mjs";
 
 const [indexPath, dataPath] = process.argv.slice(2);
 const data = JSON.parse(readFileSync(dataPath, "utf8"));
-const state = data.state, last = state.background, settings = [], saw = {};
+const state = data.state, last = state.background, settings = [], paused = [], saw = {};
 let asked = 0, seen = 0;
 
 // Another window of GD Quiet's is up as it opens (here the additional terms'): this one waits for it.
@@ -19,6 +19,7 @@ const window = await openPage(indexPath, (name, args) => {
   if (name === "get_background_details") { asked += 1; return data.details; }
   if (name === "get_background") return data.view;
   if (name === "seen_background_summary") { seen += 1; state.background = null; }
+  if (name === "pause_background") paused.push(args[0]);
   if (name === "set_setting") { settings.push(args); state.cfg[args[0]] = args[1]; }
   return quiet[name] ? quiet[name]() : state;
 }, (win) => { win.document.getElementById("terms-modal").hidden = false; });
@@ -78,6 +79,13 @@ await refresh();
 const tab = { there: !id("nav-watcher").hidden };
 id("nav-watcher").click();
 await refresh();
+const pause = async (until) => {   // [its buttons, what the tab says]
+  data.view.paused_until = until;
+  window.document.querySelector('[data-bgd-pause="' + (until ? "hour" : "") + '"]').click();
+  await wait(80);
+  return [[...window.document.querySelectorAll("[data-bgd-pause]")].filter((b) => !b.hidden).map(text), text(id("bgw-state")), text(id("bgd-pause-txt")) === text(id("bgw-state"))];
+};
+tab.paused = [await pause(Math.floor(Date.now() / 1000) + 60), await pause(0), paused];
 const notes = () => [id("bgw-memory").hidden, id("bgw-no-memory").hidden];
 tab.model = !id("bgw-3d").hidden;
 tab.memory = notes();

@@ -3010,6 +3010,8 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .bgw-text > b{display:block;font-size:14px;font-weight:600;color:var(--ink)}
 .bgw-text p{margin:6px 0 0}
 #bgw-tip{min-height:3em}
+.bgd-pause{display:flex;flex:none;gap:6px}
+.bgd-pause [hidden]{display:none}
 #bgw-memory,#bgw-no-memory{margin-top:10px}
 .togrow .bgw-need{margin-top:5px;color:var(--amber)}
 .bgd-modal{width:min(640px,100%)}

@@ -376,6 +376,22 @@ class ProgramTests(unittest.TestCase):
         self.go(script, later)
         self.assertEqual(self.written(), [], "all off: nothing")
 
+    def test_paused_it_does_nothing_until_then_and_goes_on_by_itself(self) -> None:
+        self.settings({**YES, "background_paused_until": time.time() + 3600})
+        looked = []
+        with patch.object(B, "find_process", lambda _n: looked.append(1) or 42):
+            def over(n: int, program: B.Background) -> None:
+                if n == 30:
+                    self.assertEqual((looked, program.reader, self.written(), program.said[0]), ([], None, [], "paused"))
+                    self.settings({**YES, "background_paused_until": time.time() - 1})
+            self.go(["menu"] * 5 + [float(p) for p in run_to(25.0)] + [float(p) for p in run_to(8.0)] + ["menu"] * 20, over)
+        self.assertEqual([(r["from"], r["to"]) for r in self.written() if r["what"] == "run"], [(0.0, 25.0)])
+
+    def test_what_counts_as_a_pause(self) -> None:
+        for until, paused in ((1060, 1060), (1000, 0), (900, 0), (0, 0), (None, 0), (True, 0), ("1060", 0), (1000 + 49 * 3600, 0)):
+            self.assertEqual(B.paused_until({"background_paused_until": until}, 1000.0), paused, until)
+        self.assertEqual(B.paused_until({}, 1000.0), 0)
+
     def test_stands_by_while_gd_quiet_is_open(self) -> None:
         self.open = True
 
@@ -773,7 +789,12 @@ class AddedToGDQuietTests(unittest.TestCase):
         self.assertEqual(saw["turned_off"], [["background_popup", False]])
         # Its own tab under Settings: there while it's on, a switch for each thing, without a 3D model where there's no WebGL.
         self.assertEqual(saw["tab"], {"there": True, "model": False, "memory": [False, True], "none": [True, False], "coins_off": False,
-                                      "pressed": [["background_time", False]], "after": [True, "settings"]})
+                                      "pressed": [["background_time", False]], "after": [True, "settings"], "paused": saw["tab"]["paused"]})
+        (on, said, same), (off, waits, other), asked_for = saw["tab"]["paused"]
+        self.assertEqual((same, other), (True, False), "next to its buttons too")
+        self.assertEqual((on, off, asked_for), (["Resume"], ["1 hour", "Until tomorrow"], ["hour", ""]))
+        self.assertRegex(said, r"^Paused until \d+:\d\d.*\.$")
+        self.assertEqual(waits, "On: it's waiting for you to close GD Quiet.")
         self.assertEqual(saw["escape"], [True, 2])
         self.assertEqual(saw["card_instead"], [True, False, 2], "turned off: the Overview's card, no popup")
 
@@ -909,6 +930,26 @@ class AddedToGDQuietTests(unittest.TestCase):
             self.assertFalse(app._background_on())
             self.assertIn("installed GD Quiet", app._footer_message)
 
+    def test_pausing_it(self) -> None:
+        import web_api
+        api, now = web_api.WebApi(self.app), time.time()
+        api.set_setting("background_paused_until", now + 60)
+        self.assertEqual(self.app.cfg["background_paused_until"], 0, "only by its own buttons")
+        api.pause_background("hour")
+        self.assertAlmostEqual(self.app.get_background()["paused_until"], now + 3600, delta=30)
+        with patch.object(self.app, "_save_cfg") as saved:
+            api.pause_background("tomorrow")
+        saved.assert_called_once_with()   # (the Watcher reads it from the settings)
+        until = self.app.get_background()["paused_until"]
+        self.assertEqual((time.localtime(until)[3:5], time.localtime(until).tm_yday != time.localtime(now).tm_yday), ((6, 0), True))
+        self.assertLess(until, now + B.LONGEST_PAUSE_S)
+        api.pause_background("")
+        self.assertEqual(self.app.get_background()["paused_until"], 0)
+        api.pause_background("hour")
+        self.app.turn_off_background()
+        api.pause_background("hour")
+        self.assertEqual(self.app.cfg["background_paused_until"], 0, "nothing to pause while it's off")
+
     def test_new_terms_stop_it_until_theyre_agreed_to(self) -> None:
         self.assertTrue(self.app._background_on())
         with patch.object(B, "TERMS_VERSION", B.TERMS_VERSION + 1):
@@ -970,7 +1011,7 @@ class AddedToGDQuietTests(unittest.TestCase):
         import backup
 
         keys = {k for k in config.DEFAULT_CONFIG if k.startswith("background_")}
-        self.assertEqual(keys, {"background_on", "background_terms", "background_agreed_at", "background_autostart", "background_popup", "background_last", "background_added",
+        self.assertEqual(keys, {"background_on", "background_paused_until", "background_terms", "background_agreed_at", "background_autostart", "background_popup", "background_last", "background_added",
                                 "background_coins", *B.KEEPS.values()})
         self.assertLessEqual(keys, set(backup.THIS_PC_KEYS))
         self.assertFalse(set(backup.cloud_settings({k: 1 for k in keys})))

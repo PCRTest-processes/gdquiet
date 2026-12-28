@@ -274,6 +274,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "background_agreed_at": 0,
     "background_autostart": True,
     "background_popup": True,
+    "background_paused_until": 0,   # (seconds since 1970; background.paused_until)
     "background_runs": True,
     "background_numbers": True,
     "background_time": True,
