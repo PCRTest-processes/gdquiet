@@ -17,6 +17,7 @@ window.addEventListener("pywebviewready", async () => {
   bugBind();
   backupBind();
   backgroundBind();
+  boostBind();
   preloadBind();
   termsBind();
   startposBind();
@@ -64,6 +65,7 @@ window.addEventListener("pywebviewready", async () => {
   try {
     if (api() && api().ui_ready) api().ui_ready();
   } catch (_) {}
+  awayReady = true;   // (what GD Quiet Watcher noted can come up from here)
   pollLoop();
   liveLoop();
 });

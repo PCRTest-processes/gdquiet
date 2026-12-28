@@ -112,8 +112,9 @@ def fake(value: object) -> Any:
 def on_hidden_desktop(work: Any, seconds: float = 30.0) -> Any:
     """Run `work()` on a Windows desktop nobody sees, and return what it does: its windows are
     real, but never show up on (or take the keyboard from) the PC the tests run on. Skips the
-    test where there can't be one."""
+    test where there can't be one. (One for each run: two at once would find each other's windows.)"""
     import ctypes
+    import os
     import threading
     import unittest
 
@@ -126,7 +127,7 @@ def on_hidden_desktop(work: Any, seconds: float = 30.0) -> Any:
     failed: list[BaseException] = []
 
     def there() -> None:
-        desktop = user32.CreateDesktopW("gdquiet-unit-tests", None, None, 0, 0x10000000, None)   # GENERIC_ALL
+        desktop = user32.CreateDesktopW(f"gdquiet-unit-tests-{os.getpid()}", None, None, 0, 0x10000000, None)   # GENERIC_ALL
         if not desktop or not user32.SetThreadDesktop(desktop):
             failed.append(unittest.SkipTest("no desktop of its own here"))
             return

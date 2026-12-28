@@ -266,10 +266,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # background_agreed_at when. Only app_background.py sets these, never set_setting. Each PC's own
     # (backup.THIS_PC_KEYS). background_last: what it kept track of last time, for the page;
     # background_added: which of its files are in the levels already (their ids).
+    # background_popup: what it noted is shown as GD Quiet opens (off: a card on the Overview has it).
     "background_on": False,
     "background_terms": 0,
     "background_agreed_at": 0,
     "background_autostart": True,
+    "background_popup": True,
     "background_last": {},
     "background_added": [],
     # The "You're staff" banner (Staff role in the GD Quiet Discord): the account it was hidden for ("Got it").

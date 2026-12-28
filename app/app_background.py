@@ -2,8 +2,9 @@
 
 The program itself (background.py, GDQuietWatcher.exe) keeps track of what you play while GD
 Quiet is closed and writes it to one file. Here: the agreement to its terms, starting and
-stopping it, its entry in Windows' startup list, and adding what it wrote to your levels, runs,
-deaths, goals and play time when GD Quiet opens.
+stopping it, its entry in Windows' startup list, adding what it wrote to your levels, runs,
+deaths, goals and play time when GD Quiet opens, and what there is to show of it: the popup then
+(get_background_details), and the Overview's card for whoever turned the popup off.
 """
 
 from __future__ import annotations
@@ -20,13 +21,18 @@ import background
 import play_time
 from app_helpers import AppPart, _memory_level_on
 from diagnostics import log
+from memory_reader import DIFFICULTY_NAMES
 from profiles import new_auto_added_profile
 from run_tracker import ADDED_KEPT, COMPLETE
 from updater import APP_VERSION, current_executable_path, is_packaged_executable
 
 EXE_NAME = "GDQuietWatcher.exe"
 STAND_BY_WAIT_S = 2.5     # how long it gets to notice GD Quiet is open and write its last lines
-SHOWN_LEVELS = 5
+SHOWN_LEVELS = 5          # on the Overview's card
+KEPT_LEVELS = 40          # with what there is to show, for the popup: levels (the most to say first) ...
+KEPT_OPEN = 20            # ... and the times Geometry Dash was open (the newest)
+POPUP_ATTEMPTS = 400      # listed for each level there (the newest)
+WORTH_S = 60              # a level without a % has no attempts, only the time in it: from this long
 
 
 def _whole(value: Any) -> int:
@@ -192,12 +198,13 @@ class BackgroundMixin(AppPart):
         if on and starts and installed and not note and autostart.disabled_in_windows(autostart.BACKGROUND_NAME):
             note = "It's switched off in Windows' own startup list, so Windows skips it. Turn it on in Task Manager > Startup apps."
         view = {"on": on, "installed": installed, "running": on and background.running(), "terms": background.TERMS_VERSION,
-                "terms_changed": asked_again, "agreed_at": agreed_at if on else 0, "autostart": starts, "note": note, "last": last or None}
+                "terms_changed": asked_again, "agreed_at": agreed_at if on else 0, "autostart": starts, "note": note,
+                "last": {k: v for k, v in last.items() if k not in ("levels", "opened")} or None}
         self._background_view = (time.monotonic(), view)
         return view
 
     def seen_background_summary(self) -> dict[str, Any]:
-        """The Overview's "While GD Quiet was closed" was closed."""
+        """The popup, or the Overview's "While GD Quiet was closed", was closed."""
         with self.cfg_lock:
             last = self.cfg.get("background_last")
             if isinstance(last, dict) and last:
@@ -205,10 +212,35 @@ class BackgroundMixin(AppPart):
         self._save_cfg()
         return self.get_state()
 
+    @staticmethod
+    def _background_worth_showing(last: Any) -> bool:
+        return isinstance(last, dict) and _whole(last.get("levels_played")) > 0
+
     def _background_summary(self, cfg: dict[str, Any]) -> dict[str, Any] | None:
-        """For the Overview, until it's closed there."""
+        """For the Overview, until it's closed there. `popup`: it opens by itself, with all of it."""
         last = cfg.get("background_last")
-        return last if isinstance(last, dict) and last.get("runs") and not last.get("seen") else None
+        if not self._background_worth_showing(last) or last.get("seen"):
+            return None
+        short = {k: v for k, v in last.items() if k != "opened"}
+        return {**short, "levels": (last.get("levels") or [])[:SHOWN_LEVELS], "popup": bool(cfg.get("background_popup", True))}
+
+    def get_background_details(self) -> dict[str, Any]:
+        """The popup as GD Quiet opens (and Settings > GD Quiet Watcher > Last time): everything it
+        noted. Each level's attempts are in the runs by now, so they're read from there by when they
+        were: GD Quiet was closed then, so they're all its."""
+        with self.cfg_lock:
+            last = self.cfg.get("background_last")
+            last = dict(last) if self._background_worth_showing(last) else None
+            popup = bool(self.cfg.get("background_popup", True))
+        if last is None:
+            return {"last": None, "popup": popup}
+        levels = []
+        for row in last.get("levels") or []:
+            runs = [[r[2], r[0], r[1]] for r in self.run_stats.runs_of(str(row.get("key") or ""))
+                    if len(r) > 2 and r[2] and last["from"] <= r[2] <= last["to"]]
+            levels.append({**row, "difficulty_name": DIFFICULTY_NAMES.get(str(row.get("difficulty") or ""), ""),
+                           "attempts": runs[::-1][:POPUP_ATTEMPTS], "more": max(0, len(runs) - POPUP_ATTEMPTS)})
+        return {"last": {**last, "levels": levels}, "popup": popup}
 
     # ---- adding what it kept track of ----
 
@@ -245,7 +277,7 @@ class BackgroundMixin(AppPart):
             self.run_stats.add_file(batch.id, [{"key": keys[id(e)], "name": e["level"], "start": e["from"], "end": e["to"],
                                                 "completed": e["done"], "at": e["at"]} for e in runs])
             self.deaths.add_file(batch.id, [{"key": keys[id(e)], "name": e["level"], "pct": e["to"]} for e in runs if e["full"] and not e["done"]])
-        summary = self._background_add_levels(fresh, entries, keys, before, play_time.seconds(opened))
+        summary = self._background_add_levels(fresh, entries, keys, before, opened)
         saved = [self.run_stats.save(), self.deaths.save(), self.play_time.save(), self._save_cfg()]
         if not all(saved):
             log().warning("GD Quiet Watcher: what it kept track of couldn't all be saved, so its file stays for next time")
@@ -257,16 +289,30 @@ class BackgroundMixin(AppPart):
         self._background_forget_view()
         return summary
 
-    def _background_best(self, key: str) -> float:
-        """The level's best so far. One that isn't in the Levels list still has its runs."""
+    def _background_game_numbers(self) -> bool:
+        """Geometry Dash's own numbers are kept only where GD Quiet keeps them up to date itself:
+        from memory, with level reading on there. Otherwise they'd be shown long after."""
         with self.cfg_lock:
-            listed = isinstance((self.cfg.get("level_profiles") or {}).get(key), dict)
-        return self._saved_best(key) if listed else float(self.run_stats.best_from_0(key) or 0.0)
+            return (bool(self.cfg.get("memory_read_stats", True)) and self._stats_source() == "memory"
+                    and bool(self.cfg.get("memory_reading_accepted", False)) and _memory_level_on(self.cfg))
+
+    def _background_best(self, key: str) -> tuple[float, float]:
+        """The level's best so far: as it's shown, and as far as GD Quiet knows. Geometry Dash keeps
+        whole numbers (71 for 71.2), and only some players' are kept up to date: the same new best
+        was news again every time. One that isn't in the Levels list still has its runs."""
+        with self.cfg_lock:
+            profile = (self.cfg.get("level_profiles") or {}).get(key)
+        if not isinstance(profile, dict):
+            runs = float(self.run_stats.best_from_0(key) or 0.0)
+            return runs, runs
+        shown, own = self._saved_best(key), float(profile.get("best_percent") or 0.0)
+        wrong = own >= shown + 1 and self._background_game_numbers()   # (a practice run once counted as a best)
+        return shown, shown if wrong else max(shown, own)
 
     def _background_add_levels(self, fresh: list[background.Batch], entries: list[dict[str, Any]], keys: dict[int, str],
-                               before: dict[str, float], open_for: int = 0) -> dict[str, Any] | None:
-        """The Levels list's part of it, and what there is to say about it on the Overview
-        (`open_for`: how long Geometry Dash was open, in seconds)."""
+                               before: dict[str, tuple[float, float]], opened: list[play_time.Span] | None = None) -> dict[str, Any] | None:
+        """The Levels list's part of it, and what there is to say about it as GD Quiet opens
+        (`opened`: when Geometry Dash was open)."""
         levels: dict[str, dict[str, Any]] = {}
         for e in entries:
             key = keys[id(e)]
@@ -286,10 +332,7 @@ class BackgroundMixin(AppPart):
         with self.cfg_lock:   # (all of it in one go: a save in between never has half of it)
             auto_add = bool(self.cfg.get("level_auto_add", False))
             add_local = bool(self.cfg.get("memory_auto_add_local", True))
-            # Geometry Dash's own numbers are kept only where GD Quiet keeps them up to date itself:
-            # from memory, with level reading on there. Otherwise they'd be shown long after.
-            game_numbers = (bool(self.cfg.get("memory_read_stats", True)) and self._stats_source() == "memory"
-                            and bool(self.cfg.get("memory_reading_accepted", False)) and _memory_level_on(self.cfg))
+            game_numbers = self._background_game_numbers()
             old = self.cfg.get("level_profiles")
             profiles = dict(old or {})
             for key, lv in levels.items():
@@ -304,13 +347,14 @@ class BackgroundMixin(AppPart):
             if entries:
                 self.cfg["level_profiles"] = profiles
                 try:
-                    summary = {**self._background_sum_up(entries, levels, before), "open": open_for}
+                    summary = {**self._background_sum_up(entries, levels, before), "open": play_time.seconds(opened or []),
+                               "opened": [list(span) for span in opened or []][-KEPT_OPEN:]}
                 except Exception:
                     self.cfg["level_profiles"] = old
                     raise
                 last = self.cfg.get("background_last")
-                # A look at a level with no run in it doesn't take the place of what there was to say.
-                if summary["runs"] or not (isinstance(last, dict) and last.get("runs")):
+                # A look at a level doesn't take the place of what there was to say.
+                if self._background_worth_showing(summary) or not self._background_worth_showing(last):
                     self.cfg["background_last"] = summary
             if fresh:
                 self.cfg["background_added"] = [*(self.cfg.get("background_added") or []), *(b.id for b in fresh)][-ADDED_KEPT:]
@@ -339,15 +383,21 @@ class BackgroundMixin(AppPart):
                         out[ours] = n[theirs]
         return out
 
-    def _background_sum_up(self, entries: list[dict[str, Any]], levels: dict[str, dict[str, Any]], before: dict[str, float]) -> dict[str, Any]:
+    def _background_sum_up(self, entries: list[dict[str, Any]], levels: dict[str, dict[str, Any]],
+                           before: dict[str, tuple[float, float]]) -> dict[str, Any]:
         rows = []
         for key, lv in levels.items():
-            best = max(self._saved_best(key), before[key], lv["best"])
+            shown, known = before[key]
+            best = max(self._saved_best(key), shown, lv["best"])
+            newest: dict[str, Any] = {}   # (Geometry Dash's own numbers for it, as they were last)
+            for n in lv["numbers"]:
+                newest.update({k: n[k] for k in ("attempts", "best", "practice", "stars", "difficulty") if n[k] not in (None, "")})
             rows.append({"key": key, "name": lv["name"], "runs": lv["runs"], "seconds": lv["seconds"], "best": round(best, 2),
-                         "new_best": lv["best"] > 0 and best > before[key] + 0.005, "before": round(before[key], 2),
-                         "beaten": best >= COMPLETE and before[key] < COMPLETE})
-        played = [r for r in rows if r["runs"] or r["seconds"] >= 60]
+                         "new_best": lv["best"] > 0 and best > known + 0.005, "before": round(known, 2),
+                         "beaten": best >= COMPLETE and known < COMPLETE, "id": lv["id"], "stars": newest.get("stars"),
+                         "difficulty": newest.get("difficulty", ""), "gd": {k: newest.get(k) for k in ("attempts", "best", "practice")}})
+        played = [r for r in rows if r["runs"] or r["seconds"] >= WORTH_S]
         # What happened first: levels beaten, new bests, then the most played.
         played.sort(key=lambda r: (not r["beaten"], not r["new_best"], -r["runs"]))
         return {"from": entries[0]["at"], "to": entries[-1]["at"], "runs": sum(r["runs"] for r in rows), "seconds": sum(r["seconds"] for r in rows),
-                "levels_played": len(played), "levels": played[:SHOWN_LEVELS], "seen": False}
+                "levels_played": len(played), "levels": played[:KEPT_LEVELS], "seen": False}

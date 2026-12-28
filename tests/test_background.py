@@ -6,6 +6,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,7 @@ import background as B  # noqa: E402
 import config  # noqa: E402
 from memory_reader import LevelInfo  # noqa: E402
 
+PAGE_TESTS = ROOT / "tests" / "page"
 YES = {"background_on": True, "background_terms": B.TERMS_VERSION}
 CLUB = LevelInfo("Clubstep", 14, stars=14, difficulty="easy_demon", attempts=5000, best=62, practice_best=100)
 
@@ -36,6 +38,17 @@ class Clock:
 
     def __call__(self) -> float:
         return self.t
+
+
+class OwnTime:
+    """background.py's `time` with this clock. (Patching the real time.monotonic would change it for
+    every thread, and one left over from another test then pushes the clock along.)"""
+
+    def __init__(self, tick) -> None:
+        self.monotonic = tick
+
+    def __getattr__(self, name: str):
+        return getattr(time, name)
 
 
 def recorder() -> tuple[B.Recorder, list[dict], Clock]:
@@ -277,7 +290,7 @@ class ProgramTests(unittest.TestCase):
             clock.t += 0.05
             return clock.t
 
-        with patch("memory_reader.GameLevelReader", Made), patch.object(program, "wait", wait), patch.object(B.time, "monotonic", tick):
+        with patch("memory_reader.GameLevelReader", Made), patch.object(program, "wait", wait), patch.object(B, "time", OwnTime(tick)):
             program.recorder = B.Recorder(clock=tick, wall=lambda: 1_766_000_000 + clock.t)
             program.run()
         self.reader, self.waits = reader, waits[0]
@@ -551,6 +564,27 @@ class AddedToGDQuietTests(unittest.TestCase):
         row = self.app._background_take_in()["levels"][0]
         self.assertEqual((row["beaten"], row["new_best"], row["best"], row["before"]), (False, False, 100.0, 100.0))
 
+    def test_a_new_best_is_news_once(self) -> None:
+        """Geometry Dash keeps whole numbers: 71 for 71.2, which was then a new best again every time."""
+        def said(*wrote: dict) -> tuple:
+            self.wrote(*wrote)
+            row = self.app._background_take_in()["levels"][0]
+            return row["new_best"], row["before"], row["best"], row["beaten"]
+
+        club = lambda: self.app.cfg["level_profiles"]["id:14"]
+        self.assertEqual(said(self.run_(0, 71.2), self.numbers(5001, 71)), (True, 62.0, 71.2, False))
+        self.assertEqual(said(self.run_(0, 71.2), self.run_(0, 71.1), self.numbers(5003, 71)), (False, 71.2, 71.2, False))
+        self.assertEqual(said(self.run_(0, 71.6), self.numbers(5004, 71)), (True, 71.2, 71.6, False))
+        club()["best_percent"] = 100.0                            # GD Quiet's own count was wrong (a practice run)
+        self.assertEqual(said(self.run_(0, 80), self.numbers(5005, 80)), (True, 71.0, 80, False))
+        # Its numbers aren't kept up to date (no memory reading): 80 is from some time ago.
+        self.app.cfg["memory_reading_accepted"], club()["best_percent"] = False, 80.0
+        self.assertEqual(said(self.run_(0, 91.5)), (True, 80.0, 91.5, False))
+        self.assertEqual(said(self.run_(0, 91.5), self.run_(0, 40)), (False, 91.5, 91.5, False))
+        self.assertEqual(said(self.run_(0, 100)), (True, 91.5, 100, True))
+        self.assertEqual(said(self.run_(0, 100), self.run_(0, 5)), (False, 100.0, 100, False))
+        self.assertEqual(club()["gd_best"], 80)
+
     def test_a_look_at_a_level_doesnt_replace_the_summary(self) -> None:
         self.wrote(self.run_(0, 30))
         self.app._background_take_in()
@@ -560,6 +594,90 @@ class AddedToGDQuietTests(unittest.TestCase):
         self.wrote(self.run_(0, 31), self.run_(0, 32))
         self.app._background_take_in()
         self.assertEqual(self.app.get_state()["background"]["runs"], 2)
+
+    def test_the_popup_has_everything_it_noted(self) -> None:
+        self.app.run_stats.add("id:14", "Clubstep", 0, 55, at=self.AT - 5000)   # (GD Quiet's own, from before)
+        self.wrote(self.numbers(5000, 62), self.run_(0, 30.5), self.run_(41, 90), self.numbers(5004, 71, practice=88), {"what": "time", "seconds": 600},
+                   {"level": "Bloodbath", "id": 10565740, **self.run_(0, 3)}, self.open_(-60, 900), self.open_(5000, 5600))
+        self.app._background_take_in()
+        got = self.app.get_background_details()
+        last = got["last"]
+        self.assertEqual((got["popup"], last["runs"], last["levels_played"], last["seconds"]), (True, 3, 2, 600))
+        self.assertEqual((last["opened"], last["open"]), ([[self.AT - 60, self.AT + 900], [self.AT + 5000, self.AT + 5600]], 960 + 600))
+        club, blood = last["levels"]
+        self.assertEqual((club["name"], club["id"], club["stars"], club["difficulty_name"]), ("Clubstep", 14, 14, "Easy Demon"))
+        self.assertEqual(club["gd"], {"attempts": 5004, "best": 71, "practice": 88})
+        self.assertEqual(club["attempts"], [[self.AT + 120, 41.0, 90.0], [self.AT + 60, 0.0, 30.5]])   # the newest first, only its own
+        self.assertEqual((blood["attempts"], blood["more"], blood["difficulty_name"]), ([[self.AT + 300, 0.0, 3.0]], 0, ""))
+        # Only what there's to say goes with every refresh: the rest is asked for when it's shown.
+        state = self.app.get_state()["background"]
+        self.assertEqual((state["popup"], "opened" in state, "attempts" in state["levels"][0]), (True, False, False))
+        self.assertFalse({"levels", "opened"} & set(self.app.get_background()["last"]))
+        # Closed: not by itself again, still there to look at from Settings.
+        self.assertIsNone(self.app.seen_background_summary()["background"])
+        self.assertEqual(self.app.get_background_details()["last"]["runs"], 3)
+
+    def test_a_lot_of_levels_and_attempts(self) -> None:
+        import app_background as A
+
+        self.wrote(*({"level": f"Level {n}", "id": 100 + n, **self.run_(0, 10 + n % 80)} for n in range(A.KEPT_LEVELS + 3)))
+        self.app._background_take_in()
+        last = self.app.get_background_details()["last"]
+        self.assertEqual((last["levels_played"], len(last["levels"])), (A.KEPT_LEVELS + 3, A.KEPT_LEVELS))
+        self.assertEqual(len(self.app.get_state()["background"]["levels"]), A.SHOWN_LEVELS)
+        with patch.object(A, "POPUP_ATTEMPTS", 4):
+            self.wrote(*(self.run_(0, 20 + n) for n in range(6)))
+            self.app._background_take_in()
+            club = self.app.get_background_details()["last"]["levels"][0]
+        self.assertEqual(([r[2] for r in club["attempts"]], club["more"], club["runs"]), ([25.0, 24.0, 23.0, 22.0], 2, 6))
+
+    def test_a_level_without_a_percent_is_shown_too(self) -> None:
+        self.wrote({"level": "The Tower", "id": 88, "what": "time", "seconds": 1500}, {"level": "Looked at", "id": 89, "what": "time", "seconds": 20})
+        self.app._background_take_in()
+        self.assertEqual((self.app.get_state()["background"]["runs"], self.app.get_state()["background"]["levels_played"]), (0, 1))
+        (tower,) = self.app.get_background_details()["last"]["levels"]
+        self.assertEqual((tower["name"], tower["runs"], tower["seconds"], tower["attempts"], tower["best"]), ("The Tower", 0, 1500, [], 0))
+
+    def test_the_popup_can_be_turned_off(self) -> None:
+        self.assertEqual(self.app.get_background_details(), {"last": None, "popup": True})   # (nothing noted yet)
+        self.assertIsNone(self.app.get_background()["last"])
+        self.app.set_setting("background_popup", False)
+        self.wrote(self.run_(0, 30))
+        self.app._background_take_in()
+        self.assertEqual(self.app.get_state()["background"]["popup"], False)   # (the Overview's card has it instead)
+        self.assertEqual((self.app.get_background_details()["popup"], self.app.get_background_details()["last"]["runs"]), (False, 1))
+
+    @unittest.skipUnless(shutil.which("node") and (PAGE_TESTS / "node_modules" / "jsdom").is_dir(), "needs Node and jsdom (npm ci --prefix tests/page)")
+    def test_the_popup_on_the_page(self) -> None:
+        self.wrote(self.numbers(5000, 62), self.run_(0, 30.5), self.run_(41, 90), self.run_(0, 100), self.numbers(5004, 100), {"what": "time", "seconds": 600},
+                   {"level": "<i>Bloodbath</i>", "id": 10565740, **self.run_(0, 3)}, {"level": "The Tower", "id": 88, "what": "time", "seconds": 1500}, self.open_(-60, 900))
+        self.app._background_take_in()
+        self.app.cfg.update(first_guide_done=True, features_picked=True)   # (their windows come first)
+        with patch.object(B, "running", lambda: True):
+            data = {"state": self.app.get_state(True, True), "details": self.app.get_background_details(), "view": {**self.app.get_background(), "installed": True, "on": True}}
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "data.json").write_text(json.dumps(data, default=str), encoding="utf-8")
+            out = subprocess.run(["node", str(PAGE_TESTS / "away.mjs"), str(ROOT / "app" / "ui" / "index.html"), str(Path(folder) / "data.json")],
+                                 cwd=PAGE_TESTS, capture_output=True, text=True, encoding="utf-8", timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-3000:])
+        result = json.loads(out.stdout)
+        self.assertEqual(result["errors"], [], "\n".join(result["errors"]))
+        saw = result["saw"]
+        self.assertEqual((saw["waits"], saw["opens"]), ([True, 0], [False, 1]), "never over another of GD Quiet's windows")
+        self.assertEqual(saw["stats"], ["Attempts: 4", "Levels: 3", "Time in levels: 35 min", "Geometry Dash open: 16 min"])
+        self.assertEqual(saw["levels"], [["DETAILS", "Clubstep", "3 attempts", "10 min", "Beaten!"], ["DETAILS", "<i>Bloodbath</i>", "1 attempt", "", "Best: 3%"],
+                                         ["DIV", "The Tower", "", "25 min", ""]])
+        self.assertEqual(saw["pictures"], 0, "a level's name never becomes a part of the page")
+        self.assertEqual(saw["faces"], ["lvl-face face-bg f-easy_demon", "", ""], "there once the faces come in, also after this window is up")
+        self.assertEqual(saw["first"], [True, "In Geometry Dash: 5,004 attempts · Best: 100% · Practice best: 100%", ["100%", "41% – 90%", "30.5%"], [True, False, False]])
+        self.assertEqual(saw["second"], [0, ["3%"]], "a level's attempts are drawn once it's opened")
+        self.assertEqual((saw["times_open"], saw["again"]), (1, True))
+        self.assertEqual(saw["still_one"], 1, "not opened again by the next refresh")
+        self.assertEqual(saw["closed"], [True, 1, True], "Got it: closed, and it isn't there next time")
+        self.assertEqual(saw["from_settings"], [False, 2])
+        self.assertEqual(saw["turned_off"], [["background_popup", False]])
+        self.assertEqual(saw["escape"], [True, 2])
+        self.assertEqual(saw["card_instead"], [True, False, 2], "turned off: the Overview's card, no popup")
 
     def test_closing_for_an_update_closes_it_and_keeps_it_closed(self) -> None:
         with patch.object(B, "running", return_value=True), patch.object(B, "ask_to_close", return_value=True) as close, \
@@ -754,7 +872,7 @@ class AddedToGDQuietTests(unittest.TestCase):
         import backup
 
         keys = {k for k in config.DEFAULT_CONFIG if k.startswith("background_")}
-        self.assertEqual(keys, {"background_on", "background_terms", "background_agreed_at", "background_autostart", "background_last", "background_added"})
+        self.assertEqual(keys, {"background_on", "background_terms", "background_agreed_at", "background_autostart", "background_popup", "background_last", "background_added"})
         self.assertLessEqual(keys, set(backup.THIS_PC_KEYS))
         self.assertFalse(set(backup.cloud_settings({k: 1 for k in keys})))
         self.assertFalse(B.allowed(dict(config.DEFAULT_CONFIG)))   # off for everyone until they say yes

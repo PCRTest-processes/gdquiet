@@ -18,15 +18,13 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.8.5"
+APP_VERSION = "8.8.6"
 PATCH_NOTES = """
-- New: messages while you play. Break reminders, level notes, warm-up steps, milestones and your rules' alerts come up in a small window for a few seconds, so you see them without the OBS overlay. With two screens they go on the one Geometry Dash isn't on; with one, they wait until you leave the level. You can also have them over the game, or turn them off: Settings > Messages while you play. They never show over a platformer level, since the lists don't allow that
-- Ten add-ons aren't beta any more, after being tried in the real game: Best screenshots, Breaks, Daily levels, Level notes, Milestones, Mini window, Performance mode, Save backup, Warm-up and What to play next
-- The Mini window add-on works again: it opened with an error page. It also stays on top of Geometry Dash in full screen, and remembers where you put it
-- An update's notes in GD Quiet have "Additional information" under them too, when there's more to know
-- Fixed: a death right at 1% sometimes wasn't noticed
-- Fixed: in Where you die, a tall bar could cover your mute %
-- The docs (plugtopower.com/gdquiet/docs) have pictures now
+- New: GD Quiet Watcher shows you what it noted. When you open GD Quiet, a window has everything you played while it was closed: your levels, every attempt and where it ended, new bests, and how long Geometry Dash was open. See it again or turn it off in Settings > GD Quiet Watcher
+- New: Boost perks, at the bottom of Settings: what everyone has, next to what boosting the GD Quiet Discord adds
+- GD Quiet Watcher also tells you about levels without a %, like platformer levels: how long you were in them
+- Fixed: GD Quiet Watcher could tell you about the same new best again the next time
+- In the GD Quiet Discord, new versions come in three kinds now: Major, Medium and Small Updates. Pick which ones ping you with the button under a new version's post
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their

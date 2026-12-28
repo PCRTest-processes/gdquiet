@@ -2262,8 +2262,13 @@
                   <div><span>Start it with Windows</span><span class="sub-desc">So it's there before you've opened GD Quiet.</span></div>
                   <button type="button" class="toggle" id="bgd-auto" aria-label="Start GD Quiet Watcher with Windows"></button>
                 </div>
+                <div class="togrow" id="bgd-popup-row" hidden>
+                  <div><span>Show me what it noted</span><span class="sub-desc">A window with all of it as you open GD Quiet, when there's something new.</span></div>
+                  <button type="button" class="toggle" data-bool-key="background_popup" aria-label="Show me what it noted"></button>
+                </div>
                 <div class="togrow" id="bgd-last-row" hidden>
                   <div><span>Last time</span><span class="sub-desc" id="bgd-last"></span></div>
+                  <button type="button" class="btn ghost sm" id="bgd-last-show">Show it</button>
                 </div>
                 <div class="panel-foot-inner"><button type="button" class="btn ghost sm" id="bgd-read">Read its terms</button></div>
                 <p class="set-note bgd-warn">It reads Geometry Dash's memory, which lists may count as a hack. Turn it off before runs you plan to submit.</p>
@@ -2417,7 +2422,12 @@
           </div>
         </div>
 
-
+        <div class="panel-group boost-group">
+          <div class="panel-title" data-icon="gem">Boost perks</div>
+          <div class="panel pad-rows">
+            <div class="setrow trouble-row"><span class="l">Boost perks<span class="sub-desc">What everyone gets for free, next to what boosting the GD Quiet Discord adds.</span></span><button type="button" class="btn ghost sm" id="boost-open">See the perks</button></div>
+          </div>
+        </div>
       </section>
       <section class="view" id="view-preload">
         <div class="page-head">
@@ -3171,6 +3181,80 @@
   </div>
 </div>
 
+<div class="modal-scrim" id="away-modal" hidden>
+  <div class="modal away-modal" role="dialog" aria-modal="true" aria-labelledby="away-title">
+    <div class="modal-head">
+      <h2 id="away-title">While GD Quiet was closed</h2>
+      <button type="button" class="modal-x" id="away-x" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body away-body" id="away-body" tabindex="0">
+      <p class="away-when"><span id="away-when"></span></p>
+      <div class="away-stats" id="away-stats"></div>
+      <div id="away-levels"></div>
+      <div id="away-open-box">
+        <h3 class="away-k">When Geometry Dash was open</h3>
+        <div class="away-open" id="away-open"></div>
+      </div>
+      <p class="away-note">GD Quiet Watcher noted this. It's been added to your levels, runs, Where you die, goals and time in Geometry Dash.</p>
+    </div>
+    <div class="modal-foot away-foot">
+      <label class="mem-check"><input type="checkbox" id="away-again" /><span>Show this when I open GD Quiet</span></label>
+      <button type="button" class="btn primary sm" id="away-ok">Got it</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings > Boost perks (app-boost.js): what everyone has, next to what boosting the GD Quiet Discord adds.
+     A new perk (PERKS in cloudflare/src/staff.js) gets its row here: tests/test_boost_perks.py compares them. -->
+<div class="modal-scrim" id="boost-modal" hidden>
+  <div class="modal boost-modal" role="dialog" aria-modal="true" aria-labelledby="boost-title">
+    <div class="modal-head">
+      <h2 id="boost-title">Boost perks</h2>
+      <button type="button" class="modal-x" id="boost-x" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body boost-body" id="boost-body" tabindex="0">
+      <table class="boost-table" id="boost-table">
+        <thead>
+          <tr>
+            <td class="bt-intro">GD Quiet is free, and what it does stays free. Boosting the GD Quiet Discord adds a few extras, as a thank-you.</td>
+            <th scope="col"><span class="bt-name">Free</span><span class="bt-price">$0</span><span class="bt-per">for everyone</span><span class="bt-mine" id="boost-mine-free">What you have</span></th>
+            <th scope="col" class="bt-on"><span class="bt-name">Booster</span><span class="bt-price">1 boost</span><span class="bt-per">on Discord</span><span class="bt-mine" id="boost-mine-boost" hidden>What you have</span><button type="button" class="btn sm boost-go" id="boost-go" hidden></button></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="bt-group"><th scope="rowgroup" colspan="2">What GD Quiet does</th><td class="bt-on"></td></tr>
+          <tr><th scope="row">Mutes or lowers your apps past your %</th><td><span class="bp yes" role="img" aria-label="Included"></span></td><td class="bt-on"><span class="bp yes" role="img" aria-label="Included"></span></td></tr>
+          <tr><th scope="row">Discord deafen, rules, heart rate and the OBS overlay</th><td><span class="bp yes" role="img" aria-label="Included"></span></td><td class="bt-on"><span class="bp yes" role="img" aria-label="Included"></span></td></tr>
+          <tr><th scope="row">Levels, runs, Where you die and goals, on all your PCs</th><td><span class="bp yes" role="img" aria-label="Included"></span></td><td class="bt-on"><span class="bp yes" role="img" aria-label="Included"></span></td></tr>
+          <tr><th scope="row">Every add-on</th><td><span class="bp yes" role="img" aria-label="Included"></span></td><td class="bt-on"><span class="bp yes" role="img" aria-label="Included"></span></td></tr>
+          <tr><th scope="row">Geometry Dash save backups on your PC and in Google Drive<span class="sub-desc">With the Save backup add-on.</span></th><td><span class="bp yes" role="img" aria-label="Included"></span></td><td class="bt-on"><span class="bp yes" role="img" aria-label="Included"></span></td></tr>
+          <tr class="bt-group"><th scope="rowgroup" colspan="2">Extras</th><td class="bt-on"></td></tr>
+          <tr data-perk="online_saves"><th scope="row">Save backups on GD Quiet's server<span class="sub-desc">With the Save backup add-on. Your Geometry Dash login is taken out first.</span></th><td><span class="bp no" role="img" aria-label="Not included"></span></td><td class="bt-on">Your newest 10</td></tr>
+          <tr data-perk="save_insights"><th scope="row">What's in your save, and clean up<span class="sub-desc">What fills up your Geometry Dash save, and a way to make it smaller.</span></th><td><span class="bp no" role="img" aria-label="Not included"></span></td><td class="bt-on"><span class="bp yes" role="img" aria-label="Included"></span></td></tr>
+          <tr data-perk="history"><th scope="row">Go back to older levels and settings<span class="sub-desc">And the last 10 copies of your settings.</span></th><td><span class="bp no" role="img" aria-label="Not included"></span></td><td class="bt-on">Last 14 days</td></tr>
+          <tr data-perk="big_races"><th scope="row">Players in a friend race you start</th><td>10</td><td class="bt-on">20</td></tr>
+          <tr data-perk="big_races"><th scope="row">Friend races at the same time</th><td>5</td><td class="bt-on">10</td></tr>
+          <tr data-perk="overlay_styles"><th scope="row">Looks for the OBS overlay<span class="sub-desc">Glass, Neon and Minimal.</span></th><td>1</td><td class="bt-on">4</td></tr>
+          <tr data-perk="theme"><th scope="row">The Booster theme</th><td><span class="bp no" role="img" aria-label="Not included"></span></td><td class="bt-on"><span class="bp yes" role="img" aria-label="Included"></span></td></tr>
+          <tr data-perk="accent"><th scope="row">Your own accent colour</th><td><span class="bp no" role="img" aria-label="Not included"></span></td><td class="bt-on"><span class="bp yes" role="img" aria-label="Included"></span></td></tr>
+          <tr data-perk="profile_color"><th scope="row">Your own colour on your /profile card<span class="sub-desc">In the GD Quiet Discord.</span></th><td><span class="bp no" role="img" aria-label="Not included"></span></td><td class="bt-on"><span class="bp yes" role="img" aria-label="Included"></span></td></tr>
+          <tr data-perk="badge"><th scope="row">A Booster badge by your name<span class="sub-desc">In GD Quiet, on /profile and on the leaderboard.</span></th><td><span class="bp no" role="img" aria-label="Not included"></span></td><td class="bt-on"><span class="bp yes" role="img" aria-label="Included"></span></td></tr>
+        </tbody>
+      </table>
+      <p class="boost-thanks" id="boost-thanks" hidden></p>
+      <div class="boost-how" id="boost-how">
+        <h3 class="away-k">How to get them</h3>
+        <ol id="boost-steps">
+          <li id="boost-step-in">Sign in with Discord in GD Quiet, so it can see your boost.</li>
+          <li id="boost-step-join">Join the GD Quiet Discord.</li>
+          <li>In Discord, click the server's name at the top, then Server Boost. The extras turn on here a few minutes later.</li>
+        </ol>
+      </div>
+      <p class="boost-note">You boost in Discord and pay Discord, not GD Quiet. If you stop, the extras turn off and everything else stays as it is. You can still download the save backups you have online.</p>
+    </div>
+  </div>
+</div>
+
 <div class="modal-scrim feat-scrim" id="feat-modal" hidden>
   <div class="modal feat-modal" role="dialog" aria-modal="true" aria-labelledby="feat-title">
     <div class="modal-head">
@@ -3315,6 +3399,7 @@
 <script src="app-bug.js"></script>
 <script src="app-backup.js"></script>
 <script src="app-background.js"></script>
+<script src="app-boost.js"></script>
 <script src="app-practice.js"></script>
 <script src="app-goals.js"></script>
 <script src="app-dev.js"></script>

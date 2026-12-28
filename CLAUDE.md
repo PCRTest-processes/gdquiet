@@ -100,6 +100,9 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   `#bgd-terms` in `app/ui/index.html` with a higher `data-version`, the same `TERMS_VERSION` in
   `background.py` (everyone is then asked again), the website's privacy page and, if it makes a line of
   `installer/TERMS.txt` wrong, an entry in the website's `gdquiet/terms.txt` (next rule).
+  What it noted comes up in a window as GD Quiet opens (`awayMaybe` in `app-background.js`, filled from
+  `get_background_details`), never over another of GD Quiet's windows; with "Show me what it noted" off
+  (`background_popup`), the Overview's card has it instead.
 - Time in Geometry Dash (the Overview's bars, GD Replay's hours): from when to when Geometry Dash was open, noted by GD Quiet
   (`app/app_play_time.py`, with the rules' game check) and, while it's closed, by the Watcher (its "open" lines). Kept in
   `play_time.json` (`app/play_time.py`: times that never overlap, so adding one twice is fine), on this PC only: the
@@ -284,7 +287,11 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   R2 under `history/`; going back to levels only brings back missing ones), `accent` (the app's own
   accent colour), `overlay_styles` (the OBS overlay's Glass, Neon and Minimal looks), `profile_color`
   (the `/profile` card's colour, table `profile_prefs`), `big_races` (Friend races of 20, and 10 at once),
+  `save_insights` (the Save backup add-on's What's in your save and Clean up),
   the Booster theme (Settings > Look; Dark for anyone not boosting), a Booster badge by the name in the
   sidebar, and a Booster mark on `/leaderboard` and `/profile`. Perks can also be given without
   boosting (`POST /v1/admin/perks` with the admin key; table `perk_grants`): those members get a banner
   and a Selected tag. Never write a member's name into the repo, a commit or notes.
+  Settings > Boost perks (`#boost-table` in `app/ui/index.html`) shows all of them next to what everyone has:
+  a new perk, or another number on the server, gets its row there (`tests/test_boost_perks.py` compares them).
+  Its first part says what stays free: nothing there ever moves to the extras.

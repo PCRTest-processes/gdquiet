@@ -66,7 +66,7 @@ THIS_PC_KEYS = (
     "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc", "discord_deafen_mode",
     "addons_moved", "beta_updates", "leaderboard_to_save",
     # GD Quiet Watcher is agreed to on each PC: never turned on by a backup or another PC's settings.
-    "background_on", "background_terms", "background_agreed_at", "background_autostart", "background_last", "background_added",
+    "background_on", "background_terms", "background_agreed_at", "background_autostart", "background_popup", "background_last", "background_added",
     # ... and so are the additional terms: someone else's settings never agree to them for you.
     "terms_agreed",
 )

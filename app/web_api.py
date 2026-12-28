@@ -266,6 +266,9 @@ class WebApi:
     def seen_background_summary(self) -> dict[str, Any]:
         return self._app.seen_background_summary()
 
+    def get_background_details(self) -> dict[str, Any]:
+        return self._app.get_background_details()
+
     def get_goals(self) -> dict[str, Any]:
         return self._app.get_goals()
 

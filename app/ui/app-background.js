@@ -1,5 +1,6 @@
-// GD Quiet page script: GD Quiet Watcher (app_background.py): its part of Settings, its terms, and
-// what it kept track of on the Overview ("While GD Quiet was closed").
+// GD Quiet page script: GD Quiet Watcher (app_background.py): its part of Settings, its terms, and what
+// it kept track of ("While GD Quiet was closed"): a window with all of it as GD Quiet opens, or a card on
+// the Overview for whoever turned that window off.
 
 let bgdView = null;
 let bgdTimer = null;
@@ -9,6 +10,7 @@ const bgdTime = (at) => new Date(at * 1000).toLocaleTimeString(i18nLocale(), { h
 
 // Whole sentences each, so they can be translated.
 function bgdCount(runs, levels) {
+  if (!runs) return levels === 1 ? "1 level" : `${bkNum(levels)} levels`;   // (levels without a %)
   if (runs === 1) return "1 attempt";
   return levels === 1 ? `${bkNum(runs)} attempts on 1 level` : `${bkNum(runs)} attempts on ${bkNum(levels)} levels`;
 }
@@ -38,7 +40,7 @@ function bgdRender(v) {
   const toggle = $("bgd-toggle");
   toggle.classList.toggle("on", v.on);
   toggle.setAttribute("aria-pressed", v.on ? "true" : "false");
-  $("bgd-auto-row").hidden = !v.on;
+  $("bgd-auto-row").hidden = $("bgd-popup-row").hidden = !v.on;
   $("bgd-auto").classList.toggle("on", v.autostart);
   const state = v.terms_changed ? "Its terms have changed, so it's off until you've agreed to the new ones."
     : !v.installed ? "Only in the installed GD Quiet."
@@ -48,8 +50,8 @@ function bgdRender(v) {
   $("bgd-state").classList.toggle("warn", Boolean(v.terms_changed || v.note));
   addonText("bgd-state", state);
   const last = v.last;
-  $("bgd-last-row").hidden = !(v.on && last && last.runs);
-  if (v.on && last && last.runs) {
+  $("bgd-last-row").hidden = !(v.on && last && last.levels_played);
+  if (v.on && last && last.levels_played) {
     const parts = [bgdWhen(last), bgdCount(last.runs, last.levels_played), bgdLong(last.seconds), bgdOpen(last.open)].filter(Boolean);
     const sig = JSON.stringify(parts);
     if ($("bgd-last").dataset.sig !== sig) {
@@ -107,10 +109,104 @@ function backgroundBind() {
   $("bgd-cancel").addEventListener("click", () => bgdModal(false));
   $("bgd-x").addEventListener("click", () => bgdModal(false));
   $("bgd-modal").addEventListener("keydown", (e) => { if (e.key === "Escape") bgdModal(false); });
-  $("ov-away-ok").addEventListener("click", () => {
-    $("ov-away").hidden = true;
-    mutate((a) => a.seen_background_summary());
+  $("ov-away-ok").addEventListener("click", awayClose);
+  $("bgd-last-show").addEventListener("click", awayOpen);
+  for (const id of ["away-ok", "away-x"]) $(id).addEventListener("click", awayClose);
+  $("away-modal").addEventListener("keydown", (e) => { if (e.key === "Escape") awayClose(); });
+  $("away-again").addEventListener("change", () => mutate((a) => a.set_setting("background_popup", $("away-again").checked)));
+}
+
+// ---- as GD Quiet opens: a window with everything it noted ----
+
+let awayReady = false;   // (from app-start.js: GD Quiet's window is up and filled in)
+let awayShown = "";      // the one that's been up already, by when it was
+
+const awayWhen = (at, days) => (days ? new Date(at * 1000).toLocaleDateString(i18nLocale(), { month: "short", day: "numeric" }) + ", " : "") + bgdTime(at);
+const awayOwn = (tag, text, cls) => { const el = hrEl(tag, text, cls); el.dataset.noI18n = ""; return el; };   // (a name, a time, a number)
+
+function bgdBest(lv) {
+  if (lv.beaten) return "Beaten!";
+  if (lv.new_best) return lv.before > 0 ? `New best: ${shortPct(lv.best)}% (was ${shortPct(lv.before)}%)` : `Best: ${shortPct(lv.best)}%`;
+  return lv.best > 0 ? `Best: ${shortPct(lv.best)}%` : "";
+}
+
+// One attempt: when, how much of the level it was, and where it ended.
+function awayRun([at, from, to], days) {
+  const row = hrEl("div", undefined, "away-run" + (to >= 100 ? " done" : "")), track = hrEl("span", undefined, "away-track"), part = hrEl("i");
+  part.style.left = `${from}%`;
+  part.style.width = `${Math.max(0.6, to - from)}%`;
+  track.append(part);
+  row.append(awayOwn("span", awayWhen(at, days), "away-at"), track, awayOwn("span", `${from > 0 ? `${shortPct(from)}% – ` : ""}${shortPct(to)}%`, "away-pct"));
+  return row;
+}
+
+function awayLevel(lv, days) {
+  const runs = lv.attempts || [], gd = lv.gd || {};
+  const numbers = [gd.attempts ? `${bkNum(gd.attempts)} attempts` : "", gd.best ? `Best: ${shortPct(gd.best)}%` : "", gd.practice ? `Practice best: ${shortPct(gd.practice)}%` : ""].filter(Boolean);
+  const more = runs.length > 0 || numbers.length > 0;
+  const box = hrEl(more ? "details" : "div", undefined, "away-lv"), head = hrEl(more ? "summary" : "div", undefined, "away-lv-head");
+  const face = hrEl("span", undefined, "away-face"), name = hrEl("span", undefined, "away-name"), sub = hrEl("span", undefined, "away-sub");
+  // (By its class alone, not faceTag: without preloading, the faces come in once this window is up.)
+  if (/^[a-z_]+$/.test(lv.difficulty || "")) face.append(hrEl("i", undefined, `lvl-face face-bg f-${lv.difficulty}`));
+  if (lv.difficulty_name) sub.append(hrEl("span", lv.difficulty_name));
+  if (lv.id) sub.append(sub.childNodes.length ? " · " : "", awayOwn("span", `ID ${lv.id}`));
+  name.append(awayOwn("b", lv.name), sub);
+  const minutes = Math.round((lv.seconds || 0) / 60);
+  head.append(face, name, hrEl("span", !lv.runs ? "" : lv.runs === 1 ? "1 attempt" : `${bkNum(lv.runs)} attempts`, "away-n"),
+    hrEl("span", minutes ? hrMinutes(minutes) : "", "away-n"), hrEl("span", bgdBest(lv), "away-best" + (lv.beaten || lv.new_best ? " up" : "")));
+  box.append(head);
+  if (!more) return box;
+  box.addEventListener("toggle", () => {   // (its attempts are drawn the first time it's opened)
+    if (!box.open || box.childNodes.length > 1) return;
+    const list = hrEl("div", undefined, "away-runs");
+    if (numbers.length) {
+      const line = hrEl("p", undefined, "away-gd");
+      line.append(hrEl("span", "In Geometry Dash:"), ...numbers.flatMap((n, i) => [i ? " · " : " ", hrEl("span", n)]));
+      list.append(line);
+    }
+    list.append(...runs.map((r) => awayRun(r, days)));
+    if (lv.more) list.append(hrEl("p", lv.more === 1 ? "1 older attempt isn't listed." : `${bkNum(lv.more)} older attempts aren't listed.`, "away-gd"));
+    box.append(list);
   });
+  return box;
+}
+
+async function awayOpen() {
+  const got = api() && api().get_background_details ? await api().get_background_details() : null;
+  const last = got && got.last;
+  if (!last) return;
+  const days = bgdDay(last.from) !== bgdDay(last.to), levels = last.levels || [], opened = last.opened || [];
+  $("away-when").textContent = bgdWhen(last);
+  $("away-stats").replaceChildren(...[["Attempts", last.runs ? bkNum(last.runs) : ""], ["Levels", bkNum(last.levels_played)],
+    ["Time in levels", last.seconds >= 60 ? hrMinutes(Math.round(last.seconds / 60)) : ""], ["Geometry Dash open", last.open >= 60 ? hrMinutes(Math.round(last.open / 60)) : ""]]
+    .filter(([, value]) => value).map(([label, value]) => { const cell = hrEl("div"); cell.append(hrEl("span", label), awayOwn("b", value)); return cell; }));
+  const boxes = levels.map((lv) => awayLevel(lv, days)), left = last.levels_played - levels.length;
+  $("away-levels").replaceChildren(...boxes, ...(left > 0 ? [hrEl("p", left === 1 ? "And 1 more level." : `And ${bkNum(left)} more levels.`, "away-gd")] : []));
+  if (boxes[0] && boxes[0].tagName === "DETAILS") boxes[0].open = true;
+  $("away-open-box").hidden = !opened.length;
+  $("away-open").replaceChildren(...opened.map(([from, to]) => {
+    const row = hrEl("div");
+    row.append(awayOwn("span", `${awayWhen(from, days)} – ${awayWhen(to, days && bgdDay(from) !== bgdDay(to))}`), hrEl("span", hrMinutes(Math.max(1, Math.round((to - from) / 60)))));
+    return row;
+  }));
+  $("away-again").checked = got.popup;
+  $("away-modal").hidden = false;
+  $("away-body").scrollTop = 0;
+  $("away-body").focus();   // (so the keys scroll it)
+}
+
+function awayClose() {
+  $("away-modal").hidden = $("ov-away").hidden = true;
+  mutate((a) => a.seen_background_summary());
+}
+
+// Something new, and none of GD Quiet's other windows is up (the setup guide, "Make GD Quiet yours", terms).
+function awayMaybe(state) {
+  const last = state.background, which = last ? `${last.from}-${last.to}` : "";
+  if (!awayReady || !last || !last.popup || awayShown === which) return;
+  if (!$("guide").hidden || document.querySelector(".modal-scrim:not([hidden])")) return;
+  awayShown = which;
+  awayOpen().catch(() => { awayShown = ""; });   // (asked again with the next refresh)
 }
 
 // ---- the Overview: while GD Quiet was closed ----
@@ -128,10 +224,8 @@ function bgdAway(state) {
     const row = cell("ov-away-row", "", "div");
     const name = cell("ov-away-name", lv.name);
     name.dataset.noI18n = "";
-    row.append(name, cell("ov-away-n", lv.runs === 1 ? "1 attempt" : `${bkNum(lv.runs)} attempts`),
-      cell("ov-away-best" + (lv.beaten || lv.new_best ? " up" : ""),
-        lv.beaten ? "Beaten!" : lv.new_best ? (lv.before > 0 ? `New best: ${shortPct(lv.best)}% (was ${shortPct(lv.before)}%)` : `Best: ${shortPct(lv.best)}%`)
-          : lv.best > 0 ? `Best: ${shortPct(lv.best)}%` : ""));
+    row.append(name, cell("ov-away-n", !lv.runs ? "" : lv.runs === 1 ? "1 attempt" : `${bkNum(lv.runs)} attempts`),
+      cell("ov-away-best" + (lv.beaten || lv.new_best ? " up" : ""), bgdBest(lv)));
     return row;
   }));
 }
