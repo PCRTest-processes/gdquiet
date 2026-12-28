@@ -66,7 +66,7 @@ against the app's public key in `wrangler.toml`), so there's nothing else to kee
   changes, with a reply for each new status. `/admin` changes go out right away; changes
   made on Instatus directly come from the Google Apps Script `gas/status-watcher.js`
   (every minute), which calls `POST /v1/bot/status-hook` (Bearer `STATUS_HOOK_SECRET`).
-  The Worker has no cron.
+  The Worker's cron looks again every 5 minutes while an incident is open or only just changed.
 - Releases channel: each new GD Quiet and add-on version, once, when the release workflow
   pushes the release list. Releases from before `/setup` aren't posted.
 - Secrets: `DISCORD_BOT_TOKEN` (posting; nothing is posted without it), `STATUS_HOOK_SECRET`, and

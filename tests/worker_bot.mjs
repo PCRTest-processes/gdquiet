@@ -545,4 +545,37 @@ await bot.syncStatus(env);
 const inc9 = sqlite.prepare("SELECT message_id FROM bot_incidents WHERE incident_id = 'inc9'").get().message_id;
 assert.equal(messages.get(inc9).content, `<@&${sevRows.MAJOROUTAGE}>`);
 
+// Resolved from /admin while the status page's public summary still lists it: it isn't posted (and
+// nobody pinged) again, and the cron's look afterwards leaves the channel right.
+await bot.incidentPosted(env, { id: "inc9", status: "RESOLVED", message: "Fixed." });
+assert.ok(!messages.has(inc9), "its message is deleted");
+const statusPosts = () => calls.filter((c) => c.method === "POST" && c.path.startsWith("/channels/111111"));
+calls.length = 0;
+await bot.syncStatus(env);
+await bot.recheckStatus(env);
+assert.equal(statusPosts().length, 0, "an out-of-date summary posts nothing");
+assert.equal(sqlite.prepare("SELECT status FROM bot_incidents WHERE incident_id = 'inc9'").get().status, "RESOLVED");
+// Still open there minutes later (reopened on the status page itself): that is news.
+const age = (s) => sqlite.prepare("UPDATE bot_incidents SET updated_at = updated_at - ? WHERE incident_id = 'inc9'").run(s);
+age(400);
+await bot.recheckStatus(env);
+const again = sqlite.prepare("SELECT message_id, status FROM bot_incidents WHERE incident_id = 'inc9'").get();
+assert.equal(again.status, "INVESTIGATING");
+assert.equal(statusPosts().length, 1, "reopened: posted, once");
+// Gone from the status page just after it was posted: left alone at first, then cleared by the cron
+// without the status page changing again.
+summary = { activeIncidents: [] };
+await bot.syncStatus(env);
+assert.ok(messages.has(again.message_id), "too recent: left for now");
+age(400);
+await bot.recheckStatus(env);
+assert.ok(!messages.has(again.message_id), "the cron clears it");
+// Nothing open and nothing recent: the cron doesn't even ask the status page.
+sqlite.prepare("UPDATE bot_incidents SET updated_at = updated_at - 5000").run();
+calls.length = 0;
+const realFetch9 = globalThis.fetch;
+globalThis.fetch = async (url) => { throw new Error("asked " + url); };
+assert.equal(await bot.recheckStatus(env), false);
+globalThis.fetch = realFetch9;
+
 console.log("ok");

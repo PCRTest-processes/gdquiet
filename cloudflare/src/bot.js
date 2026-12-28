@@ -43,6 +43,7 @@ const MANAGE_GUILD = 0x20n;
 const EPHEMERAL = 64;
 const MAX_SKEW_S = 300;
 const RECENT_S = 300;             // an incident changed here this recently isn't changed back from a stale summary
+const RECHECK_S = 3 * RECENT_S;   // and it's looked at again (recheckStatus) until this long after
 const ANNOUNCE_MAX_AGE_S = 3 * 86400;   // older releases are never announced (a first push, a re-push)
 
 const COLORS = { working: 0x3ba55c, problems: 0xf0b232, down: 0xed4245, accent: 0x5bc0d8, maintenance: 0x5865f2 };
@@ -866,7 +867,9 @@ export async function syncStatus(env) {
       }
       await severityRoles(env, g).catch((err) => console.error("bot severity roles:", String(err && err.message || err)));
       if (!sum.ok) continue;   // (the status page didn't answer: incidents are left as they are)
-      const { results } = await env.DB.prepare("SELECT * FROM bot_incidents WHERE guild_id = ? AND status != 'RESOLVED'").bind(g.guild_id).all();
+      // (With the ones resolved a moment ago: a summary that still lists one is out of date, not news.)
+      const { results } = await env.DB.prepare("SELECT * FROM bot_incidents WHERE guild_id = ? AND (status != 'RESOLVED' OR updated_at > ?)")
+        .bind(g.guild_id, now() - RECENT_S).all();
       const rows = new Map((results || []).map((r) => [r.incident_id, r]));
       for (const i of open.values()) {
         const row = rows.get(i.id);
@@ -874,7 +877,7 @@ export async function syncStatus(env) {
         await postIncident(env, g, i, "", row);
       }
       for (const row of rows.values()) {
-        if (open.has(row.incident_id) || now() - row.updated_at < RECENT_S) continue;
+        if (row.status === "RESOLVED" || open.has(row.incident_id) || now() - row.updated_at < RECENT_S) continue;
         await clearIncident(env, g, row);   // (gone from the status page: resolved there)
         changed = true;
       }
@@ -887,6 +890,14 @@ export async function syncStatus(env) {
     }
   }
   return { posted: true };
+}
+
+/** The Worker's cron: another look at the status page while an incident is open or only just changed.
+ *  What syncStatus left alone for being too recent is put right here, even if the status page itself
+ *  doesn't change again (nothing else would ask). The rest of the time it doesn't look. */
+export async function recheckStatus(env) {
+  const row = await env.DB.prepare("SELECT 1 AS yes FROM bot_incidents WHERE status != 'RESOLVED' OR updated_at > ? LIMIT 1").bind(now() - RECHECK_S).first();
+  return row ? (await syncStatus(env)).posted : false;
 }
 
 async function sha256(text) {

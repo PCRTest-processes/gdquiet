@@ -7,7 +7,7 @@
 // commands and buttons, so the Worker looks every few minutes (its cron, wrangler.toml), and also
 // wraps up ended races and challenges then, and deletes resolved bug reports still in Discord.
 
-import { discord, NO_PINGS } from "./bot.js";
+import { discord, NO_PINGS, recheckStatus } from "./bot.js";
 import { dmUser } from "./link.js";
 import { finishRaces } from "./races.js";
 import { finishChallenges } from "./challenge.js";
@@ -120,11 +120,12 @@ export async function dmChallengeEnd(env, c, rows) {
   return sent;
 }
 
-/** Every few minutes (the Worker's cron): races and challenges that ended, help answers, news, resolved bugs. */
+/** Every few minutes (the Worker's cron): races and challenges that ended, help answers, news, resolved bugs,
+ *  and the status channel while an incident is open or only just changed. */
 export async function everyFewMinutes(env) {
   const out = {};
   for (const [name, job] of [["races", finishRaces], ["challenges", finishChallenges], ["help", checkHelpAnswers], ["news", checkNews],
-                             ["bugs", clearResolvedBugs]]) {
+                             ["bugs", clearResolvedBugs], ["status", recheckStatus]]) {
     try {
       out[name] = await job(env);
     } catch (err) {

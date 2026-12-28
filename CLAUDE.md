@@ -188,7 +188,8 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
     calls `POST /v1/bot/status-hook` (Bearer `STATUS_HOOK_SECRET`) when they change. The
     Worker's own cron (every 5 minutes, `src/notify.js`) only wraps up ended races and challenges
     and sends the DMs players asked for (help answers, the weekly challenge's end, new versions,
-    news; table `dm_more`): the status checks stay with the Apps Script. The status message shows the status page's parts merged with
+    news; table `dm_more`), and looks at the status page again while an incident is open or only just changed
+    (`recheckStatus`): the other status checks stay with the Apps Script. The status message shows the status page's parts merged with
     the `/admin` flags (the worse of the two wins).
   - releases channel: each new GD Quiet version, saying which of three kinds it is by which number changed
     against the version before it, and pinging only that kind's role (`src/update_roles.js`): Major Updates
