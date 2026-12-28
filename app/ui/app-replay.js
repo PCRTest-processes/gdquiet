@@ -28,6 +28,10 @@ function replayState(state) {
   }
   const nav = $("nav-replay");
   if (nav) nav.hidden = !year;
+  if (year) {   // (its last day: SHOW_UNTIL in replay.py)
+    const until = `Until ${new Date(year + 1, 0, 7).toLocaleDateString(rpLoc(), { month: "short", day: "numeric" })}`;
+    if ($("nav-replay-until").textContent !== until) $("nav-replay-until").textContent = until;
+  }
   const banner = $("rp-banner");
   if (banner) {
     banner.hidden = !year || prefGet(`gdq-replay-seen-${year}`) === "1" || !navAvailable("replay");

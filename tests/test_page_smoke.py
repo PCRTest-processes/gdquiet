@@ -312,6 +312,7 @@ class PageSmokeTests(unittest.TestCase):
         result = json.loads(out.stdout)
         self.assertEqual(result["errors"], [], "\n".join(result["errors"]))
         self.assertTrue(result["ready"])
+        self.assertEqual(result["replay_until"], "Until Jan 7")
         add_on_tabs = {part["tab"]["page"] for part in page["addons"]["addons"]}
         for tab in ("capture", "heart", "obs", "report", "backup", "console", "staffbugs", "owner", "platformer", *add_on_tabs):
             self.assertIn(tab, result["there"])

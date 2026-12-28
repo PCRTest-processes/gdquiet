@@ -66,7 +66,7 @@ function bgdRender(v) {
 
 // "Paused until 6:00 AM tomorrow."
 function bgdPaused(until) {
-  const at = new Date(until * 1000), time = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const at = new Date(until * 1000), time = bgdTime(until);
   return at.toDateString() === new Date().toDateString() ? `Paused until ${time}.` : `Paused until ${time} tomorrow.`;
 }
 

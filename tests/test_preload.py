@@ -228,8 +228,8 @@ class LightPageTests(unittest.TestCase):
 
     def test_nothing_always_on_screen_repaints_every_frame(self) -> None:
         css = (UI / "styles.css").read_text(encoding="utf-8")
-        tag = re.search(r"\.limited-tag\{[^}]*\}", css).group(0)
-        self.assertNotIn("animation", tag, "the sidebar's Limited tag: a moving background there repainted the whole page")
+        tag = re.search(r"\.nav-until\{[^}]*\}", css).group(0)
+        self.assertNotIn("animation", tag, "GD Replay's tag in the sidebar: a moving background there repainted the whole page")
         snow = re.search(r"@keyframes rp-banner-snow\{.*?\}\}", css).group(0)
         self.assertIn("transform", snow)
         self.assertNotIn("background-position", snow)

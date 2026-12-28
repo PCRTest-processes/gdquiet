@@ -58,6 +58,6 @@ const picked = () => picks.filter((p) => p.checked).map((p) => p.value).join();
 const was = picked();
 picks[3].click();
 await wait(50);
-process.stdout.write(JSON.stringify({ errors, ready, opened, said, at, watched, late: found, picked: [was, picks.map((p) => p.value)], saved,
+process.stdout.write(JSON.stringify({ replay_until: window.document.getElementById("nav-replay-until").textContent, errors, ready, opened, said, at, watched, late: found, picked: [was, picks.map((p) => p.value)], saved,
   there: [...window.document.querySelectorAll("nav button[data-page]")].map((b) => b.dataset.page).filter((p) => window.navAvailable(p)) }));
 process.exit(0);

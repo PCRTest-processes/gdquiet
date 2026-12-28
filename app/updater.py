@@ -21,6 +21,7 @@ import online_api
 APP_VERSION = "8.9.2"
 PATCH_NOTES = """
 - New: pause GD Quiet Watcher for an hour or until tomorrow morning, on its tab under Settings. While it's paused it notes nothing and doesn't read the game, and it goes on by itself after that
+- GD Replay's tab says until when it's there, instead of "Limited"
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their

@@ -263,6 +263,9 @@ class WindowTests(unittest.TestCase):
             def drive() -> None:
                 ctypes.WinDLL("user32").SetThreadDesktop(ctypes.c_void_p(here))
                 try:
+                    until = time.monotonic() + 15   # (a busy PC can take a while to have it up at all)
+                    while not updater.quiet and not windows(os.getpid()) and time.monotonic() < until:
+                        time.sleep(0.02)
                     for step in steps:
                         found = [w for w in windows(os.getpid()) if w[1] != "GD Quiet"]
                         step(found[0][0] if found else 0)
