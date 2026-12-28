@@ -34,6 +34,7 @@ saw.opens = [id("away-modal").hidden, asked];
 saw.stats = [...id("away-stats").children].map((c) => `${text(c.children[0])}: ${text(c.children[1])}`);
 const levels = [...id("away-levels").querySelectorAll(".away-lv")];
 saw.levels = levels.map((lv) => [lv.tagName, text(lv.querySelector(".away-name b")), ...[...lv.querySelectorAll(".away-lv-head > .away-n, .away-lv-head > .away-best")].map(text)]);
+saw.coins = levels.map((lv) => text(lv.querySelector(".away-coins")) || "");
 saw.pictures = id("away-levels").querySelectorAll("i:not(.away-track i, .away-face i)").length;
 saw.faces = levels.map((lv) => (lv.querySelector(".away-face i") || {}).className || "");   // (none has come in from Geometry Dash here)
 const runs = (lv) => [...lv.querySelectorAll(".away-run")];
@@ -69,6 +70,28 @@ saw.escape = [id("away-modal").hidden, seen];
 state.background = { ...last, to: last.to + 60, popup: false };
 await refresh();
 saw.card_instead = [id("away-modal").hidden, id("ov-away").hidden, asked];
+
+// Settings > Watcher: there while it's on.
+settings.length = 0;
+state.background = null;
+await refresh();
+const tab = { there: !id("nav-watcher").hidden };
+id("nav-watcher").click();
+await refresh();
+const notes = () => [id("bgw-memory").hidden, id("bgw-no-memory").hidden];
+tab.model = !id("bgw-3d").hidden;
+tab.memory = notes();
+window.document.querySelector('#view-watcher [data-bool-key="background_time"]').click();
+await wait(80);
+tab.pressed = settings.filter(([key]) => key.startsWith("background"));
+Object.assign(state.cfg, { background_runs: false, background_numbers: false, background_time: false, read_coins: false });
+await refresh();
+tab.none = notes();
+tab.coins_off = id("bgw-coins-off").hidden;
+state.cfg.background_on = false;   // turned off: gone, and back in Settings
+await refresh();
+tab.after = [id("nav-watcher").hidden, window.document.querySelector("section.view.on").id.slice(5)];
+saw.tab = tab;
 window.close();
 process.stdout.write(JSON.stringify({ errors, saw }));
 process.exit(0);

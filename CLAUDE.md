@@ -188,7 +188,8 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   - releases channel: each new GD Quiet version, saying which of three kinds it is by which number changed
     against the version before it, and pinging only that kind's role (`src/update_roles.js`): Major Updates
     (9.0.0), Medium Updates (8.9.0), Small Updates (8.8.6). Under it an Update roles button, where members pick
-    theirs. (The /setup releases_role is one role for every version instead of the three: none is set now.)
+    theirs. A version that's another kind than its number says (8.9.0: small, it only follows 8.8.9) goes in `SAID`
+    there, pushed before it's released. (The /setup releases_role is one role for every version instead of the three: none is set now.)
     "Additional information" is at the bottom (from its GitHub release: `addinfo.md` and `MORE_INFO`, above); add-on
     releases channel: each new add-on version (pings the add-on role). Both come from
     the release workflow's push, each version once (`bot_announced`).

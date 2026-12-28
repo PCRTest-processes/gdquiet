@@ -343,6 +343,39 @@ class ProgramTests(unittest.TestCase):
         self.go(self.reader_script, opened)
         self.assertEqual(len(self.opened()), 1)
 
+    def test_only_what_its_switches_are_on_for(self) -> None:
+        for off, left in (("background_runs", {"level", "time", "open"}), ("background_numbers", {"run", "time", "open"}),
+                          ("background_time", {"run", "level", "open"}), ("background_open", {"run", "level", "time"})):
+            with self.subTest(off=off):
+                (B.folder() / B.PLAYED_FILE).unlink(missing_ok=True)
+                self.settings({**YES, off: False})
+                self.go(["menu", *map(float, run_to(40.0)), 0.0, 1.0, "menu", "menu"])
+                self.assertEqual({e["what"] for e in self.written()}, left)
+
+    def test_the_games_memory_isnt_read_for_when_its_open(self) -> None:
+        self.settings({**YES, "background_runs": False, "background_numbers": False, "background_time": False})
+        steps = []
+
+        def later(n: int, program: B.Background) -> None:
+            steps.append((program.said[0], program.reader))
+            if n == 80:
+                self.game = None    # (closed)
+            if n == 90:
+                program.k32.SetEvent(program.stop)
+                script.clear()
+
+        script = [50.0] * 9
+        with patch.object(B, "STAND_BY_S", 1.5):
+            self.go(script, later)
+        self.assertEqual({reader for _, reader in steps}, {None}, "never attached to the game")
+        self.assertEqual((steps[10][0], steps[85][0]), ("watching", "waiting"))
+        self.assertEqual({e["what"] for e in self.written()}, {"open"})
+        self.settings({**YES, **{key: False for key in B.KEEPS.values()}})
+        (B.folder() / B.PLAYED_FILE).unlink()
+        self.game, script = 42, [50.0] * 9
+        self.go(script, later)
+        self.assertEqual(self.written(), [], "all off: nothing")
+
     def test_stands_by_while_gd_quiet_is_open(self) -> None:
         self.open = True
 
@@ -617,6 +650,66 @@ class AddedToGDQuietTests(unittest.TestCase):
         self.assertIsNone(self.app.seen_background_summary()["background"])
         self.assertEqual(self.app.get_background_details()["last"]["runs"], 3)
 
+    def save(self, coins: dict[str, list]) -> None:
+        """Geometry Dash's save file was just read, with these coins."""
+        self.app._coins = coins
+        self.app._coins_tried = True
+        self.app._coins_note()
+
+    def opened_again(self) -> None:
+        self.app._coins, self.app._coins_new, self.app._coins_last, self.app._coins_tried = {}, None, None, False
+
+    def test_new_coins_since_last_time(self) -> None:
+        self.save({"14": [1, 3, "gold"], "88": [0, 3, "silver"]})
+        self.wrote(self.run_(0, 30))
+        self.app._background_take_in()
+        self.assertEqual(self.app.get_background_details()["last"]["levels"][0]["new_coins"], 0, "the first time: nothing to compare with")
+        self.opened_again()
+        self.save({"14": [3, 3, "gold"], "88": [1, 3, "silver"], "99": [1, 1, "bronze"]})
+        self.wrote({"level": "The Tower", "id": 88, "what": "time", "seconds": 1500}, self.run_(0, 100))
+        self.app._background_take_in()
+        got = lambda: {lv["name"]: (lv["coins"], lv["new_coins"]) for lv in self.app.get_background_details()["last"]["levels"]}
+        self.assertEqual(got(), {"Clubstep": ([3, 3, "gold"], 2), "The Tower": ([1, 3, "silver"], 1)})
+        self.assertEqual(self.app.get_state()["background"]["coins"], 3)
+        self.assertNotIn("coin", json.dumps(self.app.cfg["background_last"]) + json.dumps(self.app.cfg["level_profiles"]))   # (kept in a file of their own)
+        # Read again while GD Quiet is open, and opened again without having played: still about last time.
+        self.save({"14": [3, 3, "gold"], "88": [2, 3, "silver"]})
+        self.assertEqual(got()["The Tower"], ([2, 3, "silver"], 1))
+        self.opened_again()
+        self.save({"14": [3, 3, "gold"], "88": [2, 3, "silver"]})
+        self.assertEqual(got()["Clubstep"], ([3, 3, "gold"], 2))
+        # And played again without new ones.
+        self.wrote(self.run_(0, 44))
+        self.app._background_take_in()
+        self.assertEqual(got(), {"Clubstep": ([3, 3, "gold"], 0)})
+
+    def test_which_coins_you_have_is_only_kept_while_its_wanted(self) -> None:
+        from app_savefile import COINS_FILE
+        from config import app_data_dir
+
+        kept = app_data_dir() / COINS_FILE
+        self.save({"14": [1, 3, "gold"]})
+        self.assertEqual(json.loads(kept.read_text(encoding="utf-8")), {"have": {"14": 1}})
+        self.app.set_setting("background_coins", False)
+        self.assertFalse(kept.exists())
+        self.app.set_setting("background_coins", True)
+        self.assertTrue(kept.exists())
+        kept.write_text('{"have": {"14": "x", "15": -3}, "last": 7}', encoding="utf-8")   # (damaged)
+        self.app._coins_last = self.app._coins_new = None
+        self.assertEqual(self.app._new_coins({"from": 1, "to": 2}), {})
+        self.app._coins_note()
+        with patch.object(self.app, "_background_stop"):
+            self.app.turn_off_background()
+        self.assertFalse(kept.exists())
+        self.app._coins_note()
+        self.assertFalse(kept.exists())
+
+    def test_attempts_by_the_games_own_count_when_they_arent_noted(self) -> None:
+        self.wrote(self.numbers(5000, 62), self.numbers(5012, 62))
+        self.app._background_take_in()
+        last = self.app.get_background_details()["last"]
+        self.assertEqual((last["runs"], last["levels_played"], last["levels"][0]["attempts"]), (12, 1, []))
+
     def test_a_lot_of_levels_and_attempts(self) -> None:
         import app_background as A
 
@@ -651,6 +744,7 @@ class AddedToGDQuietTests(unittest.TestCase):
     def test_the_popup_on_the_page(self) -> None:
         self.wrote(self.numbers(5000, 62), self.run_(0, 30.5), self.run_(41, 90), self.run_(0, 100), self.numbers(5004, 100), {"what": "time", "seconds": 600},
                    {"level": "<i>Bloodbath</i>", "id": 10565740, **self.run_(0, 3)}, {"level": "The Tower", "id": 88, "what": "time", "seconds": 1500}, self.open_(-60, 900))
+        self.app._coins, self.app._coins_new = {"14": [3, 3, "gold"], "88": [1, 3, "silver"]}, {"14": 2, "88": 1}
         self.app._background_take_in()
         self.app.cfg.update(first_guide_done=True, features_picked=True)   # (their windows come first)
         with patch.object(B, "running", lambda: True):
@@ -664,18 +758,22 @@ class AddedToGDQuietTests(unittest.TestCase):
         self.assertEqual(result["errors"], [], "\n".join(result["errors"]))
         saw = result["saw"]
         self.assertEqual((saw["waits"], saw["opens"]), ([True, 0], [False, 1]), "never over another of GD Quiet's windows")
-        self.assertEqual(saw["stats"], ["Attempts: 4", "Levels: 3", "Time in levels: 35 min", "Geometry Dash open: 16 min"])
+        self.assertEqual(saw["stats"], ["Attempts: 4", "Levels: 3", "Time in levels: 35 min", "Geometry Dash open: 16 min", "New coins: 3"])
+        self.assertEqual(saw["coins"], ["2 new coins", "", "1 new coin"])
         self.assertEqual(saw["levels"], [["DETAILS", "Clubstep", "3 attempts", "10 min", "Beaten!"], ["DETAILS", "<i>Bloodbath</i>", "1 attempt", "", "Best: 3%"],
-                                         ["DIV", "The Tower", "", "25 min", ""]])
+                                         ["DETAILS", "The Tower", "", "25 min", ""]])
         self.assertEqual(saw["pictures"], 0, "a level's name never becomes a part of the page")
         self.assertEqual(saw["faces"], ["lvl-face face-bg f-easy_demon", "", ""], "there once the faces come in, also after this window is up")
-        self.assertEqual(saw["first"], [True, "In Geometry Dash: 5,004 attempts · Best: 100% · Practice best: 100%", ["100%", "41% – 90%", "30.5%"], [True, False, False]])
+        self.assertEqual(saw["first"], [True, "In Geometry Dash: 5,004 attempts · Best: 100% · Practice best: 100% · 3 of 3 coins", ["100%", "41% – 90%", "30.5%"], [True, False, False]])
         self.assertEqual(saw["second"], [0, ["3%"]], "a level's attempts are drawn once it's opened")
         self.assertEqual((saw["times_open"], saw["again"]), (1, True))
         self.assertEqual(saw["still_one"], 1, "not opened again by the next refresh")
         self.assertEqual(saw["closed"], [True, 1, True], "Got it: closed, and it isn't there next time")
         self.assertEqual(saw["from_settings"], [False, 2])
         self.assertEqual(saw["turned_off"], [["background_popup", False]])
+        # Its own tab under Settings: there while it's on, a switch for each thing, without a 3D model where there's no WebGL.
+        self.assertEqual(saw["tab"], {"there": True, "model": False, "memory": [False, True], "none": [True, False], "coins_off": False,
+                                      "pressed": [["background_time", False]], "after": [True, "settings"]})
         self.assertEqual(saw["escape"], [True, 2])
         self.assertEqual(saw["card_instead"], [True, False, 2], "turned off: the Overview's card, no popup")
 
@@ -872,7 +970,8 @@ class AddedToGDQuietTests(unittest.TestCase):
         import backup
 
         keys = {k for k in config.DEFAULT_CONFIG if k.startswith("background_")}
-        self.assertEqual(keys, {"background_on", "background_terms", "background_agreed_at", "background_autostart", "background_popup", "background_last", "background_added"})
+        self.assertEqual(keys, {"background_on", "background_terms", "background_agreed_at", "background_autostart", "background_popup", "background_last", "background_added",
+                                "background_coins", *B.KEEPS.values()})
         self.assertLessEqual(keys, set(backup.THIS_PC_KEYS))
         self.assertFalse(set(backup.cloud_settings({k: 1 for k in keys})))
         self.assertFalse(B.allowed(dict(config.DEFAULT_CONFIG)))   # off for everyone until they say yes

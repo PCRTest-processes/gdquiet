@@ -147,6 +147,11 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><rect x="2.5" y="2.5" width="4.6" height="4.6" rx=".8"/><rect x="8.9" y="2.5" width="4.6" height="4.6" rx=".8"/><rect x="2.5" y="8.9" width="4.6" height="4.6" rx=".8"/><rect x="8.9" y="8.9" width="4.6" height="4.6" rx=".8"/></svg>
         <span>Preloading</span>
       </button>
+      <!-- (Hidden until GD Quiet Watcher is on.) -->
+      <button type="button" data-page="watcher" id="nav-watcher" data-parent="settings" class="nav-sub" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="8" height="8" rx="1"/><circle cx="8" cy="8" r="1.8"/><path d="M6.2 4V2M9.8 4V2M6.2 14v-2M9.8 14v-2M4 6.2H2M4 9.8H2M14 6.2h-2M14 9.8h-2"/></svg>
+        <span>Watcher</span>
+      </button>
       <button type="button" data-page="backup" data-parent="settings" class="nav-sub">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7.5M5 7l3 3 3-3"/><path d="M2.5 11v2.5h11V11"/></svg>
         <span>Backup</span>
@@ -2261,17 +2266,9 @@
                   <div><span>Keep track while GD Quiet is closed</span><span class="sub-desc">A small program of its own, off until you agree to its terms. While GD Quiet is closed it notes the levels you play, your attempts, bests, where you die and how long Geometry Dash was open, and GD Quiet adds them the next time you open it. It never mutes, deafens or runs your rules.</span><span class="sub-desc bgd-state" id="bgd-state" role="status" hidden></span></div>
                   <button type="button" class="toggle" id="bgd-toggle" aria-label="Keep track while GD Quiet is closed"></button>
                 </div>
-                <div class="togrow" id="bgd-auto-row" hidden>
-                  <div><span>Start it with Windows</span><span class="sub-desc">So it's there before you've opened GD Quiet.</span></div>
-                  <button type="button" class="toggle" id="bgd-auto" aria-label="Start GD Quiet Watcher with Windows"></button>
-                </div>
-                <div class="togrow" id="bgd-popup-row" hidden>
-                  <div><span>Show me what it noted</span><span class="sub-desc">A window with all of it as you open GD Quiet, when there's something new.</span></div>
-                  <button type="button" class="toggle" data-bool-key="background_popup" aria-label="Show me what it noted"></button>
-                </div>
-                <div class="togrow" id="bgd-last-row" hidden>
-                  <div><span>Last time</span><span class="sub-desc" id="bgd-last"></span></div>
-                  <button type="button" class="btn ghost sm" id="bgd-last-show">Show it</button>
+                <div class="togrow" id="bgd-open-row" hidden>
+                  <div><span>What it notes</span><span class="sub-desc">A switch for each thing, starting with Windows, and what it noted last time. It's a tab under Settings now.</span></div>
+                  <button type="button" class="btn ghost sm" id="bgd-open-btn">Open</button>
                 </div>
                 <div class="panel-foot-inner"><button type="button" class="btn ghost sm" id="bgd-read">Read its terms</button></div>
                 <p class="set-note bgd-warn">It reads Geometry Dash's memory, which lists may count as a hack. Turn it off before runs you plan to submit.</p>
@@ -2453,6 +2450,72 @@
                 <label class="plat-mode"><input type="radio" name="preload-mode" value="off" /><span><b>Nothing</b><span class="sub-desc">GD Quiet opens the quickest, and each tab loads when you open it.</span></span></label>
               </div>
               <p class="sub-desc">It counts from the next time GD Quiet opens.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- (There while GD Quiet Watcher is on: app-watcher.js.) -->
+      <section class="view" id="view-watcher">
+        <div class="page-head">
+          <h1>GD Quiet Watcher</h1>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="bgw-hero">
+              <canvas id="bgw-3d" role="img" aria-label="A circuit board: a chip with a lens, wired to a small chip for each switch"></canvas>
+              <i id="bgw-accent" hidden></i>
+              <div class="bgw-text">
+                <b>It keeps watch while GD Quiet is closed</b>
+                <p class="sub-desc" id="bgw-state" role="status"></p>
+                <p class="sub-desc" id="bgw-tip">Drag it to turn it. Click a small chip to switch it on or off.</p>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">What it notes</div>
+              <div class="panel pad-rows">
+                <div class="togrow">
+                  <div><span>Attempts</span><span class="sub-desc">Where each one started and ended, and when. They go on your runs, bests, goals and Where you die.</span></div>
+                  <button type="button" class="toggle" data-bool-key="background_runs" aria-label="Attempts"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>The level's own numbers</span><span class="sub-desc">The attempts and best % Geometry Dash keeps for it, and its stars and difficulty.</span></div>
+                  <button type="button" class="toggle" data-bool-key="background_numbers" aria-label="The level's own numbers"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>Time in levels</span><span class="sub-desc">How long you're in each level.</span></div>
+                  <button type="button" class="toggle" data-bool-key="background_time" aria-label="Time in levels"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>When Geometry Dash is open</span><span class="sub-desc">From when to when, for Time in Geometry Dash on the Overview and GD Replay.</span></div>
+                  <button type="button" class="toggle" data-bool-key="background_open" aria-label="When Geometry Dash is open"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>New coins</span><span class="sub-desc">GD Quiet looks for these itself as it opens, in Geometry Dash's save file. The Watcher never reads that file.</span><span class="sub-desc bgw-need" id="bgw-coins-off" hidden>Coins are off in Settings, under Where GD Quiet reads from.</span></div>
+                  <button type="button" class="toggle" data-bool-key="background_coins" aria-label="New coins"></button>
+                </div>
+                <p class="set-note bgd-warn" id="bgw-memory">For the first three it reads Geometry Dash's memory, which lists may count as a hack. Turn it off before runs you plan to submit.</p>
+                <p class="set-note bgd-warn" id="bgw-no-memory" hidden>With the first three off, it doesn't read Geometry Dash's memory at all.</p>
+              </div>
+            </div>
+            <div class="panel-group">
+              <div class="panel-title">How it runs</div>
+              <div class="panel pad-rows">
+                <div class="togrow" id="bgd-auto-row">
+                  <div><span>Start it with Windows</span><span class="sub-desc">So it's there before you've opened GD Quiet.</span></div>
+                  <button type="button" class="toggle" id="bgd-auto" aria-label="Start GD Quiet Watcher with Windows"></button>
+                </div>
+                <div class="togrow" id="bgd-popup-row">
+                  <div><span>Show me what it noted</span><span class="sub-desc">A window with all of it as you open GD Quiet, when there's something new.</span></div>
+                  <button type="button" class="toggle" data-bool-key="background_popup" aria-label="Show me what it noted"></button>
+                </div>
+                <div class="togrow" id="bgd-last-row" hidden>
+                  <div><span>Last time</span><span class="sub-desc" id="bgd-last"></span></div>
+                  <button type="button" class="btn ghost sm" id="bgd-last-show">Show it</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -3406,6 +3469,7 @@
 <script src="app-bug.js"></script>
 <script src="app-backup.js"></script>
 <script src="app-background.js"></script>
+<script src="app-watcher.js"></script>
 <script src="app-boost.js"></script>
 <script src="app-practice.js"></script>
 <script src="app-goals.js"></script>

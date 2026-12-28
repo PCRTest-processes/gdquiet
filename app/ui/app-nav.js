@@ -8,7 +8,7 @@ const NAV_GROUPS = {
   detection: ["capture", "memory"],
   levels: ["startpos", "practice", "goals", "platformer"],
   addons: [],   // (the installed add-ons' tabs: app-addons.js)
-  settings: ["recording", "preload", "backup", "report", "console"],   // (console: once it's turned on)
+  settings: ["recording", "preload", "watcher", "backup", "report", "console"],   // (watcher and console: once they're turned on)
   staff: ["staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "staffconsole", "owner"],   // (by the role in the GD Quiet Discord: app-staff.js)
 };
 // Parts of Settings, and the Staff tab (by role): not in Settings > Sidebar's show/hide list.

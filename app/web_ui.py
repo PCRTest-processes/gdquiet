@@ -1605,6 +1605,8 @@ class GDQuietWebApp(
             self.snapshot_now()   # today's straight away
         elif key == "read_coins":
             self._coins_changed()
+        elif key == "background_coins":
+            self._coins_note()   # (on: from the coins you have now; off: they aren't kept)
         elif key in ("level_stats_source", "memory_read_stats"):
             self._stats_source_changed(str(self.cfg.get("level_stats_source") or ""))
         elif key == "language":

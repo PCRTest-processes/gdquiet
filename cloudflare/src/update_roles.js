@@ -20,15 +20,20 @@ export const UPDATE_KINDS = [
   { kind: "small", name: "Small Updates", color: 0x5bc0d8, label: "Small updates", one: "Small update", about: "The last number changes, like 8.8.5 to 8.8.6 (most of them)" },
 ];
 
+// Versions that are another kind than their number says. The last number never reaches 10, so what
+// comes after 8.8.9 is 8.9.0, however little is new in it.
+const SAID = { "v8.9.0": "small" };
+
 const STABLE = /^v(\d+)\.(\d+)\.(\d+)$/;
 const numbers = (tag) => { const m = STABLE.exec(String(tag || "")); return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null; };
 const compare = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 
-/** Which kind a version is: the first of its numbers that isn't the version before's (from the list
+/** Which kind a version is: what SAID says, or the first of its numbers that isn't the version before's (from the list
  *  of releases; without one before it there, its own numbers say it: 9.0.0, 8.9.0). */
 export function updateKind(tag, list = []) {
   const own = numbers(tag);
   if (!own) return null;
+  if (SAID[tag]) return UPDATE_KINDS.find((k) => k.kind === SAID[tag]);
   let before = null;
   for (const r of list || []) {
     const v = r && !r.draft && !r.prerelease ? numbers(r.tag_name) : null;

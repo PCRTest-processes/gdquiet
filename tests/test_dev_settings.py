@@ -219,7 +219,7 @@ class StaffPageTests(unittest.TestCase):
             self.assertIn(f'id="{view}"', self.html)
         nav_js = (UI / "app-nav.js").read_text(encoding="utf-8")
         self.assertIn('staff: ["staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "staffconsole", "owner"]', nav_js)
-        self.assertIn('settings: ["recording", "preload", "backup", "report", "console"]', nav_js)
+        self.assertIn('settings: ["recording", "preload", "watcher", "backup", "report", "console"]', nav_js)
         its_button = nav[nav.index('data-page="staffconsole"'):].split("</button>")[0]
         self.assertIn("<span>Staff console</span>", its_button, "not to be taken for everyone's Console")
 

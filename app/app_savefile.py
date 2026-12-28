@@ -11,22 +11,27 @@ higher one (level sync keeps the higher one too).
 
 Coins (Settings > Where GD Quiet reads from > Coins) are only in the save file, so it's read
 for them wherever the rest comes from. They're kept in memory, never on the saved levels:
-what's on those is synced online, and coins stay on this PC.
+what's on those is synced online, and coins stay on this PC. With GD Quiet Watcher on, the ones you
+have are also kept in coins.json, to say which are new the next time GD Quiet opens (the Watcher
+itself never reads a file of Geometry Dash's: its terms say so).
 
 Methods of GDQuietWebApp (web_ui.py), kept in their own file by feature."""
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from typing import Any
 
 import gd_save
 from app_helpers import AppPart
+from config import app_data_dir
 from diagnostics import log
 from profiles import clean_level_id, new_auto_added_profile
 
 STATS_SOURCES = ("memory", "save_file", "screen")
+COINS_FILE = "coins.json"     # {"have": {level ID: how many}, "last": {"when": [from, to], "new": {level ID: how many}}}
 
 
 def level_id_of(key: str, profile: dict[str, Any]) -> int | None:
@@ -46,6 +51,10 @@ class SaveFileMixin(AppPart):
     _coins: dict[str, list[Any]] = {}   # level ID -> [coins you have, coins it has, "gold" / "silver" / "bronze"]
     _coins_rev = 0                      # goes up when they change (the page's level rows are kept until then)
 
+    _coins_tried = False                # the save file has been read, or couldn't be, since GD Quiet opened
+    _coins_new: dict[str, int] | None = None     # level ID -> coins got since GD Quiet last read it (None: not looked at yet)
+    _coins_last: dict[str, Any] | None = None    # the new ones that go with what the Watcher noted last time
+
     def _coins_wanted(self) -> bool:
         return bool(self.cfg.get("read_coins", True))
 
@@ -61,6 +70,67 @@ class SaveFileMixin(AppPart):
         """[coins you have, coins it has, kind] of a level; None if it has none (or they aren't read)."""
         return self._coins.get(str(level_id or ""))
 
+    # ---- new ones since last time (for "While GD Quiet was closed") ----
+
+    def _coins_followed(self) -> bool:
+        with self.cfg_lock:
+            return self._coins_wanted() and self._background_on() and bool(self.cfg.get("background_coins", True))
+
+    @staticmethod
+    def _coin_counts(value: Any) -> dict[str, int]:
+        return {k: v for k, v in value.items() if type(v) is int and 0 < v < 10} if isinstance(value, dict) else {}
+
+    def _coins_kept(self) -> dict[str, Any] | None:
+        try:
+            data = json.loads((app_data_dir() / COINS_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) and isinstance(data.get("have"), dict) else None
+
+    def _coins_note(self) -> None:
+        """The save file was just read: which coins are new since GD Quiet was last open (the first time),
+        and the ones you have kept for next time. With any of it switched off, nothing is kept."""
+        path = app_data_dir() / COINS_FILE
+        if not self._coins_followed():
+            self._coins_new, self._coins_last = {}, None
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            return
+        kept = self._coins_kept()
+        have = {lid: c[0] for lid, c in self._coins.items() if c[0]}
+        if self._coins_new is None:
+            had = self._coin_counts(kept["have"]) if kept else have   # (never kept before: none of them is news)
+            self._coins_new = {lid: n - had.get(lid, 0) for lid, n in have.items() if n > had.get(lid, 0)}
+        self._coins_keep({**(kept or {}), "have": have}, kept)
+
+    def _coins_keep(self, data: dict[str, Any], kept: dict[str, Any] | None) -> None:
+        if data == kept:
+            return
+        path = app_data_dir() / COINS_FILE
+        try:
+            fresh = path.with_name(f"{path.name}.{threading.get_ident()}.tmp")
+            fresh.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+            fresh.replace(path)
+        except OSError as exc:
+            log().warning("Couldn't keep which coins you have: %s", exc)
+
+    def _coins_go_with(self, summary: dict[str, Any]) -> None:
+        """What the Watcher noted was just added: the new coins belong to that, until there's something newer."""
+        new, self._coins_new = self._coins_new or {}, {}
+        self._coins_last = {"when": [summary["from"], summary["to"]], "new": new}
+        kept = self._coins_kept()
+        if kept is not None:
+            self._coins_keep({**kept, "last": self._coins_last}, kept)
+
+    def _new_coins(self, summary: dict[str, Any]) -> dict[str, int]:
+        """Level ID -> how many of its coins are new, for what the Watcher noted then."""
+        if self._coins_last is None:
+            last = (self._coins_kept() or {}).get("last") if self._coins_followed() else None
+            self._coins_last = last if isinstance(last, dict) else {}
+        return self._coin_counts(self._coins_last.get("new")) if self._coins_last.get("when") == [summary.get("from"), summary.get("to")] else {}
+
     def _coins_changed(self) -> None:
         """Settings > Coins was switched: read them right away, or forget them."""
         if self._coins_wanted():
@@ -68,6 +138,7 @@ class SaveFileMixin(AppPart):
             threading.Thread(target=self._read_save_file, daemon=True, name="GDQuiet-SaveFile").start()
         else:
             self._set_coins({})
+            self._coins_note()   # (switched off: what was kept of them goes too)
 
     def _stats_source(self, cfg: dict[str, Any] | None = None) -> str:
         cfg = self.cfg if cfg is None else cfg
@@ -113,6 +184,7 @@ class SaveFileMixin(AppPart):
             self._savefile_mtime = mtime
             self._savefile_levels = levels
             self._set_coins(levels)
+            self._coins_note()
             matched, changed = self._apply_save_file_stats(levels)
             self._savefile_status = {
                 "ok": True, "at": time.time(), "levels": len(levels), "matched": matched,
@@ -122,6 +194,7 @@ class SaveFileMixin(AppPart):
                 log().info("Save file: Geometry Dash's numbers updated on %d levels", changed)
             return True
         finally:
+            self._coins_tried = True
             with self._savefile_lock:
                 self._savefile_busy = False
 

@@ -316,7 +316,7 @@ class MotionTests(unittest.TestCase):
                           and one.split()[-1] not in stopped], [])
 
     def test_what_a_script_moves_looks_at_it_too(self) -> None:
-        for script in ("app/ui/app-heart.js", "app/ui/app-replay.js", "addons/headphones/ui/app-hp3d.js", "addons/savebackup/ui/savebackup.js", "addons/tracker/ui/tracker.js"):
+        for script in ("app/ui/app-heart.js", "app/ui/app-replay.js", "app/ui/app-watcher.js", "addons/headphones/ui/app-hp3d.js", "addons/savebackup/ui/savebackup.js", "addons/tracker/ui/tracker.js"):
             self.assertIn("(prefers-reduced-motion: reduce)", (ROOT / script).read_text(encoding="utf-8"), script)
 
 

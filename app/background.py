@@ -89,6 +89,15 @@ def allowed(settings: dict[str, Any] | None = None) -> bool:
     return settings.get("background_on") is True and settings.get("background_terms") == TERMS_VERSION
 
 
+# What it notes, each with a switch of its own in Settings > GD Quiet Watcher (all on, as in its terms).
+KEEPS = {"run": "background_runs", "level": "background_numbers", "time": "background_time", "open": "background_open"}
+FROM_MEMORY = frozenset({"run", "level", "time"})   # with none of these on, it doesn't read the game's memory at all
+
+
+def wanted(settings: dict[str, Any]) -> frozenset[str]:
+    return frozenset(what for what, key in KEEPS.items() if settings.get(key, True) is not False)
+
+
 # ---- the file ----
 
 
@@ -257,6 +266,7 @@ class Recorder:
     def __init__(self, write: Callable[[dict[str, Any]], None] = write_line, wall: Callable[[], float] = time.time,
                  clock: Callable[[], float] = time.monotonic) -> None:
         self._write, self._wall, self._clock = write, wall, clock
+        self.wanted = frozenset(KEEPS)   # (`wanted()`: what the player left on)
         self.runs = RunTracker()
         self.info: LevelInfo | None = None
         self._entered_at = 0.0
@@ -271,7 +281,8 @@ class Recorder:
         return a is not None and b is not None and (a.level_id, a.name) == (b.level_id, b.name)
 
     def _line(self, what: str, info: LevelInfo, **more: Any) -> None:
-        self._write({"at": int(self._wall()), "what": what, "level": info.name, "id": int(info.level_id or 0), **more})
+        if what in self.wanted:
+            self._write({"at": int(self._wall()), "what": what, "level": info.name, "id": int(info.level_id or 0), **more})
 
     def _write_numbers(self) -> None:
         """The level's own numbers, if they changed since they were last written."""
@@ -343,7 +354,8 @@ class Recorder:
             ended = self.session.so_far()
         if ended is not None:
             self._open_at = clock
-            self._write({"at": int(now), "what": "open", "from": ended[0], "to": ended[1]})
+            if "open" in self.wanted:
+                self._write({"at": int(now), "what": "open", "from": ended[0], "to": ended[1]})
 
 
 # ---- Windows ----
@@ -608,6 +620,14 @@ class Background:
             self.say("standby")
             return STAND_BY_S
         game = str(self._settings.get("target_process") or "geometrydash.exe")
+        self.recorder.wanted = wanted(self._settings)
+        if not self.recorder.wanted & FROM_MEMORY:
+            if self.reader is not None:
+                self._stop_reading()
+            is_open = "open" in self.recorder.wanted and find_process(game) is not None
+            self.recorder.game(is_open)
+            self.say("watching" if is_open else "waiting")
+            return STAND_BY_S if is_open else LOOK_FOR_GAME_S
         other = self.reader is None or self.reader.process_name != game.lower()
         now = time.monotonic()
         if other or now - self._game_seen_at >= LOOK_FOR_GAME_S:

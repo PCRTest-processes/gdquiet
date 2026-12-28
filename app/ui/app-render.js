@@ -56,7 +56,8 @@ function showPage(page) {
   staffPage(page);   // (the Staff tab's bug reports: app-staff.js)
   if (page === "rules" || page === "settings") balanceShown();
   if (page === "settings") ntLoad();   // (Recent notifications: its count)
-  if (page === "settings") bgdLoop();
+  if (page === "settings" || page === "watcher") bgdLoop();
+  if (page === "watcher" && latestState) renderWatcher(latestState);
   navRender();
   if (page === "addons") adLoop();
   if (page === "owner") ownerLoad(false);

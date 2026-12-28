@@ -67,6 +67,7 @@ THIS_PC_KEYS = (
     "addons_moved", "beta_updates", "leaderboard_to_save",
     # GD Quiet Watcher is agreed to on each PC: never turned on by a backup or another PC's settings.
     "background_on", "background_terms", "background_agreed_at", "background_autostart", "background_popup", "background_last", "background_added",
+    "background_runs", "background_numbers", "background_time", "background_open", "background_coins",
     # ... and so are the additional terms: someone else's settings never agree to them for you.
     "terms_agreed",
 )

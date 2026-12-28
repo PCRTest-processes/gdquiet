@@ -28,6 +28,7 @@ from updater import APP_VERSION, current_executable_path, is_packaged_executable
 
 EXE_NAME = "GDQuietWatcher.exe"
 STAND_BY_WAIT_S = 2.5     # how long it gets to notice GD Quiet is open and write its last lines
+COINS_WAIT_S = 5.0        # and Geometry Dash's save file to be read, for the new coins
 SHOWN_LEVELS = 5          # on the Overview's card
 KEPT_LEVELS = 40          # with what there is to show, for the popup: levels (the most to say first) ...
 KEPT_OPEN = 20            # ... and the times Geometry Dash was open (the newest)
@@ -74,6 +75,9 @@ class BackgroundMixin(AppPart):
             end = time.monotonic() + STAND_BY_WAIT_S
             while background.running() and background.read_status().get("state") != "standby" and time.monotonic() < end:
                 time.sleep(0.1)
+            end = time.monotonic() + COINS_WAIT_S
+            while self._coins_followed() and not self._coins_tried and time.monotonic() < end:
+                time.sleep(0.05)
             self._background_take_in()
         except Exception:
             log().exception("GD Quiet Watcher: couldn't add what it kept track of")
@@ -151,6 +155,7 @@ class BackgroundMixin(AppPart):
         log().info("GD Quiet Watcher: terms %s agreed to, turned on", background.TERMS_VERSION)
         self._footer_message = "GD Quiet Watcher is on. It starts keeping track when you close GD Quiet."
         self._background_forget_view()
+        self._coins_note()          # (the coins you have now: from here on, more of them is news)
         self._background_ensure()   # (after the settings are saved: it reads them itself)
         return self.get_state()
 
@@ -165,6 +170,7 @@ class BackgroundMixin(AppPart):
             background.forget()
         except Exception:   # (what it noted stays, and is added the next time GD Quiet opens)
             log().exception("GD Quiet Watcher: couldn't add what it kept track of as it was turned off")
+        self._coins_note()   # (off: which coins you have isn't kept any more)
         self._background_note = ""
         self._background_forget_view()
         log().info("GD Quiet Watcher turned off")
@@ -222,7 +228,9 @@ class BackgroundMixin(AppPart):
         if not self._background_worth_showing(last) or last.get("seen"):
             return None
         short = {k: v for k, v in last.items() if k != "opened"}
-        return {**short, "levels": (last.get("levels") or [])[:SHOWN_LEVELS], "popup": bool(cfg.get("background_popup", True))}
+        new = self._new_coins(last)
+        return {**short, "levels": (last.get("levels") or [])[:SHOWN_LEVELS], "coins": sum(new.get(str(r.get("id")), 0) for r in last.get("levels") or []),
+                "popup": bool(cfg.get("background_popup", True))}
 
     def get_background_details(self) -> dict[str, Any]:
         """The popup as GD Quiet opens (and Settings > GD Quiet Watcher > Last time): everything it
@@ -234,11 +242,12 @@ class BackgroundMixin(AppPart):
             popup = bool(self.cfg.get("background_popup", True))
         if last is None:
             return {"last": None, "popup": popup}
-        levels = []
+        levels, new = [], self._new_coins(last)
         for row in last.get("levels") or []:
             runs = [[r[2], r[0], r[1]] for r in self.run_stats.runs_of(str(row.get("key") or ""))
                     if len(r) > 2 and r[2] and last["from"] <= r[2] <= last["to"]]
             levels.append({**row, "difficulty_name": DIFFICULTY_NAMES.get(str(row.get("difficulty") or ""), ""),
+                           "coins": self.coins_of(row.get("id")), "new_coins": new.get(str(row.get("id")), 0),
                            "attempts": runs[::-1][:POPUP_ATTEMPTS], "more": max(0, len(runs) - POPUP_ATTEMPTS)})
         return {"last": {**last, "levels": levels}, "popup": popup}
 
@@ -355,6 +364,7 @@ class BackgroundMixin(AppPart):
                 last = self.cfg.get("background_last")
                 # A look at a level doesn't take the place of what there was to say.
                 if self._background_worth_showing(summary) or not self._background_worth_showing(last):
+                    self._coins_go_with(summary)
                     self.cfg["background_last"] = summary
             if fresh:
                 self.cfg["background_added"] = [*(self.cfg.get("background_added") or []), *(b.id for b in fresh)][-ADDED_KEPT:]
@@ -387,6 +397,9 @@ class BackgroundMixin(AppPart):
                            before: dict[str, tuple[float, float]]) -> dict[str, Any]:
         rows = []
         for key, lv in levels.items():
+            if not lv["runs"]:   # (its attempts aren't noted, or it has no %: by Geometry Dash's own count)
+                counted = [n["attempts"] for n in lv["numbers"] if n["attempts"] is not None]
+                lv["runs"] = max(0, counted[-1] - counted[0]) if counted else 0
             shown, known = before[key]
             best = max(self._saved_best(key), shown, lv["best"])
             newest: dict[str, Any] = {}   # (Geometry Dash's own numbers for it, as they were last)

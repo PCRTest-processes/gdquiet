@@ -40,7 +40,6 @@ function bgdRender(v) {
   const toggle = $("bgd-toggle");
   toggle.classList.toggle("on", v.on);
   toggle.setAttribute("aria-pressed", v.on ? "true" : "false");
-  $("bgd-auto-row").hidden = $("bgd-popup-row").hidden = !v.on;
   $("bgd-auto").classList.toggle("on", v.autostart);
   const state = v.terms_changed ? "Its terms have changed, so it's off until you've agreed to the new ones."
     : !v.installed ? "Only in the installed GD Quiet."
@@ -49,6 +48,7 @@ function bgdRender(v) {
   $("bgd-state").hidden = !state;
   $("bgd-state").classList.toggle("warn", Boolean(v.terms_changed || v.note));
   addonText("bgd-state", state);
+  addonText("bgw-state", state);
   const last = v.last;
   $("bgd-last-row").hidden = !(v.on && last && last.levels_played);
   if (v.on && last && last.levels_played) {
@@ -63,7 +63,7 @@ function bgdRender(v) {
 
 async function bgdLoop() {
   clearTimeout(bgdTimer);
-  if (!$("view-settings").classList.contains("on")) return;
+  if (!["view-settings", "view-watcher"].some((id) => $(id).classList.contains("on"))) return;
   try {
     if (api() && api().get_background && !pageHidden()) bgdRender(await api().get_background());
   } catch (_) { /* (asked again in a moment) */ }
@@ -130,6 +130,8 @@ function bgdBest(lv) {
   return lv.best > 0 ? `Best: ${shortPct(lv.best)}%` : "";
 }
 
+const bgdCoins = (n) => (!n ? "" : n === 1 ? "1 new coin" : `${bkNum(n)} new coins`);
+
 // One attempt: when, how much of the level it was, and where it ended.
 function awayRun([at, from, to], days) {
   const row = hrEl("div", undefined, "away-run" + (to >= 100 ? " done" : "")), track = hrEl("span", undefined, "away-track"), part = hrEl("i");
@@ -142,7 +144,7 @@ function awayRun([at, from, to], days) {
 
 function awayLevel(lv, days) {
   const runs = lv.attempts || [], gd = lv.gd || {};
-  const numbers = [gd.attempts ? `${bkNum(gd.attempts)} attempts` : "", gd.best ? `Best: ${shortPct(gd.best)}%` : "", gd.practice ? `Practice best: ${shortPct(gd.practice)}%` : ""].filter(Boolean);
+  const numbers = [gd.attempts ? `${bkNum(gd.attempts)} attempts` : "", gd.best ? `Best: ${shortPct(gd.best)}%` : "", gd.practice ? `Practice best: ${shortPct(gd.practice)}%` : "", lv.coins ? `${Number(lv.coins[0])} of ${Number(lv.coins[1])} coins` : ""].filter(Boolean);
   const more = runs.length > 0 || numbers.length > 0;
   const box = hrEl(more ? "details" : "div", undefined, "away-lv"), head = hrEl(more ? "summary" : "div", undefined, "away-lv-head");
   const face = hrEl("span", undefined, "away-face"), name = hrEl("span", undefined, "away-name"), sub = hrEl("span", undefined, "away-sub");
@@ -150,6 +152,7 @@ function awayLevel(lv, days) {
   if (/^[a-z_]+$/.test(lv.difficulty || "")) face.append(hrEl("i", undefined, `lvl-face face-bg f-${lv.difficulty}`));
   if (lv.difficulty_name) sub.append(hrEl("span", lv.difficulty_name));
   if (lv.id) sub.append(sub.childNodes.length ? " · " : "", awayOwn("span", `ID ${lv.id}`));
+  if (lv.new_coins) sub.append(" · ", hrEl("span", bgdCoins(lv.new_coins), "away-coins"));
   name.append(awayOwn("b", lv.name), sub);
   const minutes = Math.round((lv.seconds || 0) / 60);
   head.append(face, name, hrEl("span", !lv.runs ? "" : lv.runs === 1 ? "1 attempt" : `${bkNum(lv.runs)} attempts`, "away-n"),
@@ -176,9 +179,11 @@ async function awayOpen() {
   const last = got && got.last;
   if (!last) return;
   const days = bgdDay(last.from) !== bgdDay(last.to), levels = last.levels || [], opened = last.opened || [];
+  const coins = levels.reduce((n, lv) => n + (lv.new_coins || 0), 0);
   $("away-when").textContent = bgdWhen(last);
   $("away-stats").replaceChildren(...[["Attempts", last.runs ? bkNum(last.runs) : ""], ["Levels", bkNum(last.levels_played)],
-    ["Time in levels", last.seconds >= 60 ? hrMinutes(Math.round(last.seconds / 60)) : ""], ["Geometry Dash open", last.open >= 60 ? hrMinutes(Math.round(last.open / 60)) : ""]]
+    ["Time in levels", last.seconds >= 60 ? hrMinutes(Math.round(last.seconds / 60)) : ""], ["Geometry Dash open", last.open >= 60 ? hrMinutes(Math.round(last.open / 60)) : ""],
+    ["New coins", coins ? bkNum(coins) : ""]]
     .filter(([, value]) => value).map(([label, value]) => { const cell = hrEl("div"); cell.append(hrEl("span", label), awayOwn("b", value)); return cell; }));
   const boxes = levels.map((lv) => awayLevel(lv, days)), left = last.levels_played - levels.length;
   $("away-levels").replaceChildren(...boxes, ...(left > 0 ? [hrEl("p", left === 1 ? "And 1 more level." : `And ${bkNum(left)} more levels.`, "away-gd")] : []));
@@ -218,7 +223,7 @@ function bgdAway(state) {
   const sig = JSON.stringify(last) + i18nLang;
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  addonText("ov-away-sub", [t(bgdCount(last.runs, last.levels_played)), t(bgdLong(last.seconds)), t(bgdOpen(last.open))].filter(Boolean).join(" · "));
+  addonText("ov-away-sub", [t(bgdCount(last.runs, last.levels_played)), t(bgdLong(last.seconds)), t(bgdOpen(last.open)), t(bgdCoins(last.coins))].filter(Boolean).join(" · "));
   const cell = (cls, text, tag = "span") => { const el = document.createElement(tag); el.className = cls; el.textContent = text; return el; };
   $("ov-away-rows").replaceChildren(...(last.levels || []).map((lv) => {
     const row = cell("ov-away-row", "", "div");

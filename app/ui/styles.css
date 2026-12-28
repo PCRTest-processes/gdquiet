@@ -2989,6 +2989,19 @@ kbd{display:inline-block;min-width:18px;padding:0 5px;font:11px/17px var(--mono)
 .togrow .bgd-state{margin-top:5px;color:var(--accent-ink)}
 .togrow .bgd-state.warn{color:var(--amber)}
 .bgd-warn{color:var(--faint)}
+/* Settings > Watcher: its circuit board next to what it's doing (app-watcher.js) */
+.bgw-hero{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;padding:4px 18px;background:var(--surface);border:1px solid var(--line);border-radius:3px}
+.bgw-hero canvas{flex:none;width:380px;height:290px;cursor:grab;touch-action:pan-y}
+.bgw-hero canvas[hidden]{display:none}
+.bgw-hero canvas.thing{cursor:pointer}
+.bgw-hero canvas.grab{cursor:grabbing}
+#bgw-accent{color:var(--accent-ink)}
+.bgw-text{flex:1 1 230px;min-width:0;padding:10px 0}
+.bgw-text > b{display:block;font-size:14px;font-weight:600;color:var(--ink)}
+.bgw-text p{margin:6px 0 0}
+#bgw-tip{min-height:3em}
+#bgw-memory,#bgw-no-memory{margin-top:10px}
+.togrow .bgw-need{margin-top:5px;color:var(--amber)}
 .bgd-modal{width:min(640px,100%)}
 .bgd-terms{display:block;padding:14px 18px 16px;font-size:12.5px;line-height:1.55;color:var(--muted);outline:none}
 .bgd-terms h3{margin:16px 0 4px;font-size:12.5px;font-weight:600;color:var(--ink)}
@@ -3037,6 +3050,7 @@ summary.away-lv-head:hover{background:var(--control)}
 .away-name{min-width:0}
 .away-name b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .away-sub{display:block;font-size:11px;color:var(--faint)}
+.away-coins{color:var(--accent-ink)}
 .away-n{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .away-best{color:var(--faint);text-align:right;font-variant-numeric:tabular-nums}
 .away-best.up{color:var(--accent-ink)}

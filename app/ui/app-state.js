@@ -183,6 +183,7 @@ function applyState(state) {
   renderSetups(state);
   renderOwnerNav(state);
   renderConsole();
+  renderWatcher(state);
   renderSounds(state);
   renderSnapshots(state);
   renderPresence(state);
