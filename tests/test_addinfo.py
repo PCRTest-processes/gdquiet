@@ -89,7 +89,9 @@ def files(new: bool) -> dict[str, str]:
 class RealFileTests(unittest.TestCase):
     def test_every_option_can_be_checked(self) -> None:
         """What each one looks at is really there: moved or renamed, it would never fit again, without a word."""
-        for option in addinfo.options((ROOT / "addinfo.md").read_text(encoding="utf-8")):
+        text = (ROOT / "addinfo.md").read_text(encoding="utf-8")
+        self.assertNotIn("github.com", text, "it's in the Discord post: no links to the code there")
+        for option in addinfo.options(text):
             check, words = addinfo.find_check(option)
             if not words:
                 continue

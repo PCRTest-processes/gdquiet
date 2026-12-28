@@ -1846,6 +1846,7 @@
  "OBS Studio (or anything that shows a text file)": "OBS Studio (o cualquier programa que muestre un archivo de texto)",
  "OBS WebSocket password": "Contraseña de WebSocket de OBS",
  "OBS WebSocket password<0>From Show Connect Info in the same window. Saved encrypted to your Windows account.</0>": "Contraseña de WebSocket de OBS<0>De Mostrar información de conexión en la misma ventana. Se guarda cifrada para tu cuenta de Windows.</0>",
+ "OBS WebSocket port": "Puerto de WebSocket de OBS",
  "OBS WebSocket port<0>OBS: Tools › WebSocket Server Settings › Enable WebSocket server. The port is shown there (4455 unless you changed it).</0>": "Puerto de WebSocket de OBS<0>OBS: Herramientas › Ajustes del servidor WebSocket › Activar servidor WebSocket. El puerto aparece ahí (4455 a menos que lo hayas cambiado).</0>",
  "OBS actions use the WebSocket port and password on the OBS tab. Switching scenes or hiding a source changes what OBS shows from then on: it never edits a recording.": "Las acciones de OBS usan el puerto y la contraseña de WebSocket de la pestaña OBS. Cambiar de escena u ocultar una fuente cambia lo que OBS muestra desde ese momento: nunca edita una grabación.",
  "OBS and clips": "OBS y clips",

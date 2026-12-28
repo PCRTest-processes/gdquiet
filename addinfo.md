@@ -36,7 +36,7 @@ For one version only, write in `MORE_INFO` in `app/updater.py`, one thing on eac
 ### Updated Setup terms
 - When: the terms in the Setup changed
 - Check: file installer/TERMS.txt
-- Says: **Updated Setup terms:** the terms you agree to while installing GD Quiet changed. [Read them here](https://github.com/PCRTest-processes/gdquiet/blob/main/installer/TERMS.txt).
+- Says: **Updated Setup terms:** the terms you agree to while installing GD Quiet changed. [Read them here](https://plugtopower.com/gdquiet/terms).
 
 ### New Watcher terms
 - When: what GD Quiet Watcher does changed, so everyone who uses it is asked again
