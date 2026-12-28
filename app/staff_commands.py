@@ -19,6 +19,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -299,9 +300,32 @@ def _search(app: Any, rest: str) -> str:
          "the page's state (all of it, or one part, like state remote or state cfg.theme)")
 def _state(app: Any, rest: str) -> str:
     value: Any = app.get_state(False, True)
+    part = ""
     for part in [p for p in rest.split(".") if p] if rest else []:
         value = value.get(part) if isinstance(value, dict) else None
-    return _json(value)
+    return _without_secrets(app, value, part)
+
+
+def _without_secrets(app: Any, value: Any, name: str = "") -> str:
+    """`value` as text, with the settings that hold secrets hidden, and what they hold wherever else it's in it
+    (a link with its key). The owner asking for one by its name gets it, as from cfg."""
+    from app_dev import _is_secret
+
+    if _is_secret(name) and not isinstance(value, (dict, list)):
+        return _json(value if app._console_full_access() or not value else "(hidden)")
+
+    def hide(v: Any) -> Any:
+        if isinstance(v, dict):
+            return {k: "(hidden)" if x and _is_secret(str(k)) else hide(x) for k, x in v.items()}
+        return [hide(x) for x in v] if isinstance(v, (list, tuple)) else v
+
+    text = _json(hide(value))
+    with app.cfg_lock:
+        secrets = [str(v) for k, v in app.cfg.items() if _is_secret(k) and v]
+    for secret in secrets:
+        if len(secret) >= 8:
+            text = text.replace(secret, "(hidden)")
+    return text
 
 
 @command("Settings and files", ("theme dark", "theme light", "theme system"),
@@ -616,8 +640,7 @@ def _history(app: Any, _rest: str) -> str:
 @command("Online", ("remote",),
          "the phone remote: on, its links")
 def _remote(app: Any, _rest: str) -> str:
-    cfg = _settings(app)
-    return _json(app._remote_state(cfg))
+    return _without_secrets(app, app._remote_state(_settings(app)))   # (its links have its key in them)
 
 
 @command("Full access", ("py <python>",),
@@ -644,10 +667,32 @@ def _api(app: Any, rest: str) -> str:
         return "Type the command itself instead."
     if not method or method.startswith("_") or not callable(fn):
         return f"No page method called {method or '(none)'}."
-    result = fn(*args)
-    if isinstance(result, dict) and "cfg" in result and method == "get_state":
-        result = {k: v for k, v in result.items() if k != "cfg"} | {"cfg": "(left out: use cfg)"}
+    # Most of the page's buttons answer with the whole state, for the page to draw again. Here it's what
+    # GD Quiet says at the bottom of its window that counts. Many turn a change down without a word, so
+    # a method that said nothing never counts as done.
+    before = deepcopy(_settings(app)) if method == "set_setting" else {}
+    with app._what_it_says() as heard:
+        result = fn(*args)
+    said = heard[-1] if heard else ""
+    whole_state = isinstance(result, dict) and "cfg" in result and "app_version" in result
+    if method == "get_state" and whole_state:
+        return _without_secrets(app, {k: v for k, v in result.items() if k != "cfg"} | {"cfg": "(left out: use cfg)"})
+    if whole_state or (result is None and not method.startswith("get_")):
+        if not said and method == "set_setting" and args:
+            return _setting_now(app, before, *args[:2])
+        return said or "It ran, and said nothing. (state and cfg show how things are now.)"
     return _json(result)
+
+
+def _setting_now(app: Any, before: dict[str, Any], key: Any, wanted: Any = None) -> str:
+    """What became of a setting after set_setting, which doesn't say when it turns one down."""
+    now = _settings(app)
+    if key not in now:
+        return f"No setting called {key}."
+    value = _without_secrets(app, now[key], str(key))
+    if now[key] == before.get(key) != wanted:
+        return f"{key} is still {value}: nothing was changed."
+    return f"{key} = {value}"
 
 
 @command("Full access", ("restart",),

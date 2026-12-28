@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import atexit
+from contextlib import contextmanager
 import hashlib
 from copy import deepcopy
 import ctypes
@@ -16,7 +17,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any
+from typing import Any, Iterator
 import webbrowser
 
 import psutil
@@ -1360,6 +1361,31 @@ class GDQuietWebApp(
                     "Unmute again at only works above", "Muting at 100% does nothing while")
 
     _refusals = 0
+    _footer_text = ""
+    _hearing = threading.local()
+
+    # What the bottom of the window says. Any thread writes it (an update's download, a rule, a button).
+    @property
+    def _footer_message(self) -> str:
+        return self._footer_text
+
+    @_footer_message.setter
+    def _footer_message(self, message: str) -> None:
+        self._footer_text = message
+        said = getattr(self._hearing, "said", None)
+        if said is not None:
+            said.append(message)
+
+    @contextmanager
+    def _what_it_says(self) -> Iterator[list[str]]:
+        """What this thread puts at the bottom of the window meanwhile (the Staff console: what the method it
+        ran said). The window's own text isn't touched, and what other threads say isn't in it."""
+        said: list[str] = []
+        self._hearing.said = said
+        try:
+            yield said
+        finally:
+            self._hearing.said = None
 
     def _refused(self, message: str) -> dict[str, Any]:
         """Nothing was changed, and why. The page reads the count, so it doesn't say "Saved"."""

@@ -18,9 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.9.3"
+APP_VERSION = "8.9.4"
 PATCH_NOTES = """
-- Screen readers now say what every number box and menu in Settings and on the OBS tab is for
+- Small behind-the-scenes fixes: nothing you use looks or works differently
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their

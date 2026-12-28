@@ -158,6 +158,7 @@ js document.title                     JavaScript in the page
 js showPage("heart")
 api get_goals                         one of the page's methods
 get_goals                             its name alone does the same
+test_notification                     one that does something says what it did (or that it said nothing)
 get_goals | findstr name
 ```
 

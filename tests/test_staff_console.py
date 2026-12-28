@@ -166,6 +166,68 @@ class OwnerTests(PromptCase):
         self.assertIn("get_addon_store", self.api.get_staff_console()["methods"])
         self.assertNotIn("staff_console", self.api.get_staff_console()["methods"])
 
+    def test_a_button_says_what_it_did_not_the_whole_state(self) -> None:
+        with patch.object(self.app, "_notify", return_value=True):
+            for _ in range(2):   # (the same again: said again)
+                self.assertEqual(self.out("test_notification"), "Test notification sent.")
+        with patch.object(self.app, "_notify", return_value=False):
+            self.assertIn("Couldn't show a notification", self.out("api test_notification"))
+        self.app._footer_message = "from before"
+        self.assertEqual(self.out('set_setting ["theme", "light"]'), 'theme = "light"')
+        self.assertEqual(self.app._footer_message, "from before", "it's still what the window says")
+        with patch.object(self.app, "force_restore_all", side_effect=self.app.get_state):
+            self.assertIn("said nothing", self.out("force_restore_all"))
+
+    def test_a_setting_turned_down_is_never_said_to_be_done(self) -> None:
+        self.app.set_setting("theme", "light")
+        self.assertEqual(self.out('set_setting ["theme", "purple"]'), 'theme is still "light": nothing was changed.')
+        self.assertEqual(self.out('set_setting ["theme", "light"]'), 'theme = "light"', "it is that already")
+        self.assertEqual(self.out('set_setting ["nosuch", 1]'), "No setting called nosuch.")
+        self.app.cfg["deck_token"] = "t0ken-of-the-deck"
+        with patch.object(self.app, "_console_full_access", return_value=True):
+            self.assertIn("nothing was changed", self.out('set_setting ["deck_token", "mine"]'))
+        self.assertEqual(self.app.cfg["deck_token"], "t0ken-of-the-deck")
+
+    def test_what_the_window_says_stays_its_own(self) -> None:
+        self.assertEqual(self.out('set_threshold ["abc"]'), "That needs to be a number.")
+        self.assertEqual(json.loads(self.out("api get_state"))["footer_message"], "That needs to be a number.")
+        self.out("set_threshold [60]")
+        self.assertEqual(self.app._footer_message, "", "the error went with the value that fixed it")
+
+        self.app._footer_message = "from before"
+        during = []
+
+        def slow() -> dict:
+            during.append(self.app._footer_message)
+            other = threading.Thread(target=lambda: setattr(self.app, "_footer_message", "Downloading 9.9.9..."))
+            other.start()
+            other.join()
+            return self.app.get_state()
+
+        with patch.object(self.app, "force_restore_all", side_effect=slow):
+            self.assertIn("said nothing", self.out("force_restore_all"))
+        self.assertEqual(during, ["from before"], "never blank while it runs")
+        self.assertEqual(self.app._footer_message, "Downloading 9.9.9...")
+
+    def test_the_remotes_links_come_without_their_key(self) -> None:
+        self.app.cfg["remote_token"] = "t0ken-of-the-phone"
+        with patch.object(self.app, "_remote_state", return_value={"links": ["http://pc:1/r/t0ken-of-the-phone/"]}):
+            out = self.out("remote")
+        self.assertIn("http://pc:1/r/(hidden)/", out)
+        self.assertNotIn("t0ken", out)
+
+    def test_no_secrets_in_the_state(self) -> None:
+        self.app.cfg.update(remote_token="t0ken-of-the-phone", rules_webhook_enc="c1pher")
+        state = {"app_version": "1", "cfg": dict(self.app.cfg), "remote": {"links": ["http://pc/?k=t0ken-of-the-phone"]}}
+        with patch.object(self.app, "get_state", return_value=state):
+            for line in ("state", "state cfg", "state remote", "api get_state", "get_state"):
+                out = self.out(line)
+                self.assertNotRegex(out, "t0ken|c1pher", line)
+            self.assertEqual(self.out("state remote.links"), '[\n "http://pc/?k=(hidden)"\n]')
+            self.assertEqual(self.out("state cfg.remote_token"), '"t0ken-of-the-phone"', "asked for by its name")
+            with patch.object(self.app, "_console_full_access", return_value=False):
+                self.assertEqual(self.out("state cfg.remote_token"), '"(hidden)"')
+
     def test_output_comes_as_its_written_and_typing_goes_to_it(self) -> None:
         (self.home / "ask.py").write_text("print('name?', flush=True)\nprint('hi ' + input())\n", encoding="utf-8")
         got = self.until(self.api.staff_console(f'"{sys.executable}" ask.py'), "name?")
