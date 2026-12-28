@@ -105,6 +105,8 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   What it noted comes up in a window as GD Quiet opens (`awayMaybe` in `app-background.js`, filled from
   `get_background_details`), never over another of GD Quiet's windows; with "Show me what it noted" off
   (`background_popup`), the Overview's card has it instead.
+  What the Watcher does next to GD Quiet itself is a table (`#bgc-table` in `app/ui/index.html`, opened from Settings and the
+  Watcher tab): something new either of them does or notes gets its row there (`tests/test_watcher_table.py` checks the notes).
 - Time in Geometry Dash (the Overview's bars, GD Replay's hours): from when to when Geometry Dash was open, noted by GD Quiet
   (`app/app_play_time.py`, with the rules' game check) and, while it's closed, by the Watcher (its "open" lines). Kept in
   `play_time.json` (`app/play_time.py`: times that never overlap, so adding one twice is fine), on this PC only: the

@@ -52,6 +52,7 @@ function bgdRender(v) {
   $("bgd-state").classList.toggle("warn", Boolean(v.terms_changed || v.note));
   addonText("bgd-state", state);
   addonText("bgw-state", state);
+  bgcRender();
   const last = v.last;
   $("bgd-last-row").hidden = !(v.on && last && last.levels_played);
   if (v.on && last && last.levels_played) {
@@ -62,6 +63,34 @@ function bgdRender(v) {
       $("bgd-last").replaceChildren(...parts.flatMap((p, i) => { const s = document.createElement("span"); s.textContent = p; return i ? [" · ", s] : [s]; }));
     }
   }
+}
+
+// ---- GD Quiet open next to the Watcher: which one tells you what (the table itself is in index.html) ----
+
+let bgcFrom = null;   // (the button it was opened with: the keyboard's focus goes back there)
+
+// With the Watcher on, the table goes by your switches: one that's off isn't ticked.
+function bgcRender() {
+  if ($("bgc-modal").hidden) return;
+  const v = bgdView || {}, cfg = (latestState || {}).cfg || {}, on = Boolean(v.on);
+  const has = { autostart: v.autostart, memory: ["background_runs", "background_numbers", "background_time"].some((k) => cfg[k] !== false) };
+  document.querySelectorAll("#bgc-table [data-bgc]").forEach((cell) => {
+    const key = cell.dataset.bgc, yes = on ? Boolean(key in has ? has[key] : cfg[key]) : cell.dataset.opt === undefined;
+    cell.querySelector(".bgc-yes").hidden = !yes;
+    cell.querySelector(".bgc-off").hidden = yes;
+  });
+  $("bgc-mine").hidden = !on;
+  $("bgc-go").hidden = on;
+  addonText("bgc-mine", !on ? "" : v.paused_until ? "Paused" : "On");
+}
+
+function bgcModal(open, from) {
+  $("bgc-modal").hidden = !open;
+  if (!open) return bgcFrom && bgcFrom.focus();
+  bgcFrom = from || null;
+  bgcRender();
+  $("bgc-body").scrollTop = 0;
+  $("bgc-body").focus();   // (so the keys scroll it)
 }
 
 // "Paused until 6:00 AM tomorrow."
@@ -111,6 +140,11 @@ function backgroundBind() {
     bgdLoop();
   }));
   $("bgd-read").addEventListener("click", () => bgdModal(true));
+  document.querySelectorAll("[data-bgc-open]").forEach((b) => b.addEventListener("click", () => bgcModal(true, b)));
+  $("bgc-x").addEventListener("click", () => bgcModal(false));
+  $("bgc-modal").addEventListener("click", (e) => { if (e.target === e.currentTarget) bgcModal(false); });
+  $("bgc-modal").addEventListener("keydown", (e) => { if (e.key === "Escape") bgcModal(false); });
+  $("bgc-go").addEventListener("click", () => { bgcModal(false); bgdModal(true); });   // (its terms first)
   $("bgd-agree").addEventListener("change", () => { $("bgd-ok").disabled = !$("bgd-agree").checked; });
   $("bgd-ok").addEventListener("click", async () => {
     if (!$("bgd-agree").checked) return;

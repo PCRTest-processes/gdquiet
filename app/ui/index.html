@@ -2324,7 +2324,7 @@
                   <div><span>What it notes</span><span class="sub-desc">A switch for each thing, starting with Windows, and what it noted last time. It's a tab under Settings now.</span></div>
                   <button type="button" class="btn ghost sm" id="bgd-open-btn">Open</button>
                 </div>
-                <div class="panel-foot-inner"><button type="button" class="btn ghost sm" id="bgd-read">Read its terms</button></div>
+                <div class="panel-foot-inner"><button type="button" class="btn ghost sm" data-bgc-open>What it does and doesn't do</button><button type="button" class="btn ghost sm" id="bgd-read">Read its terms</button></div>
                 <p class="set-note bgd-warn">It reads Geometry Dash's memory, which lists may count as a hack. Turn it off before runs you plan to submit.</p>
               </div>
             </div>
@@ -2572,6 +2572,7 @@
                 <b>It keeps watch while GD Quiet is closed</b>
                 <p class="sub-desc" id="bgw-state" role="status"></p>
                 <p class="sub-desc" id="bgw-tip">Drag it to turn it. Click a small chip to switch it on or off.</p>
+                <button type="button" class="btn ghost sm" data-bgc-open>What it does and doesn't do</button>
               </div>
             </div>
             <div class="panel-group">
@@ -3442,6 +3443,54 @@
         </ol>
       </div>
       <p class="boost-note">You boost in Discord and pay Discord, not GD Quiet. If you stop, the extras turn off and everything else stays as it is. You can still download the save backups you have online.</p>
+    </div>
+  </div>
+</div>
+
+<!-- GD Quiet open next to the Watcher (app-background.js): which one tells you what, and what each does. Something
+     new the Watcher notes gets its row here: tests/test_watcher_table.py compares them. -->
+<div class="modal-scrim" id="bgc-modal" hidden>
+  <div class="modal boost-modal bgc-modal" role="dialog" aria-modal="true" aria-labelledby="bgc-title">
+    <div class="modal-head">
+      <h2 id="bgc-title">GD Quiet or the Watcher</h2>
+      <button type="button" class="modal-x" id="bgc-x" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="modal-body boost-body" id="bgc-body" tabindex="0">
+      <table class="boost-table" id="bgc-table">
+        <thead>
+          <tr>
+            <td class="bt-intro">GD Quiet does everything while it's open. The Watcher only takes notes while it's closed, so what you play then counts too.</td>
+            <th scope="col"><span class="bt-name">GD Quiet</span><span class="bt-price">Open</span><span class="bt-per">or in the tray</span><span class="bt-mine">Open now</span></th>
+            <th scope="col" class="bt-on"><span class="bt-name">GD Quiet</span><span class="bt-price">Closed</span><span class="bt-per">with the Watcher on</span><span class="bt-mine" id="bgc-mine" hidden></span><button type="button" class="btn primary sm boost-go" id="bgc-go">Turn it on</button></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="bt-group"><th scope="rowgroup" colspan="2">What it tells you</th><td class="bt-on"></td></tr>
+          <tr><th scope="row">Every attempt<span class="sub-desc">Where it started and ended, and when.</span></th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on" data-bgc="background_runs"><span class="bgc-yes"><span class="bp yes" role="img" aria-label="Yes"></span></span><span class="bgc-off" hidden>Switched off</span></td></tr>
+          <tr><th scope="row">Your bests and Where you die</th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on" data-bgc="background_runs"><span class="bgc-yes"><span class="bp yes" role="img" aria-label="Yes"></span></span><span class="bgc-off" hidden>Switched off</span></td></tr>
+          <tr><th scope="row">The level's own numbers<span class="sub-desc">Geometry Dash's own attempts and best %, its stars and difficulty.</span></th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on" data-bgc="background_numbers"><span class="bgc-yes"><span class="bp yes" role="img" aria-label="Yes"></span></span><span class="bgc-off" hidden>Switched off</span></td></tr>
+          <tr><th scope="row">When Geometry Dash was open<span class="sub-desc">For Time in Geometry Dash on the Overview and GD Replay.</span></th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on" data-bgc="background_open"><span class="bgc-yes"><span class="bp yes" role="img" aria-label="Yes"></span></span><span class="bgc-off" hidden>Switched off</span></td></tr>
+          <tr><th scope="row">How long you were in each level<span class="sub-desc">In the window with what it noted, as you open GD Quiet.</span></th><td><span class="bp no" role="img" aria-label="No"></span></td><td class="bt-on" data-bgc="background_time"><span class="bgc-yes"><span class="bp yes" role="img" aria-label="Yes"></span></span><span class="bgc-off" hidden>Switched off</span></td></tr>
+          <tr><th scope="row">New coins since last time<span class="sub-desc">GD Quiet finds these as it opens, with the Watcher on.</span></th><td><span class="bp no" role="img" aria-label="No"></span></td><td class="bt-on" data-bgc="background_coins"><span class="bgc-yes"><span class="bp yes" role="img" aria-label="Yes"></span></span><span class="bgc-off" hidden>Switched off</span></td></tr>
+          <tr><th scope="row">Your heart rate</th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on"><span class="bp no" role="img" aria-label="No"></span></td></tr>
+          <tr><th scope="row">FPS and how your PC is doing</th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on"><span class="bp no" role="img" aria-label="No"></span></td></tr>
+          <tr class="bt-group"><th scope="rowgroup" colspan="2">What it does while you play</th><td class="bt-on"></td></tr>
+          <tr><th scope="row">Mutes or lowers your apps past your %</th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on"><span class="bp no" role="img" aria-label="No"></span></td></tr>
+          <tr><th scope="row">Discord deafen</th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on"><span class="bp no" role="img" aria-label="No"></span></td></tr>
+          <tr><th scope="row">Your rules, sounds and hype song</th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on"><span class="bp no" role="img" aria-label="No"></span></td></tr>
+          <tr><th scope="row">The OBS overlay and clips</th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on"><span class="bp no" role="img" aria-label="No"></span></td></tr>
+          <tr><th scope="row">Every add-on</th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on"><span class="bp no" role="img" aria-label="No"></span></td></tr>
+          <tr><th scope="row">Shows what you're playing on Discord</th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on"><span class="bp no" role="img" aria-label="No"></span></td></tr>
+          <tr><th scope="row">Friends' messages and reminders<span class="sub-desc">From the GD Quiet Discord, in a small window.</span></th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on" data-bgc="background_messages" data-opt><span class="bgc-yes" hidden><span class="bp yes" role="img" aria-label="Yes"></span></span><span class="bgc-off">If you want</span></td></tr>
+          <tr class="bt-group"><th scope="rowgroup" colspan="2">How it runs</th><td class="bt-on"></td></tr>
+          <tr><th scope="row">Reads your % from the screen<span class="sub-desc">So it works without reading the game's memory.</span></th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on"><span class="bp no" role="img" aria-label="No"></span></td></tr>
+          <tr><th scope="row">Reads Geometry Dash's memory<span class="sub-desc">Lists may count this as a hack.</span></th><td>If you want</td><td class="bt-on" data-bgc="memory"><span class="bgc-yes"><span class="bp yes" role="img" aria-label="Yes"></span></span><span class="bgc-off" hidden>No</span></td></tr>
+          <tr><th scope="row">Starts with Windows</th><td>If you want</td><td class="bt-on" data-bgc="autostart"><span class="bgc-yes"><span class="bp yes" role="img" aria-label="Yes"></span></span><span class="bgc-off" hidden>Switched off</span></td></tr>
+          <tr><th scope="row">Puts your levels on all your PCs<span class="sub-desc">If you're signed in with Discord.</span></th><td><span class="bp yes" role="img" aria-label="Yes"></span></td><td class="bt-on">When GD Quiet opens</td></tr>
+        </tbody>
+      </table>
+      <p class="boost-note">They never count the same thing twice: while GD Quiet is open, the Watcher waits. What it noted goes into your levels, runs, goals and GD Replay the next time you open GD Quiet.</p>
+      <p class="boost-note">The Watcher reads Geometry Dash's memory. Turn it off before runs you plan to submit.</p>
     </div>
   </div>
 </div>

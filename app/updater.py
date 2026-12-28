@@ -18,12 +18,10 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.9.7"
+APP_VERSION = "8.9.8"
 PATCH_NOTES = """
-- Messages: pick where they come up. The new Messages tab under Settings shows all your screens: click the one you want, drag the message to its spot and set its size. A real one comes up there, so you see how big it is
-- Messages now come up on the screen Geometry Dash is on, unless you pick another one. In a level they wait until you leave it
-- GD Quiet Watcher shows friends' messages in the same spot and size
-- Apps to mute and Audio mixer: apps that are closed, like OBS or Spotify, show their real icon now, and icons are sharper
+- GD Quiet or the Watcher: a table with GD Quiet open next to GD Quiet closed with the Watcher on. It shows what each one tells you, what it does while you play and how it runs. Open it with What it does and doesn't do, in Settings under GD Quiet Watcher or on the Watcher tab
+- With the Watcher on, the table goes by your own switches, so you see right away what you turned off
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their

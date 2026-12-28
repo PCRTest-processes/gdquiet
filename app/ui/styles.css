@@ -3204,6 +3204,12 @@ summary.away-lv-head:hover{background:var(--control)}
   .boost-table .bt-intro{font-size:11.5px;padding-right:8px}
   .bt-price{font-size:17px}
 }
+/* GD Quiet open next to the Watcher (app-background.js): the same table, in the app's own colour */
+.bgc-modal,:root[data-theme="light"] .bgc-modal{--boost:var(--accent-ink);--boost-line:var(--line2);--boost-soft:rgba(91,192,216,.07)}
+.bgc-modal .boost-table .boost-go{background:var(--accent);border-color:var(--accent-hover)}
+.bgc-modal .boost-table .boost-go:hover{background:var(--accent-hover)}
+.bgc-yes[hidden],.bgc-off[hidden]{display:none}
+.bgw-text .btn{margin-top:8px}
 
 /* ================= The console and the Staff console (app-console.js) ================= */
 /* The whole of the workspace: the answers with the box under them, and what can be typed beside them */
