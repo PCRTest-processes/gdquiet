@@ -20,9 +20,13 @@ import online_api
 
 APP_VERSION = "8.9.6"
 PATCH_NOTES = """
-- GD Replay: save your year as a picture to share, with the new button on its last slide (GD Replay is here until January 7)
-- Overview: Your coins shows every coin you have, in all and by kind (gold, silver, bronze)
-- If a new version ever has a serious problem, GD Quiet can offer you a button to go back to the one before it. It never goes back by itself, and your levels and settings stay
+- Friends: add people in the GD Quiet Discord with /friend and write to them with /message, as a DM or on their screen in GD Quiet (never while they're far into a level). Your friends, requests and messages are under Settings › Friends
+- From your phone, in the GD Quiet Discord: /goal sets a goal in GD Quiet, /remind tells you something the next time you play, and /compare puts your levels next to a friend's
+- Hype song: your own song when you beat a level, louder the harder it is (Settings › Trigger & muting)
+- Nerves mode: when you're close to your best and your heart rate jumps, your apps fade out sooner (Heart rate)
+- Overview: what you were playing a year ago today
+- GD Quiet Watcher can show friends' messages and reminders while GD Quiet is closed, only while you're not in a level. It has its own switch, off until you turn it on
+- Console: ask, to post a question in the GD Quiet Discord
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their
