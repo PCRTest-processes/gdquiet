@@ -117,6 +117,31 @@ function i18nSetText(node) {
   if (node.data !== out) node.data = out;
 }
 
+// Is `text` what `el` has already, or what its text was translated from?
+function i18nIsSet(el, text) {
+  const node = el.firstChild;
+  if (!node) return !text;
+  if (node.nextSibling || node.nodeType !== 3) return false;
+  const seen = i18nText.get(node);
+  return (seen && node.data === seen[1] ? seen[0] : node.data) === text;
+}
+
+// Every refresh (several a second) sets all of its texts again, nearly always to what they are already. The browser
+// goes over the whole page for that all the same, and a translated one is looked up again: on every tab, and in
+// every add-on, a text only counts as set when it's another one. (From app-start.js, once.)
+function i18nSkipSame() {
+  const own = Object.getOwnPropertyDescriptor(Node.prototype, "textContent");
+  Object.defineProperty(Element.prototype, "textContent", {
+    configurable: true,
+    enumerable: true,
+    get() { return own.get.call(this); },
+    set(value) {
+      const text = value === null || value === undefined ? "" : String(value);
+      if (!i18nIsSet(this, text)) own.set.call(this, text);
+    },
+  });
+}
+
 function i18nSetAttrs(el) {
   for (const name of I18N_ATTRS) {
     if (!el.hasAttribute(name)) continue;

@@ -113,6 +113,34 @@ console.log(JSON.stringify({ out: ctx.out, rich: ctx.real.rich.size, pats: ctx.r
         self.assertEqual(data["short"], ["Guardar", "Grande <0>560</0>", "Acaba en 3d", "Apagado", None])
         self.assertEqual(data["whole"], ["Guardar todo", "Completo <0>560</0>", "Termina dentro de 3d", "Apagado", None])
 
+    def test_a_text_thats_already_there_isnt_set_again(self) -> None:
+        """Every refresh sets all of its texts: the same one again had the browser go over the whole page."""
+        script = r"""
+const fs = require("fs"), vm = require("vm");
+let sets = 0;
+class Text { constructor(data) { this.data = data; this.nodeType = 3; this.nextSibling = null; } }
+class Node { get textContent() { return this.kids.map((k) => k.data).join(""); } set textContent(v) { sets += 1; this.kids = v ? [new Text(v)] : []; } }
+class Element extends Node { constructor() { super(); this.kids = []; this.nodeType = 1; } get firstChild() { return this.kids[0] || null; } }
+const ctx = { console, Node, Element };
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(process.argv[1] + "/app-i18n.js", "utf8") + "; this.i18nText = i18nText; i18nSkipSame();", ctx);
+const el = new Element(), out = [];
+const set = (text) => { const was = sets; el.textContent = text; out.push([sets - was, el.textContent]); };
+set("");                                                     // nothing there, and nothing to be there
+set("Saved"); set("Saved"); set("Save"); set("Save");
+el.kids[0].data = "Guardar"; ctx.i18nText.set(el.kids[0], ["Save", "Guardar"]);     // (translated)
+set("Save"); set("Guardar"); set("Guardar"); set(12); set(12); set(null); set(undefined);
+el.kids = [new Text("a"), new Text("b")]; el.kids[0].nextSibling = el.kids[1];
+set("ab"); set("ab");                                        // (two parts, made one)
+console.log(JSON.stringify(out));
+"""
+        res = subprocess.run(["node", "-e", script, str(ROOT / "app" / "ui")], capture_output=True, text=True, timeout=60, encoding="utf-8")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout), [
+            [0, ""], [1, "Saved"], [0, "Saved"], [1, "Save"], [0, "Save"],
+            [0, "Guardar"], [1, "Guardar"], [0, "Guardar"], [1, "12"], [0, "12"], [1, ""], [0, ""],
+            [1, "ab"], [0, "ab"]])
+
 
 class SettingTests(unittest.TestCase):
     def test_only_known_languages_are_saved(self) -> None:

@@ -144,6 +144,15 @@ class ArgTests(unittest.TestCase):
 class TogetherTests(unittest.TestCase):
     """Several add-ons in one release: one Discord post and one ping (worker_bot.mjs has the bot's half)."""
 
+    def test_the_helper_may_say_the_version_before_for_a_minute(self) -> None:
+        setup = {"GDQuiet-Setup.exe": {"digest": "a"}, "GDQuiet-App.zip": {}}
+        with patch.object(rel, "assets", return_value=setup), patch.object(rel.time, "sleep") as slept:
+            with patch.object(rel, "helper_latest", side_effect=["v9.0.0", "v9.0.0", "v9.0.1"]):
+                self.assertIn("helper: latest is v9.0.1", rel.check_stable("9.0.1"))
+            self.assertEqual(slept.call_count, 2)
+            with patch.object(rel, "helper_latest", return_value="v9.0.0"), self.assertRaises(rel.ReleaseError):   # (still, after 2 minutes)
+                rel.check_stable("9.0.1")
+
     @staticmethod
     def released(argv: list[str]) -> dict[str, str]:
         """{tag: its message} for what release.py tags."""

@@ -200,17 +200,21 @@ class PreviewTests(unittest.TestCase):
         the settings under it stay where they are."""
         code = self.js[self.js.index("const OV_SIZES"):self.js.index("function renderOverlay")] + """
           const stage = { clientWidth: 0, style: {} }, frame = { hidden: false, style: {} };
-          const $ = (id) => (id === "ov-stage" ? stage : frame);
+          let up = true, asked = 0;
+          const $ = (id) => (id === "ov-stage" ? stage : id === "view-obs" ? { classList: { contains: () => up } } : frame);
           let latestState = null; const out = [];
           for (const [room, size, hidden] of [[373, "full"], [373, "compact"], [654, "full"], [654, "compact"], [300, "full"], [300, "compact"], [373, "full", true], [0, "full"]]) {
             stage.clientWidth = room; frame.hidden = Boolean(hidden); latestState = { overlay_style: { size } }; ovScale();
             const [, x, y, scale] = frame.style.transform.match(/translate\\((.+)px, (.+)px\\) scale\\((.+)\\)/).map(Number);
             out.push({ tall: stage.style.height, x, y, scale, w: parseFloat(frame.style.width), h: parseFloat(frame.style.height) });
           }
+          up = false; Object.defineProperty(stage, "clientWidth", { get() { asked += 1; return 654; } }); ovScale();
+          out.push(asked);
           console.log(JSON.stringify(out));"""
         run = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=30)
         self.assertEqual(run.returncode, 0, run.stderr)
-        full, compact, wide, wide_compact, small, small_compact, off, closed = json.loads(run.stdout)
+        full, compact, wide, wide_compact, small, small_compact, off, closed, asked = json.loads(run.stdout)
+        self.assertEqual(asked, 0)      # (on another tab it isn't measured: that had the whole page laid out on every refresh)
         for a, b in ((full, compact), (wide, wide_compact), (small, small_compact)):
             self.assertEqual(a["tall"], b["tall"])
         self.assertEqual((wide["scale"], compact["scale"], wide_compact["scale"]), (1, 1, 1))              # never bigger than it is

@@ -18,13 +18,13 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.8.6"
+APP_VERSION = "8.8.7"
 PATCH_NOTES = """
-- New: GD Quiet Watcher shows you what it noted. When you open GD Quiet, a window has everything you played while it was closed: your levels, every attempt and where it ended, new bests, and how long Geometry Dash was open. See it again or turn it off in Settings > GD Quiet Watcher
-- New: Boost perks, at the bottom of Settings: what everyone has, next to what boosting the GD Quiet Discord adds
-- GD Quiet Watcher also tells you about levels without a %, like platformer levels: how long you were in them
-- Fixed: GD Quiet Watcher could tell you about the same new best again the next time
-- In the GD Quiet Discord, new versions come in three kinds now: Major, Medium and Small Updates. Pick which ones ping you with the button under a new version's post
+- Fixed: scrolling up and down in the Heart rate tab lagged a lot. It's smooth now, also while your heart rate comes in
+- Every other tab scrolls more smoothly too, and GD Quiet's window uses less of your PC while it's open
+- Fixed: Audio mixer, Close-up look: "Leave alone" stuck out of its button in a small window
+- Fixed: Audio mixer, Rows look: in a small window with bigger text, the sliders were tiny or gone. They have their own line there now
+- Fixed: Levels: the hint in the search box was cut off in most window sizes
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their

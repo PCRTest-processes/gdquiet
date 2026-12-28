@@ -60,6 +60,24 @@ class LookTests(unittest.TestCase):
         for name in re.findall(r"^\.([\w-]+)\{[^}]*position:fixed", CSS, flags=re.M):
             self.assertNotRegex(pages, rf'class="(?:[^"]* )?{name}[ "]', name)
 
+    def test_a_page_scrolls_smoothly_whatever_its_doing(self) -> None:
+        """Up to 8.8.6 scrolling waited for the page's scripts, worst on Heart rate: without a background of its own,
+        what scrolls is drawn by the page's main thread. And without a height for its row, everything was laid out twice."""
+        self.assertRegex(CSS, r"\.main-scroll\{[^}]*background:var\(--bg\)")
+        self.assertRegex(CSS, r"\.side-scroll\{[^}]*background:var\(--sidebar\)")
+        self.assertIn("grid-template-columns:188px minmax(0,1fr);grid-template-rows:minmax(0,1fr);", CSS)
+        for theme in (":root{", ':root[data-theme="light"]{'):                # (a see-through one doesn't count)
+            colors = CSS[CSS.index(theme):]
+            for name in ("bg", "sidebar"):
+                self.assertRegex(colors[:colors.index("}")], rf"--{name}:#[0-9a-f]{{6}};")
+
+    def test_the_mixer_and_the_search_box_in_a_small_window(self) -> None:
+        self.assertIn(".mxc-quick .ch-btn{flex:1;min-width:max-content;", CSS)       # ("Leave alone" stuck out of its button)
+        rows = CSS[CSS.index("@container page (max-width:712px){\n  .mxr-scale,.mx-rows{"):]
+        self.assertIn('.mx-rows{grid-template-areas:"who btns" "mid read"}', rows[:rows.index("\n}")])   # (the slider had no room left)
+        self.assertRegex(CSS, r"\.lvl-filter \.lvl-search\{flex:1000 1 205px;")      # (its hint was cut off)
+        self.assertRegex(view("levels"), r'(?s)class="lvl-search">.*?</div>\s*<div class="lvl-filter-more">.*?id="lvl-sort".*?id="lvl-cat-add-btn".*?id="lvl-select-btn"')
+
     def test_nothing_sticks_out_with_the_biggest_text(self) -> None:
         """In the smallest window a page then has 425px: rows that don't fit go on two lines."""
         little = CSS[CSS.index("@container page (max-width:640px){"):]

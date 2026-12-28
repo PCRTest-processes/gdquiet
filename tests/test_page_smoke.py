@@ -235,6 +235,9 @@ class PageSmokeTests(unittest.TestCase):
         self.assertIn("ui_ready", result["calls"])                    # the page started all the way
         self.assertIn("get_mute_log", result["calls"])                # Troubleshooting > Why it muted opened
         self.assertEqual(result["mute_rows"], 2)
+        # A refresh with nothing new; Heart rate: its session, its bars by %, its attempts.
+        self.assertEqual(result["refresh"]["set_again"], [])
+        self.assertEqual(result["refresh"]["heart"], [[True, True, True], [True, False, True], [True, True, False]])
         # The Overview's "Time in Geometry Dash" (the days before sessions were noted are grey: from the runs).
         played = result["play_time"]
         self.assertEqual((played["shown"], played["tiles"]), (True, ["7 min", "0 min", "3 h 14 min", "18 h 42 min", "2 h 5 min"]))

@@ -259,6 +259,13 @@ def assets(tag: str) -> dict[str, dict]:
     return {a["name"]: a for a in data.get("assets") or []}
 
 
+def helper_latest() -> str:
+    """The newest version, as GD Quiet's helper says it."""
+    with urllib.request.urlopen(urllib.request.Request(f"{HELPER}/v1/releases/latest",
+                                                       headers={"User-Agent": "GDQuiet-Release"}), timeout=15) as resp:
+        return str(json.loads(resp.read().decode("utf-8")).get("tag_name"))
+
+
 def check_stable(stable: str) -> list[str]:
     setup = assets("installer").get("GDQuiet-Setup.exe", {}).get("digest")
     got = assets(f"v{stable}")
@@ -268,10 +275,13 @@ def check_stable(stable: str) -> list[str]:
         raise ReleaseError(f"v{stable} has no GDQuiet-App.zip")
     packs = sorted(n for n in got if n.startswith("GDQuiet-Patch-"))
     notes = [f"v{stable}: whole app + Setup" + (f" + update packs {', '.join(packs)}" if packs else " (no update packs)")]
-    with urllib.request.urlopen(urllib.request.Request(f"{HELPER}/v1/releases/latest",
-                                                       headers={"User-Agent": "GDQuiet-Release"}), timeout=15) as resp:
-        latest = json.loads(resp.read().decode("utf-8")).get("tag_name")
-    if latest != f"v{stable}":
+    # (It keeps its answer for a minute, so right after a build it can still say the version before.)
+    for wait in (*[15] * 8, 0):
+        latest = helper_latest()
+        if latest == f"v{stable}":
+            break
+        time.sleep(wait)
+    else:
         raise ReleaseError(f"GD Quiet's helper says the latest is {latest}, not v{stable}")
     notes.append(f"helper: latest is v{stable}")
     return notes

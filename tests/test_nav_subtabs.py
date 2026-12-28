@@ -132,7 +132,7 @@ class NarrowWindowTests(unittest.TestCase):
         for query, inside in self.narrow():
             selectors = {s.strip() for rule in re.findall(r"([^{}]+)\{", inside) for s in rule.split(",")}
             self.assertEqual(selectors & {".app", ".sidebar", "main", "body", "nav"}, set(), query)
-        self.assertRegex(self.css, r"\.app\{display:grid;grid-template-columns:188px minmax\(0,1fr\);height:")
+        self.assertRegex(self.css, r"\.app\{display:grid;grid-template-columns:188px minmax\(0,1fr\);grid-template-rows:minmax\(0,1fr\);height:")
 
 
 if __name__ == "__main__":

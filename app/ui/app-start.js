@@ -1,6 +1,7 @@
 // GD Quiet page script: Starts the page once pywebview is ready (loaded last).
 
-// The last language used, right away (before the app answers).
+// A text that's already there isn't set again (app-i18n.js). And the last language used, right away (before the app answers).
+i18nSkipSame();
 i18nStart();
 // (And every switch says to a screen reader whether it's on.)
 switchesWatch();

@@ -196,6 +196,9 @@ function ovScale() {
   const stage = $("ov-stage");
   const frame = $("ov-frame");
   if (!stage || !frame) return;
+  // Only while its tab is up (opening it comes back here): measuring it has the whole page laid out, and
+  // this runs on every refresh, whichever tab you're on.
+  if (!$("view-obs").classList.contains("on")) return;
   const room = stage.clientWidth;
   if (frame.hidden || !room) {
     stage.style.height = "";

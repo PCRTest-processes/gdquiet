@@ -140,6 +140,28 @@ let playTime = null;
   window.eval(`ptRender({ ...ptData, days: ptData.days.map(([day]) => [day, 0]) })`);
   playTime.empty = !el("ovp-group").hidden;
 }
+// A refresh with nothing new sets no text again, and Heart rate's lists are only made again when they're others.
+const refresh = {};
+{
+  const el = (id) => window.document.getElementById(id);
+  window.showPage("overview");
+  const again = () => window.applyState(JSON.parse(JSON.stringify(states[states.length - 1])));
+  again();
+  await wait(50);
+  const seen = new window.MutationObserver(() => {});
+  seen.observe(window.document.querySelector(".app"), { subtree: true, childList: true, characterData: true });
+  again();
+  refresh.set_again = [...new Set(seen.takeRecords().map((m) => m.target.id || m.target.className || m.target.nodeName))];
+  seen.disconnect();
+  const attempt = { ended: 1790000000, completed: false, peak_pct: 61.5, avg_bpm: 120, max_bpm: 140 };
+  const heart = { accepted: true, enabled: false, session: { avg: 110, max: 150, playing_avg: 120, menus_avg: 90 }, recent: [],
+    levels: [{ key: "id:1", name: "Clubstep" }], level: { key: "id:1", by_pct: [{ from: 10, avg: 120, max: 130 }], attempts: [attempt] } };
+  const parts = () => ["hr-session", "hr-bars", "hr-attempts"].map((id) => el(id).firstElementChild);
+  const show = (change) => { change(heart); window.renderHeart(JSON.parse(JSON.stringify(heart))); return parts(); };
+  const first = show(() => {}), kept = show(() => {}), next = show((h) => { h.level.by_pct[0].avg = 125; }), last = show((h) => { h.level.attempts.unshift({ ...attempt, peak_pct: 70 }); });
+  const same = (a, b) => a.map((x, i) => Boolean(x) && x === b[i]);
+  refresh.heart = [same(first, kept), same(kept, next), same(next, last)];
+}
 // Settings > Language, and its Long texts.
 const longTexts = [];
 if (spanish) {
@@ -163,5 +185,5 @@ if (spanish) {
 }
 await wait(300);
 window.close();
-process.stdout.write(JSON.stringify({ errors, play_time: playTime, pages: pages.length, page_names: pages, store_rows: storeRows, calls: [...calls].sort(), mute_rows: muteRows, levels_text: levelsText, features_shown: featuresShown, plat_now: platNow, side_acct: sideAcct, long_texts: longTexts, addon_tabs: addonTabs }));
+process.stdout.write(JSON.stringify({ errors, refresh, play_time: playTime, pages: pages.length, page_names: pages, store_rows: storeRows, calls: [...calls].sort(), mute_rows: muteRows, levels_text: levelsText, features_shown: featuresShown, plat_now: platNow, side_acct: sideAcct, long_texts: longTexts, addon_tabs: addonTabs }));
 process.exit(0);

@@ -57,13 +57,15 @@ button:disabled{opacity:.46;cursor:not-allowed}
 /* (Divided by the zoom: Settings > Text size draws the page bigger, and 100vh with it.)
    The tabs keep to 188px in every window: 8.8.0 to 8.8.2 gave them up to 212px, which was too wide.
    An add-on's name that doesn't fit beside its Beta tag goes on two lines. */
-.app{display:grid;grid-template-columns:188px minmax(0,1fr);height:calc(100vh / var(--zoom, 1) - 32px)}
+/* (One row, as tall as the window: without saying so, the browser laid the whole page out twice every time, first as
+   if it could be as long as it likes, without its scrollbar, and then at its real height, with it.) */
+.app{display:grid;grid-template-columns:188px minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:calc(100vh / var(--zoom, 1) - 32px)}
 
 /* ---------- navigation rail ---------- */
 .sidebar{height:100%;display:flex;flex-direction:column;gap:10px;padding:12px 9px 10px;background:var(--sidebar);border-right:1px solid var(--line);overflow:hidden}
 /* Only the tabs scroll: the status and Pause / Unmute & undeafen all always show. */
 /* (Its thin scrollbar has a strip of its own, there or not: it took its 5px from the tabs' names.) */
-.side-scroll{flex:1;min-height:0;overflow-y:auto;margin:0 -9px;padding:0 4px 0 9px;scrollbar-gutter:stable}
+.side-scroll{flex:1;min-height:0;overflow-y:auto;margin:0 -9px;padding:0 4px 0 9px;background:var(--sidebar);scrollbar-gutter:stable}
 .side-scroll::-webkit-scrollbar{width:5px}
 .side-scroll::-webkit-scrollbar-thumb{background:var(--line2);border-radius:3px}
 .side-scroll::-webkit-scrollbar-track{background:transparent}
@@ -147,7 +149,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;heigh
 /* ---------- workspace ---------- */
 /* (The rules that pick a layout by width ask for the page's own room, @container page: bigger text, Settings >
    Text size, leaves less of it in the same window, and @media only sees the window.) */
-.main-scroll{container:page / inline-size;height:100%;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#3a3e48 transparent}
+/* (Its own background, the same as what's behind it: without one the scrolling itself is drawn by the page's
+   main thread, and waits whenever that's busy. With one it's smooth whatever the page is doing.) */
+.main-scroll{container:page / inline-size;height:100%;overflow-y:auto;background:var(--bg);scrollbar-width:thin;scrollbar-color:#3a3e48 transparent}
 main{padding:16px 24px 30px;max-width:1120px}
 .view{display:none}
 .view.on{display:block}
@@ -493,8 +497,11 @@ ol.steps code{font-family:var(--mono);font-size:11.5px;color:var(--accent-ink);b
 /* ---------- Levels: search + auto-add ---------- */
 .lvl-auto{border-top:1px solid var(--line);border-bottom:0;padding:9px 0}
 .lvl-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 6px}
-.lvl-filter .lvl-search{flex:1 1 150px;margin:0}
-.lvl-sort{width:170px;flex:none}
+/* (The search box always has room for its whole hint: where there isn't, the rest goes under it, on a line of its own.) */
+.lvl-filter .lvl-search{flex:1000 1 205px;margin:0}
+.lvl-filter .lvl-search .inp:placeholder-shown::-webkit-search-cancel-button{display:none}
+.lvl-filter-more{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:8px}
+.lvl-sort{flex:1 1 auto;width:145px;min-width:0}
 .lvl-sort select.inp{height:29px}
 .lvl-fav{flex:none;width:22px;height:22px;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer;color:var(--faint)}
 .lvl-fav svg{width:15px;height:15px}
@@ -1023,7 +1030,9 @@ textarea.inp.txt{height:auto;min-height:56px;padding:6px 7px;line-height:1.45;re
 .hr-zone.z2.on{border-color:#5fd38a;color:#a6ebbe}
 .hr-zone.z3.on{border-color:#ffb547;color:#ffd596}
 .hr-zone.z4.on{border-color:#ff5a6a;color:#ff9ea7}
-.hr-zone-mark{position:absolute;top:-4px;width:2px;height:10px;margin-left:-1px;background:#fff;box-shadow:0 0 6px #fff;transition:left .6s ease}
+/* (As wide as the zones and slid along them: moving its left edge laid the page out again on every frame.) */
+.hr-zone-mark{position:absolute;top:-4px;left:0;right:0;height:10px;pointer-events:none;transition:transform .6s ease}
+.hr-zone-mark::before{content:"";position:absolute;top:0;bottom:0;left:-1px;width:2px;background:#fff;box-shadow:0 0 6px #fff}
 .hr-hero-stats{display:flex;gap:22px}
 .hr-hero-stats div{display:flex;flex-direction:column;gap:1px}
 .hr-hero-stats b{font-size:18px;color:#e8eaee;font-variant-numeric:tabular-nums}
@@ -1040,7 +1049,7 @@ textarea.inp.txt{height:auto;min-height:56px;padding:6px 7px;line-height:1.45;re
 :root[data-theme="light"] .hr-zone.z2.on{border-top-color:#5fd38a;color:#23935a}
 :root[data-theme="light"] .hr-zone.z3.on{border-top-color:#ffb547;color:#b9750f}
 :root[data-theme="light"] .hr-zone.z4.on{border-top-color:#ff5a6a;color:#c92c3c}
-:root[data-theme="light"] .hr-zone-mark{background:#1f232a;box-shadow:none}
+:root[data-theme="light"] .hr-zone-mark::before{background:#1f232a;box-shadow:none}
 :root[data-theme="light"] .hr-hero-stats b{color:#1f232a}
 :root[data-theme="light"] .hr-hero-stats span,:root[data-theme="light"] .hr-hero-zone{color:#6a717d}
 .hr-status{font-size:12px;color:var(--muted);text-align:right;max-width:260px;line-height:1.4}
@@ -1069,7 +1078,7 @@ textarea.inp.txt{height:auto;min-height:56px;padding:6px 7px;line-height:1.45;re
 .hr-bars .b.none{visibility:hidden}
 .hr-bars .b:hover{opacity:1}
 .hr-axis{display:flex;justify-content:space-between;font-size:10px;color:var(--faint);margin-top:3px}
-.hr-attempts{display:flex;flex-direction:column;gap:2px;max-height:190px;overflow-y:auto}
+.hr-attempts{display:flex;flex-direction:column;gap:2px;max-height:190px;overflow-y:auto;background:var(--surface)}
 .hr-attempt{display:grid;grid-template-columns:90px minmax(0,1fr) 70px 70px;gap:8px;font-size:11.5px;color:var(--muted);padding:3px 0;font-variant-numeric:tabular-nums}
 .hr-attempt b{color:var(--ink);font-weight:500}
 .hr-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -2813,6 +2822,17 @@ main:has(#view-replay.on) > .banner.show + .banner.show{margin-top:8px}
 .mxr-read{display:flex;align-items:baseline;gap:9px;min-width:0}
 .mxr-read .ch-val{min-width:46px;text-align:right}
 .mx-rows .mx-btns{justify-content:flex-end}
+/* (With little room, on two lines: the slider had none left beside the name, the number and the buttons.) */
+@container page (max-width:712px){
+  .mxr-scale,.mx-rows{grid-template-columns:minmax(0,1fr) 150px;row-gap:2px}
+  .full-texts .mxr-scale,.full-texts .mx-rows{grid-template-columns:minmax(0,1fr) 172px}
+  .mxr-scale > span{display:none}
+  .mx-rows{grid-template-areas:"who btns" "mid read"}
+  .mxr-who{grid-area:who}
+  .mxr-mid{grid-area:mid}
+  .mxr-read{grid-area:read}
+  .mx-rows .mx-btns{grid-area:btns}
+}
 
 /* Pills */
 #mix-console.look-pills{gap:14px;padding:16px 18px 14px;justify-content:safe center}
@@ -2922,8 +2942,8 @@ main:has(#view-replay.on) > .banner.show + .banner.show{margin-top:8px}
 .mxc-slider .mxs-thumb{width:16px;height:26px;margin:-13px 0 0 -8px}
 .mxc-scale{position:relative;height:14px;margin:2px 9px 0}
 .mxc-scale span{position:absolute;left:calc(var(--v) * 1%);transform:translateX(-50%);font:9.5px var(--mono);color:var(--faint)}
-.mxc-quick{display:flex;gap:6px;margin:14px 0 12px}
-.mxc-quick .ch-btn{flex:1;height:28px;font-size:11.5px}
+.mxc-quick{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 12px}
+.mxc-quick .ch-btn{flex:1;min-width:max-content;height:28px;font-size:11.5px}   /* (as wide as each other, but never less than its words) */
 .mxc-quick .ch-btn.on:not(.mute){background:#1f3a40;border-color:#2f6470;color:var(--accent-ink)}
 .mxc-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink)}
 .mxc-row small{display:block;margin-top:1px;font-size:11.5px;color:var(--faint)}
@@ -3219,7 +3239,6 @@ main:has(:is(#view-console,#view-staffconsole).on) > .banner.show{flex:none;marg
   .hotkey-controls{flex:0 1 auto;min-width:0}
   .hk-input{flex:0 1 170px;min-width:90px}
   .step-top b{flex:1 1 140px}
-  .lvl-filter .lvl-search{flex:1 1 90px}
   .dc-row .dc-check{flex:1 1 120px}
   .urlrow .inp{flex:1 1 140px}
   .clip-row.setrow:has(> .apply-state){grid-template-columns:minmax(0,1fr) auto 108px}

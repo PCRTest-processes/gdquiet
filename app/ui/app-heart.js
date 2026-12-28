@@ -38,12 +38,14 @@ async function heartLoop() {
 
 function hrChart(points) {
   const box = $("hr-chart");
+  if (!hrOnScreen("hr-chart") && box.firstChild) return;   // (scrolled away: drawn again when it's back)
+  const [wide, high] = chSize(box);
   box.textContent = "";
   if (!points || points.length < 2) {
     box.appendChild(hrEl("div", "Your heart rate shows here once it's reading.", "hr-empty"));
     return;
   }
-  const W = box.clientWidth || 480, H = box.clientHeight || 150, L = 30, R = 6, T = 6, B = 18;
+  const W = wide || 480, H = high || 150, L = 30, R = 6, T = 6, B = 18;
   const bpms = points.map((p) => p[1]);
   const lo = Math.max(30, Math.min(...bpms) - 8), hi = Math.max(...bpms) + 8;
   const X = (t) => L + (W - L - R) * (t + 600) / 600, Y = (v) => T + (H - T - B) * (1 - (v - lo) / Math.max(1, hi - lo));
@@ -227,14 +229,18 @@ function hrLevels(h) {
   const detail = h.level;
   $("hr-detail").hidden = !detail;
   if (!detail) return;
-  const dsig = JSON.stringify(detail);
-  if ($("hr-detail").dataset.sig === dsig) return;
-  $("hr-detail").dataset.sig = dsig;
   const info = levels.find((l) => l.key === detail.key);
-  $("hr-detail-head").textContent = info ? info.name : "";
+  addonText("hr-detail-head", info ? info.name : "");
+  hrDetailBars(detail.by_pct || []);          // (new with every reading while you play)
+  hrDetailAttempts(detail.attempts || []);    // (new when an attempt ends)
+}
+
+function hrDetailBars(by) {
   const bars = $("hr-bars");
+  const sig = JSON.stringify(by);
+  if (bars.dataset.sig === sig) return;
+  bars.dataset.sig = sig;
   bars.textContent = "";
-  const by = detail.by_pct || [];
   const vals = by.map((b) => b.avg);
   const lo = vals.length ? Math.min(...vals) - 5 : 0, hi = vals.length ? Math.max(...vals) : 1;
   for (let i = 0; i < 20; i++) {
@@ -252,9 +258,15 @@ function hrLevels(h) {
   axis.textContent = "";
   ["0%", "25%", "50%", "75%", "100%"].forEach((t) => axis.appendChild(hrEl("span", t)));
   bars.after(axis);
+}
+
+function hrDetailAttempts(attempts) {
   const list = $("hr-attempts");
+  const sig = JSON.stringify([attempts, i18nLocale()]);
+  if (list.dataset.sig === sig) return;
+  list.dataset.sig = sig;
   list.textContent = "";
-  (detail.attempts || []).forEach((a) => {
+  attempts.forEach((a) => {
     const row = hrEl("div", undefined, "hr-attempt");
     row.appendChild(hrEl("span", new Date(a.ended * 1000).toLocaleString(i18nLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })));
     const what = hrEl("span");
@@ -265,7 +277,7 @@ function hrLevels(h) {
     row.appendChild(hrEl("span", `peak ${hrNum(a.max_bpm)}`));
     list.appendChild(row);
   });
-  if (!(detail.attempts || []).length) list.appendChild(hrEl("div", "No attempts with heart rate yet.", "hr-empty"));
+  if (!attempts.length) list.appendChild(hrEl("div", "No attempts with heart rate yet.", "hr-empty"));
 }
 
 function renderHeart(h) {
@@ -295,15 +307,19 @@ function renderHeart(h) {
   hrChart(h.recent || []);
   const s = h.session || {};
   const tiles = $("hr-session");
-  tiles.textContent = "";
-  [["Average", s.avg], ["Peak", s.max], ["In levels", s.playing_avg], ["In menus", s.menus_avg]].forEach(([k, v]) => {
-    const t = hrEl("div", undefined, "hr-tile");
-    t.appendChild(hrEl("div", k, "k"));
-    const val = hrEl("div", hrNum(v), "v");
-    if (v !== null && v !== undefined) val.appendChild(hrEl("small", "BPM"));
-    t.appendChild(val);
-    tiles.appendChild(t);
-  });
+  const now = [["Average", s.avg], ["Peak", s.max], ["In levels", s.playing_avg], ["In menus", s.menus_avg]].map(([k, v]) => [k, hrNum(v)]);
+  if (tiles.dataset.sig !== JSON.stringify(now)) {
+    tiles.dataset.sig = JSON.stringify(now);
+    tiles.textContent = "";
+    now.forEach(([k, v]) => {
+      const t = hrEl("div", undefined, "hr-tile");
+      t.appendChild(hrEl("div", k, "k"));
+      const val = hrEl("div", v, "v");
+      if (v !== "-") val.appendChild(hrEl("small", "BPM"));
+      t.appendChild(val);
+      tiles.appendChild(t);
+    });
+  }
   hrLevels(h);
   const online = h.online || {};
   $("hr-open-online").hidden = !online.url;
@@ -368,7 +384,7 @@ function hrTiles(id, tiles) {
 // Draws a chart card, or its table when "Table" is on. Skips it when nothing changed.
 function hrCard(id, data, draw, table) {
   const box = $(id);
-  const sig = JSON.stringify([data, hrTables.has(id), box.clientWidth]);
+  const sig = JSON.stringify([data, hrTables.has(id), chSize(box)[0]]);
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   if (hrTables.has(id)) table(box);
@@ -394,6 +410,7 @@ function hrLast30Days(daily) {
 
 function renderHeartHistory(hh) {
   if (!hh || !hh.accepted) return;
+  document.querySelectorAll("#view-heart .hr-cbox").forEach(chSize);   // (all at once, before anything changes)
   document.querySelectorAll("#hr-spans button").forEach((b) => b.classList.toggle("on", b.dataset.span === hh.span));
   const o = hh.overview || {};
   const top = o.top || null;
@@ -827,7 +844,8 @@ function hr3dDraw(now) {
   const cv = $("hr-3d");
   if (!cv) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  const [wide, high] = chSize(cv);   // (not asked on every frame: see chSize)
+  const W = Math.round(wide * dpr), H = Math.round(high * dpr);
   if (!W || !H) return;
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   if (!HR3D.pts) hr3dBuild();
@@ -956,9 +974,31 @@ function hr3dDraw(now) {
   ctx.globalCompositeOperation = "source-over";
 }
 
+// What's on screen of this tab: scrolled away, the 3D heart and the live chart aren't drawn (they kept the
+// page busy 60 times a second, for nobody), and are again as soon as they're back.
+const hrAway = new Set();
+const hrOnScreen = (id) => !hrAway.has(id);
+function hrWatch() {
+  if (!window.IntersectionObserver) return;
+  const root = document.querySelector(".main-scroll");
+  const watch = new IntersectionObserver((list) => list.forEach((e) => {
+    if (!e.isIntersecting) return hrAway.add(e.target.id);
+    if (!hrAway.delete(e.target.id)) return;
+    if (e.target.id === "hr-3d") hr3dStart();
+    else if (heartLast && heartLast.accepted) hrChart(heartLast.recent || []);
+  }), { root, rootMargin: "80px" });
+  ["hr-3d", "hr-chart"].forEach((id) => watch.observe($(id)));
+}
+
+const HR3D_GAP_MS = 9.5;   // (a faster screen than 100 Hz: every second or third of its frames is plenty)
+
 function hr3dFrame(now) {
   HR3D.raf = 0;
-  if (!$("view-heart").classList.contains("on") || pageHidden() || $("hr-body").hidden) return;
+  if (!$("view-heart").classList.contains("on") || pageHidden() || $("hr-body").hidden || !hrOnScreen("hr-3d")) return;
+  if (now - HR3D.last < HR3D_GAP_MS) {
+    HR3D.raf = requestAnimationFrame(hr3dFrame);
+    return;
+  }
   const dt = HR3D.last ? Math.min(0.05, (now - HR3D.last) / 1000) : 0;
   HR3D.last = now;
   if (!HR3D.drag) {
@@ -971,8 +1011,9 @@ function hr3dFrame(now) {
 }
 
 function hr3dStart() {
+  if (HR3D.raf) return;   // (it's going: every reading comes by here, and starting over held it still for a frame)
   HR3D.last = 0;
-  if (!HR3D.raf) HR3D.raf = requestAnimationFrame(hr3dFrame);
+  HR3D.raf = requestAnimationFrame(hr3dFrame);
 }
 
 const HR_ZONES = [[0, "Calm"], [90, "Focused"], [120, "Intense"], [150, "All in"]];
@@ -991,7 +1032,7 @@ function hr3dHero(h, live) {
   // The marker along the zones (60 to 180 BPM end to end).
   const m = $("hr-zone-mark");
   m.hidden = !HR3D.live;
-  if (HR3D.live) m.style.left = `${Math.max(0, Math.min(100, ((h.bpm - 60) / 120) * 100))}%`;
+  if (HR3D.live) m.style.transform = `translateX(${Math.max(0, Math.min(100, ((h.bpm - 60) / 120) * 100)).toFixed(1)}%)`;
   const s = h.session || {};
   addonText("hr-hero-avg", s.avg !== null && s.avg !== undefined ? hrNum(s.avg) : "-");
   addonText("hr-hero-max", s.max !== null && s.max !== undefined ? hrNum(s.max) : "-");
@@ -1002,6 +1043,7 @@ function hr3dHero(h, live) {
 function hr3dBind() {
   const cv = $("hr-3d");
   if (!cv) return;
+  hrWatch();
   cv.addEventListener("pointerdown", (e) => {
     HR3D.drag = { x: e.clientX, y: e.clientY, t: performance.now() };
     HR3D.vy = 0;

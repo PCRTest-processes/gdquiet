@@ -8,10 +8,10 @@ const canvas = { clientWidth: 300, clientHeight: 250, width: 0, height: 0, getCo
 const els = { "hr-3d": canvas };
 const sandbox = { window: { devicePixelRatio: 1, matchMedia: () => ({ matches: false }) }, document: { documentElement: { dataset: { theme: "dark" } }, querySelectorAll: () => [] },
   $: (id) => els[id] || { classList: { toggle() {}, contains: () => true }, style: { setProperty() {} }, textContent: "" }, pageHidden: () => false, addonText() {},
-  hrNum: (v) => String(v), requestAnimationFrame: () => 1, performance: { now: () => 0 }, Math, Number, Array, console };
+  chSize: (box) => [box.clientWidth, box.clientHeight], hrNum: (v) => String(v), requestAnimationFrame: () => 1, performance: { now: () => 0 }, Math, Number, Array, console };
 vm.createContext(sandbox);
-vm.runInContext(src.slice(start) + "\nthis.HR3D = HR3D; this.hr3dDraw = hr3dDraw; this.hr3dHero = hr3dHero;", sandbox);
-const { HR3D, hr3dDraw, hr3dHero } = sandbox;
+vm.runInContext(src.slice(start) + "\nthis.HR3D = HR3D; this.hr3dDraw = hr3dDraw; this.hr3dHero = hr3dHero; this.hr3dFrame = hr3dFrame; this.hr3dStart = hr3dStart; this.hrAway = hrAway;", sandbox);
+const { HR3D, hr3dDraw, hr3dHero, hr3dFrame, hr3dStart, hrAway } = sandbox;
 let ok = true; const check = (w, c) => { ok = ok && c; console.log((c ? "OK   " : "FAIL ") + w); };
 // 1. Live at 120, away 10 minutes, back: no pile of rings, no freeze.
 HR3D.live = true; HR3D.bpm = 120;
@@ -35,4 +35,15 @@ let threw = null;
 for (const bpm of [-1, 0, NaN, "x"]) { try { hr3dHero({ enabled: true, bpm, session: {} }, true); } catch (e) { threw = e; } }
 check("bad readings (-1, 0, NaN, text) don't throw" + (threw ? ": " + threw : ""), !threw);
 check("and don't count as live", HR3D.live === false);
+// 4. How often it's drawn: every frame of a normal screen, not all of a fast one's, and none scrolled away.
+let asked = 0; sandbox.requestAnimationFrame = () => ++asked;
+const second = (hz, from) => { let drawn = 0; HR3D.last = 0; for (let n = 1; n <= hz; n++) { const was = HR3D.last; HR3D.raf = 1; hr3dFrame(from + n * 1000 / hz); if (HR3D.last !== was) drawn++; } return drawn; };
+const drawn = [60, 75, 100, 144, 240, 360].map((hz, i) => second(hz, 900000 + i * 10000));
+check(`frames drawn in a second at 60, 75, 100, 144, 240 and 360 Hz: ${drawn.join(", ")}`, drawn.slice(0, 3).join() === "60,75,100" && drawn.slice(3).every((n) => n >= 60 && n <= 100));
+hrAway.add("hr-3d"); HR3D.raf = 1; HR3D.last = 1; asked = 0; hr3dFrame(990000);
+check("scrolled away: not drawn, and no other frame asked for", HR3D.last === 1 && asked === 0 && HR3D.raf === 0);
+hrAway.delete("hr-3d"); hr3dStart();
+check("back on screen: drawn again", asked === 1 && HR3D.raf === 1 && HR3D.last === 0);
+HR3D.last = 5; hr3dStart();
+check("starting it while it's going changes nothing", asked === 1 && HR3D.last === 5);
 process.exit(ok ? 0 : 1);

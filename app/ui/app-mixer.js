@@ -804,7 +804,11 @@ function renderStages(state, force) {
   const box = $("stage-rows");
   const editing = box.contains(document.activeElement);
   const shown = editing ? stageRead() : stages;
-  $("stage-track").innerHTML = stageTrack(shown, threshold);
+  const track = $("stage-track"), picture = stageTrack(shown, threshold);
+  if (track.dataset.drawn !== picture) {   // (this runs on every refresh, whichever tab you're on)
+    track.dataset.drawn = picture;
+    track.innerHTML = picture;
+  }
   $("stage-add-btn").disabled = stages.length >= 4;
   $("stage-empty").hidden = stages.length > 0;
   const sig = JSON.stringify([stages, threshold, limit]);

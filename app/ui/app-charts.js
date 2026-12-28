@@ -25,6 +25,23 @@ function chReadTheme() {
 }
 const CH_NS = "http://www.w3.org/2000/svg";
 
+// How big a chart's box is: [width, height], noted when it's first drawn in and whenever it changes. (Asked each
+// time, in the middle of filling the page, it had the whole page laid out again for every chart.)
+const chSizes = new WeakMap();
+const chWatch = window.ResizeObserver
+  ? new ResizeObserver((list) => list.forEach((e) => chSizes.set(e.target, [e.target.clientWidth, e.target.clientHeight])))
+  : null;
+function chSize(box) {
+  const known = chSizes.get(box);
+  if (known && known[0]) return known;
+  const size = [box.clientWidth, box.clientHeight];
+  if (chWatch) {
+    if (!known) chWatch.observe(box);
+    chSizes.set(box, size);
+  }
+  return size;
+}
+
 function chNice(lo, hi, count = 4) {
   // Round axis ends and ticks, e.g. 62..131 -> 60, 80, 100, 120, 140.
   if (!(hi > lo)) { hi = lo + 1; }
@@ -39,8 +56,8 @@ function chNice(lo, hi, count = 4) {
 
 // A chart card's frame: sizes, scales, gridlines, y ticks, the hover tip.
 function chFrame(box, o) {
+  const W = Math.max(240, chSize(box)[0] || 480), H = o.height || 170;
   box.textContent = "";
-  const W = Math.max(240, box.clientWidth || 480), H = o.height || 170;
   const L = o.left || 36, R = 8, T = 8, B = o.bottom === undefined ? 20 : o.bottom;
   const svg = document.createElementNS(CH_NS, "svg");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
