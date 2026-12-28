@@ -88,41 +88,52 @@ const question = (p) => ({
   })),
 });
 
-/** The questions with the old role's answer replaced: one answer for each of the three (or all three in
- *  that one answer, when only one can be picked). */
+/** The questions with the old role's answer replaced: one answer for each of the three, by their names
+ *  (or all three in that one answer, when only one can be picked). */
 export function swapQuestions(prompts, old, roles) {
   return (prompts || []).map(question).map((p) => ({ ...p, options: p.options.flatMap((o) => {
     if (!o.role_ids.includes(old)) return [o];
     const rest = o.role_ids.filter((r) => r !== old);
     if (p.single_select) return [{ ...o, role_ids: [...rest, ...UPDATE_KINDS.map((k) => roles[k.kind])] }];
     return UPDATE_KINDS.map((k, i) => {
-      const own = { ...o, title: k.label, description: k.about, role_ids: [...rest, roles[k.kind]] };
+      const own = { ...o, title: k.name, description: k.about, role_ids: [...rest, roles[k.kind]] };
       if (i) delete own.id;   // (the first keeps the old answer's id, the others are new)
       return own;
     });
   }) }));
 }
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-/** Everything an answer or question says, without the ids (new answers get theirs from Discord). */
-const said = (prompts) => prompts.map(({ id, ...p }) => ({ ...p, options: p.options.map(({ id: own, ...o }) => ({ ...o, role_ids: [...o.role_ids].sort(), channel_ids: [...o.channel_ids].sort() })) }));
+/** Everything the join questions say, to compare: without the new answers' ids (Discord gives them
+ *  theirs), and with the spaces at the end of a line left out, as Discord does. */
+const said = (o, prompts) => JSON.stringify([Boolean(o.enabled), o.mode || 0, [...(o.default_channel_ids || [])].map(String).sort(),
+  prompts.map((p) => ({ ...p, title: p.title.trim(), options: p.options.map(({ id, ...a }) => ({ ...a, title: a.title.trim(), description: (a.description || "").trim(),
+    role_ids: [...a.role_ids].sort(), channel_ids: [...a.channel_ids].sort() })) }))]);
 
-/** The server's join question changed over to the three roles. What Discord has afterwards is compared
- *  with what was asked for; if anything else changed, the questions are put back as they were. */
+/** The server's join question changed over to the three roles: "" once it is, or what went wrong. What
+ *  Discord has afterwards is compared with what was asked for; if anything else changed, the questions
+ *  are put back as they were. (Only the questions are sent: the rest of the join settings stays.) */
 async function swapOnboarding(env, guild, before, old, roles) {
   const path = `/guilds/${guild}/onboarding`;
-  const rest = { default_channel_ids: before.default_channel_ids || [], enabled: Boolean(before.enabled), mode: before.mode || 0 };
   const wanted = swapQuestions(before.prompts, old, roles);
-  const after = await discord(env, "PUT", path, { prompts: wanted, ...rest });
-  if (after && same(said((after.prompts || []).map(question)), said(wanted)) && Boolean(after.enabled) === rest.enabled) return "changed";
-  await discord(env, "PUT", path, { prompts: (before.prompts || []).map(question), ...rest });
-  return "put back: Discord didn't keep it as asked";
+  const after = await discord(env, "PUT", path, { prompts: wanted });
+  if (after && said(after, (after.prompts || []).map(question)) === said(before, wanted)) return "";
+  await discord(env, "PUT", path, { prompts: (before.prompts || []).map(question) });
+  return "Discord didn't keep the join question as asked, so it was put back as it was";
 }
 
-/** The GD Quiet server's "Updates" role (one for every version) replaced by the three: everyone who
- *  had it gets all three (what it pinged them for), the join question offers the three, the bot
- *  stops pinging it, and the role is deleted. Safe to run again if it stopped halfway. A dry run
- *  (the default) changes nothing and says what there is. */
+const MANAGE_SERVER = 0x20n, ADMINISTRATOR = 0x8n;
+/** Whether the bot may change the join question (Manage Server), as far as Discord says. */
+async function mayChangeQuestions(env, guild) {
+  const here = ((await discord(env, "GET", "/users/@me/guilds?limit=200").catch(() => null)) || []).find((x) => String(x.id) === guild);
+  const has = BigInt((here && here.permissions) || 0);
+  return Boolean(has & (MANAGE_SERVER | ADMINISTRATOR));
+}
+
+/** The GD Quiet server's "Updates" role (one for every version) replaced by the three: the join question
+ *  offers the three, everyone who had it gets all three (what it pinged them for), the bot stops
+ *  pinging it, and the role is deleted. It stops at the first thing that goes wrong, with the old role
+ *  still pinged, and can be run again from there. A dry run (the default) changes nothing and says
+ *  what there is. */
 export async function replaceUpdatesRole(env, { dry = true } = {}) {
   if (!env.DISCORD_BOT_TOKEN) return { error: "no bot token" };
   const guild = String(env.DISCORD_GUILD_ID || "");
@@ -138,27 +149,26 @@ export async function replaceUpdatesRole(env, { dry = true } = {}) {
     if (list.length < 1000) break;
     after = list[list.length - 1].user.id;
   }
-  const join = await discord(env, "GET", `/guilds/${guild}/onboarding`).catch((err) => ({ error: String(err && err.message || err) }));
+  const join = (await discord(env, "GET", `/guilds/${guild}/onboarding`)) || {};
   const asked = (join.prompts || []).some((p) => (p.options || []).some((o) => (o.role_ids || []).map(String).includes(old)));
   const found = { role: role ? { id: old, name: role.name, color: role.color, position: role.position } : null, members: members.length, offered_when_joining: asked };
-  if (dry) return { ok: true, dry: true, ...found, onboarding: join };
+  if (dry) return { ok: true, dry: true, ...found, may_change_the_question: await mayChangeQuestions(env, guild), onboarding: join };
 
   const roles = await updateRoles(env, g);
   if (UPDATE_KINDS.some((k) => !roles[k.kind])) return { error: "the three roles aren't all made yet", ...found };
   const three = UPDATE_KINDS.map((k) => roles[k.kind]);
   // In the old one's place in the list (only these three move). Only looks: fine without it.
   if (role) await discord(env, "PATCH", `/guilds/${guild}/roles`, three.map((id) => ({ id, position: role.position }))).catch(() => null);
+  if (asked) {
+    const wrong = await swapOnboarding(env, guild, join, old, roles).catch((err) => `the join question couldn't be changed: ${String(err && err.message || err)}`);
+    if (wrong) return { error: wrong, ...found, roles };
+  }
   for (const m of members) {
     const has = (m.roles || []).map(String);
     for (const id of three) if (!has.includes(id)) await discord(env, "PUT", `/guilds/${guild}/members/${m.user.id}/roles/${id}`);
   }
-  let joining = join.error ? `couldn't be read: ${join.error}` : "doesn't offer it";
-  if (asked) joining = await swapOnboarding(env, guild, join, old, roles).catch((err) => `couldn't be changed: ${String(err && err.message || err)}`);
   await env.DB.prepare("UPDATE bot_guilds SET ping_role = NULL WHERE guild_id = ?").bind(guild).run();
-  // Still offered when someone joins (or nobody can say): the role stays until that's changed by hand.
   let deleted = false;
-  if (!join.error && (!asked || joining === "changed")) {
-    try { await discord(env, "DELETE", `/guilds/${guild}/roles/${old}`); deleted = true; } catch (err) { deleted = err.status === 404; }
-  }
-  return { ok: true, ...found, roles, onboarding: joining, deleted };
+  try { await discord(env, "DELETE", `/guilds/${guild}/roles/${old}`); deleted = true; } catch (err) { deleted = err.status === 404; }
+  return { ok: true, ...found, roles, question_changed: asked, deleted };
 }

@@ -37,6 +37,7 @@ let guildRoles = [];
 let members = [];
 let onboarding = {};
 let onPut = null;          // what Discord makes of new questions (null: takes them as asked)
+let mayManage = "268435488";   // (Manage Roles and Manage Server)
 let noRoleMaking = false;
 const no = (status) => new Response('{"message": "no"}', { status });
 globalThis.fetch = async (url, init = {}) => {
@@ -60,12 +61,14 @@ globalThis.fetch = async (url, init = {}) => {
     if (method === "PUT") who.roles.push(m[2]);
     return new Response(null, { status: 204 });
   }
+  if (path === "/users/@me/guilds?limit=200") return Response.json([{ id: "444", permissions: "0" }, { id: "555555", permissions: mayManage }]);
   if (path === "/guilds/555555/onboarding") {
     if (method === "GET") return Response.json(onboarding);
+    assert.deepEqual(Object.keys(body), ["prompts"], "only the questions are sent");
     const made = (onPut || ((b) => b))(body);
     if (!made) return no(403);
-    // (Read back, an answer's emoji is one object again, and new answers have an id.)
-    onboarding = { guild_id: "555555", ...made, prompts: made.prompts.map((p) => ({ ...p, options: p.options.map(({ emoji_id, emoji_name, emoji_animated, ...o }) =>
+    // (Read back, an answer's emoji is one object again, new answers have an id, and spaces at the end are gone.)
+    onboarding = { ...onboarding, ...made, prompts: made.prompts.map((p) => ({ ...p, title: p.title.trim(), options: p.options.map(({ emoji_id, emoji_name, emoji_animated, ...o }) =>
       ({ id: String(nextId++), ...o, emoji: { id: emoji_id ?? null, name: emoji_name ?? null, animated: emoji_animated ?? false } })) })) };
     return Response.json(onboarding);
   }
@@ -126,42 +129,42 @@ assert.equal(guildRoles.length, 3, "no roles made where one role does it all");
 
 // ---- "Updates" replaced by the three: first a look, which changes nothing
 const emoji = (name) => ({ id: null, name, animated: false });
-const answer = (id, title, role_ids, e = null, more = {}) => ({ id, title, description: null, role_ids, channel_ids: [], emoji: e || { id: null, name: null, animated: false }, ...more });
+const answer = (id, title, role_ids, e = null, more = {}) => ({ id, title, description: "", role_ids, channel_ids: [], emoji: e || { id: null, name: null, animated: false }, ...more });
 const questions = () => [
   { id: "10", type: 0, title: "What do you want pings for?", single_select: false, required: true, in_onboarding: true,
     options: [answer("11", "New GD Quiet versions", [OLD], emoji("🎮")), answer("12", "New add-ons", [ADDONS], { id: "7001", name: "puzzle", animated: true })] },
-  { id: "20", type: 0, title: "Do you stream?", single_select: true, required: false, in_onboarding: true,
+  { id: "20", type: 0, title: "Do you stream? ", single_select: true, required: false, in_onboarding: true,
     options: [answer("21", "I stream", [STREAMER], null, { description: "Live" }), answer("22", "No", [], null, { channel_ids: ["222222"] })] },
 ];
-const fresh = () => ({ guild_id: "555555", prompts: questions(), default_channel_ids: ["222222"], enabled: true, mode: 1 });
+const fresh = () => ({ guild_id: "555555", prompts: questions(), default_channel_ids: ["222222"], enabled: true, mode: 0, below_requirements: false });
+const trimmed = () => { const o = fresh(); o.prompts[1].title = "Do you stream?"; return o; };
 onboarding = fresh();
 members = [{ user: { id: "1" }, roles: [OLD, "777"] }, { user: { id: "2" }, roles: [] }, { user: { id: "3" }, roles: [OLD, ADDONS] }];
 assert.equal((await replace({ dry: false }, "wrong")).status, 401);
 for (const body of [undefined, {}, { dry: true }, { dry: "false" }]) {
   out = await replace(body);
   assert.deepEqual([out.dry, out.role, out.members, out.offered_when_joining], [true, { id: OLD, name: "Updates", color: 0x111111, position: 5 }, 2, true]);
+  assert.equal(out.may_change_the_question, true);
   assert.ok(calls.every((c) => c.method === "GET"), "a look changes nothing");
 }
+mayManage = "268435456";   // (Manage Roles only)
+assert.equal((await replace({})).may_change_the_question, false);
 
-// ---- Discord doesn't keep the questions as asked: put back as they were, and the role stays
-onPut = (b) => { onPut = null; return { ...b, prompts: b.prompts.slice(0, 1) }; };   // (loses a question, once)
-out = await replace({ dry: false });
-assert.match(out.onboarding, /^put back/);
-assert.deepEqual(onboarding, fresh(), "every question as it was");
-assert.equal(out.deleted, false);
-assert.ok(guildRoles.some((r) => r.id === OLD), "still offered, so it's still there");
-// ...nor can it be changed at all.
-sqlite.prepare("UPDATE bot_guilds SET ping_role = ?").run(OLD);
+// ---- the join question can't be changed, or Discord doesn't keep it as asked: it stops there, as it was
+const untouched = () => [guildRoles.some((r) => r.id === OLD), sqlite.prepare("SELECT ping_role FROM bot_guilds").get().ping_role, members.map((m) => m.roles.length)];
 onPut = () => null;
 out = await replace({ dry: false });
-assert.match(out.onboarding, /^couldn't be changed: Discord said 403/);
-assert.deepEqual([out.deleted, onboarding], [false, fresh()]);
-onPut = null;
+assert.match(out.error, /^the join question couldn't be changed: Discord said 403/);
+assert.deepEqual([untouched(), onboarding], [[true, OLD, [2, 0, 2]], fresh()]);
+onPut = (b) => { onPut = null; return { ...b, prompts: b.prompts.slice(0, 1) }; };   // (loses a question, once)
+out = await replace({ dry: false });
+assert.match(out.error, /put back as it was$/);
+assert.deepEqual([untouched(), onboarding], [[true, OLD, [2, 0, 2]], trimmed()], "every question and answer as it was, and the old role still pinged");
 
 // ---- and for real
-sqlite.prepare("UPDATE bot_guilds SET ping_role = ?").run(OLD);
+onboarding = fresh();
 out = await replace({ dry: false });
-assert.deepEqual([out.onboarding, out.deleted, out.members], ["changed", true, 2]);
+assert.deepEqual([out.error, out.question_changed, out.deleted, out.members], [undefined, true, true, 2]);
 const three = Object.fromEntries(sqlite.prepare("SELECT kind, role_id FROM bot_update_roles WHERE guild_id = '555555'").all().map((r) => [r.kind, r.role_id]));
 assert.deepEqual(Object.keys(three).sort(), ["major", "medium", "small"]);
 assert.deepEqual(out.roles, three);
@@ -174,11 +177,11 @@ assert.equal(sqlite.prepare("SELECT ping_role FROM bot_guilds").get().ping_role,
 // The join question: an answer for each of the three in the old one's place, everything else as it was.
 const [pings, stream] = onboarding.prompts;
 assert.deepEqual(pings.options.map((o) => [o.title, o.role_ids, o.emoji.name]), [
-  ["Major updates", [three.major], "🎮"], ["Medium updates", [three.medium], "🎮"], ["Small updates", [three.small], "🎮"], ["New add-ons", [ADDONS], "puzzle"]]);
+  ["Major Updates", [three.major], "🎮"], ["Medium Updates", [three.medium], "🎮"], ["Small Updates", [three.small], "🎮"], ["New add-ons", [ADDONS], "puzzle"]]);
 assert.equal(pings.options[0].id, "11");
 assert.ok(new Set(pings.options.map((o) => o.id)).size === 4 && pings.options.every((o) => o.title.length <= 50 && (o.description || "").length <= 100), "within Discord's limits");
-assert.deepEqual(stream, questions()[1]);
-assert.deepEqual([pings.title, pings.required, onboarding.enabled, onboarding.mode, onboarding.default_channel_ids], ["What do you want pings for?", true, true, 1, ["222222"]]);
+assert.deepEqual(stream, trimmed().prompts[1]);
+assert.deepEqual([pings.title, pings.required, onboarding.enabled, onboarding.mode, onboarding.default_channel_ids], ["What do you want pings for?", true, true, 0, ["222222"]]);
 // (A question with only one answer allowed: that answer gives all three.)
 const one = roles.swapQuestions([{ ...questions()[0], single_select: true }], OLD, three)[0].options;
 assert.deepEqual(one.map((o) => [o.id, o.title, o.role_ids]), [["11", "New GD Quiet versions", all3], ["12", "New add-ons", [ADDONS]]]);
