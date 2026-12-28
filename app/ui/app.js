@@ -203,7 +203,7 @@ function tileMeta(procName, displayName, iconDataUrl) {
   if (p.includes("obs")) {
     return {
       cls: "t-obs",
-      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 6.5a3.5 3.5 0 0 1 3.03 5.25M7.24 14.75a3.5 3.5 0 0 1 6.06 0M16.76 14.75a3.5 3.5 0 0 1-3.03-5.25"/></svg>',
+      svg: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 12C9.3 11.6 7.9 9.7 8.3 7.6 8.7 5.5 10.6 4.3 12.9 4.6 15.9 5 17.9 7.2 18.3 10 16.9 8.4 15.2 7.9 13.7 8.5 12.2 9.1 11.6 10.4 12 12Z"/><path d="M12 12C9.3 11.6 7.9 9.7 8.3 7.6 8.7 5.5 10.6 4.3 12.9 4.6 15.9 5 17.9 7.2 18.3 10 16.9 8.4 15.2 7.9 13.7 8.5 12.2 9.1 11.6 10.4 12 12Z" transform="rotate(120 12 12)"/><path d="M12 12C9.3 11.6 7.9 9.7 8.3 7.6 8.7 5.5 10.6 4.3 12.9 4.6 15.9 5 17.9 7.2 18.3 10 16.9 8.4 15.2 7.9 13.7 8.5 12.2 9.1 11.6 10.4 12 12Z" transform="rotate(240 12 12)"/></svg>',
     };
   }
   if (p.includes("explorer")) {

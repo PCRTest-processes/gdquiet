@@ -4,8 +4,9 @@ Windows keeps its notifications away from a full-screen game, and the OBS overla
 stream: whoever plays never saw those messages. This is a plain window of GD Quiet's. It's never
 drawn into the game, never takes the focus, a click or a key, and goes away by itself.
 
-Where it goes is place(): on a screen without Geometry Dash (in the corner nearest to it), or beside
-the game's window. Over the game only when it's told it may: app_popup.py decides that.
+Where it goes is place(): on the screen and the spot the player picked (Where, from Settings >
+Messages), or else on the screen Geometry Dash is on, beside the game's window or in its corner.
+Over the game only when it's told it may: app_popup.py decides that.
 
 PopupWindow is used from one thread, which also has to pump() it. Sizes are for 100% scaling, and
 the screens are looked at per monitor, so it's sharp on each."""
@@ -18,9 +19,10 @@ import functools
 import logging
 import sys
 import time
+import zlib
 from ctypes import wintypes
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterator, NamedTuple
 
 # (Nothing of GD Quiet's own is imported: GD Quiet Watcher shows messages with this too.)
 log = functools.partial(logging.getLogger, "gdquiet")   # diagnostics.LOG_NAME's
@@ -49,41 +51,82 @@ def seconds_for(text: str) -> float:
 
 # ---- where it goes ----
 
+SIZES = (75, 200)      # how small and big it can be made, in %
+
+
+class Where(NamedTuple):
+    """What the player picked. `screen`: one of monitors()' ids ("": the one Geometry Dash is on).
+    `at`: how far to the right and down it is, 0 to 1 each (None: the usual corner). `size`: 1 is the usual."""
+    screen: str = ""
+    at: tuple[float, float] | None = None
+    size: float = 1.0
+
+
+def where(cfg: dict[str, Any]) -> Where:
+    """Where, from the settings (GD Quiet's, or its file as the Watcher reads it: anything can be in there)."""
+    def number(value: Any, low: float, high: float) -> float | None:
+        good = isinstance(value, (int, float)) and not isinstance(value, bool) and value == value
+        return min(high, max(low, float(value))) if good else None
+
+    screen, at, size = cfg.get("popup_screen"), cfg.get("popup_at"), number(cfg.get("popup_size"), *SIZES)
+    spot = [number(v, 0.0, 1.0) for v in at] if isinstance(at, (list, tuple)) and len(at) == 2 else [None, None]
+    return Where(screen if isinstance(screen, str) else "", None if spot[0] is None or spot[1] is None else (spot[0], spot[1]), (size or 100.0) / 100)
+
+
 def meets(a: Rect, b: Rect) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def place(screens: list[tuple[Rect, float]], game: Rect | None, over: bool, measure: Callable[[float], tuple[int, int]]) -> Spot | None:
+def place(screens: list[tuple[Rect, float]], game: Rect | None, over: bool, measure: Callable[[float], tuple[int, int]],
+          picked: tuple[Rect, float] | None = None, at: tuple[float, float] | None = None, size: float = 1.0) -> Spot | None:
     """The spot for it, or None if there's only room over the game and it may not go there.
 
     `screens`: each one's rectangle without the taskbar and its scaling, the main one first. `game`:
-    the game's window (None: not open, or minimized). `measure(scaling)` gives its width and height."""
+    the game's window (None: not open, or minimized). `measure(scaling)` gives its width and height.
+    `picked`: the screen the player picked (None: the game's own), and `at` and `size` as in Where."""
     if not screens:
         return None
 
     def corner(inside: Rect, scale: float, right: bool) -> Spot:
-        w, h = measure(scale)
+        w, h = measure(scale * size)
         edge = round(EDGE * scale)
-        return (inside[2] - edge - w if right else inside[0] + edge, inside[3] - edge - h, w, h, scale)
+        return (inside[2] - edge - w if right else inside[0] + edge, inside[3] - edge - h, w, h, scale * size)
+
+    def clear(spot: Spot) -> bool:
+        return game is None or not meets((spot[0], spot[1], spot[0] + spot[2], spot[1] + spot[3]), game)
 
     if game is None:
-        return corner(*screens[0], True)
+        home = picked or screens[0]
+        return corner(*home, True) if at is None else exactly(*home, at, measure, size)
     middle = (game[0] + game[2]) / 2, (game[1] + game[3]) / 2
 
     def away(s: Rect) -> float:
         return ((s[0] + s[2]) / 2 - middle[0]) ** 2 + ((s[1] + s[3]) / 2 - middle[1]) ** 2
 
-    free = [(s, k) for s, k in screens if not meets(s, game)]
-    if free:
-        s, k = min(free, key=lambda one: away(one[0]))
+    def shared(s: Rect) -> int:
+        return max(0, min(s[2], game[2]) - max(s[0], game[0])) * max(0, min(s[3], game[3]) - max(s[1], game[1]))
+
+    # The game's own screen: the one with the most of it.
+    s, k = picked or max(screens, key=lambda one: (shared(one[0]), -away(one[0])))
+    if at is not None:
+        spot = exactly(s, k, at, measure, size)
+        return spot if over or clear(spot) else None
+    if not meets(s, game):   # (another screen: in the corner nearest to the game)
         return corner(s, k, right=middle[0] > (s[0] + s[2]) / 2)
-    for s, k in screens:   # (a game in a window: beside it)
-        for right in (True, False):
-            spot = corner(s, k, right)
-            if not meets((spot[0], spot[1], spot[0] + spot[2], spot[1] + spot[3]), game):
-                return spot
+    for right in (True, False):   # (a game in a window: beside it)
+        spot = corner(s, k, right)
+        if clear(spot):
+            return spot
     # Bottom left: what's there has been played already, and the ground is under it.
-    return corner(game, min(screens, key=lambda one: away(one[0]))[1], False) if over else None
+    return corner(game, k, False) if over else None
+
+
+def exactly(inside: Rect, scale: float, at: tuple[float, float], measure: Callable[[float], tuple[int, int]], size: float) -> Spot:
+    """The spot the player dragged it to, always all of it on the screen."""
+    w, h = measure(scale * size)
+    edge = round(EDGE * scale)
+    room = max(0, inside[2] - inside[0] - 2 * edge - w), max(0, inside[3] - inside[1] - 2 * edge - h)
+    return inside[0] + edge + round(at[0] * room[0]), inside[1] + edge + round(at[1] * room[1]), w, h, scale * size
 
 
 # ---- Windows ----
@@ -93,7 +136,12 @@ class _RECT(ctypes.Structure):
 
 
 class _MONITORINFO(ctypes.Structure):
-    _fields_ = [("size", wintypes.DWORD), ("all", _RECT), ("work", _RECT), ("flags", wintypes.DWORD)]
+    _fields_ = [("size", wintypes.DWORD), ("all", _RECT), ("work", _RECT), ("flags", wintypes.DWORD), ("name", wintypes.WCHAR * 32)]
+
+
+class _DISPLAY(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("name", wintypes.WCHAR * 32), ("text", wintypes.WCHAR * 128), ("flags", wintypes.DWORD),
+                ("id", wintypes.WCHAR * 128), ("key", wintypes.WCHAR * 128)]
 
 
 class _PAINTSTRUCT(ctypes.Structure):
@@ -103,6 +151,7 @@ class _PAINTSTRUCT(ctypes.Structure):
 
 _WNDPROC_T = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 _ENUM_T = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(_RECT), wintypes.LPARAM)
+_WINDOWS_T = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 
 class _WNDCLASS(ctypes.Structure):
@@ -126,6 +175,9 @@ def _dlls() -> tuple[Any, Any, Any]:
         (u.LoadImageW, w.HANDLE, [p, w.LPCWSTR, w.UINT, i, i, w.UINT]), (u.DestroyIcon, w.BOOL, [w.HICON]),
         (u.DrawIconEx, w.BOOL, [w.HDC, i, i, w.HICON, i, i, w.UINT, p, w.UINT]), (u.RegisterClassW, w.ATOM, [p]),
         (u.EnumDisplayMonitors, w.BOOL, [p, p, _ENUM_T, w.LPARAM]), (u.GetMonitorInfoW, w.BOOL, [w.HMONITOR, p]),
+        (u.EnumDisplayDevicesW, w.BOOL, [w.LPCWSTR, w.DWORD, p, w.DWORD]),
+        (u.EnumWindows, w.BOOL, [_WINDOWS_T, w.LPARAM]), (u.GetWindowThreadProcessId, w.DWORD, [w.HWND, p]), (u.IsWindowVisible, w.BOOL, [w.HWND]),
+        (u.IsIconic, w.BOOL, [w.HWND]), (u.GetClientRect, w.BOOL, [w.HWND, p]), (u.ClientToScreen, w.BOOL, [w.HWND, p]),
         (g.CreateFontW, w.HFONT, [i] * 5 + [w.DWORD] * 8 + [w.LPCWSTR]), (g.CreateSolidBrush, w.HBRUSH, [w.DWORD]), (g.SelectObject, w.HGDIOBJ, [w.HDC, w.HGDIOBJ]),
         (g.DeleteObject, w.BOOL, [w.HGDIOBJ]), (g.SetTextColor, w.DWORD, [w.HDC, w.DWORD]), (g.SetBkMode, i, [w.HDC, i]),
         (k.GetModuleHandleW, w.HMODULE, [w.LPCWSTR]),
@@ -152,10 +204,26 @@ def per_monitor() -> Iterator[None]:
             set_to(ctypes.c_void_p(old))
 
 
-def screens() -> list[tuple[Rect, float]]:
-    """Every screen without its taskbar, and its scaling: the main one first. Inside per_monitor()."""
+class Monitor(NamedTuple):
+    """A screen that's on. `id` stays the same for that screen on that port, on this PC. `work`: without the taskbar."""
+    id: str
+    all: Rect
+    work: Rect
+    scale: float
+    main: bool
+
+
+def _screen_id(name: str) -> str:
+    """Windows' own name for the screen itself, made short ("DISPLAY1" can be another one tomorrow)."""
+    one = _DISPLAY(size=ctypes.sizeof(_DISPLAY))
+    found = _dlls()[0].EnumDisplayDevicesW(name, 0, ctypes.byref(one), 1)
+    return f"{zlib.crc32((one.id if found and one.id else name).encode('utf-8', 'replace')):08x}"
+
+
+def monitors() -> list[Monitor]:
+    """Every screen, the main one first. Inside per_monitor()."""
     u = _dlls()[0]
-    out: list[tuple[bool, Rect, float]] = []
+    out: list[Monitor] = []
 
     def each(monitor: Any, _dc: Any, _rect: Any, _l: Any) -> bool:
         info = _MONITORINFO(size=ctypes.sizeof(_MONITORINFO))
@@ -163,12 +231,32 @@ def screens() -> list[tuple[Rect, float]]:
             x, y = wintypes.UINT(96), wintypes.UINT(96)
             with contextlib.suppress(AttributeError, OSError):
                 ctypes.WinDLL("shcore").GetDpiForMonitor(wintypes.HMONITOR(monitor), 0, ctypes.byref(x), ctypes.byref(y))
-            r = info.work
-            out.append((not info.flags & 1, (r.l, r.t, r.r, r.b), (x.value or 96) / 96))
+            r, a = info.work, info.all
+            out.append(Monitor(_screen_id(info.name), (a.l, a.t, a.r, a.b), (r.l, r.t, r.r, r.b), (x.value or 96) / 96, bool(info.flags & 1)))
         return True
 
     u.EnumDisplayMonitors(None, None, _ENUM_T(each), 0)
-    return [(rect, scale) for _other, rect, scale in sorted(out, key=lambda s: s[0])]
+    return sorted(out, key=lambda m: not m.main)
+
+
+def window_of(pid: int | None) -> Rect | None:
+    """A program's biggest window, without its frame (None: it has none, or it's minimized). Inside
+    per_monitor(). For GD Quiet Watcher: GD Quiet itself has the screen reader's."""
+    if not pid:
+        return None
+    u = _dlls()[0]
+    found: list[Rect] = []
+
+    def each(hwnd: Any, _l: Any) -> bool:
+        whose, r, at = wintypes.DWORD(), _RECT(), wintypes.POINT()
+        u.GetWindowThreadProcessId(hwnd, ctypes.byref(whose))
+        if (whose.value == pid and u.IsWindowVisible(hwnd) and not u.IsIconic(hwnd)
+                and u.GetClientRect(hwnd, ctypes.byref(r)) and u.ClientToScreen(hwnd, ctypes.byref(at)) and r.r > 0 and r.b > 0):
+            found.append((at.x, at.y, at.x + r.r, at.y + r.b))
+        return True
+
+    u.EnumWindows(_WINDOWS_T(each), 0)
+    return max(found, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]), default=None)
 
 
 @contextlib.contextmanager
@@ -314,7 +402,10 @@ class PopupWindow:
             _dlls()[0].DestroyWindow(hwnd)
 
 
-def find_spot(text: str, game: Callable[[], Rect | None], over: bool) -> Spot | None:
-    """place() with the screens as they are now. `game()` gives the game's window (asked in real pixels)."""
+def find_spot(text: str, game: Callable[[], Rect | None], over: bool, pick: Where = Where()) -> Spot | None:
+    """place() with the screens as they are now. `game()` gives the game's window (asked in real pixels).
+    A picked screen that's off or unplugged: the game's own, until it's back."""
     with per_monitor():
-        return place(screens(), game(), over, lambda scale: measure(text, scale))
+        there = monitors()
+        picked = next(((m.work, m.scale) for m in there if m.id == pick.screen), None)
+        return place([(m.work, m.scale) for m in there], game(), over, lambda scale: measure(text, scale), picked, pick.at, pick.size)

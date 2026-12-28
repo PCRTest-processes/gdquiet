@@ -316,6 +316,17 @@ class WatcherTests(unittest.TestCase):
         self.m.step(10)
         self.assertEqual(self.m.window.shown[-1], "try the drop practice")
 
+    def test_on_the_games_screen_while_its_open(self) -> None:
+        self.m.free = self.m.playing = True
+        self.m.game, self.m.settings = lambda: 77, lambda: {"popup_screen": "ab"}
+        with patch.object(W.popup, "window_of", side_effect=lambda pid: (pid, 0, 0, 0)):
+            self.m.step(0)
+            self.m.step(1)
+            _text, game, over, pick = W.popup.find_spot.call_args[0]
+            self.assertEqual((game(), over, pick.screen), ((77, 0, 0, 0), True, "ab"))
+            self.m.playing = False
+            self.assertIsNone(game())
+
     def test_a_reminder_waits_for_the_next_time_once_the_game_is_closed(self) -> None:
         self.answer = (200, {"items": [REMIND]})
         self.m.playing = True

@@ -2,9 +2,11 @@
 level notes, warm-up steps, milestones, a rule's alert. Add-ons send theirs with tell_player().
 
 They're shown in GD Quiet's own small window (popup.py) for a few seconds:
-  - with a screen Geometry Dash isn't on, there, right away;
-  - with one screen, once nothing is being played: in the game's menus, on the end screen, or with
-    another window in front. Ones that are only about right now ("quick") aren't kept that long;
+  - on the screen Geometry Dash is on, once nothing is being played: in the game's menus, on the end
+    screen, or with another window in front (beside the game right away, if it's in a small window).
+    Ones that are only about right now ("quick") aren't kept that long;
+  - on another screen, for whoever picked one in Settings > Messages (get_popup_place): there, right away.
+    That tab also has where on the screen they come up, and how big;
   - over a level being played only with "Over the game too" on (off until it's turned on), right after
     you die, and never in a platformer level: the program list for Pemonlist, TPL and AREDL's
     platformer records doesn't allow "any visual overlaying software". GD Quiet can't always tell that
@@ -65,8 +67,45 @@ class PopupMixin(AppPart):
 
     def popup_test(self) -> dict[str, Any]:
         """Settings > Messages while you play > Show one now."""
-        self._popup_add(self.in_language("This is how messages look. They go away by themselves."), "test", False)
+        self._popup_add(self.in_language(self.POPUP_SAMPLE), "test", False)
         return self.get_state()
+
+    # ---- where they come up (Settings > Messages) ----
+
+    POPUP_SAMPLE = "This is how messages look. They go away by themselves."
+
+    def _popup_where(self) -> popup.Where:
+        with self.cfg_lock:
+            return popup.where(self.cfg)
+
+    def get_popup_place(self) -> dict[str, Any]:
+        """The screens as they are now, for the tab's picture: each one's place and size in pixels, how big a
+        message is on it (and its text's scaling) and how far that stays from its edges, where the game is on
+        them, and where a message would come up now."""
+        pick, text = self._popup_where(), self.in_language(self.POPUP_SAMPLE)
+        with popup.per_monitor():
+            there, game = popup.monitors(), self._popup_game()
+            screens = [{"id": m.id, "all": m.all, "work": m.work, "main": m.main, "note": popup.measure(text, m.scale * pick.size), "edge": round(popup.EDGE * m.scale),
+                        "scale": m.scale * pick.size}
+                       for m in there]
+        on = max(there, key=lambda m: self._popup_shared(m.all, game), default=None) if game else None
+        spot = popup.find_spot(text, lambda: game, True, pick)
+        found = any(m.id == pick.screen for m in there)
+        return {"screens": screens, "game": on.id if on else "", "picked": pick.screen if found else "", "gone": "" if found else pick.screen,
+                "at": pick.at, "size": round(pick.size * 100), "spot": spot[:4] if spot else None, "text": text, "game_at": game}
+
+    @staticmethod
+    def _popup_shared(a: popup.Rect, b: popup.Rect) -> int:
+        return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+
+    def set_popup_place(self, screen: Any, at: Any, size: Any) -> dict[str, Any]:
+        """The player picked a screen, a spot on it or a size: kept, and one comes up there to see it."""
+        pick = popup.where({"popup_screen": screen, "popup_at": at, "popup_size": size})
+        with self.cfg_lock:
+            self.cfg.update(popup_screen=pick.screen[:40], popup_at=[round(v, 4) for v in pick.at] if pick.at else [], popup_size=round(pick.size * 100))
+        self._save_cfg()
+        self._popup_add(self.in_language(self.POPUP_SAMPLE), "test", False)
+        return self.get_popup_place()
 
     # ---- showing them ----
 
@@ -107,6 +146,11 @@ class PopupMixin(AppPart):
 
     def _popup_step(self, window: popup.PopupWindow) -> None:
         window.pump()
+        if window.rect is not None and self._popup_up[0]["kind"] == "test":
+            with self._popup_lock:
+                again = any(m["kind"] == "test" for m in self._popup_waiting)
+            if again:   # (it was moved, or made bigger: the new one instead)
+                window.close()
         if window.rect is not None:
             now = time.monotonic()
             if now - self._popup_looked >= self.POPUP_LOOK_S:
@@ -126,13 +170,14 @@ class PopupMixin(AppPart):
         first = next((m for m in waiting if not m.get("calm")), None) if waiting and self._popup_far() else next(iter(waiting), None)
         if first is None:
             return
-        spot = popup.find_spot(first["text"], self._popup_game, self._popup_may_open())
+        spot = popup.find_spot(first["text"], self._popup_game, self._popup_may_open(), self._popup_where())
         if spot is None:
             return
         with self._popup_lock:
             self._popup_waiting = [m for m in self._popup_waiting if m is not first]
         if window.open(first["text"], spot):
             self._popup_up = first, time.monotonic()
+            log().info("Messages while you play: one shown at %s", window.rect)   # (never what it says)
             if first.get("shown"):
                 first["shown"]()
 

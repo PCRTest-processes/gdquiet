@@ -111,7 +111,9 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   Watcher's terms and the privacy page say it's never sent anywhere, so it never goes into anything online.
 - Messages while you play (`app/app_popup.py`, its window `app/popup.py`): rules and add-ons tell the player something with
   `app.tell_player(text, *args, kind=, quick=, overlay=)`, never with a window of their own (an add-on falls back to
-  `_raise_alert` on a stable version without it). Nothing of GD Quiet's ever shows over a platformer level: the program list
+  `_raise_alert` on a stable version without it). They come up on the screen Geometry Dash is on, unless the player
+  picked another one, a spot or a size in Settings > Messages (`popup.Where`, `app-messages.js`; that tab is only there while
+  messages are on). Nothing of GD Quiet's ever shows over a platformer level: the program list
   for Pemonlist, TPL and AREDL's platformer records allows no "visual overlaying software". Over other levels only if the player
   turned it on. GD Quiet often can't tell that a level is a platformer one, so "over a level" means one where a % was just
   seen (platformer levels never have one); the Mini window add-on goes by the same.

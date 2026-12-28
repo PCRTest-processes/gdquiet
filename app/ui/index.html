@@ -143,6 +143,11 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/></svg>
         <span>Recording</span>
       </button>
+      <!-- (Hidden while messages are off.) -->
+      <button type="button" data-page="messages" id="nav-messages" data-parent="settings" class="nav-sub" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.5" width="12.4" height="8.5" rx="1"/><path d="M5.5 13.5h5M8 11v2.5M4 8.7h3.4"/></svg>
+        <span>Messages</span>
+      </button>
       <button type="button" data-page="preload" data-parent="settings" class="nav-sub">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><rect x="2.5" y="2.5" width="4.6" height="4.6" rx=".8"/><rect x="8.9" y="2.5" width="4.6" height="4.6" rx=".8"/><rect x="2.5" y="8.9" width="4.6" height="4.6" rx=".8"/><rect x="8.9" y="8.9" width="4.6" height="4.6" rx=".8"/></svg>
         <span>Preloading</span>
@@ -2430,14 +2435,14 @@
               <div class="panel-title" data-icon="chat">Messages while you play</div>
               <div class="panel pad-rows">
                 <div class="togrow">
-                  <div><span>Show messages in a small window</span><span class="sub-desc">Break reminders, level notes, warm-up steps, milestones and your rules' alerts, for a few seconds. They go on a screen Geometry Dash isn't on. With one screen, they wait until you leave the level.</span></div>
+                  <div><span>Show messages in a small window</span><span class="sub-desc">Break reminders, level notes, warm-up steps, milestones and your rules' alerts, for a few seconds. On Geometry Dash's screen they wait until you leave the level.</span></div>
                   <button type="button" class="toggle" data-bool-key="popup_on" aria-label="Show messages in a small window"></button>
                 </div>
                 <div class="togrow">
-                  <div><span>Over the game too</span><span class="sub-desc">For playing with one screen: they come up over Geometry Dash, in the bottom left corner, right after you die. Never in platformer levels: the lists for those records (Pemonlist, TPL and AREDL) don't allow anything shown over the game.</span></div>
+                  <div><span>Over the game too</span><span class="sub-desc">In a level as well: they come up over Geometry Dash right after you die. Never in platformer levels: the lists for those records (Pemonlist, TPL and AREDL) don't allow anything shown over the game.</span></div>
                   <button type="button" class="toggle" data-bool-key="popup_over_game" aria-label="Over the game too"></button>
                 </div>
-                <div class="row-btns"><button type="button" class="btn ghost sm" id="popup-test-btn">Show one now</button></div>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="popup-test-btn">Show one now</button><button type="button" class="btn ghost sm" id="msg-open-btn">Where they come up</button></div>
               </div>
             </div>
             <div class="panel-group">
@@ -2499,6 +2504,53 @@
                 <label class="plat-mode"><input type="radio" name="preload-mode" value="off" /><span><b>Nothing</b><span class="sub-desc">GD Quiet opens the quickest, and each tab loads when you open it.</span></span></label>
               </div>
               <p class="sub-desc">It counts from the next time GD Quiet opens.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- (There while messages are on: app-messages.js.) -->
+      <section class="view" id="view-messages">
+        <div class="page-head">
+          <h1>Messages</h1>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Where they come up</div>
+              <div class="panel pad-rows">
+                <div class="msg-stage" id="msg-stage">
+                  <div class="msg-big" id="msg-big">
+                    <div class="msg-scr" id="msg-scr">
+                      <canvas id="msg-scene" aria-hidden="true"></canvas>
+                      <i class="msg-guide x" id="msg-guide-x" hidden></i>
+                      <i class="msg-guide y" id="msg-guide-y" hidden></i>
+                      <div class="msg-card msg-note" id="msg-note" role="button" tabindex="0" aria-label="The message: drag it, or move it with the arrow keys" hidden></div>
+                    </div>
+                  </div>
+                  <span class="msg-neck"></span><span class="msg-foot"></span>
+                </div>
+                <div class="msg-desk" id="msg-desk" role="group" aria-label="Your screens"></div>
+                <p class="msg-name" id="msg-name" data-no-i18n></p>
+                <p class="set-note msg-tip" id="msg-tip">Click a screen to get messages there. Drag the message to where you want it.</p>
+                <p class="set-note msg-gone" id="msg-gone" hidden>The screen you picked isn't connected. They come up on Geometry Dash's until it's back.</p>
+                <div class="togrow">
+                  <div><span>Always on Geometry Dash's screen</span><span class="sub-desc">They move along when you play on another screen.</span></div>
+                  <button type="button" class="toggle" id="msg-follow" aria-label="Always on Geometry Dash's screen"></button>
+                </div>
+                <div class="setrow msg-size">
+                  <label for="msg-size">Size</label>
+                  <input type="range" id="msg-size" min="75" max="200" step="5" value="100">
+                  <span class="msg-pct" id="msg-pct" data-no-i18n>100%</span>
+                </div>
+                <div class="msg-real" id="msg-real"><small>Real size</small><div class="msg-card" id="msg-card" aria-hidden="true"></div></div>
+                <p class="set-note" id="msg-when-game">On Geometry Dash's screen they wait until you leave the level.</p>
+                <p class="set-note" id="msg-when-other" hidden>On this screen they come up right away, also in the middle of a level. Friends' messages still wait while you're far into one.</p>
+                <p class="set-note" id="msg-when-any" hidden>If you play Geometry Dash on this screen, they wait until you leave the level. If you play on another one, they come up right away.</p>
+                <div class="row-btns"><button type="button" class="btn ghost sm" id="msg-show">Show one now</button><button type="button" class="btn ghost sm" id="msg-reset">Back to the usual spot and size</button></div>
+              </div>
             </div>
           </div>
         </div>
@@ -3539,6 +3591,7 @@
 <script src="app-backup.js"></script>
 <script src="app-background.js"></script>
 <script src="app-watcher.js"></script>
+<script src="app-messages.js"></script>
 <script src="app-boost.js"></script>
 <script src="app-practice.js"></script>
 <script src="app-goals.js"></script>

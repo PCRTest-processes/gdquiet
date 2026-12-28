@@ -59,6 +59,7 @@ function showPage(page) {
   if (page === "settings") ntLoad();   // (Recent notifications: its count)
   if (page === "settings" || page === "watcher") bgdLoop();
   if (page === "watcher" && latestState) renderWatcher(latestState);
+  if (page === "messages") messagesLoop();
   navRender();
   if (page === "addons") adLoop();
   if (page === "owner") ownerLoad(false);

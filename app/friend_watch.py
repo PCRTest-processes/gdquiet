@@ -106,6 +106,8 @@ class FriendMessages:
         self.version, self.asked, self.note = version, asked, note
         self.stored = self.key = self.refused = ""   # (refused: the key the server doesn't know any more)
         self.playing = self.free = False
+        self.game: Callable[[], int | None] = lambda: None   # Geometry Dash's process, to show them on its screen
+        self.settings: Callable[[], dict[str, Any]] = dict   # GD Quiet's (where the player wants them)
         self.asked_at = -1e9
         self.waiting: list[dict[str, Any]] = []
         self.up: dict[str, Any] | None = None
@@ -169,7 +171,7 @@ class FriendMessages:
             if self.free:
                 one = self.waiting.pop(0)
                 text = " ".join((f"{one.get('name')}: " if one.get("kind") == "message" else "").split() + str(one.get("text") or "").split())[:popup.MAX_TEXT]
-                spot = popup.find_spot(text, lambda: None, True)
+                spot = popup.find_spot(text, lambda: popup.window_of(self.game()) if self.playing else None, True, popup.where(self.settings()))
                 if spot is not None and self.window.open(text, spot):
                     self.up, self.shown_at = one, now
             return

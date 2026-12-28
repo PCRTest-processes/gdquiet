@@ -606,6 +606,8 @@ class Background:
             from friend_watch import FriendMessages
 
             self.messages = FriendMessages(self.version, note=log_line)
+            self.messages.settings = lambda: self._settings
+            self.messages.game = lambda: find_process(str(self._settings.get("target_process") or "geometrydash.exe"))
         free = not self._game_open or (self.reader is not None and self.reader.in_level is False)
         self.messages.follow(stored, self._game_open, free)
 

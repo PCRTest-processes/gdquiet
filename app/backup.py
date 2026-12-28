@@ -69,6 +69,7 @@ THIS_PC_KEYS = (
     "background_on", "background_terms", "background_agreed_at", "background_autostart", "background_popup", "background_last", "background_added",
     "background_paused_until", "background_runs", "background_numbers", "background_time", "background_open", "background_coins",
     "background_messages", "background_messages_key_enc", "friend_inbox", "inbox_had",   # (friends' messages stay on this PC)
+    "popup_screen", "popup_at", "popup_size",   # (this PC's screens)
     # ... and so are the additional terms: someone else's settings never agree to them for you.
     "terms_agreed",
 )

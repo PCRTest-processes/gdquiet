@@ -523,6 +523,12 @@ class WebApi:
     def popup_test(self) -> dict[str, Any]:
         return self._app.popup_test()
 
+    def get_popup_place(self) -> dict[str, Any]:
+        return self._app.get_popup_place()
+
+    def set_popup_place(self, screen: Any, at: Any, size: Any) -> dict[str, Any]:
+        return self._app.set_popup_place(screen, at, size)
+
     def ui_ready(self) -> None:
         self._app.ui_ready()
 

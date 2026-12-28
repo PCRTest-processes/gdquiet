@@ -204,6 +204,7 @@ function applyState(state) {
   renderOwnerNav(state);
   renderConsole();
   renderWatcher(state);
+  renderMessages(state);
   renderSounds(state);
   renderSnapshots(state);
   renderPresence(state);

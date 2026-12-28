@@ -19,6 +19,7 @@ window.addEventListener("pywebviewready", async () => {
   backupBind();
   backgroundBind();
   watcherBind();
+  messagesBind();
   boostBind();
   preloadBind();
   termsBind();

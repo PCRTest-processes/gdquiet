@@ -112,15 +112,9 @@ from app_helpers import (  # noqa: F401 (also used by tests as web_ui.X)
     GD_GAME_KEYS,
     MEMORY_READ_KEYS,
     RESET_KEEPS_KEYS,
-    _BITMAP,
-    _BITMAPINFOHEADER,
-    _ICONINFO,
-    _ICON_WIN32,
     _NUMERIC_BOUNDS,
-    _extract_exe_icon_png,
     _finite_pct,
     _memory_level_on,
-    _setup_icon_win32,
     app_mute_level,
     default_mute_level,
     fade_levels,
@@ -133,6 +127,7 @@ from app_helpers import (  # noqa: F401 (also used by tests as web_ui.X)
     set_clipboard_text,
     stage_volume_for,
 )
+import exe_icons
 from app_heart import HeartMixin, _WidgetPage  # noqa: F401
 from app_telemetry import TelemetryMixin
 from app_obs import ObsMixin
@@ -504,6 +499,8 @@ class GDQuietWebApp(
         self._all_targets: list[MuteTarget] = []
         self._open_processes: list[dict[str, str]] = []
         self._icon_cache: dict[str, str | None] = {}
+        self._icons_kept = exe_icons.Kept(app_data_dir() / "app_icons.json")
+        self._icons_looked: set[str] = set()   # (your apps that were closed: looked for once)
         self._latest_reading: ScreenReading | None = None
         self._cached_preview_reading_id: int | None = None
         self._cached_preview_url: str | None = None
@@ -1757,9 +1754,24 @@ class GDQuietWebApp(
             except Exception:
                 pass
             for pname in missing:
-                exe_path = exe_by_proc.get(pname, "")
-                self._icon_cache[pname] = _extract_exe_icon_png(exe_path) if exe_path else None
+                # (One that Windows doesn't say the program of, like one run as administrator, is looked for.)
+                self._icon_cache[pname] = exe_icons.from_exe(exe_by_proc.get(pname) or exe_icons.find_exe(pname))
         self._all_targets = targets
+        with self.cfg_lock:
+            yours = {str(a).lower() for a in self.cfg.get("selected_apps") or []} - self._icons_looked
+        if yours:
+            self._icons_looked |= yours
+            threading.Thread(target=self._icons_of_yours, args=(yours,), daemon=True, name="GDQuiet-Icons").start()
+
+    def _icons_of_yours(self, apps: set[str]) -> None:
+        """The icons of apps on your list that aren't open, so they're not a letter or a drawing: where they're
+        installed, or remembered from when they were open."""
+        for app in sorted(apps):
+            if not self._icon_cache.get(app):
+                icon = exe_icons.from_exe(exe_icons.find_exe(app)) or self._icons_kept.get(app)
+                if icon:
+                    self._icon_cache[app] = icon
+        self._icons_kept.keep({a: icon for a in sorted(apps) if (icon := self._icon_cache.get(a))})
 
     # ---- Capture & Region ----
 

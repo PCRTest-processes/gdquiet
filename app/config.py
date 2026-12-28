@@ -302,10 +302,14 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "alert_new_best_sound": False,
     "new_best_sound_off_once": False,   # the 7.2.1 switch-off was applied to this config
     "alert_overlay": True,
-    # Messages while you play, in GD Quiet's own small window (app_popup.py), and with one
-    # screen also over the level, right after you die.
+    # Messages while you play, in GD Quiet's own small window (app_popup.py): on Geometry Dash's
+    # screen, and also over the level right after you die. Where they come up (popup.Where): the screen
+    # ("": Geometry Dash's), how far right and down on it ([]: the usual corner), and the size in %.
     "popup_on": True,
     "popup_over_game": False,
+    "popup_screen": "",
+    "popup_at": [],
+    "popup_size": 100,
     "obs_overlay_enabled": False,
     "test_duration_s": 30.0,
     # Known problems: a note at the top when something in GD Quiet is broken for

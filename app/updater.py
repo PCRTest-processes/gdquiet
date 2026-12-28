@@ -18,15 +18,12 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.9.6"
+APP_VERSION = "8.9.7"
 PATCH_NOTES = """
-- Friends: add people in the GD Quiet Discord with /friend and write to them with /message, as a DM or on their screen in GD Quiet (never while they're far into a level). Your friends, requests and messages are under Settings › Friends
-- From your phone, in the GD Quiet Discord: /goal sets a goal in GD Quiet, /remind tells you something the next time you play, and /compare puts your levels next to a friend's
-- Hype song: your own song when you beat a level, louder the harder it is (Settings › Trigger & muting)
-- Nerves mode: when you're close to your best and your heart rate jumps, your apps fade out sooner (Heart rate)
-- Overview: what you were playing a year ago today
-- GD Quiet Watcher can show friends' messages and reminders while GD Quiet is closed, only while you're not in a level. It has its own switch, off until you turn it on
-- Console: ask, to post a question in the GD Quiet Discord
+- Messages: pick where they come up. The new Messages tab under Settings shows all your screens: click the one you want, drag the message to its spot and set its size. A real one comes up there, so you see how big it is
+- Messages now come up on the screen Geometry Dash is on, unless you pick another one. In a level they wait until you leave it
+- GD Quiet Watcher shows friends' messages in the same spot and size
+- Apps to mute and Audio mixer: apps that are closed, like OBS or Spotify, show their real icon now, and icons are sharper
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their

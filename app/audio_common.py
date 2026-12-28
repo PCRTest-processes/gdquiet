@@ -34,6 +34,8 @@ FRIENDLY_APP_NAMES = {
     "vlc.exe": "VLC Media Player",
     "obs64.exe": "OBS Studio",
     "steamwebhelper.exe": "Steam",
+    "taskmgr.exe": "Task Manager",
+    "code.exe": "VS Code",
     "applemusic.exe": "Apple Music",
 }
 GWL_EXSTYLE = -20

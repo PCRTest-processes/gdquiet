@@ -3019,6 +3019,48 @@ nav button > .nav-until{flex:none;margin-left:auto;font-size:11px;color:var(--fa
 :root[data-theme="light"] .mxc-quick .ch-btn.on:not(.mute){background:#e6f3f6;border-color:#a9d3dc;color:#2a7383}
 :root[data-theme="light"] .mxp-pill,:root[data-theme="light"] .mxo-orb{box-shadow:inset 0 1px 3px rgba(0,0,0,.08)}
 
+/* ================= Settings > Messages: your screen, and the message on it (app-messages.js) ================= */
+.msg-stage{display:flex;flex-direction:column;align-items:center;padding:10px 0 0}
+.msg-big,.msg-mon{box-sizing:border-box;background:#0d0e10;border:1px solid #454a54}
+.msg-big{position:relative;padding:7px 7px 13px;border-color:var(--accent-ink);border-radius:5px;box-shadow:0 0 0 1px var(--accent-ink)}
+.msg-big::after{content:"";position:absolute;right:12px;bottom:5px;width:9px;height:2px;background:var(--accent-ink)}
+.msg-scr{position:relative;overflow:hidden;background:#23343b}
+.msg-scr canvas,.msg-mon canvas{display:block;width:100%;height:100%}
+.msg-neck{width:44px;height:22px;background:#33373f;border:1px solid #454a54;border-width:0 1px}
+.msg-foot{width:130px;height:7px;background:#3b4049;border:1px solid #4e545f;border-radius:4px 4px 1px 1px}
+/* The message as Windows shows it (popup.py's draw), its real size made --k times as big. */
+.msg-card{--k:1;box-sizing:border-box;position:relative;flex:none;overflow:hidden;padding:calc(12px * var(--k)) calc(14px * var(--k)) 0 calc(17px * var(--k));background:#191a1c;border:1px solid #373a41;
+  color:#e9eaec;font-family:"Segoe UI",sans-serif;font-size:calc(15px * var(--k));line-height:calc(20px * var(--k));text-align:left;transform-origin:0 0;user-select:none}
+.msg-card::before{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:calc(3px * var(--k));background:#2a8599}
+.msg-card div{display:flex;align-items:center;gap:calc(6px * var(--k));height:calc(16px * var(--k));margin-bottom:calc(5px * var(--k));font-size:calc(12px * var(--k));font-weight:600;color:#989aa2}
+.msg-card img{width:calc(16px * var(--k));height:calc(16px * var(--k));pointer-events:none}
+.msg-note{--f:1;position:absolute;left:0;top:0;cursor:grab;touch-action:none}
+.msg-note[hidden],.msg-guide[hidden]{display:none}
+.msg-note.grab{cursor:grabbing}
+.msg-note:hover,.msg-note.grab{border-color:#82d1e0}
+.msg-note:focus-visible{outline:calc(2px / var(--f)) solid #82d1e0;outline-offset:calc(2px / var(--f))}
+@media (prefers-reduced-motion:no-preference){.msg-note.slide{transition:transform .22s ease-out}}
+.msg-guide{position:absolute;background:#d9a441;pointer-events:none}
+.msg-guide.x{top:0;bottom:0;width:1px}
+.msg-guide.y{left:0;right:0;height:1px}
+/* All of them, small, the way they're set up in Windows. */
+.msg-desk{position:relative;margin:16px auto 34px}
+.msg-mon{position:absolute;padding:3px 3px 6px;border-radius:3px;cursor:pointer}
+.msg-mon > span{display:block;width:100%;height:100%;overflow:hidden;background:#23343b}
+.msg-mon:hover{border-color:#82d1e0}
+.msg-mon.on{border-color:var(--accent-ink);box-shadow:0 0 0 1px var(--accent-ink)}
+.msg-mon:focus-visible{outline:2px solid var(--accent-ink);outline-offset:3px}
+.msg-mon > b{position:absolute;left:5px;top:4px;padding:0 4px;font-size:10px;font-weight:600;line-height:14px;color:#eceff4;background:rgba(13,14,16,.72);border-radius:2px}
+.msg-name{margin:-26px 0 14px;text-align:center;font-size:12px;color:var(--muted)}
+.msg-name b{font-weight:600;color:var(--ink)}
+.msg-tip{text-align:center}
+.msg-gone{color:var(--amber);text-align:center}
+.setrow.msg-size{grid-template-columns:auto minmax(0,1fr) 44px;gap:18px;font-size:12.5px;color:var(--ink)}
+.msg-pct{text-align:right;font:12px var(--mono);color:var(--ink)}
+.msg-real{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:96px;margin-top:12px;padding:26px 12px 14px;background:var(--sunken);border:1px solid var(--line)}
+.msg-real small{position:absolute;left:10px;top:6px;font-size:11px;color:var(--faint)}
+#msg-when-game,#msg-when-other{margin:12px 0 0}
+
 /* ================= GD Quiet Watcher: Settings, its terms, and the Overview after ================= */
 .togrow .bgd-state{margin-top:5px;color:var(--accent-ink)}
 .togrow .bgd-state.warn{color:var(--amber)}
