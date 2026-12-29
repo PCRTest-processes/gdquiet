@@ -100,6 +100,7 @@ SETTINGS: tuple[tuple[str, tuple[Setting, ...]], ...] = (
         Setting("long-texts", "long_texts", T("Texts too long for their button in your language: a shorter version, or the full text on two lines."),
                 same("short", "full")),
         Setting("snow", "snow", T("Snow in the window: in winter (December to February), always, or off."), same("winter", "always", "off")),
+        Setting("snow-pile", "snow_pile", T("How much snow piles up on the panels."), same("none", "little", "normal", "lots")),
         Setting("motion", "page_motion", T("Things that move on their own, like the 3D heart. Off: they keep still."), next_start=True),
         Setting("on-top", "always_on_top", T("Keep GD Quiet above your other windows.")),
         Setting("level-card", "side_card_extra", T("What the level card in the sidebar adds."), same(*SIDE_CARD_KINDS)),
@@ -135,6 +136,7 @@ SETTINGS: tuple[tuple[str, tuple[Setting, ...]], ...] = (
         Setting("notify-goal", "notify_goal", T("A notification when you reach a goal.")),
         Setting("notify-update", "notify_update", T("A notification when a new version is ready.")),
         Setting("messages", "popup_on", T("Messages while you play in a small window: break reminders, level notes, milestones.")),
+        Setting("message-sound", "popup_sound", T("The short sound of those messages: with friends' messages and your reminders, with all of them, or never."), same("friends", "all", "off")),
         Setting("dnd", "dnd_while_muted", T("Turn on Windows' Do not disturb while your apps are muted.")),
     )),
 )

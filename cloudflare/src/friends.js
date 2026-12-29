@@ -8,6 +8,7 @@
 //   GET  /v1/friends                          { friends, requests, sent, blocked } for the app
 //   POST /v1/friends/<accept|decline|remove|block|unblock>   { id }
 //   GET  /v1/inbox?playing=1&popups=1         what's waiting: { items, requests, friends }
+//   GET  /v1/inbox/live                       a WebSocket that says when to ask it (src/line.js)
 //   POST /v1/inbox/done                       { ids }  they arrived
 //   POST /v1/inbox/key, DELETE /v1/inbox/key  a key that can only read messages and reminders, for GD
 //                                             Quiet Watcher (it never gets the Discord sign-in)
@@ -20,6 +21,7 @@
 import { discord, NO_PINGS } from "./bot.js";
 import { discordUser } from "./staff.js";
 import { dmUser } from "./link.js";
+import { openLine, tellLine } from "./line.js";
 
 export const LIMITS = { friend: 10, message: 40, report: 10 };   // a day each
 export const MAX_FRIENDS = 100;
@@ -96,6 +98,7 @@ async function ask(env, me, them) {
      ON CONFLICT(a, b) DO UPDATE SET name_a = excluded.name_a, name_b = excluded.name_b, status = 'asked', asked_by = excluded.asked_by, at = excluded.at`)
     .bind(a, b, ...names, me.id, now()).run();
   await notePost(env, me.id, "friend");
+  await tellLine(env, them.id);
   return { text: `Sent. ${name} gets a DM from me, and sees it in GD Quiet. You'll get a DM if they accept.`, asked: true };
 }
 
@@ -112,6 +115,7 @@ async function accept(env, me, askerId) {
   if ((await countFriends(env, me.id)) >= MAX_FRIENDS || (await countFriends(env, askerId)) >= MAX_FRIENDS) return { ok: false, error: `One of you has ${MAX_FRIENDS} friends, which is the most there can be.` };
   const done = await env.DB.prepare("UPDATE friends SET status = 'friends', at = ? WHERE a = ? AND b = ? AND status = 'asked'").bind(now(), old.a, old.b).run();
   if (!done.meta.changes) return { ok: false, error: "That request isn't there any more." };
+  await tellLine(env, askerId);   // (a friend to hear from: its Friends list is new)
   return { ok: true, name: old.a === askerId ? old.name_a : old.name_b };
 }
 
@@ -256,6 +260,7 @@ async function send(env, me, themId, text, how) {
     return "Their DMs are closed, so it wasn't sent.";
   }
   await notePost(env, me.id, "message");
+  if (how !== "dm") await tellLine(env, themId);
   return how === "dm" ? "Sent as a DM." : "Sent. It shows up in their GD Quiet once they're not far into a level.";
 }
 
@@ -370,6 +375,11 @@ export async function inbox(request, env) {
   if (me.watcher) return out({ items });
   const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM friends WHERE (a = ?1 OR b = ?1) AND status = 'asked' AND asked_by != ?1").bind(me.id).first();
   return out({ items, requests: waiting ? waiting.n : 0, friends: await countFriends(env, me.id) });
+}
+
+export async function inboxLive(request, env) {
+  const me = await inboxOf(request, env);
+  return me ? openLine(request, env, me) : out({ error: "not signed in" }, 401);
 }
 
 export async function inboxDone(request, env) {

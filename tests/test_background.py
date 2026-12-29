@@ -1039,15 +1039,15 @@ class NothingElseInItTests(unittest.TestCase):
                         todo.append(other)
                     elif not (name == "memory_reader" and other == "psutil"):   # (an empty stand-in there: gdquiet_background.py)
                         self.assertNotIn(other, self.NEVER, f"{name}.py imports {other}")
-        self.assertEqual(seen, {"gdquiet_background", "background", "beta_overlay", "memory_reader", "play_time", "run_tracker", "friend_watch", "popup"})
+        self.assertEqual(seen, {"gdquiet_background", "background", "beta_overlay", "memory_reader", "play_time", "run_tracker", "friend_watch", "live_line", "popup"})
 
     def test_what_goes_online_is_only_loaded_with_its_switch_on(self) -> None:
-        """friend_watch.py (and the window it shows) is asked for in one place: once there's a key for it."""
+        """friend_watch.py (with its line to the server and the window it shows) is asked for in one place: once there's a key for it."""
         for name in ("gdquiet_background", "background", "beta_overlay", "memory_reader", "play_time", "run_tracker"):
             tree = ast.parse((ROOT / "app" / f"{name}.py").read_text(encoding="utf-8"))
             for node in tree.body:
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
-                self.assertFalse({"friend_watch", "popup"} & set(names), name)
+                self.assertFalse({"friend_watch", "live_line", "popup"} & set(names), name)
             self.assertNotIn("winhttp", (ROOT / "app" / f"{name}.py").read_text(encoding="utf-8").lower())
         self.assertEqual((ROOT / "app" / "background.py").read_text(encoding="utf-8").count("friend_watch import"), 1)
 

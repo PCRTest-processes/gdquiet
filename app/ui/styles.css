@@ -52,6 +52,30 @@ button:disabled{opacity:.46;cursor:not-allowed}
 .tb-controls button{width:46px;height:100%;display:grid;place-items:center;color:var(--muted);padding:0;transition:background .1s ease,color .1s ease}
 .tb-controls button:hover{background:rgba(var(--hl),.07);color:var(--ink)}
 .tb-controls button.close:hover{background:#c42b1c;color:#fff}
+.tb-controls #inbox-btn{position:relative}
+.tb-controls #inbox-btn[aria-expanded="true"]{background:var(--control);color:var(--ink)}
+.inbox-n{position:absolute;right:4px;top:3px;min-width:14px;height:14px;padding:0 3px;box-sizing:border-box;border-radius:3px;background:var(--accent);color:#fff;font-size:10px;font-weight:600;line-height:14px;text-align:center}
+.inbox{position:fixed;top:36px;right:104px;z-index:130;width:350px;max-width:calc(100vw - 114px);display:flex;flex-direction:column;max-height:calc(100vh / var(--zoom, 1) - 60px);background:var(--surface);border:1px solid var(--line2);border-radius:3px;box-shadow:0 8px 22px rgba(0,0,0,.45);overflow:hidden;font-size:13px}
+.inbox[hidden]{display:none}
+.inbox:focus{outline:none}
+.inbox-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line)}
+.inbox-head .link-btn{font-size:12px;color:var(--muted);text-decoration:none}
+.inbox-head .link-btn:hover{color:var(--ink)}
+.inbox-list{overflow-y:auto;min-height:0}
+.inbox-row{position:relative;display:flex;gap:11px;padding:11px 14px;border-bottom:1px solid var(--line);color:var(--muted)}
+.inbox-row.new{background:var(--accent-soft)}
+.inbox-row.new::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--accent-ink)}
+.inbox-row > svg{flex:none;width:18px;height:18px;margin-top:1px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.inbox-row.new > svg{color:var(--accent-ink)}
+.inbox-what{flex:1;min-width:0;overflow-wrap:anywhere}
+.inbox-what b{color:var(--ink);font-weight:600}
+.inbox-what p{margin:2px 0 0}
+.inbox-acts{display:flex;gap:6px;margin-top:8px}
+.inbox-row time{flex:none;font-size:11.5px;color:var(--faint);white-space:nowrap}
+.inbox-none{margin:0;padding:18px 14px;color:var(--muted)}
+.inbox-more{padding:10px;color:var(--accent-ink);text-align:center}
+.inbox-list:not(:empty) ~ .inbox-more{margin-top:-1px;border-top:1px solid var(--line)}
+.inbox-more:hover{background:var(--surface-hover)}
 
 /* ---------- snow ---------- */
 /* (app-snow.js. The flakes are over the page, drawn only where there's no panel; what's piled up is in the

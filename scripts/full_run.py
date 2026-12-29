@@ -1,7 +1,8 @@
 """The one full test run on GitHub, so a release doesn't run the same tests again.
 
-Every push to main runs all the tests (.github/workflows/tests.yml). release.py waits for that
-run of the commit it releases, and the build (release.yml) then only runs BUILD_TESTS: the tests
+All the tests run for each commit (.github/workflows/tests.yml): on the branch "tests" before it's
+pushed to main (scripts/test_on_github.py), else as it's pushed there. A commit that passed isn't
+tested again. release.py waits for that run of the commit it releases, and the build (release.yml) then only runs BUILD_TESTS: the tests
 that depend on what the build writes into the code (the version, the real sign-in settings).
 Without a finished run of exactly that commit, all the tests run there, as they used to.
 
@@ -19,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO = "PCRTest-processes/gdquiet"
+BRANCHES = ("main", "tests")   # ("tests": the same commit, before it goes to main)
 
 # Signing in and what's synced, Google, and the version (updates, update packs, the owner's page).
 # Nearly every test that opens the app asks whether signing in is set up, but on 2026-12-28 all of
@@ -32,9 +34,9 @@ BUILD_TESTS: tuple[str, ...] = (
 def state(runs: list[dict]) -> str:
     """"passed", "running", "failed" or "" (none that says anything: cancelled, or never started).
 
-    Only main's own runs count: a pull request's run has the same commit on it, but tests it
+    Only these branches' own runs count: a pull request's run has the same commit on it, but tests it
     merged into something else, without anyone here having pushed it."""
-    mine = [r for r in runs if r.get("headBranch") == "main" and r.get("event") in ("push", "workflow_dispatch")]
+    mine = [r for r in runs if r.get("headBranch") in BRANCHES and r.get("event") in ("push", "workflow_dispatch")]
     if any(r.get("conclusion") == "success" for r in mine):
         return "passed"
     if any(r.get("status") != "completed" for r in mine):

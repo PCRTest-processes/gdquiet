@@ -12,6 +12,7 @@ import { NO_PINGS } from "./bot.js";
 import { discordUser } from "./staff.js";
 import { dmUser } from "./link.js";
 import { rpc, statsOf, DIFF_NAMES, bestOf, attemptsOf } from "./community.js";
+import { tellLine } from "./line.js";
 import { areFriends, clean, nameOf, picked, say, whoIs } from "./friends.js";
 
 export const MAX_WAITING = 10;   // goals and reminders GD Quiet hasn't picked up yet, each
@@ -37,6 +38,7 @@ async function wait(env, id, kind, body) {
   if (n && n.n >= MAX_WAITING) return false;
   await env.DB.prepare("INSERT INTO app_inbox (id, discord_id, kind, from_id, body, at) VALUES (?, ?, ?, '', ?, ?)")
     .bind(crypto.randomUUID(), id, kind, JSON.stringify(body), now()).run();
+  await tellLine(env, id);
   return true;
 }
 const FULL = `${MAX_WAITING} are waiting for your GD Quiet already. Open it (signed in with Discord) and it picks them up.`;
@@ -53,7 +55,7 @@ export async function onGoalCommand(it, env) {
   const days = Math.max(0, Math.min(365, Number(option(it, "days")) || 0));
   if (!(await wait(env, id, "goal", { key, name: clean(level.name, 120), level_id: String(level.level_id || ""), target, days }))) return say(FULL);
   return say(`Goal set: **${target >= 100 ? `beat ${plain(level.name)}` : `${target}% on ${plain(level.name)}`}**${days ? ` within ${days} day${days === 1 ? "" : "s"}` : ""}. `
-    + "It's in GD Quiet's Goals a few minutes after GD Quiet is open, and I DM you when you reach it.");
+    + "It's in GD Quiet's Goals as soon as GD Quiet is open, and I DM you when you reach it.");
 }
 
 /** The app: a goal set with /goal was reached. The bot tells the player, once. */

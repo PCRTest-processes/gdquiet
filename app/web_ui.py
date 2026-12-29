@@ -42,6 +42,7 @@ from run_tracker import DeathStats, RunTracker
 import autostart
 import online_api
 import opening
+import popup
 import single_instance
 import taskbar
 from level_sync import LevelSync
@@ -191,6 +192,7 @@ UI_TABS = ("default", "ultimate")
 THEMES = ("dark", "light", "system", "booster")   # (booster: shown as Dark for anyone not boosting)
 TEXT_SIZES = ("100", "110", "125", "150")
 SNOW = ("winter", "always", "off")
+SNOW_PILE = ("none", "little", "normal", "lots")   # (app-snow.js has how high each is)
 _WINDOWS_LANGUAGE: list[str] = []
 
 
@@ -1282,6 +1284,7 @@ class GDQuietWebApp(
             "background": self._background_summary(cfg_copy),   # (Overview: while GD Quiet was closed)
             "staff_banner": self._staff_banner(),
             "terms_new": [t["title"] for t in self._terms_to_agree()],
+            "inbox": self._inbox_state(),               # (the envelope at the top)
             "discord_member": self._discord_member(),   # (in the GD Quiet Discord; None: not known)
             "discord_rank": self._discord_rank(),       # (the sidebar's badge by your name)
             "discord_invite": DISCORD_INVITE,
@@ -1521,7 +1524,7 @@ class GDQuietWebApp(
             return self.get_state()
         if key == "text_size" and value not in TEXT_SIZES:
             return self.get_state()
-        if key == "snow" and value not in SNOW:
+        if key == "snow" and value not in SNOW or key == "snow_pile" and value not in SNOW_PILE or key == "popup_sound" and value not in popup.SOUNDS:
             return self.get_state()
         if key == "side_card_extra" and value not in SIDE_CARD_KINDS:
             return self.get_state()

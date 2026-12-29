@@ -45,6 +45,7 @@ function applyState(state) {
 
   renderOvLevel(state);
   replayState(state);
+  inboxState(state);
   bgdAway(state);
   awayMaybe(state);
   boostRender(state);

@@ -156,7 +156,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Settings > Look: "dark", "light" or "system" (follow Windows), and the text size in %.
     "theme": "dark",
     "text_size": "100",
-    "snow": "winter",         # snow in the window: "winter" (December to February), "always" or "off"
+    # Settings > Winter limited. Snow in the window: "winter" (December to February), "always" or "off", and how
+    # much of it piles up. GD Replay, in its weeks: its tab, its banner on the Overview, and the snow in it.
+    "snow": "winter",
+    "snow_pile": "normal",
+    "replay_tab": True,
+    "replay_banner": True,
+    "replay_snow": True,
     # Levels tab > "Use the overall % on every level". Off: with level detection on, only
     # levels switched on with their own % mute, and the Overview slider sets the % of the
     # level being played. On: every level mutes at the overall % unless it has its own.
@@ -311,6 +317,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "popup_screen": "",
     "popup_at": [],
     "popup_size": 100,
+    # Which ones come with a short sound (popup.SOUNDS): friends' messages and reminders, "all", or "off".
+    "popup_sound": "friends",
     "obs_overlay_enabled": False,
     "test_duration_s": 30.0,
     # Known problems: a note at the top when something in GD Quiet is broken for

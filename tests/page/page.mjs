@@ -68,6 +68,7 @@ export const quiet = {
   get_owner_info: () => ({ owner: false }),
   get_friends: () => ({ signed_in: true, friends: [{ id: "11", name: "Friend one" }], requests: [{ id: "12", name: "Friend two" }], sent: [], blocked: [],
     messages: [{ from: "11", name: "Friend one", text: "gg on that run", at: 1798400000 }], error: "" }),
+  get_inbox: () => ({ signed_in: true, requests: [], items: [{ kind: "message", name: "Friend one", text: "gg on that run", at: 1798400000, new: true }] }),
   get_rules: () => ({ rules: [], enabled: true, triggers: [], actions: [], variables: [], ops: [] }),
   get_notifications: () => ({ items: [] }),
   get_performance: () => ({}),

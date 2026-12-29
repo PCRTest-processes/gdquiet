@@ -14,8 +14,8 @@ and GD Replay (app_background.py). It never mutes, deafens, presses keys or runs
 what's played anywhere.
 
 With "Messages while GD Quiet is closed" on (off until the player turns that on as well) it also shows
-friends' messages and reminders: friend_watch.py, the only part that goes online or shows a window, and
-only loaded then.
+friends' messages and reminders: friend_watch.py (with live_line.py), the only part that goes online or
+shows a window, and only loaded then.
 
 `allowed()` is asked before anything else, each time it starts and whenever the settings change:
 without the player's agreement to the terms as they are now, it closes.
@@ -37,7 +37,7 @@ from run_tracker import RunTracker
 
 # Raised when the terms change (background-terms in app/ui/index.html): it then stays closed
 # until the player has agreed to the new ones.
-TERMS_VERSION = 3
+TERMS_VERSION = 4
 
 _NAMES = os.environ.get("GDQUIET_TEST_NAMES", "")   # (tests run whole copies next to a real one)
 MUTEX = "Local\\GDQuiet.Background" + _NAMES          # held while it runs (launcher.py has these two too)

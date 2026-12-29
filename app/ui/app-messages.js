@@ -20,6 +20,8 @@ function renderMessages(state) {
   MSG.wasOn = on;
   MSG.over = (state.cfg || {}).popup_over_game === true;
   if ($("msg-open-btn").hidden === on) $("msg-open-btn").hidden = !on;
+  $("popup-sound-row").hidden = !on;
+  if (document.activeElement !== $("set-popup-sound")) $("set-popup-sound").value = ["all", "off"].includes((state.cfg || {}).popup_sound) ? state.cfg.popup_sound : "friends";
   if (!on && navCurrent() === "messages") showPage("settings");
 }
 

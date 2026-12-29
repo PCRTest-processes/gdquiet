@@ -1,31 +1,57 @@
 name: Tests
 
-# Runs the tests on every push to main and on pull requests, so a problem shows up
-# when it's made, not when the next release is built. A release waits for this run instead of
-# running them all again (scripts/full_run.py).
+# All the tests for each commit, two ways at the same time, each on a machine of its own
+# (scripts/test_all.py), so nothing has to run on a PC. scripts/test_on_github.py pushes a commit to
+# the branch "tests" first: it only goes to main (which also updates the server) once it passed, and
+# isn't tested again there. A release waits for this run too (scripts/full_run.py).
 on:
   push:
-    branches: [main]
+    branches: [main, tests]
     paths-ignore: ['**.md', 'LICENSE', 'installer/TERMS.txt']
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read   # (has this commit passed already?)
 
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  before:
+    name: Has it passed already?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      passed: ${{ steps.full.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: full
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/full_run.py passed "$(git rev-parse HEAD)"
+
   tests:
+    needs: before
+    if: needs.before.outputs.passed != 'true'
+    name: Tests, ${{ matrix.way }}
     runs-on: windows-latest   # the app is Windows-only (audio, OCR, the window)
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - way: together     # in one process, with the version and made-up sign-in settings written in
+            python: '3.14'
+          - way: apart        # each test file in a process of its own
+            python: '3.12'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.14'
+          python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: app/requirements.txt
       # node:sqlite (the worker_*.mjs tests, run by the Python tests) needs Node 22.13 or newer:
@@ -37,4 +63,4 @@ jobs:
       # The page tests (tests/test_page_smoke.py) run the page in jsdom: Node's own package.
       - run: npm ci --prefix tests/page
       - name: Tests
-        run: python -m unittest discover -s tests
+        run: python scripts/test_all.py ${{ matrix.way }} -j 4

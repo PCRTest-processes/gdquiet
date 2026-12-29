@@ -18,9 +18,13 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "9.0.1"
+APP_VERSION = "9.0.2"
 PATCH_NOTES = """
-- The Messages tab has a new picture on Geometry Dash's screen: hills at night, instead of the little level that kept moving
+- An inbox: the envelope at the top of GD Quiet, on every tab, with friends' messages, friend requests, and your reminders and goals from Discord
+- Friends' messages and reminders come up in about a second, instead of up to five minutes, in GD Quiet and in GD Quiet Watcher
+- A short, soft sound when one of those comes up (Settings, Messages while you play: with those, with every message, or off)
+- Settings has a Winter limited tab: the snow, how much of it piles up, and switches for GD Replay's tab, banner and snow
+- Snow follows your mouse smoothly, also when you move fast. Pushed off a panel, it slides over the edge and falls onto what's below
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their

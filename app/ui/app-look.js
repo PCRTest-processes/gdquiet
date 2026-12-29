@@ -348,6 +348,7 @@ function lookBind() {
     ntLoad();
   });
   $("popup-test-btn").addEventListener("click", () => mutate((a) => a.popup_test()));
+  $("set-popup-sound").addEventListener("change", async () => { await mutate((a) => a.set_setting("popup_sound", $("set-popup-sound").value)); flashSaved(); });
   $("nt-recent").addEventListener("toggle", () => { if ($("nt-recent").open) ntLoad(); });
   $("nt-clear").addEventListener("click", async () => {
     if (!api()) return;

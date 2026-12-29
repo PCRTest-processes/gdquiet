@@ -372,7 +372,7 @@ class PageSmokeTests(unittest.TestCase):
         self.assertEqual(sorted(said), sorted(CONSOLE_LINES))
         self.assertEqual([line for line, text in said.items() if not text or "undefined" in text or "[object" in text or "{0}" in text], [])
         rows = {line: a["rows"] for line, a in saw["answers"].items()}
-        self.assertEqual((rows["levels"], rows["apps"], rows["rules"], rows["settings"], rows["why"], rows["errors"]), (3, 2, 1, 41, 1, 1))
+        self.assertEqual((rows["levels"], rows["apps"], rows["rules"], rows["settings"], rows["why"], rows["errors"]), (3, 2, 1, 43, 1, 1))
         self.assertIn("70%63%14,210", said["levels"])
         self.assertEqual(said["apps add discord"], "GD Quiet now mutes discord.exe too.")
         buttons = {line: a["buttons"] for line, a in saw["answers"].items()}

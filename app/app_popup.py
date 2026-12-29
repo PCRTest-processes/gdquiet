@@ -67,7 +67,7 @@ class PopupMixin(AppPart):
 
     def popup_test(self) -> dict[str, Any]:
         """Settings > Messages while you play > Show one now."""
-        self._popup_add(self.in_language(self.POPUP_SAMPLE), "test", False)
+        self._popup_add(self.in_language(self.POPUP_SAMPLE), "test", False, sound=True)
         return self.get_state()
 
     # ---- where they come up (Settings > Messages) ----
@@ -109,12 +109,14 @@ class PopupMixin(AppPart):
 
     # ---- showing them ----
 
-    def _popup_add(self, text: str, kind: str, quick: bool, calm: bool = False, shown: Callable[[], None] | None = None) -> None:
+    def _popup_add(self, text: str, kind: str, quick: bool, calm: bool = False, shown: Callable[[], None] | None = None,
+                   sound: bool = False) -> None:
+        """`sound`: it has one like a friend's message ("Show one now": to hear it too)."""
         if os.environ.get("GDQUIET_NO_POPUPS"):
             return
         with self._popup_lock:
             waiting = [m for m in self._popup_waiting if not kind or m["kind"] != kind]
-            waiting.append({"text": text, "kind": kind, "calm": calm, "shown": shown, "until": time.monotonic() + self.POPUP_QUICK_S if quick else None})
+            waiting.append({"text": text, "kind": kind, "calm": calm, "shown": shown, "sound": sound, "until": time.monotonic() + self.POPUP_QUICK_S if quick else None})
             too_many = [m for m in waiting if not m.get("shown")][:-self.POPUP_MOST]
             self._popup_waiting = [m for m in waiting if not any(m is old for old in too_many)]
             if self._popup_thread is None:
@@ -178,6 +180,10 @@ class PopupMixin(AppPart):
         if window.open(first["text"], spot):
             self._popup_up = first, time.monotonic()
             log().info("Messages while you play: one shown at %s", window.rect)   # (never what it says)
+            with self.cfg_lock:
+                heard = first["kind"] != "test" and popup.with_sound(self.cfg, bool(first.get("calm"))) or bool(first.get("sound")) and popup.with_sound(self.cfg, True)
+            if heard:
+                popup.chime()
             if first.get("shown"):
                 first["shown"]()
 

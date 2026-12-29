@@ -29,7 +29,7 @@ GROUPS = {
     "detection": ["capture", "memory"],
     "levels": ["startpos", "practice", "goals", "platformer"],
     "addons": [],   # (each installed add-on's tab, put there by app-addons.js)
-    "settings": ["recording", "messages", "preload", "watcher", "backup", "report", "console"],   # (messages, watcher and console: only while they're turned on)
+    "settings": ["recording", "messages", "preload", "winter", "watcher", "backup", "report", "console"],   # (messages, watcher and console: only while they're turned on)
     "staff": ["staffbugs", "staffapps", "stafftests", "staffstatus", "dev", "staffconsole", "owner"],   # (by the role in the GD Quiet Discord)
 }
 

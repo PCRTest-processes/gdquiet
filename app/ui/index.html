@@ -13,6 +13,10 @@
     <div class="tb-name"><img class="tb-icon" src="logo.png" alt="" /><b>GD Quiet</b></div>
   </div>
   <div class="tb-controls">
+    <button type="button" id="inbox-btn" title="Inbox" aria-label="Inbox" aria-expanded="false" aria-controls="inbox">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg>
+      <span class="inbox-n" id="inbox-n" data-no-i18n hidden></span>
+    </button>
     <button type="button" id="win-min" title="Minimize" aria-label="Minimize">
       <svg viewBox="0 0 10 10" width="10" height="10" stroke="currentColor" stroke-width="1" fill="none"><line x1="0" y1="5" x2="10" y2="5"/></svg>
     </button>
@@ -23,6 +27,14 @@
       <svg viewBox="0 0 10 10" width="10" height="10" stroke="currentColor" stroke-width="1.1" fill="none"><line x1="1" y1="1" x2="9" y2="9"/><line x1="9" y1="1" x2="1" y2="9"/></svg>
     </button>
   </div>
+</div>
+
+<!-- The inbox, under the envelope (app-inbox.js). -->
+<div class="inbox" id="inbox" role="dialog" aria-labelledby="inbox-title" tabindex="-1" hidden>
+  <div class="inbox-head"><b id="inbox-title">Inbox</b><button type="button" class="link-btn" id="inbox-clear">Clear</button></div>
+  <div class="inbox-list" id="inbox-list"></div>
+  <p class="inbox-none" id="inbox-none" hidden></p>
+  <button type="button" class="inbox-more" id="inbox-more">See all</button>
 </div>
 
 <div class="app">
@@ -151,6 +163,10 @@
       <button type="button" data-page="preload" data-parent="settings" class="nav-sub">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><rect x="2.5" y="2.5" width="4.6" height="4.6" rx=".8"/><rect x="8.9" y="2.5" width="4.6" height="4.6" rx=".8"/><rect x="2.5" y="8.9" width="4.6" height="4.6" rx=".8"/><rect x="8.9" y="8.9" width="4.6" height="4.6" rx=".8"/></svg>
         <span>Preloading</span>
+      </button>
+      <button type="button" data-page="winter" data-parent="settings" class="nav-sub">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8v12.4M2.6 4.9l10.8 6.2M13.4 4.9L2.6 11.1"/><path d="M6.4 3l1.6 1.5L9.6 3M6.4 13l1.6-1.5L9.6 13"/></svg>
+        <span>Winter limited</span>
       </button>
       <!-- (Hidden until GD Quiet Watcher is on.) -->
       <button type="button" data-page="watcher" id="nav-watcher" data-parent="settings" class="nav-sub" hidden>
@@ -2110,7 +2126,6 @@
                 <div class="setrow langrow"><span class="l">Theme<span class="sub-desc">Match Windows follows Windows' light or dark mode.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-theme" aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Match Windows</option><option value="booster" id="set-theme-booster" hidden>Booster</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
                 <div class="setrow langrow" id="set-accent-row" hidden><span class="l">Accent colour<span class="sub-desc">A booster perk: your own colour for GD Quiet's buttons and highlights.</span></span><div class="val perk-color"><input type="color" id="set-accent" aria-label="Accent colour" /><button type="button" class="btn ghost sm" id="set-accent-reset">Reset</button></div></div>
                 <div class="setrow langrow"><span class="l">Text size<span class="sub-desc">Makes everything in GD Quiet bigger.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-text-size" aria-label="Text size"><option value="100">100%</option><option value="110">110%</option><option value="125">125%</option><option value="150">150%</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
-                <div class="setrow langrow"><span class="l">Snow<span class="sub-desc">Falls behind the panels and piles up on them. Push it off with your mouse. It only moves while you're in GD Quiet, never while you play. In winter means December to February.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-snow" aria-label="Snow"><option value="winter">In winter</option><option value="always">Always</option><option value="off">Off</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
               </div>
             </div>
             <div class="panel-group">
@@ -2443,6 +2458,7 @@
                   <div><span>Over the game too</span><span class="sub-desc">In a level as well: they come up over Geometry Dash right after you die. Never in platformer levels: the lists for those records (Pemonlist, TPL and AREDL) don't allow anything shown over the game.</span></div>
                   <button type="button" class="toggle" data-bool-key="popup_over_game" aria-label="Over the game too"></button>
                 </div>
+                <div class="setrow langrow" id="popup-sound-row"><span class="l">Sound<span class="sub-desc">A short, soft one as a message comes up.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-popup-sound" aria-label="Sound"><option value="friends">Friends' messages and reminders</option><option value="all">All messages</option><option value="off">Off</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
                 <div class="row-btns"><button type="button" class="btn ghost sm" id="popup-test-btn">Show one now</button><button type="button" class="btn ghost sm" id="msg-open-btn">Where they come up</button></div>
               </div>
             </div>
@@ -2505,6 +2521,44 @@
                 <label class="plat-mode"><input type="radio" name="preload-mode" value="off" /><span><b>Nothing</b><span class="sub-desc">GD Quiet opens the quickest, and each tab loads when you open it.</span></span></label>
               </div>
               <p class="sub-desc">It counts from the next time GD Quiet opens.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- (What only comes in winter: the snow, app-snow.js, and GD Replay, app-replay.js.) -->
+      <section class="view" id="view-winter">
+        <div class="page-head">
+          <h1>Winter limited</h1>
+          <span class="saved"><span class="saved-txt">Saved</span></span>
+        </div>
+
+        <div class="page-narrow">
+          <div class="stack">
+            <div class="panel-group">
+              <div class="panel-title">Snow</div>
+              <div class="panel pad-rows">
+                <div class="setrow langrow"><span class="l">Snow<span class="sub-desc">Falls behind the panels and piles up on them. Push it off with your mouse. It only moves while you're in GD Quiet, never while you play. In winter means December to February.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-snow" aria-label="Snow"><option value="winter">In winter</option><option value="always">Always</option><option value="off">Off</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="setrow langrow" id="snow-pile-row"><span class="l">How much piles up<span class="sub-desc">On top of the panels, bit by bit. A lot takes over a minute.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-snow-pile" aria-label="How much piles up"><option value="none">None</option><option value="little">A little</option><option value="normal">Normal</option><option value="lots">A lot</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+              </div>
+            </div>
+            <!-- (Only in GD Replay's weeks.) -->
+            <div class="panel-group" id="winter-replay" hidden>
+              <div class="panel-title">GD Replay</div>
+              <div class="panel pad-rows">
+                <div class="togrow">
+                  <div><span>Show GD Replay</span><span class="sub-desc">Its tab in the sidebar, while it's here.</span></div>
+                  <button type="button" class="toggle" data-bool-key="replay_tab" aria-label="Show GD Replay"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>Banner on the Overview</span><span class="sub-desc">Until you've watched your GD Replay.</span></div>
+                  <button type="button" class="toggle" data-bool-key="replay_banner" aria-label="Banner on the Overview"></button>
+                </div>
+                <div class="togrow">
+                  <div><span>Snow in GD Replay</span><span class="sub-desc">Falling over its slides.</span></div>
+                  <button type="button" class="toggle" data-bool-key="replay_snow" aria-label="Snow in GD Replay"></button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -2623,7 +2677,7 @@
                   <button type="button" class="toggle" data-bool-key="background_popup" aria-label="Show me what it noted"></button>
                 </div>
                 <div class="togrow" id="bgd-messages-row">
-                  <div><span>Messages while GD Quiet is closed</span><span class="sub-desc">Friends' messages (/message) and your reminders (/remind) from the GD Quiet Discord, in a small window, only while you're not in a level. For this alone the Watcher asks GD Quiet's server every few minutes. Nothing you play is sent. Needs the Discord sign-in.</span></div>
+                  <div><span>Messages while GD Quiet is closed</span><span class="sub-desc">Friends' messages (/message) and your reminders (/remind) from the GD Quiet Discord, in a small window, only while you're not in a level. For this alone the Watcher stays connected to GD Quiet's server, so they're there right away. Nothing you play is sent. Needs the Discord sign-in.</span></div>
                   <button type="button" class="toggle" data-bool-key="background_messages" aria-label="Messages while GD Quiet is closed"></button>
                 </div>
                 <div class="togrow" id="bgd-last-row" hidden>
@@ -3330,7 +3384,7 @@
       <h2 id="bgd-title">GD Quiet Watcher: terms and conditions</h2>
       <button type="button" class="modal-x" id="bgd-x" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </div>
-    <div class="modal-body bgd-terms" id="bgd-terms" data-version="3" tabindex="0">
+    <div class="modal-body bgd-terms" id="bgd-terms" data-version="4" tabindex="0">
       <p class="bgd-ver">Version 3, December 28, 2026. GD Quiet's own terms of use apply as well.</p>
       <div class="bgd-box">
         <p><b>Lists may count reading game memory as a hack.</b></p>
@@ -3350,8 +3404,8 @@
       <p>One file on this PC, in GD Quiet's own folder: when Geometry Dash was opened and closed, each attempt (the level, where it started and ended, and when), how long you were in each level, and the level's numbers above. The next time you open GD Quiet, it adds them to your levels, runs, Where you die, goals, time in Geometry Dash and GD Replay, and deletes that file.</p>
       <p>From then on they're part of your GD Quiet stats, and treated like the rest of them. For example, your levels sync if you're signed in with Discord. When Geometry Dash was opened and closed isn't sent anywhere.</p>
       <h3>4. Messages while GD Quiet is closed</h3>
-      <p>This has a switch of its own (Settings › Watcher), and is off until you turn it on. While it's on and GD Quiet is closed, the Watcher asks GD Quiet's server for messages from your friends in the GD Quiet Discord and for your reminders: every 5 minutes, or every minute while Geometry Dash is open. It shows them in a small window, only while you're not in a level.</p>
-      <p>What it sends: a key that can only read those, whether Geometry Dash is open, its own version, and which messages were shown. It never sends the level you're in, your % or your attempts.</p>
+      <p>This has a switch of its own (Settings › Watcher), and is off until you turn it on. While it's on and GD Quiet is closed, the Watcher keeps a connection open to GD Quiet's server. The server says there when a message from a friend in the GD Quiet Discord or a reminder of yours is waiting, and the Watcher asks for it. It also asks when it connects, when Geometry Dash opens and every half hour, or every 1 to 5 minutes while it can't connect. It shows them in a small window, with a short sound unless you turned that off, only while you're not in a level.</p>
+      <p>What it sends: a key that can only read those, whether Geometry Dash is open, its own version, which messages were shown, and a small sign now and then that it's still connected. It never sends the level you're in, your % or your attempts.</p>
       <h3>5. What it never does</h3>
       <p>It never mutes or deafens anything, runs your rules, saves clips, presses keys, or changes Geometry Dash or your progress. With the switch in section 4 off, it never shows a window and never goes online. What it notes about your playing isn't sent anywhere by it, with that switch on or off.</p>
       <h3>6. Your part</h3>
@@ -3654,6 +3708,7 @@
 <script src="app-discord.js"></script>
 <script src="app-community.js"></script>
 <script src="app-friends.js"></script>
+<script src="app-inbox.js"></script>
 <script src="app-staff.js"></script>
 <script src="app-i18n.js"></script>
 <script src="app-guide.js"></script>

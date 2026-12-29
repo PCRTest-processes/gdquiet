@@ -216,9 +216,12 @@ class PageTests(unittest.TestCase):
 class RepoTests(unittest.TestCase):
     def test_tests_run_on_every_push_and_dependabot_watches_the_libraries(self) -> None:
         tests = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
-        self.assertIn("branches: [main]", tests)
+        self.assertIn("branches: [main, tests]", tests)
         self.assertIn("pull_request:", tests)
-        self.assertIn("python -m unittest discover -s tests", tests)
+        for way in ("together", "apart"):
+            self.assertIn(f"way: {way}", tests)
+        self.assertIn("python scripts/test_all.py ${{ matrix.way }}", tests)
+        self.assertEqual(tests.count("if: needs.before.outputs.passed != 'true'"), 1)   # (not again for a commit that passed)
         dependabot = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
         self.assertIn("package-ecosystem: pip", dependabot)
         self.assertIn("directory: /app", dependabot)

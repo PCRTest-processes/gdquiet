@@ -98,12 +98,12 @@ class OnlyWhatsListedTests(unittest.TestCase):
     def test_the_settings_it_can_change(self) -> None:
         self.assertEqual({s.key for s in BY_NAME.values()}, {
             "preload", "front_on_open", "start_with_windows", "open_minimized", "close_to_tray", "auto_check_updates",
-            "theme", "text_size", "language", "long_texts", "snow", "page_motion", "always_on_top", "side_card_extra",
+            "theme", "text_size", "language", "long_texts", "snow", "snow_pile", "page_motion", "always_on_top", "side_card_extra",
             "mute_at_percent", "mute_until_percent", "audio_mode", "ducking_volume", "fade_in_mode", "missing_timeout_s",
             "unmute_on_death", "unmute_on_pause", "unmute_at_100", "mute_only_full_runs", "level_demons_only", "level_overall_mute",
             "auto_deafen", "sound_feedback", "alert_new_best_sound", "hype_song", "hype_volume",
             "watch_enabled", "scan_interval_playing_ms", "scan_interval_idle_ms", "level_auto_add",
-            "notify_enabled", "notify_best", "notify_goal", "notify_update", "popup_on", "dnd_while_muted",
+            "notify_enabled", "notify_best", "notify_goal", "notify_update", "popup_on", "popup_sound", "dnd_while_muted",
         })
 
     def test_none_of_them_is_secret_has_terms_or_sends_anything(self) -> None:

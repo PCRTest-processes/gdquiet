@@ -1,6 +1,8 @@
 """Friends in the GD Quiet Discord, and what GD Quiet picks up from Discord (GD Quiet's helper:
 cloudflare/src/friends.js and pocket.js).
 
+- The inbox (the envelope at the top of GD Quiet, app-inbox.js): friends' messages, requests to answer,
+  and the reminders and goals that came from Discord, the last 30. Opening it reads them.
 - Settings > Friends: requests to answer, who your friends are, and the last messages they sent.
   Asking someone and writing a message happen in Discord: /friend and /message.
 - A friend's message is shown like GD Quiet's other messages while you play (app_popup.py), but
@@ -8,8 +10,9 @@ cloudflare/src/friends.js and pocket.js).
 - /goal: the goal goes in the Goals tab; once it's reached the bot is told, and DMs you.
 - /remind: shown once you're in Geometry Dash.
 
-Asked every few minutes while you're signed in with Discord, every minute while you play and have
-friends, and as Geometry Dash opens. With "Messages while GD Quiet is closed" on (Settings > GD Quiet
+While you're signed in with Discord GD Quiet keeps a line open to its server (live_line.py), which says
+when something is there: it's asked for right then, as Geometry Dash opens, and every half hour to be
+sure. Without a line it's asked every few minutes, every minute while you play and have friends. With "Messages while GD Quiet is closed" on (Settings > GD Quiet
 Watcher), the Watcher shows messages and reminders too (friend_watch.py), with a key of its own that
 can read nothing else.
 
@@ -21,13 +24,15 @@ import base64
 import datetime as _dt
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 import background
 import goals as goal_logic
+import live_line
 import online_api
 from app_helpers import AppPart
 from diagnostics import log
+from updater import APP_VERSION
 
 FRIENDS_URL = f"{online_api.API_BASE}/v1/friends"
 INBOX_URL = f"{online_api.API_BASE}/v1/inbox"
@@ -40,34 +45,53 @@ EMPTY: dict[str, list[dict[str, Any]]] = {"friends": [], "requests": [], "sent":
 class FriendsMixin(AppPart):
     INBOX_PLAYING_S = 60.0     # Geometry Dash is open, and there are friends to hear from
     INBOX_ELSE_S = 300.0
+    INBOX_LINE_S = 1800.0      # there's a line, which says when to ask: only to be sure
     MESSAGES_KEPT = 30
 
     _friends_list: dict[str, list[dict[str, Any]]] = EMPTY
     _friends_count = 0
     _inbox_at = float("-inf")
     _inbox_playing = False
+    _inbox_failed = False      # (the last time it asked)
     _inbox_requests = 0
+    _inbox_popups: bool | None = None   # (what the server was told last: may a message come up here?)
     _inbox_lock = threading.Lock()
+    _inbox_line: live_line.Line | None = None
     _reminding: frozenset[str] = frozenset()   # (told, and waiting to be shown)
 
     # ---- picking it up ----
 
     def _inbox_loop(self) -> None:
         time.sleep(20)   # (after starting up)
+        news = threading.Event()
+
+        def new() -> None:
+            self._inbox_at = float("-inf")
+            news.set()
+
+        self._inbox_line = live_line.Line(new, f"GDQuiet/{APP_VERSION}")
         while not self._closing:
+            news.clear()
             try:
                 self._inbox_tick()
             except Exception as exc:
                 log().info("Friends: couldn't ask for messages: %s", exc)
-            time.sleep(2.0)
+            news.wait(2.0)
+        self._inbox_line.close()
 
     def _inbox_tick(self) -> None:
         playing = self._play_now.going   # (Geometry Dash is open: app_play_time.py)
         opened, self._inbox_playing = playing and not self._inbox_playing, playing
-        every = self.INBOX_PLAYING_S if playing and self._friends_count else self.INBOX_ELSE_S
-        if (opened or time.monotonic() - self._inbox_at >= every) and self.auth.user_id() and online_api.allowed():
-            self._inbox_at = time.monotonic()   # (also when it fails: not again right away)
+        who = str(self.auth.user_id() or "") if online_api.allowed() else ""
+        line = self._inbox_line
+        if line is not None:
+            line.follow(who, self.auth.access_token)
+        every = self.INBOX_LINE_S if line is not None and line.open and not self._inbox_failed else self.INBOX_PLAYING_S if playing and self._friends_count else self.INBOX_ELSE_S
+        told = self._inbox_popups in (None, self._friend_popups())   # (its switch was changed: the bot says so to friends)
+        if (opened or not told or time.monotonic() - self._inbox_at >= every) and who:
+            self._inbox_at, self._inbox_failed = time.monotonic(), True   # (also when it fails: not again right away)
             self._inbox_check(playing)
+            self._inbox_failed = False
 
     def _friend_popups(self) -> bool:
         with self.cfg_lock:
@@ -78,7 +102,8 @@ class FriendsMixin(AppPart):
             token = self.auth.access_token()
             if not token:
                 return
-            data = self._link_call(f"{INBOX_URL}?playing={int(playing)}&popups={int(self._friend_popups())}", token=token)
+            self._inbox_popups = self._friend_popups()
+            data = self._link_call(f"{INBOX_URL}?playing={int(playing)}&popups={int(self._inbox_popups)}", token=token)
             self._friends_count = int(data.get("friends") or 0)
             done = []
             for item in data.get("items") or []:
@@ -122,27 +147,42 @@ class FriendsMixin(AppPart):
         self._inbox_had(ref)
         if kind == "message" and text:
             name = str(item.get("name") or "")[:60]
-            with self.cfg_lock:
-                kept = [m for m in self.cfg.get("friend_inbox") or [] if isinstance(m, dict)]
-            row = {"from": str(item.get("from") or ""), "name": name, "text": text, "at": int(item.get("at") or time.time())}
-            self._set_cfg_quietly("friend_inbox", [*kept, row][-self.MESSAGES_KEPT:])
+            self._inbox_keep("message", text, item, **{"from": str(item.get("from") or ""), "name": name})
             if self._friend_popups() and not item.get("shown"):   # (the Watcher showed it already)
                 self.tell_player("{0}: {1}", name, text, overlay=False, calm=True)
         elif kind == "goal":
             self._inbox_goal(item)
         return True
 
+    def _inbox_rows(self, change: Callable[[list[dict[str, Any]]], list[dict[str, Any]]] | None = None) -> list[dict[str, Any]]:
+        """What's in the inbox, oldest first (after `change`, saved)."""
+        with self.cfg_lock:
+            rows = [dict(m) for m in self.cfg.get("friend_inbox") or [] if isinstance(m, dict)]
+            if change is None:
+                return rows
+            was, rows = rows, change([dict(m) for m in rows])[-self.MESSAGES_KEPT:]
+            self.cfg["friend_inbox"] = rows
+        if rows != was:
+            self._save_cfg()
+        return rows
+
+    def _inbox_keep(self, kind: str, text: str, item: dict[str, Any], new: bool = True, **more: Any) -> None:
+        row = {"kind": kind, "text": text, "at": int(item.get("at") or time.time()), **more, **({"new": True} if new else {})}
+        self._inbox_rows(lambda rows: [*rows, row])
+
     def _inbox_remind(self, ref: str, text: str) -> bool:
         with self.cfg_lock:
             popups = bool(self.cfg.get("popup_on", True))
         if not popups:
             self._inbox_had(ref)
+            self._inbox_keep("remind", text, {})
             self._notify("friend", "Reminder", "{0}", text, force=True)
             return True
 
         def shown() -> None:
             self._reminding -= {ref}
             self._inbox_had(ref)
+            self._inbox_keep("remind", text, {})
             self._inbox_at = float("-inf")   # (and the server hears it soon)
 
         if ref not in self._reminding:
@@ -165,6 +205,7 @@ class FriendsMixin(AppPart):
             self.cfg["goals"] = goal_logic.clean_goals(self.cfg.get("goals")) + [goal]
         self._save_cfg()
         log().info("Goals: one set in Discord was added")
+        self._inbox_keep("goal", goal_logic.describe(goal), item, new=False)   # (they set it themselves)
         self._notify("goal", "Goal from Discord", "Added to your goals: {0}", goal_logic.describe(goal))
         self._goals_check(key)   # (reached already)
 
@@ -204,8 +245,7 @@ class FriendsMixin(AppPart):
         return lists
 
     def _friends_view(self, error: str = "") -> dict[str, Any]:
-        with self.cfg_lock:
-            messages = [dict(m) for m in self.cfg.get("friend_inbox") or [] if isinstance(m, dict)]
+        messages = [m for m in self._inbox_rows() if m.get("kind", "message") == "message"]
         return {"signed_in": bool(self.auth.user_id()), **self._friends_list, "messages": messages[::-1], "error": error}
 
     def get_friends(self) -> dict[str, Any]:
@@ -227,14 +267,34 @@ class FriendsMixin(AppPart):
         except Exception as exc:
             return self._friends_view(str(exc))
         if act == "block":
-            with self.cfg_lock:
-                kept = [m for m in self.cfg.get("friend_inbox") or [] if isinstance(m, dict) and m.get("from") != str(friend_id)]
-            self._set_cfg_quietly("friend_inbox", kept)
+            self._inbox_rows(lambda rows: [m for m in rows if m.get("from") != str(friend_id)])
         return self._friends_view()
 
     def clear_friend_messages(self) -> dict[str, Any]:
-        self._set_cfg_quietly("friend_inbox", [])
+        self._inbox_rows(lambda rows: [m for m in rows if m.get("kind", "message") != "message"])
         return self._friends_view()
+
+    # ---- the inbox: the envelope at the top ----
+
+    def _inbox_state(self) -> list[Any]:
+        """For the envelope: how many it hasn't shown yet, with the requests to answer, and what changes when it does."""
+        rows, asking = self._inbox_rows(), self._friends_list["requests"] if self.auth.user_id() else []
+        return [sum(1 for m in rows if m.get("new")) + len(asking), f"{len(rows)}:{rows[-1].get('at') if rows else 0}:{','.join(f['id'] for f in asking)}"]
+
+    def get_inbox(self, read: Any = False) -> dict[str, Any]:
+        """What's in it, newest first (never asked online: what's here already). `read`: it's being looked at, so
+        none of it is new from now on."""
+        signed_in = bool(self.auth.user_id())
+        rows = self._inbox_rows()
+        if read:
+            self._inbox_rows(lambda all_: [{k: v for k, v in m.items() if k != "new"} for m in all_])
+        return {"signed_in": signed_in, "requests": [dict(f) for f in self._friends_list["requests"]] if signed_in else [],
+                "items": [{"kind": m.get("kind") or "message", "name": m.get("name") or "", "text": m.get("text") or "", "at": m.get("at") or 0, "new": bool(m.get("new"))} for m in rows[::-1]]}
+
+    def clear_inbox(self) -> dict[str, Any]:
+        """All but the requests: those want an answer."""
+        self._inbox_rows(lambda rows: [])
+        return self.get_inbox()
 
     # ---- GD Quiet Watcher showing them while GD Quiet is closed ----
 

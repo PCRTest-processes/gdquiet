@@ -1,6 +1,6 @@
 # GD Quiet's online helper. Deploy from this folder with: npx wrangler deploy
 name = "gdquiet-api"
-main = "src/index.js"
+main = "src/worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = false
 # Settings made in the Cloudflare dashboard stay when deploying ([vars] below only adds).
@@ -38,6 +38,15 @@ SUPPORTER_ROLE_IDS = ""
 binding = "DB"
 database_name = "gdquiet"
 database_id = "e25b0d29-e5a1-41e1-821e-1be92bebca27"
+
+# Each player's open line, so friends' messages arrive at once (src/line.js). It keeps nothing.
+[[durable_objects.bindings]]
+name = "LINES"
+class_name = "InboxLine"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["InboxLine"]
 
 [[r2_buckets]]
 binding = "FILES"

@@ -19,7 +19,9 @@ const rpCap = (str) => str.charAt(0).toUpperCase() + str.slice(1);
 
 // ---- the tab: shown in GD Replay's weeks only, with a banner on the Overview until it's been watched ----
 function replayState(state) {
-  const year = state.replay_year;
+  const cfg = state.cfg || {}, year = state.replay_year;
+  $("winter-replay").hidden = !year;   // (its switches: Settings > Winter limited)
+  RP_SNOW.off = cfg.replay_snow === false;
   // The faces came in after the slides were made (the game wasn't found yet): put them in.
   const faces = typeof diffIcons === "object" && diffIcons ? Object.keys(diffIcons).length : 0;
   if (faces !== RP.faces) {
@@ -27,14 +29,14 @@ function replayState(state) {
     if (RP.slides.length) rpFaces();
   }
   const nav = $("nav-replay");
-  if (nav) nav.hidden = !year;
+  if (nav) nav.hidden = !year || cfg.replay_tab === false;
   if (year) {   // (its last day: SHOW_UNTIL in replay.py)
     const until = `Until ${new Date(year + 1, 0, 7).toLocaleDateString(rpLoc(), { month: "short", day: "numeric" })}`;
     if ($("nav-replay-until").textContent !== until) $("nav-replay-until").textContent = until;
   }
   const banner = $("rp-banner");
   if (banner) {
-    banner.hidden = !year || prefGet(`gdq-replay-seen-${year}`) === "1" || !navAvailable("replay");
+    banner.hidden = !year || cfg.replay_banner === false || prefGet(`gdq-replay-seen-${year}`) === "1" || !navAvailable("replay");
     if (year) {
       const b = banner.querySelector("b");
       const want = `Your GD Replay ${year} is here`;
@@ -45,7 +47,7 @@ function replayState(state) {
 
 // Before the window shows (app-preload.js): the Replay fetched and its slides made, so opening it is instant.
 async function replayPreload() {
-  if (!latestState || !latestState.replay_year || !api() || !api().get_replay) return;
+  if (!latestState || !latestState.replay_year || (latestState.cfg || {}).replay_tab === false || !api() || !api().get_replay) return;
   RP.data = await api().get_replay();
   RP.loaded = Date.now();
   const d = RP.data;

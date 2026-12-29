@@ -5,7 +5,11 @@ the server's answers are made up here, and no window opens."""
 from __future__ import annotations
 
 import base64
+import json
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -20,7 +24,10 @@ import app_friends as F  # noqa: E402
 import background as B  # noqa: E402
 import backup  # noqa: E402
 import friend_watch as W  # noqa: E402
+import live_line  # noqa: E402
 
+ROOT = Path(__file__).resolve().parent.parent
+PAGE_TESTS = Path(__file__).resolve().parent / "page"
 MESSAGE = {"id": "a1", "kind": "message", "at": 1_798_000_000, "from": "11", "name": "Friend one", "text": "gg on that run"}
 REMIND = {"id": "a2", "kind": "remind", "at": 1_798_000_000, "text": "try the drop practice"}
 NOBODY = {"friends": [], "requests": [], "sent": [], "blocked": []}
@@ -89,6 +96,7 @@ class InboxTests(AppCase):
         self.app.cfg["popup_on"] = False
         self.inbox({**REMIND, "id": "a3"})
         self.assertEqual(self.noted, [("Reminder", "try the drop practice")])
+        self.assertEqual([(m["kind"], m["new"]) for m in self.app.cfg["friend_inbox"]], [("remind", True)] * 2, "in the inbox too, once each")
 
     def test_one_that_cant_be_read_keeps_nothing_back(self) -> None:
         self.inbox({"id": "bad", "kind": "goal", "days": "soon"}, "junk", MESSAGE)
@@ -124,6 +132,38 @@ class InboxTests(AppCase):
             self.app._inbox_at = float("-inf")
             self.app._inbox_tick()
             self.assertEqual(len(asked), 2)
+
+
+    def test_with_a_line_it_asks_when_the_line_says_so(self) -> None:
+        asked: list = []
+        self.app._inbox_check = asked.append
+        self.app._play_now, self.app._friends_count = SimpleNamespace(going=False), 3
+        self.app._inbox_line = line = SimpleNamespace(open=True, follow=lambda who, key: followed.append(who))
+        followed: list = []
+        with patch.object(F.online_api, "allowed", return_value=True):
+            self.app._inbox_at = time.monotonic() - 1000
+            self.app._inbox_tick()
+            self.assertEqual((asked, followed), ([], ["u1"]))
+            self.app._inbox_at = float("-inf")     # (what the line does)
+            self.app._inbox_tick()
+            self.app._inbox_tick()
+            self.assertEqual(asked, [False])
+            self.app._inbox_popups = True
+            self.app.cfg["friend_messages"] = False   # its switch: the server hears it right away
+            self.app._inbox_tick()
+            self.assertEqual(len(asked), 2)
+            self.app._inbox_popups = False
+            self.app._inbox_check = lambda playing: 1 / 0
+            self.app._inbox_at = float("-inf")
+            with self.assertRaises(ZeroDivisionError):
+                self.app._inbox_tick()
+            self.app._inbox_check = asked.append
+            self.app._inbox_at -= 400              # it couldn't ask: not only in half an hour
+            self.app._inbox_tick()
+            self.assertEqual(len(asked), 3)
+            self.app.auth = SimpleNamespace(user_id=lambda: None, access_token=lambda: None)
+            self.app._inbox_tick()
+        self.assertEqual((followed[-1], line.open), ("", True))
 
 
 class GoalTests(AppCase):
@@ -196,6 +236,66 @@ class PanelTests(AppCase):
         self.assertLessEqual(private - {"background_messages"}, set(self.app.PAGE_NEVER_SETS))
 
 
+class EnvelopeTests(AppCase):
+    """The inbox at the top of GD Quiet (app-inbox.js)."""
+
+    def test_new_until_its_opened(self) -> None:
+        self.app.cfg["friend_inbox"] = [{"from": "11", "name": "Friend one", "text": "from before 9.0.2", "at": 1}]
+        self.assertEqual(self.app._inbox_state()[0], 0)
+        self.inbox(MESSAGE, {"id": "g", "kind": "goal", "at": 5, "key": "clubstep", "name": "Clubstep", "target": 80})
+        self.assertEqual(self.app._inbox_state()[0], 1, "a goal is one you set yourself")
+        self.app._friends_list = {**NOBODY, "requests": [{"id": "12", "name": "Friend two"}]}
+        before = self.app._inbox_state()
+        self.assertEqual(before[0], 2)
+        asked = len(self.calls)
+        view = self.app.get_inbox(True)
+        self.assertEqual([(m["kind"], m["new"]) for m in view["items"]], [("goal", False), ("message", True), ("message", False)])
+        self.assertEqual(view["requests"], [{"id": "12", "name": "Friend two"}])
+        self.assertEqual(self.app._inbox_state(), [1, before[1]], "read; the request still wants an answer")
+        self.assertEqual(self.app.clear_friend_messages()["messages"], [])
+        self.assertEqual([m["kind"] for m in self.app.cfg["friend_inbox"]], ["goal"])
+        self.assertEqual((self.app.clear_inbox()["items"], len(self.app.clear_inbox()["requests"])), ([], 1))
+        self.assertEqual(len(self.calls), asked, "never asked online")
+
+    def test_the_last_thirty_and_signed_out(self) -> None:
+        self.inbox(*[{**MESSAGE, "id": f"m{i}", "text": str(i)} for i in range(35)])
+        self.assertEqual([m["text"] for m in self.app.cfg["friend_inbox"]], [str(i) for i in range(5, 35)])
+        self.app.auth = SimpleNamespace(user_id=lambda: "", access_token=lambda **k: "")
+        self.app._friends_list = {**NOBODY, "requests": [{"id": "12", "name": "Friend two"}]}
+        self.assertEqual((self.app.get_inbox()["signed_in"], self.app.get_inbox()["requests"]), (False, []))
+
+    @unittest.skipUnless(shutil.which("node") and (PAGE_TESTS / "node_modules" / "jsdom").is_dir(), "needs Node and jsdom (npm ci --prefix tests/page)")
+    def test_on_the_page(self) -> None:
+        del self.app.get_state
+        older = [{**MESSAGE, "id": f"o{i}", "at": 1_797_000_000 + i, "text": f"older {i}"} for i in range(3)]
+        self.inbox(*older)
+        self.app.get_inbox(True)
+        self.inbox(REMIND, {**MESSAGE, "text": "<i>gg</i> on that run"})
+        self.app._friends_list = {**NOBODY, "requests": [{"id": "12", "name": "Friend two"}]}
+        self.app.cfg.update(first_guide_done=True, features_picked=True)
+        account = SimpleNamespace(user_id=lambda: "u1", access_token=lambda **k: "tok", to_state=lambda: {}, configured=True)
+        self.app.auth = account
+        data = {"state": self.app.get_state(True, True), "inbox": self.app.get_inbox()}
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "data.json").write_text(json.dumps(data, default=str), encoding="utf-8")
+            out = subprocess.run(["node", str(PAGE_TESTS / "inbox.mjs"), str(ROOT / "app" / "ui" / "index.html"), str(Path(folder) / "data.json")],
+                                 cwd=PAGE_TESTS, capture_output=True, text=True, encoding="utf-8", timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr[-3000:])
+        result = json.loads(out.stdout)
+        self.assertEqual(result["errors"], [], "\n".join(result["errors"]))
+        saw = result["saw"]
+        self.assertEqual(saw["closed"], [False, "2", "Inbox: 2 new", 0])
+        self.assertEqual(saw["opened"], [True, [["Friend two", "Wants to be friends", True], ["Friend one", "<i>gg</i> on that run", True],
+                                                ["Friend one", "older 2", False], ["Friend one", "older 1", False]], "See all", ["get_inbox", True]])
+        self.assertEqual((saw["markup"], saw["badge"]), (0, "1"), "a message never becomes a part of the page; the request is still there to answer")
+        self.assertEqual(saw["all"], [5, "Open Friends"])
+        self.assertEqual(saw["live"], ["Wants to be friends", "hi", "<i>gg</i> on that run"])
+        self.assertEqual(saw["answered"], [["friend_act", "accept", "12"], "Friend two"])
+        self.assertEqual((saw["escape"], saw["again"], saw["click"]), (False, [0, ""], [True, False]))
+        self.assertEqual(saw["cleared"], [0, False, True, "Open Friends"])
+        self.assertEqual(saw["friends"], [False, True])
+
+
 class CalmTests(unittest.TestCase):
     """A friend's message waits while you're far into a level; the others don't wait for it."""
 
@@ -265,6 +365,18 @@ class WatcherSwitchTests(AppCase):
         self.assertFalse(self.app.cfg["background_messages"])
 
 
+class FakeLine:
+    def __init__(self) -> None:
+        self.open, self.who = False, None
+
+    def follow(self, who, key, now=None) -> None:
+        self.who = who
+        assert key() == who or not who
+
+    def close(self) -> None:
+        self.who = None
+
+
 class FakeWindow:
     def __init__(self) -> None:
         self.rect = None
@@ -296,7 +408,8 @@ class WatcherTests(unittest.TestCase):
                 raise self.heard
             return self.answer if method == "GET" else self.heard
 
-        self.m = W.FriendMessages("9.9.9", asked)
+        self.line = FakeLine()
+        self.m = W.FriendMessages("9.9.9", asked, line=self.line)
         self.m.window = FakeWindow()
         self.m.key = "gdqm_x"
         spot = patch.object(W.popup, "find_spot", return_value=(0, 0, 1.0))
@@ -305,9 +418,11 @@ class WatcherTests(unittest.TestCase):
 
     def test_shown_one_after_the_other_then_said_to_be_read(self) -> None:
         self.m.free = self.m.playing = True
-        self.m.step(0)
-        self.m.step(1)
-        self.assertEqual(self.m.window.shown, ["Friend one: gg on that run"])
+        heard: list = []
+        with patch.object(W.popup, "chime", lambda: heard.append(1)):
+            self.m.step(0)
+            self.m.step(1)
+        self.assertEqual((self.m.window.shown, heard), (["Friend one: gg on that run"], [1]))
         self.m.step(3)
         self.assertEqual(len(self.calls), 1)      # (still up)
         self.m.window.rect = None                 # it went by itself
@@ -378,7 +493,36 @@ class WatcherTests(unittest.TestCase):
             self.m.step(t)
         self.assertEqual(len(self.calls), 7)
 
+    def test_with_a_line_it_asks_when_the_line_says_so(self) -> None:
+        self.answer, self.line.open = (200, {"items": []}), True
+        self.m.playing = True
+        for t in range(0, 1801, 10):
+            self.m.step(t)
+        self.assertEqual((len(self.calls), self.line.who), (2, "gdqm_x"))   # (0 and 1800 s)
+        self.answer, self.m.free = (200, {"items": [MESSAGE]}), True
+        self.m._new()
+        self.m.step(1811)
+        self.m.step(1811.5)
+        self.assertEqual(self.m.window.shown, ["Friend one: gg on that run"])
+        self.m.window.rect = None
+        self.answer = OSError("no internet")                                # it couldn't ask: not only in half an hour
+        self.m.step(1830)
+        self.m._new()
+        self.m.step(1831)
+        before = len(self.calls)
+        self.m.step(1900)
+        self.assertGreater(len(self.calls), before)
+        self.answer = (401, None)
+        self.m._new()
+        self.m.step(1901)
+        self.m.step(1902)
+        self.assertEqual(self.line.who, "")                                 # its key isn't known any more
+        self.m.close()
+        self.assertIsNone(self.line.who)
+
     def test_the_tests_never_go_online(self) -> None:
+        with self.assertRaises(OSError):
+            live_line.WebSocket("k", "x")
         with self.assertRaises(OSError):
             W.ask("GET", "/v1/inbox", "k")
 

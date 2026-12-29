@@ -536,6 +536,7 @@ function rpSnowDraw(now, dt) {
   const { w, h, dpr, sprites, mx, my } = RP_SNOW;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
+  if (RP_SNOW.off) return;   // (Settings > Winter limited)
   const t = now / 1000;
   const gust = Math.pow(Math.max(0, Math.sin(t * 0.13 + 1.3)), 6) * 1.5;
   const wind = Math.sin(t * 0.21) * 0.5 + Math.sin(t * 0.07) * 0.35 + gust;

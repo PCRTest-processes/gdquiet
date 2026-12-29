@@ -28,6 +28,7 @@ window.addEventListener("pywebviewready", async () => {
   practiceBind();
   goalsBind();
   friendsBind();
+  inboxBind();
   devBind();
   adBind();
   navBind();

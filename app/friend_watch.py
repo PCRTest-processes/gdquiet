@@ -3,7 +3,7 @@ closed. Loaded only while "Messages while GD Quiet is closed" is on (Settings > 
 until it's turned on; the Watcher's terms say what it does).
 
 It asks GD Quiet's server for them with a key that can only read those, and says which ones were
-shown. Nothing about what's played is ever sent, and it never has the Discord sign-in.
+shown. While it may, it keeps a line open to it (live_line.py), which says when there's something to ask for. Nothing about what's played is ever sent, and it never has the Discord sign-in.
 
 They're shown in GD Quiet's small message window (popup.py), only while no level is being played: with
 Geometry Dash closed, or in its menus. Windows itself (WinHTTP) does the asking, so the Watcher still
@@ -21,10 +21,12 @@ import time
 from ctypes import wintypes
 from typing import Any, Callable
 
+import live_line
 import popup
 
 HOST = "gdquiet-api.plugtopower.com"   # (online_api.API_BASE's)
-PLAYING_S, ELSE_S = 60.0, 300.0        # asked this often while Geometry Dash is open, and while it isn't
+PLAYING_S, ELSE_S = 60.0, 300.0        # without a line, asked this often while Geometry Dash is open, and while it isn't
+LINE_S = 1800.0                        # with one: it says when to ask, this is only to be sure
 READ_S = 2.5                           # taken away sooner than this (a level was opened): shown again later
 MAX_ANSWER = 64 * 1024
 
@@ -102,13 +104,16 @@ def ask(method: str, path: str, key: str, body: Any = None, version: str = "") -
 class FriendMessages:
     """Asks and shows, on a thread of its own. The Watcher says how things are with follow()."""
 
-    def __init__(self, version: str = "", asked: Callable[..., tuple[int, Any]] = ask, note: Callable[[str], None] = lambda text: None) -> None:
+    def __init__(self, version: str = "", asked: Callable[..., tuple[int, Any]] = ask, note: Callable[[str], None] = lambda text: None,
+                 line: Any = None) -> None:
         self.version, self.asked, self.note = version, asked, note
         self.stored = self.key = self.refused = ""   # (refused: the key the server doesn't know any more)
         self.playing = self.free = False
         self.game: Callable[[], int | None] = lambda: None   # Geometry Dash's process, to show them on its screen
         self.settings: Callable[[], dict[str, Any]] = dict   # GD Quiet's (where the player wants them)
         self.asked_at = -1e9
+        self.failed = False           # (the last time it asked)
+        self.line = line or live_line.Line(self._new, f"GDQuietWatcher/{version or '0'}")
         self.waiting: list[dict[str, Any]] = []
         self.up: dict[str, Any] | None = None
         self.had: list[str] = []      # shown already, and the ones the server doesn't know of yet
@@ -130,8 +135,12 @@ class FriendMessages:
             self._thread = threading.Thread(target=self._run, daemon=True, name="GDQuiet-FriendMessages")
             self._thread.start()
 
+    def _new(self) -> None:
+        self.asked_at = -1e9   # (step() asks, a moment later)
+
     def close(self) -> None:
         self._stop.set()
+        self.line.close()
         if self._thread is not None:
             self._thread.join(3.0)
 
@@ -148,6 +157,8 @@ class FriendMessages:
             self.window.close()
 
     def step(self, now: float) -> None:
+        key = self.key if self.key != self.refused else ""
+        self.line.follow(key, lambda: key, now)
         if self.up is not None:
             self.window.pump()
             if self.key and self.free and self.window.rect is not None:
@@ -174,14 +185,17 @@ class FriendMessages:
                 spot = popup.find_spot(text, lambda: popup.window_of(self.game()) if self.playing else None, True, popup.where(self.settings()))
                 if spot is not None and self.window.open(text, spot):
                     self.up, self.shown_at = one, now
+                    if popup.with_sound(self.settings(), True):
+                        popup.chime()
             return
-        if now - self.asked_at >= (PLAYING_S if self.playing else ELSE_S):
-            self.asked_at = now
+        if now - self.asked_at >= (LINE_S if self.line.open and not self.failed else PLAYING_S if self.playing else ELSE_S):
+            self.asked_at, self.failed = now, True
             self._tell()
             try:
                 status, data = self.asked("GET", f"/v1/inbox?playing={int(self.playing)}", self.key, None, self.version)
             except OSError:
                 return   # (no internet: at the next one)
+            self.failed = status != 200
             if status == 401:
                 self.refused = self.key
             elif status == 200 and isinstance(data, dict):

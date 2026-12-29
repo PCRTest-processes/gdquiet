@@ -667,6 +667,12 @@ class WebApi:
     def clear_friend_messages(self) -> dict[str, Any]:
         return self._app.clear_friend_messages()
 
+    def get_inbox(self, read: bool = False) -> dict[str, Any]:
+        return self._app.get_inbox(read)
+
+    def clear_inbox(self) -> dict[str, Any]:
+        return self._app.clear_inbox()
+
     def suggest_send(self, title: str, text: str, tag: str = "") -> dict[str, Any]:
         return self._app.suggest_send(title, text, tag)
 

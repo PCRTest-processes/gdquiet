@@ -208,6 +208,8 @@ class FullRunTests(unittest.TestCase):
                                ([ran(conclusion="cancelled")], ""),                       # (another push came right after it)
                                ([ran("in_progress", ""), ran(conclusion="failure")], "running"),
                                ([ran(), ran(conclusion="failure")], "passed"),
+                               ([ran(branch="tests")], "passed"),                         # (tried before it went to main)
+                               ([ran(branch="tests", event="pull_request")], ""),
                                ([ran(event="pull_request")], ""), ([ran(branch="someone")], "")):   # never a pull request's
             self.assertEqual(full_run.state(runs), expected, runs)
 

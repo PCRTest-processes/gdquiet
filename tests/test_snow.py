@@ -1,4 +1,4 @@
-"""The snow in GD Quiet's window (app/ui/app-snow.js, Settings > Look)."""
+"""The snow in GD Quiet's window (app/ui/app-snow.js, Settings > Winter limited)."""
 
 from __future__ import annotations
 
@@ -32,6 +32,15 @@ class SnowTests(unittest.TestCase):
             self.app.set_setting("snow", value)
             self.assertEqual(self.app.cfg["snow"], kept, value)
 
+    def test_how_much_piles_up_and_the_replays_switches(self) -> None:
+        for value, kept in (("lots", "lots"), ("all of it", "lots"), (3, "lots"), ("none", "none")):
+            self.app.set_setting("snow_pile", value)
+            self.assertEqual(self.app.cfg["snow_pile"], kept, value)
+        for key in ("replay_tab", "replay_banner", "replay_snow"):
+            self.assertIs(self.app.cfg[key], True)
+            self.app.set_setting(key, False)
+            self.assertIs(self.app.cfg[key], False)
+
     @unittest.skipUnless(shutil.which("node") and (PAGE_TESTS / "node_modules" / "jsdom").is_dir(), "needs Node and jsdom (npm ci --prefix tests/page)")
     def test_on_the_page(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -47,6 +56,7 @@ class SnowTests(unittest.TestCase):
         self.assertEqual(saw["july"], [True, False, False])
         self.assertEqual((saw["off"], saw["on"]), ([True, False, "off"], [False, True, "always"]))
         self.assertEqual(saw["saved"], [["snow", "off"], False])
+        self.assertEqual(saw["pile"], [True, False, "normal", 15, ["lots", 25, 23], ["none", 0, 0], ["little", 8, 8], ["normal", 15, 15]])
         room = saw["room"]
         self.assertEqual((room["title"], room["under"], room["free"]), (5, 7, room["high"]), "it never covers what's above it")
         self.assertGreater(room["beside"], 20)
@@ -62,6 +72,8 @@ class SnowTests(unittest.TestCase):
         self.assertLess(sweep["resized"][0], sweep["resized"][1], "a wider window: still swept in the same place")
         self.assertEqual(sweep["side"][:2], [True, True], "pushed off the end, all of it")
         self.assertLess(sweep["side"][2], 1)
+        self.assertLess(sweep["wall"], 4, "never a wall at the end of it")
+        self.assertEqual(saw["quick"], {"slow": [True, True, 0], "fast": [True, True, True], "over": [True] * 5, "landed": True, "gone": 0})
         self.assertEqual(sweep["heap"], [True, True], "heaped up higher than it falls, but never over a title")
         self.assertTrue(sweep["full"])
         self.assertEqual(sweep["ends"], 100, "it stands on the box, none of it over it")

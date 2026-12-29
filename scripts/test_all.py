@@ -1,16 +1,18 @@
-"""All the tests on this PC before a push, two ways at the same time.
+"""All the tests, two ways at the same time. GitHub does both for each commit (tests.yml, a machine for
+each way), so nothing has to run on this PC: scripts/test_on_github.py does it before a push to main.
 
-  python scripts/test_all.py            both
+  python scripts/test_all.py            both, on this PC
+  python scripts/test_all.py together   only one of the two, with the Python it's started with (GitHub)
+  python scripts/test_all.py apart
   python scripts/test_all.py -j 6       more test files side by side (default 3: light enough to play next to)
 
 1. Together: Python 3.14, every test in one process, on a copy with this version and made-up sign-in
-   settings written in. It's how GitHub runs them, so what one test leaves behind for another shows
-   up here and not after the push.
+   settings written in, as in a release's build. What one test leaves behind for another shows up here.
 2. Apart: Python 3.12, each test file in a process of its own, a few side by side, on a copy as it is
    in the repo.
 
 Both test the files as they are now (committed or not, without what .gitignore leaves out), so
-working on while it runs changes nothing in it. What it can't find: what's different on GitHub's machine.
+working on while it runs changes nothing in it.
 """
 
 from __future__ import annotations
@@ -70,14 +72,14 @@ def unittest(python: tuple[str, ...], folder: Path, *more: str) -> tuple[bool, i
     return done.returncode == 0 and bool(ran), int(ran[1]) if ran else 0, int(skipped[1]) if skipped else 0, done.stderr
 
 
-def together(folder: Path) -> tuple[bool, int, int, str]:
-    return unittest(TOGETHER, folder)
+def together(folder: Path, python: tuple[str, ...] = TOGETHER) -> tuple[bool, int, int, str]:
+    return unittest(python, folder)
 
 
-def apart(folder: Path, side_by_side: int) -> tuple[bool, int, int, str]:
+def apart(folder: Path, side_by_side: int, python: tuple[str, ...] = APART) -> tuple[bool, int, int, str]:
     files = sorted((folder / "tests").glob("test_*.py"), key=lambda f: -f.stat().st_size)   # (the long ones first)
     with concurrent.futures.ThreadPoolExecutor(side_by_side) as pool:
-        got = list(pool.map(lambda f: unittest(APART, folder, "-p", f.name), files))
+        got = list(pool.map(lambda f: unittest(python, folder, "-p", f.name), files))
     return all(g[0] for g in got), sum(g[1] for g in got), sum(g[2] for g in got), "\n".join(g[3] for g in got if not g[0])
 
 
@@ -86,7 +88,18 @@ def main(argv: list[str]) -> int:
     side_by_side = int(argv[argv.index("-j") + 1]) if "-j" in argv else 3
     folder = Path(tempfile.mkdtemp(prefix="gdq-tests-"))
     start = time.monotonic()
+    only = next((way for way in ("together", "apart") if way in argv), "")
+    here = (sys.executable,)
     try:
+        if only:
+            copy_to(folder)
+            if only == "together":
+                write_in(folder)
+            passed, ran, skipped, said = together(folder, here) if only == "together" else apart(folder, side_by_side, here)
+            print(f"{'OK    ' if passed else 'FAILED'} {only}: {ran} tests, {skipped} skipped, {time.monotonic() - start:.0f} s", flush=True)
+            if not passed:
+                print(said[max(said.find("=" * 70), 0):][-30000:], flush=True)
+            return 0 if passed else 1
         built, plain = copy_to(folder / "built"), copy_to(folder / "plain")
         write_in(built)
         with concurrent.futures.ThreadPoolExecutor(2) as pool:

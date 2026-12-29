@@ -362,6 +362,39 @@ class MessageTests(unittest.TestCase):
             self.app._popup_run()
         self.assertEqual((self.window.said, self.app._popup_waiting, self.app._popup_thread), ([], [], None))
 
+    def test_the_sound(self) -> None:
+        """With friends' messages and reminders (calm), with all of them, or never. "Show one now" has it unless it's off."""
+        heard: list = []
+        self.app.watcher.in_level = False
+        with patch.object(popup, "chime", lambda: heard.append(1)):
+            for which, expected in (("friends", [0, 1, 1, 0]), ("all", [1, 1, 1, 0]), ("off", [0, 0, 0, 0]), ("", [0, 1, 1, 0])):
+                self.on(popup_sound=which)
+                got = []
+                for say in (lambda: self.app.tell_player("Break time"), lambda: self.app.tell_player("Friend: hi", calm=True), self.app.popup_test,
+                            lambda: self.app.set_popup_place("", [], 100)):   # (moved: only shown where it is now)
+                    self.window.close()
+                    self.app._popup_waiting = []
+                    heard.clear()
+                    say()
+                    self.step()
+                    self.assertTrue(self.window.hwnd)
+                    got.append(len(heard))
+                self.assertEqual(got, expected, which)
+        self.app.set_setting("popup_sound", "loud")
+        self.assertEqual(self.app.cfg["popup_sound"], "")
+
+    def test_the_sound_itself(self) -> None:
+        import io
+        import wave
+
+        with wave.open(io.BytesIO(popup._chime().raw)) as wav:
+            frames = wav.readframes(wav.getnframes())
+            self.assertEqual((wav.getnchannels(), wav.getsampwidth(), wav.getframerate()), (1, 2, 44100))
+        samples = memoryview(frames).cast("h")
+        self.assertTrue(0.3 < len(samples) / 44100 < 0.6)
+        self.assertTrue(2000 < max(map(abs, samples)) < 9000, "soft, and heard")
+        self.assertLess(abs(samples[0]) + abs(samples[-1]), 60, "no clicks")
+
     def test_off_and_private(self) -> None:
         self.on(popup_on=False)
         self.app.tell_player("Time for a break")

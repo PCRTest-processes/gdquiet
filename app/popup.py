@@ -17,6 +17,9 @@ import contextlib
 import ctypes
 import functools
 import logging
+import math
+import os
+import struct
 import sys
 import time
 import zlib
@@ -127,6 +130,42 @@ def exactly(inside: Rect, scale: float, at: tuple[float, float], measure: Callab
     edge = round(EDGE * scale)
     room = max(0, inside[2] - inside[0] - 2 * edge - w), max(0, inside[3] - inside[1] - 2 * edge - h)
     return inside[0] + edge + round(at[0] * room[0]), inside[1] + edge + round(at[1] * room[1]), w, h, scale * size
+
+
+# ---- its sound ----
+
+SOUNDS = ("friends", "all", "off")   # which ones have it (Settings > Messages while you play > Sound)
+
+
+def with_sound(cfg: dict[str, Any], from_friend: bool) -> bool:
+    """`from_friend`: a friend's message, or a reminder of the player's own."""
+    which = cfg.get("popup_sound")
+    return which == "all" or which != "off" and from_friend
+
+
+@functools.lru_cache(maxsize=None)
+def _chime() -> Any:
+    """GD Quiet's own: two soft notes, a drop and a higher one after it, as a .wav in memory."""
+    rate, total = 44100, 0.42
+    out = [0.0] * int(rate * total)
+    for freq, start, loud in ((659.3, 0.0, 0.8), (987.8, 0.085, 1.0)):
+        for i in range(int(start * rate), len(out)):
+            t = i / rate - start
+            swell = min(1.0, t / 0.006) * math.exp(-t * 11.0) * min(1.0, (len(out) - i) / 900)
+            out[i] += loud * swell * (math.sin(2 * math.pi * freq * t) + 0.22 * math.sin(4 * math.pi * freq * t) * math.exp(-t * 14.0))
+    data = b"".join(struct.pack("<h", round(32767 * 0.13 * v)) for v in out)
+    wav = b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16) + b"data" + struct.pack("<I", len(data)) + data
+    return ctypes.create_string_buffer(wav, len(wav))   # (kept: Windows reads it while it plays)
+
+
+def chime() -> None:
+    """Play it, without waiting. Another sound of GD Quiet's that's playing isn't cut off for it."""
+    if os.environ.get("GDQUIET_NO_SOUNDS"):
+        return   # (the tests: no sounds on the developer's PC)
+    with contextlib.suppress(OSError, AttributeError):
+        play = ctypes.WinDLL("winmm").PlaySoundW
+        play.argtypes, play.restype = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD], wintypes.BOOL
+        play(ctypes.cast(_chime(), ctypes.c_void_p), None, 0x4 | 0x1 | 0x2 | 0x10)   # (from memory, in the background, never Windows' own beep instead)
 
 
 # ---- Windows ----

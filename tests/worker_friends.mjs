@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 
 const ROOT = new URL("../cloudflare/", import.meta.url);
 const worker = (await import(new URL("src/index.js", ROOT))).default;
+const { InboxLine, MAX_LINES } = await import(new URL("src/line.js", ROOT));
 const { tidyInbox, LIMITS, areFriends } = await import(new URL("src/friends.js", ROOT));
 
 const sqlite = new DatabaseSync(":memory:");
@@ -24,6 +25,16 @@ const env = {
   DISCORD_BOT_TOKEN: "bot", DISCORD_GUILD_ID: "555555", DISCORD_APPLICATION_ID: "424242", BUG_INBOX_CHANNEL_ID: "650001",
   SUPABASE_URL: "https://proj.supabase.co", SUPABASE_KEY: "k", BOT_DATA_SECRET: "botsecret",
 };
+// Each player's open line (src/line.js): who was told, and that something's down with it for a while.
+const told = [];
+let lineDown = false;
+env.LINES = { idFromName: (id) => id, get: (id) => ({ fetch: async (what, init) => {
+  if (lineDown) throw new Error("no lines today");
+  if (what instanceof Request) return Response.json({ line: id });
+  assert.equal(init.method, "POST");
+  told.push(id);
+  return Response.json({ told: 1 });
+} }) };
 const waits = [];
 const ctx = { waitUntil: (p) => waits.push(p) };
 const settle = async () => { while (waits.length) await waits.shift(); };
@@ -125,7 +136,9 @@ let before = dms.length;
 assert.equal(said(await press(ANA, `msg:dm:${BO}`, draft)), "Sent as a DM.");
 assert.equal(dms.length, before + 1);
 assert.equal(dms.at(-1).embeds[0].description, "gl on your run");
+told.length = 0;
 assert.match(said(await press(ANA, `msg:app:${BO}`, draft)), /shows up in their GD Quiet/);
+assert.deepEqual(told, [BO], "their GD Quiet hears it at once");
 assert.equal(dms.length, before + 1);
 let box = await call("GET", "/v1/inbox?popups=1", "tok-bo");
 assert.equal(box.items.length, 1, "the DM isn't in there");
@@ -271,4 +284,41 @@ assert.equal(await tidyInbox(env), LIMITS.message);
 sqlite.prepare("UPDATE app_inbox SET at = 1, done_at = NULL").run();
 await tidyInbox(env);
 assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM app_inbox").get().n, 0);
+// ---- the open line: only for who's signed in, and nothing it's used for fails without it
+const live = async (token, upgrade = true) => {
+  const r = await worker.fetch(new Request("https://x/v1/inbox/live", { headers: { ...(token ? { Authorization: "Bearer " + token } : {}), ...(upgrade ? { Upgrade: "websocket" } : {}) } }), env, ctx);
+  return { status: r.status, ...(await r.json()) };
+};
+const watcherKey = (await call("POST", "/v1/inbox/key", "tok-cy")).key;
+assert.equal((await live("tok-ana")).line, ANA);
+assert.equal((await live(watcherKey)).line, CY, "the Watcher's key: its player's");
+assert.deepEqual([(await live("")).status, (await live("nope")).status, (await live("gdqm_" + "0".repeat(48))).status, (await live("tok-ana", false)).status], [401, 401, 401, 426]);
+told.length = 0;
+assert.match(said(await command(ANA, "remind", [{ name: "text", value: "stretch" }])), /^OK/);
+assert.deepEqual(told, [ANA]);
+lineDown = true;
+const wasError = console.error;
+console.error = () => {};
+assert.match(said(await command(ANA, "remind", [{ name: "text", value: "stretch again" }])), /^OK/);
+console.error = wasError;
+const lines = env.LINES;
+delete env.LINES;
+assert.match(said(await command(ANA, "remind", [{ name: "text", value: "and again" }])), /^OK/);
+assert.equal((await live("tok-ana")).status, 503);
+env.LINES = lines;
+
+// The object itself: everyone on the line is told, and there are never too many.
+const sockets = [];
+const fakeSocket = (at) => ({ at, sent: [], closed: false, send(s) { if (this.closed) throw new Error("closed"); this.sent.push(s); }, close() { this.closed = true; }, serializeAttachment(v) { this.at = v; }, deserializeAttachment() { return this.at; } });
+globalThis.WebSocketPair = class { constructor() { this[0] = {}; this[1] = fakeSocket(0); } };
+const RealResponse = globalThis.Response;
+globalThis.Response = class extends RealResponse { constructor(body, init = {}) { super(body, init.status === 101 ? {} : init); if (init.status === 101) this.upgraded = init.webSocket; } };
+const object = new InboxLine({ getWebSockets: () => sockets.filter((s) => !s.closed), acceptWebSocket: (s) => sockets.push(s) });
+for (let i = 0; i < MAX_LINES + 3; i++) assert.ok((await object.fetch(new Request("https://line/", { headers: { Upgrade: "websocket" } }))).upgraded);
+assert.equal(sockets.filter((s) => !s.closed).length, MAX_LINES);
+assert.deepEqual(sockets.slice(0, 4).map((s) => s.closed), [true, true, true, false], "the oldest ones go");
+assert.equal((await (await object.fetch(new Request("https://line/new", { method: "POST" }))).json()).told, MAX_LINES);
+assert.deepEqual(sockets.at(-1).sent, ["new"]);
+globalThis.Response = RealResponse;
+
 console.log("ok");

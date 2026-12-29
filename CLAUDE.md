@@ -67,11 +67,13 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   GitHub" > Run workflow, typing the same arguments (`.github/workflows/release_from_github.yml`;
   it pushes the tags with the `RELEASE_PUSH_TOKEN` secret, since GitHub's own token starts no
   build). `gh workflow run release_from_github.yml -f what="stable X.Y.Z addon all"`.
-- Tests: before a push, `python scripts/test_all.py` runs all of them on this PC two ways at the same time (together in one
-  process on Python 3.14 with the version and made-up sign-in settings written in, as GitHub does; and each file on its own
-  on 3.12). On GitHub they all run once for each commit (`tests.yml`): `release.py` waits for that run, and the build only
-  runs `BUILD_TESTS` (`scripts/full_run.py`: what depends on what it writes into the code). A commit without a passed run
-  still gets all of them there.
+- Tests: all of them run on GitHub, not on this PC. Commit, then `python scripts/test_on_github.py`: it pushes the commit to
+  the branch `tests` (no server update, no release), and `tests.yml` runs them two ways at the same time (together in one
+  process on Python 3.14 with the version and made-up sign-in settings written in; and each file on its own on 3.12). Once
+  it passed, push `main`: the same commit isn't tested again there, `release.py` sees it passed, and the build only runs
+  `BUILD_TESTS` (`scripts/full_run.py`: what depends on what it writes into the code). A commit without a passed run still
+  gets all of them. `python scripts/test_all.py` does both on this PC, for when GitHub can't. While working, only the few
+  test files that are about the change.
 - Never make a feature that would directly violate Pointercrate's or AREDL's
   record submission rules. If I ask for something that would, tell me directly
   before proceeding.
@@ -103,7 +105,8 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   writes its own file: it never mutes, presses keys or runs rules, and never sends what's played (tests check
   what it imports, `app.spec` leaves those modules out). Its one exception, with its own switch (off): "Messages while GD Quiet is
   closed" (`background_messages`), friends' messages and reminders in a small window, only while no level is being played.
-  That's `app/friend_watch.py`, only loaded with the switch on: WinHTTP through ctypes, with a key that can only read those. If what it does changes, its terms change with it:
+  That's `app/friend_watch.py`, only loaded with the switch on: WinHTTP through ctypes, with a key that can only read those,
+  and a connection kept open (`app/live_line.py`, below). If what it does changes, its terms change with it:
   `#bgd-terms` in `app/ui/index.html` with a higher `data-version`, the same `TERMS_VERSION` in
   `background.py` (everyone is then asked again), the website's privacy page and, if it makes a line of
   `installer/TERMS.txt` wrong, an entry in the website's `gdquiet/terms.txt` (next rule).
@@ -122,11 +125,13 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   picked another one, a spot or a size in Settings > Messages (`popup.Where`, `app-messages.js`; that tab is only there while
   messages are on). Nothing of GD Quiet's ever shows over a platformer level: the program list
   for Pemonlist, TPL and AREDL's platformer records allows no "visual overlaying software". Over other levels only if the player
-  turned it on. GD Quiet often can't tell that a level is a platformer one, so "over a level" means one where a % was just
+  turned it on. The sound with them (`popup_sound`: friends' messages and reminders, all or off) is `popup.chime`: ctypes' winmm,
+  the Watcher may not import winsound. GD Quiet often can't tell that a level is a platformer one, so "over a level" means one where a % was just
   seen (platformer levels never have one); the Mini window add-on goes by the same.
-- Snow (`app/ui/app-snow.js`, Settings > Look, `snow`: winter, always or off): it stands on what it lies on and is never
+- Snow (`app/ui/app-snow.js`, Settings > Winter limited, with GD Replay's switches; `snow`: winter, always or off, and
+  `snow_pile`: how much piles up): it stands on what it lies on and is never
   drawn over it or over a text, lets every click through, and only moves while GD Quiet is the window you're in, never
-  while you play. The mouse pushes it like a shovel, and held on an empty spot it's a snow blower (never on something to
+  while you play. The mouse pushes it like a shovel (over an end it slides and falls, never cut off in a line: `snowPour`), and held on an empty spot it's a snow blower (never on something to
   click: `SNOW_NOT_ON`). It finds the panels by itself (whatever is drawn as a box), so a new tab or add-on needs nothing for it.
 - Terms: what's added to the terms goes in the website's `gdquiet/terms.txt` (repo `plugtopower.com`), never
   in `installer/TERMS.txt`: a change there rebuilds the permanent Setup, which then has to go to Microsoft
@@ -282,8 +287,13 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   server (a DM with buttons, and in the app), `/message` asks whether to DM a friend or show it in their GD Quiet: only between friends,
   no links, reportable. One inbox (`app_inbox`) for messages, goals and reminders, picked up by `app/app_friends.py`
   (Settings > Friends, `app/ui/app-friends.js`) or the Watcher. Messages show with `tell_player(..., calm=True, overlay=False)`:
-  never far into a level, never on the OBS overlay. Tables `friends`, `friend_blocks`, `app_inbox`, `inbox_seen`, `inbox_keys`.
-  Tested by `tests/worker_friends.mjs` and `tests/test_friends.py`.
+  never far into a level, never on the OBS overlay. They're there in about a second: GD Quiet and the Watcher each keep one
+  WebSocket open (`app/live_line.py`) to the player's own Durable Object (`InboxLine`, `cloudflare/src/line.js`), which only ever
+  says "new" and keeps nothing; the message itself is asked for with `/v1/inbox` as always (without a line: every minute or five).
+  So the Worker's main file is `src/worker.js` (everything a main file exports must be a handler or a class), not `src/index.js`. Tables `friends`, `friend_blocks`, `app_inbox`, `inbox_seen`, `inbox_keys`.
+  All of it is in the inbox: the envelope in the title bar (`app/ui/app-inbox.js`, `get_inbox`; `friend_inbox` in the settings, the last
+  30 with their `kind`, never sent anywhere or handed to the page with the settings). Something new that comes from Discord goes in it too.
+  Tested by `tests/worker_friends.mjs`, `tests/test_live_line.py`, `tests/test_friends.py` and `tests/page/inbox.mjs`.
 - Changing the bot: test with `tests/worker_bot.mjs`, `worker_update_roles.mjs`, `worker_applications.mjs`,
   `worker_staff.mjs` and `worker_community.mjs` (a fake Discord). Pushing a change to `cloudflare/` on main deploys
   it: `.github/workflows/deploy_server.yml` runs every `worker_*.mjs`, applies `schema.sql` and
