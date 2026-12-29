@@ -74,6 +74,10 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   `BUILD_TESTS` (`scripts/full_run.py`: what depends on what it writes into the code). A commit without a passed run still
   gets all of them. `python scripts/test_all.py` does both on this PC, for when GitHub can't. While working, only the few
   test files that are about the change.
+- A whole release with the PC off: commit both repos, then `python scripts/ship.py start stable X.Y.Z [addon all]`. GitHub ("Ship from
+  GitHub", `ship.yml`) runs the tests, pushes to `main`, waits for the server update and asks the server, pushes the website and
+  releases; it stops at the first thing that isn't right. Not for a commit that changes `.github/workflows` (the token can't push those):
+  then `scripts/test_on_github.py`, push `main`, and `release_from_github.yml` as above.
 - Never make a feature that would directly violate Pointercrate's or AREDL's
   record submission rules. If I ask for something that would, tell me directly
   before proceeding.
