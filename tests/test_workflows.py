@@ -3,6 +3,7 @@ Node, releasing and deploying from GitHub."""
 
 from __future__ import annotations
 
+import importlib
 import re
 import sys
 import unittest
@@ -62,20 +63,68 @@ class NodeVersionTests(unittest.TestCase):
                 first = re.search(r"^(?!\s*(- )?uses:).*(\b(npm|npx|unittest)\b|\bnode )", runs, re.M)
                 self.assertIsNotNone(first, where)
                 self.assertLess(runs.index("actions/setup-node@"), first.start(), where)   # before it's used
-        self.assertGreaterEqual(checked, 6)   # tests, the app, add-ons, commands, release, deploy
+        self.assertGreaterEqual(checked, 4)   # tests, the app, commands, the server
+
+
+class ScriptTests(unittest.TestCase):
+    def test_the_scripts_a_release_runs_all_start(self) -> None:
+        # One took a function from another that wasn't there any more (2026-12-29): only GitHub noticed.
+        sys.path.insert(0, str(ROOT / "scripts"))
+        for name in ("release", "ship", "full_run", "test_on_github", "test_all", "release_tools"):
+            importlib.import_module(name)
 
 
 class FromGitHubTests(unittest.TestCase):
-    def test_the_release_tags_are_pushed_with_the_token(self) -> None:
-        text = (WORKFLOWS / "release_from_github.yml").read_text(encoding="utf-8")
-        self.assertIn("token: ${{ secrets.RELEASE_PUSH_TOKEN }}", text)   # GitHub's own starts no build
-        self.assertIn("python scripts/release.py @what", text)
-        self.assertIn("github.ref == 'refs/heads/main'", text)            # release.py pushes main
-        self.assertIn("npm ci --prefix tests/page", text)
+    @staticmethod
+    def needs(job: str) -> set[str]:
+        got = re.search(r"^    needs: \[?([\w, ]+)\]?$", job, re.M)
+        return set(got.group(1).split(", ")) if got else set()
+
+    def test_a_release_is_one_run_in_the_right_order(self) -> None:
+        text = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
+        flow = jobs(text)
+        self.assertRegex(text, r"(?m)^name: Release$")
+        self.assertNotRegex(text, r"(?m)^  push:|refs/tags/v|github\.ref_name")   # (a tag starts nothing: it's all in here)
+        for job, after in (("tests", "ready"), ("main", "tests"), ("server", "main"), ("commands", "main"), ("online", "server"), ("online", "commands"), ("app", "online"),
+                           ("publish", "app"), ("addon_tags", "publish"), ("addon", "addon_tags"), ("addon_publish", "addon")):
+            self.assertIn(after, self.needs(flow[job]), job)
+        self.assertEqual(self.needs(flow["done"]), set(flow) - {"done"})
+        self.assertIn("ship.py plan", flow["ready"])
+        self.assertIn("uses: ./.github/workflows/tests.yml", flow["tests"])
+        for job in ("main", "app"):   # (nothing without them, not even with a job before it skipped)
+            self.assertIn("needs.tests.result == 'success'", flow[job], job)
+        self.assertLess(flow["online"].index("ship.py server"), flow["online"].index("release.py tag stable"))
+        self.assertIn("release.py verify", flow["done"])
+
+    def test_nothing_goes_out_when_its_only_tried(self) -> None:
+        flow = jobs((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))
+        for job in ("main", "publish"):
+            self.assertRegex(flow[job], r"(?m)^    if: .*inputs\.dry_run != true", job)
+        for job, before in (("server", "main"), ("commands", "main"), ("online", "main"), ("addon_tags", "online"), ("addon", "addon_tags"), ("addon_publish", "addon")):
+            self.assertIn(f"needs.{before}.result == 'success'", flow[job], job)
+
+    def test_every_job_and_step_says_what_it_does(self) -> None:
+        for name in ("release.yml", "tests.yml", "deploy_server.yml", "register_commands.yml"):
+            for job, text in jobs((WORKFLOWS / name).read_text(encoding="utf-8")).items():
+                self.assertRegex(text, r"(?m)^    name: [^${]+$", f"{name}: {job}")   # (a skipped job shows ${{ }} as it is)
+                for step in re.findall(r"(?m)^      - (.*)$", text.split("    steps:\n")[-1]):
+                    self.assertTrue(step.startswith("name: "), f"{name}, {job}: {step}")
+
+    def test_what_a_release_runs_is_the_released_commit(self) -> None:
+        flow = jobs((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))
+        for job, text in flow.items():
+            if job != "ready":   # (it finds out which one that is)
+                self.assertEqual(text.count("actions/checkout@"), text.count("ref: ${{ needs.ready.outputs.commit }}"), job)
+        for name in ("tests.yml", "deploy_server.yml", "register_commands.yml"):
+            text = (WORKFLOWS / name).read_text(encoding="utf-8")
+            self.assertEqual(text.count("actions/checkout@"), text.count("ref: ${{ env.COMMIT || github.sha }}"), name)
+        self.assertIn("&& github.run_id ||", (WORKFLOWS / "tests.yml").read_text(encoding="utf-8"))   # (a push never cancels a release's tests)
 
     def test_typed_inputs_only_reach_a_script_through_env(self) -> None:
         for path in sorted(WORKFLOWS.glob("*.yml")):
             for line in path.read_text(encoding="utf-8").splitlines():
+                if line.startswith("run-name: "):
+                    continue   # (only what the run is called)
                 if "${{ inputs." in line or "${{ github.event.inputs." in line:
                     self.assertRegex(line, r"^\s+[A-Z_]+: \$\{\{ (github\.event\.)?inputs\.\w+ \}\}", path.name)
 

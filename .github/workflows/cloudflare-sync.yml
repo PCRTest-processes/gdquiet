@@ -1,4 +1,4 @@
-name: Sync releases to GD Quiet's Cloudflare helper
+name: Keep the server's release list right
 
 # The app and launcher read the release list from the Cloudflare helper
 # (cloudflare/), which can't ask GitHub itself (GitHub rate-limits Cloudflare's

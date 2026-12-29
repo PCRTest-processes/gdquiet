@@ -10,8 +10,8 @@ Microsoft for review so the warning goes away sooner.
 If signing is set up later, the installer, `GDQuiet-Setup.exe`, will be signed.
 Since 6.0.0 it is a permanent installer that only changes when the launcher
 does; app updates are downloaded by the launcher. It is built from this repository's source by the
-[Build and Release](.github/workflows/release.yml) GitHub Actions workflow when
-a version tag is pushed. Nothing built outside that workflow would be signed.
+[Release](.github/workflows/release.yml) GitHub Actions workflow for each
+version. Nothing built outside that workflow would be signed.
 
 ## Team roles
 

@@ -1,65 +1,228 @@
-name: Build and Release
+name: Release
+run-name: "Release: ${{ inputs.what }}"
+
+# A whole release, from the tests to being out, in this one run: it's done when this run is done.
+# Started by `python scripts/ship.py start stable X.Y.Z [addon all]` (the PC can be off after that), or by
+# hand: Actions > Release > Run workflow, typing the same ("stable 9.0.4", "addon all", "stable 9.0.4 addon all").
+# The jobs are numbered in the order they go, and it stops at the first one that isn't right:
+#   1  checks the versions and the notes
+#   2  runs all the tests (tests.yml; not again for a commit that passed them already)
+#   3  puts the commit on main, updates the online server and the bot's commands if they changed, asks the
+#      server, updates the website, and tags the version
+#   4  builds GD Quiet and publishes it, then the add-ons
+#   5  checks that all of it is really out
+# A job that failed can be run again on its own ("Re-run failed jobs"): the ones before it aren't repeated.
+#
+# What it pushes to main and tags is pushed with GitHub's own token, which starts no other workflow: that's
+# why everything is in here. RELEASE_PUSH_TOKEN is only for the website, which is another repository.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      what:
+        description: 'What to release: "stable 9.0.4", "addon all", "stable 9.0.4 addon all"'
+        required: true
+        type: string
+      commit:
+        description: The commit to release (empty for the newest on main)
+        type: string
+        default: ''
+      website:
+        description: The website's commit to put online with it (empty for none)
+        type: string
+        default: ''
+      dry_run:
+        description: Only try it (checks, tests and builds GD Quiet, but nothing goes out)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
+  ready:
+    name: 1. Check the versions and the notes
+    if: github.ref == 'refs/heads/main' || inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COMMIT: ${{ inputs.commit }}     # (through env, never pasted into the scripts)
+      SITE: ${{ inputs.website }}
+      WHAT: ${{ inputs.what }}
+    outputs:
+      commit: ${{ steps.plan.outputs.commit }}
+      what: ${{ steps.plan.outputs.what }}         # (with the add-ons "addon all" means, by name)
+      stable: ${{ steps.plan.outputs.stable }}     # 9.0.4 (empty: only add-ons)
+      tag: ${{ steps.plan.outputs.tag }}           # v9.0.4
+      addons: ${{ steps.plan.outputs.addons }}     # [{"id": "lights", "version": "1.0.1", "tag": "v1.0.1-lights"}]
+      server: ${{ steps.plan.outputs.server }}     # true: this commit changes the online server
+      commands: ${{ steps.plan.outputs.commands }} # true: and the bot's commands
+      website: ${{ steps.plan.outputs.website }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # every tag: none of the new ones may exist yet
+      - name: Install Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Check the versions, the patch notes and what it follows
+        id: plan
+        run: |
+          COMMIT="${COMMIT:-$(git rev-parse HEAD)}"
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit"; exit 1; }
+          [[ -z "$SITE" || "$SITE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit of the website"; exit 1; }
+          git fetch --quiet origin "$COMMIT"
+          git checkout --quiet --detach "$COMMIT"
+          read -ra ARGS <<< "$WHAT"
+          python scripts/ship.py plan "$COMMIT" "${ARGS[@]}"
+          echo "website=$SITE" >> "$GITHUB_OUTPUT"
+
+  tests:
+    name: 2. Tests
+    needs: ready
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/tests.yml
+    with:
+      commit: ${{ needs.ready.outputs.commit }}
+
+  main:
+    name: 3. Put the new code on main
+    needs: [ready, tests]
+    if: ${{ !failure() && !cancelled() && needs.tests.result == 'success' && inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.ready.outputs.commit }}
+      - name: Push it to main
+        env:
+          COMMIT: ${{ needs.ready.outputs.commit }}
+        run: git push origin "$COMMIT:refs/heads/main"
+
+  server:
+    name: 3. Update the online server
+    needs: [ready, main]
+    if: ${{ !failure() && !cancelled() && needs.main.result == 'success' && needs.ready.outputs.server == 'true' }}
+    uses: ./.github/workflows/deploy_server.yml
+    with:
+      commit: ${{ needs.ready.outputs.commit }}
+    secrets: inherit
+
+  commands:
+    name: 3. Update the Discord bot's commands
+    needs: [ready, main]
+    if: ${{ !failure() && !cancelled() && needs.main.result == 'success' && needs.ready.outputs.commands == 'true' }}
+    uses: ./.github/workflows/register_commands.yml
+    with:
+      commit: ${{ needs.ready.outputs.commit }}
+    secrets: inherit
+
+  online:
+    name: 3. Check the server, update the website
+    needs: [ready, main, server, commands]
+    if: ${{ !failure() && !cancelled() && needs.main.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      website: ${{ steps.site.outcome }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.ready.outputs.commit }}
+      - name: Install Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Ask the server until it answers right 15 times in a row
+        run: python scripts/ship.py server
+      # (Without the website the release still goes out: the last job says it wasn't updated.)
+      - name: Update the website and its docs
+        id: site
+        if: needs.ready.outputs.website != ''
+        continue-on-error: true
+        env:
+          WEBSITE_TOKEN: ${{ secrets.RELEASE_PUSH_TOKEN }}
+          SITE: ${{ needs.ready.outputs.website }}
+        run: python scripts/ship.py website "$SITE"
+      - name: Tag the version
+        if: needs.ready.outputs.stable != ''
+        env:
+          WHAT: ${{ needs.ready.outputs.what }}
+        run: |
+          read -ra ARGS <<< "$WHAT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python scripts/release.py tag stable "${ARGS[@]}"
+
   app:
-    # (A tag like v1.0.0-lights is an add-on: the "addon" jobs below. -beta and -rc are test versions of the app.)
-    if: ${{ !contains(github.ref_name, '-') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-rc') }}
+    name: 4. Build GD Quiet
+    needs: [ready, tests, online]
+    if: ${{ !failure() && !cancelled() && needs.tests.result == 'success' && needs.ready.outputs.stable != '' && (needs.online.result == 'success' || inputs.dry_run) }}
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      TAG: ${{ needs.ready.outputs.tag }}
     outputs:
       build_installer: ${{ steps.inst.outputs.build }}
       fingerprint: ${{ steps.inst.outputs.fingerprint }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Get the code
+        uses: actions/checkout@v7
         with:
+          ref: ${{ needs.ready.outputs.commit }}
           fetch-depth: 0   # every tag: an update pack is what changed since an older stable release
-      - uses: actions/setup-python@v7
+      - name: Install Python
+        uses: actions/setup-python@v7
         with:
           python-version: '3.14'
       # node:sqlite (the worker_*.mjs tests, run by the Python tests) needs Node 22.13 or newer:
       # pinned, so a new runner image can't change it under the tests.
-      - uses: actions/setup-node@v7
+      - name: Install Node
+        uses: actions/setup-node@v7
         with:
           node-version: '24.13.0'
-      - run: pip install -r app/requirements.txt
-      - name: Bake release version from tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: python scripts/release_tools.py bake-version "$env:RELEASE_TAG"
-      - name: Bake Supabase settings for Discord sign-in
+      - name: Install what GD Quiet is made with
+        run: pip install -r app/requirements.txt
+      - name: Write the version number into it
+        run: python scripts/release_tools.py bake-version "$env:TAG"
+      - name: Write the Discord sign-in settings into it
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY || secrets.SUPABASE_ANON_KEY }}
         run: python -c "import json, os, re; from pathlib import Path; p = Path('app/supabase_config.py'); s = p.read_text(encoding='utf-8'); s = re.sub(r'^SUPABASE_URL = .*$', 'SUPABASE_URL = ' + json.dumps(os.environ.get('SUPABASE_URL', '').strip()), s, flags=re.M); s = re.sub(r'^SUPABASE_KEY = .*$', 'SUPABASE_KEY = ' + json.dumps(os.environ.get('SUPABASE_KEY', '').strip()), s, flags=re.M); p.write_text(s, encoding='utf-8'); print('Supabase configured:', bool(os.environ.get('SUPABASE_URL')) and bool(os.environ.get('SUPABASE_KEY')))"
-      - name: Bake Google settings for the add-ons that use Google (Tracker, Save backup)
+      - name: Write the Google settings into it (Tracker, Save backup)
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: python -c "import json, os, re; from pathlib import Path; p = Path('app/google_config.py'); s = p.read_text(encoding='utf-8'); s = re.sub(r'^GOOGLE_CLIENT_ID = .*$', 'GOOGLE_CLIENT_ID = ' + json.dumps(os.environ.get('GOOGLE_CLIENT_ID', '').strip()), s, flags=re.M); s = re.sub(r'^GOOGLE_CLIENT_SECRET = .*$', 'GOOGLE_CLIENT_SECRET = ' + json.dumps(os.environ.get('GOOGLE_CLIENT_SECRET', '').strip()), s, flags=re.M); p.write_text(s, encoding='utf-8'); print('Google configured:', bool(os.environ.get('GOOGLE_CLIENT_ID')))"
-      - run: npm ci --prefix tests/page   # (the page tests run the page in jsdom)
-      # All the tests ran when this commit was pushed (tests.yml, scripts/full_run.py): then only the
-      # ones that depend on what's written in above run again. No such run: all of them, here.
-      - name: Did all the tests pass on this commit already?
-        id: full
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python scripts/full_run.py passed "$(git rev-parse HEAD)"
-      - name: The tests that depend on what the build writes in
+      - name: Install what the page tests need
+        run: npm ci --prefix tests/page
+      # (All the tests passed on this commit already: the job before waited for that. These are the ones that
+      # depend on what's written in above: scripts/full_run.py.)
+      - name: Test again what those settings change
         run: python scripts/full_run.py build-tests
-      - name: All the tests
-        if: steps.full.outputs.passed != 'true'
-        run: python -m unittest discover -s tests -v
       # ---- The app: GDQuiet-App.zip, what the launcher downloads every release ----
       # A folder: GDQuietApp.exe, GDQuietWatcher.exe and what they share (scripts/app.spec).
-      - name: Build the app (GDQuietApp)
+      - name: Build GD Quiet and the Watcher
         run: pyinstaller --noconfirm scripts/app.spec
-      - name: Check the built app starts its parts (no window)
+      - name: Check that what was built starts
         shell: pwsh
         timeout-minutes: 5
         run: |
@@ -71,7 +234,7 @@ jobs:
       # GD Quiet swaps in a newer one by itself (the installer stays the same).
       - name: Build the launcher (GDQuiet.exe)
         run: pyinstaller --noconfirm --distpath dist/launcher scripts/launcher.spec
-      - name: Package the app update
+      - name: Pack it into the update everyone downloads
         shell: pwsh
         run: |
           $ver = (python -c "import sys; sys.path.insert(0, 'app'); import updater; print(updater.APP_VERSION)").Trim()
@@ -82,7 +245,6 @@ jobs:
       # same hooks. If the newest of one doesn't load on this app, the release still goes out
       # (that add-on is then left unused there until a new one is released).
       - name: Check the newest add-ons still load on this app
-        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         timeout-minutes: 5
         env:
@@ -118,12 +280,10 @@ jobs:
       # whole app still goes out too (new installs, and anyone further behind). Each pack
       # is tested on that version's published app; an app too old to use update packs
       # (before 8.3.3) writes no check file, so it gets none.
-      - name: Make update packs
-        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+      - name: Make the small update packs (from the last 3 versions)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
           mkdir -p dist/patches
           for BASE in $(git tag -l 'v*' --sort=-v:refname | grep -v -- '-' | grep -vx "$TAG" | head -3); do
@@ -141,12 +301,9 @@ jobs:
             echo "$BASE" >> dist/patches/bases.txt
           done
           touch dist/patches/bases.txt
-      - name: Test the update packs on those versions' apps
-        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+      - name: Try each update pack on the version it updates
         shell: pwsh
         timeout-minutes: 15
-        env:
-          TAG: ${{ github.ref_name }}
         run: |
           foreach ($base in (Get-Content dist/patches/bases.txt)) {
             if (-not $base) { continue }
@@ -173,12 +330,11 @@ jobs:
       # keeps trusting it. It's only rebuilt when the launcher, installer script,
       # terms or icons change (their fingerprint is kept in the "installer"
       # release), never from a beta.
-      - name: Does the permanent installer need rebuilding?
+      - name: Does the installer (Setup) need a new one?
         id: inst
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
           FP=$(python scripts/release_tools.py fingerprint)
           OLD=$(gh release view installer --repo "${{ github.repository }}" --json body -q .body 2>/dev/null | grep -o 'launcher-fingerprint: [0-9a-f]*' | head -1 | cut -d' ' -f2 || true)
@@ -191,13 +347,13 @@ jobs:
           echo "fingerprint=$FP" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "Installer fingerprint $FP (published: ${OLD:-none}). Rebuild: $BUILD"
-      - name: Use the published installer
+      - name: Use the installer that's out already
         if: steps.inst.outputs.build != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download installer --repo "${{ github.repository }}" --pattern GDQuiet-Setup.exe --dir dist --clobber
-      - name: Build GDQuiet-Setup.exe Wizard
+      - name: Build a new installer
         if: steps.inst.outputs.build == 'true'
         shell: pwsh
         run: |
@@ -214,7 +370,7 @@ jobs:
           }
           & $iscc "/DMyAppVersion=$ver" installer/gdquiet.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Extract patch notes
+      - name: Get the patch notes
         shell: pwsh
         # Written by Python in UTF-8: printing them went through Windows' old code page,
         # which has no "⋯" (and other symbols), and failed the v7.9.0 build.
@@ -222,10 +378,9 @@ jobs:
           python -c "import sys; sys.path.insert(0, 'app'); from updater import PATCH_NOTES; open('dist/patch_notes.txt', 'w', encoding='utf-8').write(PATCH_NOTES + '\n')"
       # The options of addinfo.md that fit, compared with the stable version before. The tag's message
       # names the add-ons that come out right after this one (release.py); without it they're only not named.
-      - name: Additional information
+      - name: Work out the additional information
         shell: bash
         env:
-          TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
@@ -235,7 +390,8 @@ jobs:
           python scripts/release_tools.py more-info "${{ steps.inst.outputs.build }}" dist/more_info.txt dist/tag_message.txt
           cat dist/more_info.txt
 
-      - uses: actions/upload-artifact@v7
+      - name: Hand it all to the next job
+        uses: actions/upload-artifact@v7
         with:
           name: app
           path: |
@@ -245,18 +401,23 @@ jobs:
             dist/patch_notes.txt
             dist/more_info.txt
 
-  release:
-    needs: [app]
-    if: startsWith(github.ref, 'refs/tags/v') && (!contains(github.ref_name, '-') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-rc'))
+  publish:
+    name: 4. Publish GD Quiet
+    needs: [ready, app]
+    if: ${{ !failure() && !cancelled() && needs.app.result == 'success' && inputs.dry_run != true }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
+    env:
+      COMMIT: ${{ needs.ready.outputs.commit }}
     steps:
-      - uses: actions/download-artifact@v8
+      - name: Get what was built
+        uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
+          name: app
           path: out
-      - name: Build release body
+      - name: Write the release page
         shell: bash
         run: |
           NOTES=""
@@ -285,7 +446,7 @@ jobs:
             # Cloudflare helper (/v1/notes), which GD Quiet reads for skipped versions.
           } > out/release_body.md
       # The permanent download link: .../releases/download/installer/GDQuiet-Setup.exe
-      - name: Publish the permanent installer
+      - name: Publish the new installer
         if: needs.app.outputs.build_installer == 'true'
         shell: bash
         env:
@@ -308,17 +469,16 @@ jobs:
             gh release upload installer out/GDQuiet-Setup.exe --clobber --repo "$REPO"
             gh release edit installer --notes-file out/installer_body.md --latest=false --repo "$REPO"
           else
-            gh release create installer out/GDQuiet-Setup.exe --repo "$REPO" --target "$GITHUB_SHA" \
+            gh release create installer out/GDQuiet-Setup.exe --repo "$REPO" --target "$COMMIT" \
               --title "Download GD Quiet" --notes-file out/installer_body.md --latest=false
           fi
-      - name: Upload release assets
+      - name: Publish it (this is when it's out)
         uses: softprops/action-gh-release@v3
         with:
           body_path: out/release_body.md
-          # Any "-" suffix (v5.0.0-beta.1, v5.0.0-rc.1, v5.0.0-beta) is a pre-release,
-          # matching how the app's updater reads versions, so stable users never get it.
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          make_latest: ${{ contains(github.ref_name, '-') && 'false' || 'true' }}
+          tag_name: ${{ needs.ready.outputs.tag }}
+          prerelease: false
+          make_latest: 'true'
           # GDQuiet-App.zip is what the launcher downloads. GDQuiet-Setup.exe is a
           # byte-for-byte copy of the permanent installer: GD Quiet 5.5.1 and older
           # update through it (and so move to the launcher).
@@ -331,8 +491,8 @@ jobs:
       # first, so the list never points the app at a file R2 doesn't have yet (and a
       # missing one just redirects to GitHub). It's the last step, so the release is
       # already out; if it fails the run shows red, so a stale list gets noticed (run
-      # "Sync releases to GD Quiet's Cloudflare helper" to retry).
-      - name: Push the release to GD Quiet's Cloudflare helper
+      # "Keep the server's release list right" to retry).
+      - name: Tell the server, so GD Quiet offers it and Discord posts it
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -364,39 +524,61 @@ jobs:
             --data-binary @out/releases.json "$API/v1/admin/releases"
           echo
 
-  # ---- An add-on (addons.py): a tag like v1.0.0-lights (its version, then its id) ----
-  # Only that add-on (addons/<id>): it works on every stable version with the same hooks,
-  # so it's only released again when it changes. Tested on the newest stable app first.
-  addon:
-    if: contains(github.ref_name, '-') && !contains(github.ref_name, '-beta') && !contains(github.ref_name, '-rc')
-    runs-on: windows-latest
-    timeout-minutes: 30
+  # ---- The add-ons (addons.py): tags like v1.0.0-lights (its version, then its id) ----
+  # Each works on every stable version with the same hooks, so it's only released again when it changes.
+  # After GD Quiet itself, so they're tried on the version that just came out. If one can't be built, none go out.
+  addon_tags:
+    name: 4. Tag the add-ons
+    needs: [ready, online, publish]
+    if: ${{ !failure() && !cancelled() && needs.online.result == 'success' && needs.ready.outputs.addons != '[]' && (needs.ready.outputs.stable == '' || needs.publish.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - name: Get the code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.ready.outputs.commit }}
+      - name: Install Python
+        uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-      # node:sqlite (the worker_*.mjs tests, run by the Python tests) needs Node 22.13 or newer:
-      # pinned, so a new runner image can't change it under the tests.
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24.13.0'
-      - run: pip install -r app/requirements.txt
-      - run: npm ci --prefix tests/page   # (the page tests run the page in jsdom)
-      # (Nothing is written into the code here, so one full run of this commit is enough: tests.yml.)
-      - name: Did all the tests pass on this commit already?
-        id: full
-        shell: bash
+      - name: Tag each one
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: python scripts/full_run.py passed "$(git rev-parse HEAD)"
-      - name: All the tests
-        if: steps.full.outputs.passed != 'true'
-        run: python -m unittest discover -s tests -v
+          WHAT: ${{ needs.ready.outputs.what }}
+        run: |
+          read -ra ARGS <<< "$WHAT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python scripts/release.py tag addons "${ARGS[@]}"
+
+  addon:
+    name: 4. Build the add-on
+    needs: [ready, addon_tags]
+    if: ${{ !failure() && !cancelled() && needs.addon_tags.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        addon: ${{ fromJSON(needs.ready.outputs.addons) }}
+    env:
+      TAG: ${{ matrix.addon.tag }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.ready.outputs.commit }}
+      - name: Install Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Install what GD Quiet is made with
+        run: pip install -r app/requirements.txt
       - name: Make the add-on
         shell: bash
         env:
-          TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
@@ -413,7 +595,7 @@ jobs:
           python scripts/release_tools.py addon-notes "addons/$ID" dist/addon dist/tag_message.txt
           mkdir -p "dist/addontest/$ID" && cp -r dist/addon/pack/. "dist/addontest/$ID/"
           echo "$ID" > dist/addon/id.txt
-      - name: Test it on the newest stable app
+      - name: Try it on the newest GD Quiet
         shell: pwsh
         timeout-minutes: 5
         env:
@@ -429,25 +611,34 @@ jobs:
           $said = if (Test-Path $env:GDQUIET_CHECK_OUT) { (Get-Content $env:GDQUIET_CHECK_OUT -Raw | ConvertFrom-Json).addons.$id } else { "" }
           if ($p.ExitCode -ne 0 -or -not $said) { Write-Error "The $id add-on doesn't load on stable $tag (exit $($p.ExitCode))"; exit 1 }
           Write-Output "The $id add-on $said loads on stable $tag"
-      - uses: actions/upload-artifact@v7
+      - name: Hand it to the next job
+        uses: actions/upload-artifact@v7
         with:
-          name: addon
+          name: addon-${{ matrix.addon.id }}
           path: |
             dist/addon/GDQuiet-Addon-*.zip
             dist/addon/notes.txt
             dist/addon/marker.txt
 
-  addon-release:
-    needs: [addon]
+  addon_publish:
+    name: 4. Publish the add-on
+    needs: [ready, addon]
+    if: ${{ !failure() && !cancelled() && needs.addon.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      max-parallel: 1   # (each hands the server the whole list: one after the other, so the last one has them all)
+      matrix:
+        addon: ${{ fromJSON(needs.ready.outputs.addons) }}
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - name: Get what was built
+        uses: actions/download-artifact@v8
         with:
-          name: addon
+          name: addon-${{ matrix.addon.id }}
           path: out
-      - name: Build release body
+      - name: Write the release page
         shell: bash
         run: |
           {
@@ -461,14 +652,15 @@ jobs:
             echo ""
             cat out/marker.txt   # (what the Add-ons tab shows: app_addons.py reads it)
           } > out/release_body.md
-      - name: Upload release assets
+      - name: Publish it (this is when it's out)
         uses: softprops/action-gh-release@v3
         with:
           body_path: out/release_body.md
+          tag_name: ${{ matrix.addon.tag }}
           prerelease: true
           make_latest: 'false'
           files: out/GDQuiet-Addon-*.zip
-      - name: Push the release to GD Quiet's Cloudflare helper
+      - name: Tell the server, so GD Quiet offers it and Discord posts it
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -496,3 +688,51 @@ jobs:
             -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
             --data-binary @out/releases.json "$API/v1/admin/releases"
           echo
+
+  done:
+    name: 5. Check that it's really out
+    needs: [ready, tests, main, server, commands, online, app, publish, addon_tags, addon, addon_publish]
+    if: ${{ always() && needs.ready.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WHAT: ${{ needs.ready.outputs.what }}
+      STOPPED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      SITE: ${{ needs.online.outputs.website }}
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.ready.outputs.commit }}
+      - name: Take away the branch it was handed over on
+        run: git push origin --delete next || true
+      - name: Install Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Check the files, the server and the versions
+        if: env.STOPPED != 'true' && env.DRY_RUN != 'true'
+        run: |
+          read -ra ARGS <<< "$WHAT"
+          python scripts/release.py verify "${ARGS[@]}"
+      - name: Say how it went
+        if: always()
+        env:
+          CHECKED: ${{ job.status }}
+        run: |
+          if [ "$STOPPED" = true ]; then SAID="Stopped: the job with the red cross says why. Nothing after it was done."
+          elif [ "$CHECKED" != success ]; then SAID="It was published, but the check of it failed: see the step above."
+          elif [ "$DRY_RUN" = true ]; then SAID="Only tried: everything works, and nothing went out."
+          else SAID="Out: $WHAT"; fi
+          echo "## $SAID" >> "$GITHUB_STEP_SUMMARY"
+          echo "$SAID"
+          if [ "$SITE" = failure ]; then
+            echo "The website wasn't updated: see \"Check the server, update the website\"." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::The release is out, but the website wasn't updated"
+            exit 1
+          fi

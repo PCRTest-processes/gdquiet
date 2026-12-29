@@ -1,34 +1,47 @@
 name: Tests
 
 # All the tests for each commit, two ways at the same time, each on a machine of its own
-# (scripts/test_all.py), so nothing has to run on a PC. scripts/test_on_github.py pushes a commit to
-# the branch "tests" first: it only goes to main (which also updates the server) once it passed, and
-# isn't tested again there. A release waits for this run too (scripts/full_run.py).
+# (scripts/test_all.py), so nothing has to run on a PC. A release runs them as its own first part
+# (release.yml). By itself this is for commits that aren't released: scripts/test_on_github.py pushes one
+# to the branch "tests" first, and it only goes to main (which also updates the server) once it passed.
+# A commit that passed isn't tested again.
 on:
   push:
     branches: [main, tests]
     paths-ignore: ['**.md', 'LICENSE', 'installer/TERMS.txt']
   pull_request:
   workflow_dispatch:
+  workflow_call:   # (a release runs it as one of its own jobs: release.yml)
+    inputs:
+      commit:
+        type: string
+        default: ''
 
 permissions:
   contents: read
   actions: read   # (has this commit passed already?)
 
 concurrency:
-  group: tests-${{ github.ref }}
+  # (A push cancels the tests of the push before it, never a release's.)
+  group: tests-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
   before:
-    name: Has it passed already?
+    name: Has this commit passed already?
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      COMMIT: ${{ inputs.commit }}
     outputs:
       passed: ${{ steps.full.outputs.passed }}
     steps:
-      - uses: actions/checkout@v7
-      - id: full
+      - name: Get the code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT || github.sha }}
+      - name: Look for a run of it that passed
+        id: full
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/full_run.py passed "$(git rev-parse HEAD)"
@@ -36,9 +49,11 @@ jobs:
   tests:
     needs: before
     if: needs.before.outputs.passed != 'true'
-    name: Tests, ${{ matrix.way }}
+    name: All the tests   # (GitHub adds which way: together or apart)
     runs-on: windows-latest   # the app is Windows-only (audio, OCR, the window)
     timeout-minutes: 30
+    env:
+      COMMIT: ${{ inputs.commit }}
     strategy:
       fail-fast: false
       matrix:
@@ -48,19 +63,26 @@ jobs:
           - way: apart        # each test file in a process of its own
             python: '3.12'
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - name: Get the code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT || github.sha }}
+      - name: Install Python
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: app/requirements.txt
       # node:sqlite (the worker_*.mjs tests, run by the Python tests) needs Node 22.13 or newer:
       # pinned, so a new runner image can't change it under the tests.
-      - uses: actions/setup-node@v7
+      - name: Install Node
+        uses: actions/setup-node@v7
         with:
           node-version: '24.13.0'
-      - run: pip install -r app/requirements.txt
+      - name: Install what GD Quiet is made with
+        run: pip install -r app/requirements.txt
       # The page tests (tests/test_page_smoke.py) run the page in jsdom: Node's own package.
-      - run: npm ci --prefix tests/page
-      - name: Tests
+      - name: Install what the page tests need
+        run: npm ci --prefix tests/page
+      - name: Run all the tests
         run: python scripts/test_all.py ${{ matrix.way }} -j 4

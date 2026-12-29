@@ -18,15 +18,15 @@ working on while it runs changes nothing in it.
 from __future__ import annotations
 
 import concurrent.futures
+import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
-
-from release import _remove_read_only
 
 ROOT = Path(__file__).resolve().parent.parent
 TOGETHER, APART = ("py", "-3.14"), ("py", "-3.12")
@@ -35,6 +35,15 @@ MADE_UP = {   # (.invalid: an address that never exists)
     "app/supabase_config.py": {"SUPABASE_URL": "https://made-up.invalid", "SUPABASE_KEY": "made-up"},
     "app/google_config.py": {"GOOGLE_CLIENT_ID": "made-up.apps.googleusercontent.invalid", "GOOGLE_CLIENT_SECRET": "made-up"},
 }
+
+
+def _remove_read_only(remove, path: str, _exc: BaseException) -> None:
+    """OneDrive marks its folders read-only, so the copies of them are, and those stayed behind."""
+    try:
+        os.chmod(path, stat.S_IWRITE)
+        remove(path)
+    except OSError:
+        pass
 
 
 def copy_to(folder: Path) -> Path:

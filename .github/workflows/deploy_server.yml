@@ -1,4 +1,4 @@
-name: Deploy GD Quiet's online helper
+name: Update the online server
 
 # The Cloudflare Worker (cloudflare/: the API, the Discord bot) deployed from GitHub, so it
 # needs no PC: on every push to main that changes it, or by hand (Actions > Run workflow).
@@ -19,6 +19,11 @@ on:
       - 'cloudflare/schema.sql'
       - '.github/workflows/deploy_server.yml'
   workflow_dispatch:
+  workflow_call:   # (a release runs it as one of its own jobs: release.yml)
+    inputs:
+      commit:
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -29,15 +34,22 @@ concurrency:
 
 jobs:
   deploy:
+    name: Test it and put it online
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      COMMIT: ${{ inputs.commit }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Get the code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT || github.sha }}
       # node:sqlite (the worker tests below) needs Node 22.13 or newer: pinned.
-      - uses: actions/setup-node@v7
+      - name: Install Node
+        uses: actions/setup-node@v7
         with:
           node-version: '24.13.0'
-      - name: The helper's tests (a fake Discord, D1 as SQLite)
+      - name: Test the server (a made-up Discord and database)
         shell: bash
         run: |
           for f in tests/worker_*.mjs; do
@@ -45,7 +57,7 @@ jobs:
             if [ "$out" != "ok" ]; then echo "::error::$f said: $out"; exit 1; fi
             echo "$f ok"
           done
-      - name: Apply the tables and deploy
+      - name: Put it online
         shell: bash
         working-directory: cloudflare
         env:

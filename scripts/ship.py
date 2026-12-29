@@ -1,20 +1,18 @@
-"""A whole release with the PC off: tests, push to main, the server, the website, the release.
+"""A whole release with the PC off: everything happens on GitHub.
 
-  python scripts/ship.py start stable 9.0.3 [addon all]    on the PC, with everything committed: hands it to GitHub
+  python scripts/ship.py start stable 9.0.4 [addon all]    on the PC, with everything committed: hands it to GitHub
 
-It pushes GD Quiet's commit to the branch "tests" (tests.yml tests it there), the website's to its branch
-"next" (if there's something new in it), and starts "Ship from GitHub" (.github/workflows/ship.yml). That does
-the rest with the commands below, and stops at the first thing that isn't right: before the push nothing is
+It pushes GD Quiet's commit to the branch "next", the website's to one called that too (if there's something new
+in it), and starts "Release" (.github/workflows/release.yml). That one run does all the rest: the tests first, then
+partly with the commands below, and it stops at the first thing that isn't right. Before the push nothing is
 out at all, and after it a version is only released once the server answers as it should.
 
-  python scripts/ship.py check COMMIT              it's a step ahead of main, and only that
-  python scripts/ship.py tests COMMIT              waits for all the tests of it
-  python scripts/ship.py server BEFORE COMMIT      waits for its server update (if it has one), and asks the server
-  python scripts/ship.py website COMMIT            the website's commit to its main (WEBSITE_TOKEN)
-  python scripts/ship.py release COMMIT ARGS...    starts "Release from GitHub"
+  python scripts/ship.py plan COMMIT stable 9.0.4   checks the commit and the versions, and says what there is to do
+  python scripts/ship.py server                     asks the server until it answers as it should
+  python scripts/ship.py website COMMIT             the website's commit to its main (WEBSITE_TOKEN)
 
-The token (the RELEASE_PUSH_TOKEN secret) can't push a commit that changes something in .github/workflows,
-unless it's allowed to: `start` says so before anything is handed over.
+GitHub's token can't push a commit that changes something in .github/workflows: `start` says so before anything is
+handed over. Then scripts/test_on_github.py, `git push origin main` from the PC, and `start` works.
 """
 
 from __future__ import annotations
@@ -27,16 +25,15 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 
-import full_run
-from release import HELPER, REPO, ROOT, ReleaseError, app_version, check_notes, check_version, parse_args, run, say
+from release import HELPER, REPO, ROOT, ReleaseError, addon_tag, check_all, run, say
 
 WEBSITE = ROOT.parent / "plugtopower.com"
 WEBSITE_REPO = "PCRTest-processes/plugtopower.com"
 NEXT = "next"
-SERVER_FILES = ("cloudflare/src/", "cloudflare/wrangler.toml", "cloudflare/schema.sql", ".github/workflows/deploy_server.yml")   # (as in deploy_server.yml)
-TESTS_WAIT_S, SERVER_WAIT_S = 45 * 60, 20 * 60
+# (As in deploy_server.yml and register_commands.yml, which also run by themselves for a push by hand.)
+SERVER_FILES = ("cloudflare/src/", "cloudflare/wrangler.toml", "cloudflare/schema.sql", ".github/workflows/deploy_server.yml")
+COMMAND_FILES = ("cloudflare/scripts/commands_schema.json", "cloudflare/scripts/register_commands.mjs", ".github/workflows/register_commands.yml")
 
 
 def changed(before: str, commit: str) -> list[str]:
@@ -51,14 +48,7 @@ def follows(before: str, commit: str) -> bool:
 # ---- on the PC ----
 
 def start(argv: list[str]) -> int:
-    stable, addons, _dry = parse_args(argv)
-    if run("git", "status", "--porcelain").strip():
-        raise ReleaseError("Commit first: only what's committed is shipped")
-    if stable:
-        check_version(stable)
-        if app_version() != stable:
-            raise ReleaseError(f"app/updater.py says {app_version()!r}, not {stable!r}")
-        check_notes()
+    check_all(argv)
     run("git", "fetch", "--quiet", "origin", "main")
     commit = run("git", "rev-parse", "HEAD").strip()
     check(commit)
@@ -66,12 +56,13 @@ def start(argv: list[str]) -> int:
     if flows:
         raise ReleaseError(f"This changes {', '.join(flows)}, which GitHub's token can't push: use scripts/test_on_github.py, then push main from here")
     site = website_ahead()
-    run("git", "push", "--force", "origin", f"{commit}:refs/heads/tests")
+    run("git", "push", "--force", "origin", f"{commit}:refs/heads/{NEXT}")
     if site:
         run("git", "push", "--force", "origin", f"{site}:refs/heads/{NEXT}", cwd=WEBSITE)
-    run("gh", "workflow", "run", "ship.yml", "--repo", REPO, "--ref", "main", "-f", f"commit={commit}",
+    run("gh", "workflow", "run", "release.yml", "--repo", REPO, "--ref", "main", "-f", f"commit={commit}",
         "-f", f"what={' '.join(argv)}", "-f", f"website={site}")
     say(f"GitHub has it now ({' '.join(argv)}{', with the website' if site else ''}): this PC can be turned off.")
+    say(f"  Actions > Release: https://github.com/{REPO}/actions/workflows/release.yml")
     return 0
 
 
@@ -94,19 +85,24 @@ def check(commit: str) -> int:
     return 0
 
 
-def tests(commit: str) -> int:
-    from test_on_github import wait
-
-    if wait(commit) != "passed":
-        raise ReleaseError("The tests didn't pass: nothing was pushed")
+def plan(commit: str, argv: list[str]) -> int:
+    """Everything that can be checked before anything is pushed, and what the jobs of release.yml need to know."""
+    check(commit)
+    stable, addons = check_all(argv, info=False)
+    new = changed("origin/main", commit)
+    says = {
+        "commit": commit, "stable": stable or "", "tag": f"v{stable}" if stable else "",
+        "what": " ".join([*(["stable", stable] if stable else []), *(w for i, v in addons for w in ("addon", i, v))]),
+        "addons": json.dumps([{"id": i, "version": v, "tag": addon_tag(i, v)} for i, v in addons]),
+        "server": str(any(f.startswith(SERVER_FILES) for f in new)).lower(),
+        "commands": str(any(f.startswith(COMMAND_FILES) for f in new)).lower(),
+    }
+    for name, value in says.items():
+        say(f"  {name}: {value}")
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+            out.writelines(f"{name}={value}\n" for name, value in says.items())
     return 0
-
-
-def deployed(commit: str) -> str:
-    """How its server update went: "success", another word for a failed one, or "" (not yet)."""
-    runs = json.loads(run("gh", "run", "list", "--repo", REPO, "--workflow", "deploy_server.yml", "--commit", commit, "--json", "status,conclusion") or "[]")
-    done = [r for r in runs if r.get("status") == "completed"]
-    return str(done[0].get("conclusion") or "failure") if done else ""
 
 
 def ask(path: str) -> tuple[int, str]:
@@ -133,15 +129,7 @@ def healthy() -> str:
     return "" if code in (401, 403, 426) else f"/v1/inbox/live answered {code}"
 
 
-def server(before: str, commit: str) -> int:
-    if any(f.startswith(SERVER_FILES) for f in changed(before, commit)):
-        until, went = time.monotonic() + SERVER_WAIT_S, ""
-        while not went and time.monotonic() < until:
-            went = deployed(commit)
-            if not went:
-                time.sleep(10)
-        if went != "success":
-            raise ReleaseError(f"The server update didn't work ({went or 'it never finished'}): nothing was released")
+def server() -> int:
     # A new version takes a minute or two to be everywhere, and until then some answers are the old one's
     # (2026-12-29: one in three): it has to be right many times in a row.
     wrong, right = "", 0
@@ -176,19 +164,10 @@ def website(commit: str) -> int:
     return 0
 
 
-def release(commit: str, argv: list[str]) -> int:
-    parse_args(argv)
-    if run("git", "ls-remote", "origin", "refs/heads/main").split()[0] != commit:
-        raise ReleaseError("main moved on in the meantime: nothing was released")
-    run("gh", "workflow", "run", "release_from_github.yml", "--repo", REPO, "--ref", "main", "-f", f"what={' '.join(argv)}")
-    say(f"  releasing {' '.join(argv)}")
-    return 0
-
-
 def main(argv: list[str]) -> int:
     what, rest = (argv[0], argv[1:]) if argv else ("", [])
-    steps = {"start": lambda: start(rest), "check": lambda: check(*rest), "tests": lambda: tests(*rest), "server": lambda: server(*rest),
-             "website": lambda: website(*rest), "release": lambda: release(rest[0], rest[1:])}
+    steps = {"start": lambda: start(rest), "plan": lambda: plan(rest[0], rest[1:]),
+             "server": server, "website": lambda: website(*rest)}
     if what not in steps:
         print(__doc__)
         return 2

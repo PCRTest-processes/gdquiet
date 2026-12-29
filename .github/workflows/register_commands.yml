@@ -1,9 +1,14 @@
-name: Register Discord slash commands
+name: Update the Discord bot's commands
 
 # The GD Quiet bot's commands (cloudflare/scripts/commands_schema.json), registered with
 # Discord whenever they change, or by hand (Actions > Run workflow).
 on:
   workflow_dispatch:
+  workflow_call:   # (a release runs it as one of its own jobs: release.yml)
+    inputs:
+      commit:
+        type: string
+        default: ''
   push:
     branches: [main]
     paths:
@@ -17,10 +22,17 @@ concurrency:
 
 jobs:
   register:
+    name: Tell Discord
     runs-on: ubuntu-latest
+    env:
+      COMMIT: ${{ inputs.commit }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v7
+      - name: Get the code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT || github.sha }}
+      - name: Install Node
+        uses: actions/setup-node@v7
         with:
           node-version: '24.13.0'
       - name: Register the commands with Discord

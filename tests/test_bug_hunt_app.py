@@ -109,21 +109,6 @@ class UpdateTests(unittest.TestCase):
         self.assertNotIn("per_page=30", source)
         self.assertTrue(callable(launcher.pick_release))
 
-    def test_every_version_tag_starts_one_build(self) -> None:
-        text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-
-        def runs(job: str, tag: str) -> bool:
-            line = re.search(rf"^  {job}:\n(?:.*\n)*?    if: (.+)$", text, re.M).group(1)
-            expr = line.strip().removeprefix("${{").removesuffix("}}")
-            expr = re.sub(r"contains\(github\.ref_name, '([^']+)'\)", lambda m: str(m.group(1) in tag), expr)
-            expr = expr.replace("startsWith(github.ref, 'refs/tags/v')", str(tag.startswith("v")))
-            return eval(expr.replace("!", " not ").replace("&&", " and ").replace("||", " or "))   # noqa: S307 (our own file)
-
-        for tag in ("v8.5.8", "v8.6.0-beta.1", "v8.6.0-beta", "v8.6.0-rc.1", "v8.6.0-rc"):
-            self.assertEqual((runs("app", tag), runs("release", tag), runs("addon", tag)), (True, True, False), tag)
-        for tag in ("v1.0.3-lights", "v1.0.0-recordcheck", "v1.0.1-race"):
-            self.assertEqual((runs("app", tag), runs("release", tag), runs("addon", tag)), (False, False, True), tag)
-
 
 class BackupTests(unittest.TestCase):
     def test_a_damaged_runs_file_doesnt_spoil_the_backup(self) -> None:

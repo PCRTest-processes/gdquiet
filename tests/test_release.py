@@ -139,7 +139,7 @@ class ArgTests(unittest.TestCase):
                 rel.push_tag(rel.addon_tag(addon_id, "1.0.0"))
         pushes = [a for a in pushed if a[:2] == ("git", "push")]
         self.assertEqual(len(pushes), 4)
-        self.assertTrue(all(len([x for x in a if x.startswith("v")]) == 1 for a in pushes))
+        self.assertTrue(all(len([x for x in a if x.startswith("refs/tags/v")]) == 1 for a in pushes))
 
 
 class TogetherTests(unittest.TestCase):
@@ -164,10 +164,8 @@ class TogetherTests(unittest.TestCase):
                 made[args[3]] = "\n\n".join(args[i + 1] for i, a in enumerate(args) if a == "-m")
             return ""
 
-        with patch.object(rel, "run", fake_run), patch.object(rel, "say"), patch.object(rel, "check_repo"), \
-                patch.object(rel, "run_tests"), patch.object(rel, "wait_build"), \
-                patch.object(rel, "check_stable", return_value=[]), patch.object(rel, "check_addon", return_value=[]):
-            assert rel.main(argv) == 0
+        with patch.object(rel, "run", fake_run), patch.object(rel, "say"):
+            assert [rel.main(["tag", which, *argv]) for which in ("stable", "addons")] == [0, 0]
         return made
 
     def test_each_tag_names_every_add_on_of_the_release(self) -> None:
@@ -213,46 +211,24 @@ class FullRunTests(unittest.TestCase):
                                ([ran(event="pull_request")], ""), ([ran(branch="someone")], "")):   # never a pull request's
             self.assertEqual(full_run.state(runs), expected, runs)
 
-    def asked(self, states: list, pushed: bool = True) -> tuple[bool, int]:
-        """(passed_on_github(), how often it looked) with a clock that moves as it waits."""
-        clock, looked = [0.0], []
+    def test_on_the_pc_it_only_checks_and_hands_over(self) -> None:
+        import ship
+        with patch.object(rel, "check_all") as checked, patch.object(ship, "start", return_value=0) as started, patch.object(rel, "say"):
+            self.assertEqual(rel.main(["stable", "9.0.0", "--dry-run"]), 0)
+            self.assertEqual((checked.call_count, started.call_count), (1, 0))
+            self.assertEqual(rel.main(["stable", "9.0.0", "addon", "all"]), 0)
+            started.assert_called_once_with(["stable", "9.0.0", "addon", "all"])
 
-        def look(_commit: str) -> tuple[str, str]:
-            looked.append(1)
-            got = states.pop(0) if len(states) > 1 else states[0]
-            if isinstance(got, Exception):
-                raise got
-            return got, "7"
+    def test_the_checks_before_anything_goes_out(self) -> None:
+        with patch.object(rel, "check_repo") as repo, patch.object(rel, "show_more_info") as info, patch.object(rel, "say"):
+            self.assertEqual(rel.check_all(["stable", "9.0.0", "addon", "mic", "1.0.1"]), ("9.0.0", [("mic", "1.0.1")]))
+            self.assertEqual((repo.call_count, info.call_count), (1, 1))
+            for bad in (["stable", "9.10.0"], ["addon", "mic", "1.0.10"]):
+                with self.assertRaises(rel.ReleaseError):
+                    rel.check_all(bad)
+            self.assertEqual(repo.call_count, 1)
 
-        def sleep(seconds: float) -> None:
-            clock[0] += seconds
-
-        with patch.object(rel, "run", side_effect=lambda *a, **_k: "abc\n" if a[1] == "rev-parse" else "origin/main\n" if pushed else ""), \
-                patch.object(rel.full_run, "look", look), patch.object(rel.time, "monotonic", lambda: clock[0]), \
-                patch.object(rel.time, "sleep", sleep), patch.object(rel, "say"):
-            return rel.passed_on_github(), len(looked)
-
-    def test_the_release_waits_for_it(self) -> None:
-        self.assertEqual(self.asked(["passed"]), (True, 1))
-        self.assertEqual(self.asked(["", "running", "running", "passed"]), (True, 4))   # (only just pushed)
-        self.assertEqual(self.asked([OSError("no internet"), "passed"]), (True, 2))
-
-    def test_a_failed_one_stops_the_release(self) -> None:
-        with self.assertRaisesRegex(rel.ReleaseError, "tests failed on GitHub.*gh run view 7"):
-            self.asked(["running", "failed"])
-
-    def test_without_one_the_tests_run_here(self) -> None:
-        self.assertEqual(self.asked(["passed"], pushed=False), (False, 0))   # (not pushed: nothing to ask)
-        self.assertFalse(self.asked([""])[0])                                # only .md files changed, or it was cancelled
-        self.assertFalse(self.asked([OSError("no internet")])[0])
-        self.assertFalse(self.asked(["running"])[0])                         # one that never ends
-        for passed in (True, False):
-            with patch.object(rel, "passed_on_github", return_value=passed), patch.object(rel, "run_tests") as here, \
-                    patch.object(rel, "check_repo"), patch.object(rel, "show_more_info"), patch.object(rel, "say"):
-                self.assertEqual(rel.main(["stable", "9.0.0", "--dry-run"]), 0)
-            self.assertEqual(here.called, not passed)
-
-    def test_the_build_only_skips_them_for_a_commit_that_passed(self) -> None:
+    def test_only_a_commit_that_passed_isnt_tested_again(self) -> None:
         def said(look) -> str:
             with tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp) / "out"
@@ -267,9 +243,8 @@ class FullRunTests(unittest.TestCase):
         for look in (lambda _c: ("running", "7"), lambda _c: ("failed", "7"), lambda _c: ("", ""), broken):
             self.assertEqual(said(look), "passed=false\n")
         flow = (rel.ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        self.assertEqual(flow.count("python -m unittest discover -s tests"), 2)   # the app's build and an add-on's
-        self.assertEqual(flow.count("if: steps.full.outputs.passed != 'true'"), 2)
-        self.assertLess(flow.index("Bake Google settings"), flow.index("full_run.py build-tests"))
+        self.assertNotIn("unittest discover", flow)   # (its first job waits for them)
+        self.assertLess(flow.index("Write the Google settings into it"), flow.index("full_run.py build-tests"))
 
     def test_the_short_run_has_every_test_file_of_what_the_build_writes_in(self) -> None:
         tests = rel.ROOT / "tests"
@@ -280,27 +255,6 @@ class FullRunTests(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             if path.stem != "test_release" and any(word in text for word in ("supabase_config", "google_config", "BUILD_VERSION", "SUPABASE_URL", "GOOGLE_CLIENT")):
                 self.assertIn(path.stem, full_run.BUILD_TESTS, "it's about something the build writes in: add it to BUILD_TESTS")
-
-
-class WaitBuildTests(unittest.TestCase):
-    def test_only_the_run_of_the_tagged_commit_counts(self) -> None:
-        # A tag pushed again after a failed build: GitHub lists the old failed run under the
-        # same name first. It stopped the release before the new build had even started.
-        runs = [
-            [{"databaseId": 2, "headBranch": "v9.0.1", "headSha": "old", "status": "completed", "conclusion": "failure"}],
-            [{"databaseId": 3, "headBranch": "v9.0.1", "headSha": "new", "status": "in_progress", "conclusion": ""},
-             {"databaseId": 2, "headBranch": "v9.0.1", "headSha": "old", "status": "completed", "conclusion": "failure"}],
-            [{"databaseId": 3, "headBranch": "v9.0.1", "headSha": "new", "status": "completed", "conclusion": "success"}],
-        ]
-
-        def fake_run(*args, **_kw):
-            if args[:2] == ("git", "rev-list"):
-                return "new\n"
-            return json.dumps(runs.pop(0) if len(runs) > 1 else runs[0])
-
-        with patch.object(rel, "run", fake_run), patch.object(rel.time, "sleep"), patch.object(rel, "say") as said:
-            rel.wait_build("v9.0.1")
-        said.assert_called_with("  v9.0.1 built (run 3)")
 
 
 if __name__ == "__main__":

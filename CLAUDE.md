@@ -63,21 +63,22 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   The online helper lives only at `gdquiet-api.plugtopower.com`; never use a
   `*.workers.dev` address.
 - Releases (pushing a `v*` tag) only when the developer asks.
-  `scripts/release.py` can also run on GitHub, with the PC off: Actions > "Release from
-  GitHub" > Run workflow, typing the same arguments (`.github/workflows/release_from_github.yml`;
-  it pushes the tags with the `RELEASE_PUSH_TOKEN` secret, since GitHub's own token starts no
-  build). `gh workflow run release_from_github.yml -f what="stable X.Y.Z addon all"`.
-- Tests: all of them run on GitHub, not on this PC. Commit, then `python scripts/test_on_github.py`: it pushes the commit to
+  On GitHub a release is one run, "Release" (`release.yml`), from the checks and all the tests to being out: its jobs
+  numbered in order, every job and step named in plain words (tests check that). It's done when that run is done.
+  Never split it over more workflows again. What it pushes (main, tags) goes with GitHub's own token,
+  which starts nothing else, so the tests (`tests.yml`), the server update (`deploy_server.yml`) and the bot's commands (`register_commands.yml`)
+  are jobs in it; those only run by themselves for a push by hand. A tag starts nothing. By hand: Actions >
+  Release > Run workflow, or `gh workflow run release.yml -f what="stable X.Y.Z addon all"` (`-f dry_run=true`: builds, nothing goes out).
+- Tests: all of them run on GitHub, not on this PC. A release runs them itself. For a commit that isn't released: commit, then `python scripts/test_on_github.py`: it pushes the commit to
   the branch `tests` (no server update, no release), and `tests.yml` runs them two ways at the same time (together in one
   process on Python 3.14 with the version and made-up sign-in settings written in; and each file on its own on 3.12). Once
-  it passed, push `main`: the same commit isn't tested again there, `release.py` sees it passed, and the build only runs
-  `BUILD_TESTS` (`scripts/full_run.py`: what depends on what it writes into the code). A commit without a passed run still
-  gets all of them. `python scripts/test_all.py` does both on this PC, for when GitHub can't. While working, only the few
+  it passed, push `main`: the same commit isn't tested again there, and a release only runs `BUILD_TESTS` itself
+  (`scripts/full_run.py`: what depends on what it writes into the code). `python scripts/test_all.py` does both on this PC, for when GitHub can't. While working, only the few
   test files that are about the change.
-- A whole release with the PC off: commit both repos, then `python scripts/ship.py start stable X.Y.Z [addon all]`. GitHub ("Ship from
-  GitHub", `ship.yml`) runs the tests, pushes to `main`, waits for the server update and asks the server, pushes the website and
+- A whole release with the PC off: commit both repos, then `python scripts/ship.py start stable X.Y.Z [addon all]`. GitHub ("Release", `release.yml`)
+  runs the tests, pushes to `main`, updates the server and asks it, pushes the website (the `RELEASE_PUSH_TOKEN` secret), builds and
   releases; it stops at the first thing that isn't right. Not for a commit that changes `.github/workflows` (the token can't push those):
-  then `scripts/test_on_github.py`, push `main`, and `release_from_github.yml` as above.
+  then `scripts/test_on_github.py`, push `main`, and `ship.py start` after that.
 - Never make a feature that would directly violate Pointercrate's or AREDL's
   record submission rules. If I ask for something that would, tell me directly
   before proceeding.

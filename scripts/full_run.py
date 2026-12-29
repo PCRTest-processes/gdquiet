@@ -1,10 +1,10 @@
 """The one full test run on GitHub, so a release doesn't run the same tests again.
 
-All the tests run for each commit (.github/workflows/tests.yml): on the branch "tests" before it's
-pushed to main (scripts/test_on_github.py), else as it's pushed there. A commit that passed isn't
-tested again. release.py waits for that run of the commit it releases, and the build (release.yml) then only runs BUILD_TESTS: the tests
-that depend on what the build writes into the code (the version, the real sign-in settings).
-Without a finished run of exactly that commit, all the tests run there, as they used to.
+All the tests run for each commit (.github/workflows/tests.yml): as the first part of a release
+(release.yml), or for one that isn't released on the branch "tests" before it's pushed to main
+(scripts/test_on_github.py), else as it's pushed there. A commit that passed isn't tested again. The
+release's build then only runs BUILD_TESTS: the tests that depend on what it writes into the code (the
+version, the real sign-in settings).
 
   python scripts/full_run.py passed [commit]   GitHub Actions: passed=true or false, as an output
   python scripts/full_run.py build-tests       the tests in BUILD_TESTS
@@ -61,9 +61,9 @@ def main(argv: list[str]) -> int:
         try:
             passed = bool(commit) and look(commit)[0] == "passed"
         except (OSError, ValueError) as exc:
-            print(f"Couldn't ask GitHub ({exc}): all the tests run here")
+            print(f"Couldn't ask GitHub ({exc}): the tests run")
             passed = False
-        print("All the tests already passed on this commit" if passed else "No finished full run of this commit: all the tests run here")
+        print("All the tests already passed on this commit" if passed else "No finished full run of this commit: all the tests run now")
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
                 out.write(f"passed={'true' if passed else 'false'}\n")

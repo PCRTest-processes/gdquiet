@@ -428,13 +428,12 @@ class BuildTests(unittest.TestCase):
 
     def test_the_workflow_makes_each_add_on_from_its_own_tag(self) -> None:
         wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        self.assertIn("if: ${{ !contains(github.ref_name, '-') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-rc') }}", wf)   # the app
-        self.assertIn("if: contains(github.ref_name, '-') && !contains(github.ref_name, '-beta') && !contains(github.ref_name, '-rc')", wf)        # an add-on: v1.0.0-lights
+        self.assertIn("TAG: ${{ matrix.addon.tag }}", wf)                            # v1.0.0-lights
         self.assertIn('ID="${TAG#*-}"', wf)
         self.assertIn("release_tools.py addon-pack", wf)
         self.assertIn("release_tools.py addon-notes", wf)
         self.assertIn("cat out/marker.txt", wf)                                       # (the Add-ons tab reads it)
-        self.assertLess(wf.index("Test it on the newest stable app"), wf.index("addon-release:"))
+        self.assertLess(wf.index("Try it on the newest GD Quiet"), wf.index("addon_publish:"))
         self.assertIn("Check the newest add-ons still load on this app", wf)        # every stable build
         self.assertNotIn("beta-pack", wf)                                            # (no per-stable beta packs)
 
