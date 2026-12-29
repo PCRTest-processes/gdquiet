@@ -18,11 +18,9 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "9.0.0"
+APP_VERSION = "9.0.1"
 PATCH_NOTES = """
-- No more snow piled up when you open GD Quiet: it builds up while you're in it
-- The snow blower only throws the snow it picks up. With nothing in its way, it has nothing to throw
-- Your mouse only pushes the snow it touches. Before, it pushed snow from too far away
+- The Messages tab has a new picture on Geometry Dash's screen: hills at night, instead of the little level that kept moving
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their

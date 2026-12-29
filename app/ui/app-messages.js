@@ -1,16 +1,14 @@
 // GD Quiet page script: Settings > Messages, there while messages are on. The screen the messages come up on,
 // big, with the message on it to drag to where you want it, and all your screens small under it, the way
 // they're set up in Windows: click one to get the messages there. After each change a real one comes up at
-// that spot (app_popup.py), to see how it really is. Where Geometry Dash is, a little level is playing (the
-// cube and its jumps are GD Replay's, app-replay-world.js); the others show a desktop.
+// that spot (app_popup.py), to see how it really is. Where Geometry Dash is, there are hills at night; the others show a desktop.
 
-const MSG = { view: null, drag: null, looking: false, wasOn: null, sizing: false, sig: "", raf: 0, last: 0, run: null,
+const MSG = { view: null, drag: null, looking: false, wasOn: null, sizing: false, sig: "",
   want: null, timer: 0, saves: 0, late: null, over: false };   // (want: what's being saved, until the app answered)
 const MSG_LOOK_MS = 3000;          // (a screen plugged in, or the game moved to another one)
 const MSG_WIDE = 640, MSG_TALL = 360;   // the big screen is at most this
 const MSG_KEY_MS = 250;            // arrow keys: saved once they rest this long
 const MSG_SNAP = 9;                // this near a corner, an edge or the middle, it goes there
-const msgStill = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 
 function renderMessages(state) {
   const on = (state.cfg || {}).popup_on !== false, tab = $("nav-messages");
@@ -152,7 +150,6 @@ function msgDraw(view) {
   const when = !view.picked || view.picked === view.game ? (MSG.over ? "" : "game") : view.game ? "other" : MSG.over ? "" : "any";
   ["game", "other", "any"].forEach((one) => { $(`msg-when-${one}`).hidden = one !== when; });
   msgSize(view.size);
-  msgStart();
 }
 
 function msgSize(size) {
@@ -188,7 +185,7 @@ function msgPicture(cv, view, screen) {
   const [l, t, r, b] = screen.all, by = W / (r - l), at = view.game_at;
   ctx.save();
   ctx.translate((at[0] - l) * by, (at[1] - t) * by);
-  msgLevel(ctx, (at[2] - at[0]) * by, (at[3] - at[1]) * by);
+  msgHills(ctx, (at[2] - at[0]) * by, (at[3] - at[1]) * by);
   ctx.restore();
 }
 
@@ -207,81 +204,34 @@ function msgDesktop(ctx, w, h) {
   for (let i = 0; i < 5; i++) box(w / 2 + (i - 2.5) * dot * 1.7, h * 0.9725 - dot / 2, dot, dot, i ? "#7f8896" : "#82d1e0");
 }
 
-function msgLevel(ctx, w, h) {
-  if (!MSG.run) {   // (in the middle of a jump, for whoever has motion turned off)
-    MSG.run = rpRunNew(4);
-    for (let i = 0; i < 208; i++) rpRunStep(MSG.run, 1 / 120);
-  }
-  const run = MSG.run, B = h / 8.5, ground = h * 0.76, long = RP_RUN_PHYS.LENGTH, at = w * 0.36, line = Math.max(1, B * 0.06);
-  const px = (block) => at + (block - run.s) * B, box = (x, y, bw, bh, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, bw, bh); };
-  ctx.save();
+// Geometry Dash's screen (or its window): hills at night, with a moon and stars.
+function msgHills(ctx, w, h) {
+  const SKY = "#2f3b47";
+  const dot = (x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+  const land = (color, tops) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    tops.forEach(([x, y]) => ctx.lineTo(x * w, y * h));
+    ctx.lineTo(w, h);
+    ctx.fill();
+  };
   ctx.beginPath();
   ctx.rect(0, 0, w, h);
   ctx.clip();
-  box(0, 0, w, h, "#2c57c9");
-  const tile = h * 0.34, off = rpMod(run.s * B * 0.15, tile), gap = h * 0.012;
-  for (let x = -off; x < w; x += tile) for (let k = 0; k < 3; k++) box(x + gap, k * tile + gap, tile - 2 * gap, tile - 2 * gap, "#274fb9");
-  box(0, ground, w, h - ground, "#1b3a92");
-  for (let x = -rpMod(run.s * B, B * 1.8); x < w; x += B * 1.8) box(x, ground, Math.max(1, line * 0.6), h - ground, "#17327f");
-  ctx.lineWidth = line;
-  ctx.strokeStyle = "#fff";
-  const first = Math.floor((run.s - at / B - 4) / long), last = Math.floor((run.s + w / B) / long);
-  for (let lap = Math.max(0, first); lap <= last; lap++) {
-    for (const s of RP_LEVEL.spikes) {
-      const x = px(lap * long + s);
-      ctx.beginPath();
-      ctx.moveTo(x + B * 0.04, ground);
-      ctx.lineTo(x + B / 2, ground - B * 0.94);
-      ctx.lineTo(x + B * 0.96, ground);
-      ctx.closePath();
-      ctx.fillStyle = "#0b0f22";
-      ctx.fill();
-      ctx.stroke();
-    }
-    for (const [s, bw, bh] of RP_LEVEL.blocks) for (let i = 0; i < bw; i++) {
-      box(px(lap * long + s + i), ground - bh * B, B, bh * B, "#0b0f22");
-      ctx.strokeRect(px(lap * long + s + i), ground - bh * B, B, bh * B);
-    }
-    for (const s of RP_LEVEL.pads) box(px(lap * long + s) + B * 0.08, ground - B * 0.16, B * 0.84, B * 0.16, "#ffd84a");
-    for (const [s, y] of RP_LEVEL.orbs) {
-      ctx.beginPath();
-      ctx.arc(px(lap * long + s), ground - y * B, B * 0.34, 0, Math.PI * 2);
-      ctx.fillStyle = "#ffd84a";
-      ctx.fill();
-      ctx.stroke();
-    }
+  ctx.fillStyle = SKY;
+  ctx.fillRect(0, 0, w, h);
+  const spread = (n) => { const v = Math.sin(n) * 43758.5; return v - Math.floor(v); };   // (the same sky every time)
+  for (let i = 0; i < 34; i++) {
+    const x = spread(i * 127.1) * w, y = spread(i * 311.7) * h * 0.5;
+    if (Math.hypot(x - w * 0.74, y - h * 0.25) > h * 0.12) dot(x, y, Math.max(0.8, h * 0.0022 * (1 + (i % 3) * 0.5)), "#7f90a0");
   }
-  box(0, ground - line / 2, w, line, "#fff");
-  rpRunCube(ctx, at + B / 2, ground - (run.y + 0.5) * B, B, run.rot);
-  // How far it is, along the top.
-  const far = rpMod(run.s, long) / long, bw = w * 0.34, bh = h * 0.026, x = (w - bw) / 2, y = h * 0.045;
-  box(x, y, bw, bh, "#1b3a92");
-  box(x, y, bw * far, bh, "#8be04e");
-  ctx.strokeRect(x, y, bw, bh);
-  ctx.fillStyle = "#fff";
-  ctx.font = `600 ${h * 0.045}px "Segoe UI",sans-serif`;
-  ctx.fillText(`${Math.floor(far * 100)}%`, x + bw + w * 0.012, y + bh);
-  ctx.restore();
-}
-
-// The level goes on while you're looking at it (30 times a second), and stands still otherwise.
-function msgStart() {
-  if (!MSG.raf && !msgStill.matches && MSG.view && MSG.view.game) MSG.raf = requestAnimationFrame(msgFrame);
-}
-
-function msgFrame(now) {
-  MSG.raf = 0;
-  const view = MSG.view;
-  if (!$("view-messages").classList.contains("on") || pageHidden() || !document.hasFocus() || !view || !view.game) { MSG.last = 0; return; }
-  if (now - MSG.last >= 30) {
-    const dt = MSG.last ? Math.min(0.05, (now - MSG.last) / 1000) : 0, home = msgHome(view);
-    MSG.last = now;
-    if (MSG.run) for (let i = 0; i < 4; i++) rpRunStep(MSG.run, dt / 4);
-    if (home.id === view.game) msgPicture($("msg-scene"), view, home);
-    const small = [...$("msg-desk").children].find((el) => el.dataset.msg === view.game);
-    if (small) msgPicture(small.querySelector("canvas"), view, view.screens.find((s) => s.id === view.game));
+  dot(w * 0.74, h * 0.25, h * 0.075, "#d9e2ea");
+  dot(w * 0.74 + h * 0.027, h * 0.232, h * 0.066, SKY);
+  land("#3b4a58", [[0, 0.62], [0.12, 0.47], [0.22, 0.58], [0.36, 0.38], [0.5, 0.6], [0.62, 0.49], [0.78, 0.63], [0.9, 0.5], [1, 0.6]]);
+  for (const [color, base, waves] of [["#33414d", 0.68, [[0.045, 6, 1], [0.02, 13, 2]]], ["#2a3640", 0.79, [[0.04, 7, 4], [0.015, 17, 1]]], ["#212b33", 0.9, [[0.03, 5, 2.4]]]]) {
+    land(color, Array.from({ length: 121 }, (_, i) => [i / 120, waves.reduce((y, [high, often, from]) => y + high * Math.sin(i / 120 * often + from), base)]));
   }
-  MSG.raf = requestAnimationFrame(msgFrame);
 }
 
 // ---- moving it ----
@@ -391,5 +341,4 @@ function messagesBind() {
     msgSave({ at }, MSG_KEY_MS);
   });
   window.addEventListener("resize", () => { if (MSG.view && !MSG.drag && $("view-messages").classList.contains("on")) msgDraw(MSG.view); });
-  window.addEventListener("focus", msgStart);
 }
