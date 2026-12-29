@@ -176,14 +176,18 @@ saw.quick = run(`(() => {
   const s = { spot: over.spot, l: 0, r: 400, t: 100, k: 1 }, hung = over.hang(), first = SNOW.bits.length;
   snowPour(ctx, 0.016, s);
   const soon = over.hang();
+  // All of it is off the edge about a third of a second after the push, also when a lot is flying about already.
+  while (SNOW.bits.length < SNOW_BITS) snowBit(500, 50, 0, 0, 0);
+  for (let i = 0; i < 24; i++) snowPour(ctx, 0.016, s);
+  const quick = over.hang() === 0;
   for (let i = 0; i < 200 && Object.keys(over.spot.pour).length; i++) snowPour(ctx, 0.016, s);
-  const kept = Math.abs(sum(over.spot.pile.h) + air() - over.all) < 0.05, outside = SNOW.bits.slice(first).every((b) => b.vx > 0 && (b.x >= 400 - 6 || b.on === over.spot));
+  const kept = Math.abs(sum(over.spot.pile.h) + air() - over.all) < 0.05, outside = SNOW.bits.filter((b) => b.on === over.spot).every((b) => b.vx > 0 && (b.x >= 400 - 6 || b.on === over.spot));
   // It lands on what's below, and none of it is left in the air.
   const below = snowSpot("test:r", { x: 300, y: 400, w: 600, h: 80 }, new Float32Array(151).fill(42)), had = sum(below.pile.h), on = [{ spot: below, l: 300, r: 900, t: 400, k: 1 }];
   for (let i = 0; i < 400; i++) snowBitsMove(ctx, 0.016, on);
   const landed = sum(below.pile.h) > had + 5, gone = SNOW.bits.length;
   [document.hasFocus, SNOW.h, SNOW.w] = was; SNOW.areas = []; SNOW.bits = []; SNOW.fell = 0; SNOW.depth.clear();
-  return { slow: [slow.kept, slow.clear < 1.5, slow.ahead], fast: [fast.kept, fast.clear < 1.5, fast.ahead > 3], over: [over.kept, hung > 15, soon > hung * 0.5, kept, outside], landed, gone };
+  return { slow: [slow.kept, slow.clear < 1.5, slow.ahead], fast: [fast.kept, fast.clear < 1.5, fast.ahead > 3], over: [over.kept, hung > 15, soon > hung * 0.5, kept, outside, quick], landed, gone };
 })()`);
 
 // Scrolled out of its list, it's not in the way; partly out, only what shows is.

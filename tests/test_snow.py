@@ -73,7 +73,7 @@ class SnowTests(unittest.TestCase):
         self.assertEqual(sweep["side"][:2], [True, True], "pushed off the end, all of it")
         self.assertLess(sweep["side"][2], 1)
         self.assertLess(sweep["wall"], 4, "never a wall at the end of it")
-        self.assertEqual(saw["quick"], {"slow": [True, True, 0], "fast": [True, True, True], "over": [True] * 5, "landed": True, "gone": 0})
+        self.assertEqual(saw["quick"], {"slow": [True, True, 0], "fast": [True, True, True], "over": [True] * 6, "landed": True, "gone": 0})
         self.assertEqual(sweep["heap"], [True, True], "heaped up higher than it falls, but never over a title")
         self.assertTrue(sweep["full"])
         self.assertEqual(sweep["ends"], 100, "it stands on the box, none of it over it")

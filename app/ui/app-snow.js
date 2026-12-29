@@ -17,6 +17,7 @@ const SNOW_STEEP = 3.4;       // a side steeper than this (px a column) slides d
 const SNOW_REACH = 6;         // how far from the tip of the mouse it's pushed
 const SNOW_HOLD_MS = 380;     // held this long: the snow blower
 const SNOW_BITS = 420;        // no more than this many flying about
+const SNOW_RUSH_S = 0.35;     // what was pushed over an edge is all on its way down this long after
 const snowStill = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 const snowContrast = window.matchMedia ? window.matchMedia("(forced-colors: active)") : { matches: false };
 const SNOW = { on: false, raf: 0, last: 0, w: 0, h: 0, flakes: [], bits: [], areas: [], path: [], lumps: null, high: SNOW_PILES.normal, depth: new Map(), looked: 0, grown: 0, fell: 0, mouse: null, held: null, blow: null, pace: 0, frames: 0, late: 0, smooth: 0, wait: 4 };
@@ -432,7 +433,7 @@ const snowHeight = (s, x) => s.spot.pile.h[snowAt(s, x)] * s.k;
 
 function snowLand(s, x, snow) {
   const { h, room } = s.spot.pile, i = snowAt(s, x);
-  const wide = 2 + Math.min(5, Math.round(snow));   // (a lump breaks up where it lands: no little hill for each)
+  const wide = 2 + Math.min(14, Math.round(snow));   // (a lump breaks up where it lands: no little hill for each)
   for (let d = -wide; d <= wide; d++) {
     if (h[i + d] !== undefined) h[i + d] = Math.min(Math.max(h[i + d], room[i + d]), h[i + d] + snow * (wide + 1 - Math.abs(d)) / (wide + 1) ** 2);
   }
@@ -440,7 +441,11 @@ function snowLand(s, x, snow) {
 }
 
 function snowBit(x, y, vx, vy, snow, r) {
-  if (SNOW.bits.length >= SNOW_BITS) return false;
+  if (SNOW.bits.length >= SNOW_BITS) {   // (a lump goes before powder)
+    const powder = snow ? SNOW.bits.findIndex((p) => !p.snow) : -1;
+    if (powder < 0) return false;
+    SNOW.bits.splice(powder, 1);
+  }
   SNOW.bits.push({ x, y, vx, vy, snow, r: r || (snow ? Math.min(4.2, 0.8 + Math.sqrt(snow) * (0.75 + Math.random() * 0.4)) : 0.6 + Math.random() * 1.2), left: snow ? 6 : 0.45 + Math.random() * 0.5,
     kind: Math.floor(Math.random() * 4), turn: Math.random() * 6.3, spin: (Math.random() - 0.5) * 9 });
   return true;
@@ -474,6 +479,7 @@ function snowOff(spot, way, snow, speed) {
   const edge = ((spot.pour ||= {})[way] ||= { snow: 0, speed: 0, out: 0 }), all = edge.snow + snow;
   edge.speed = (edge.speed * edge.snow + Math.max(0, speed * way) * snow) / all;
   edge.snow = all;
+  edge.since = 0;   // (seconds since some was added)
 }
 
 function snowPour(ctx, dt, s) {
@@ -484,9 +490,12 @@ function snowPour(ctx, dt, s) {
     const x = way > 0 ? s.r : s.l, high = Math.max(2.5, (way > 0 ? h[h.length - 2] : h[1]) * k);
     // More of it when more is waiting. A lump breaks loose once there's enough for one, big ones among small ones:
     // up on the slope, so it slides down that and over the edge (snowBitsMove), and nothing starts at the edge itself.
-    edge.due = (edge.due || 0) + Math.max(16, edge.snow * 7) * dt;
+    // It's all gone right after the push that brought it: a lot of it comes off in a rush, with more snow in each lump.
+    edge.since += dt;
+    edge.due = edge.since > SNOW_RUSH_S ? edge.snow : (edge.due || 0) + Math.max(16, edge.snow * 9) * dt;
+    const each = Math.max(1, edge.due / 9);   // (no more than about nine lumps a frame)
     while (edge.snow > 0 && edge.due > 0) {
-      const big = Math.min(edge.snow, 0.3 + Math.random() ** 3.5 * Math.min(8, 2 + edge.snow * 0.14)), fast = Math.min(230, edge.speed * 0.5) * Math.random();
+      const big = Math.min(edge.snow, each * (0.3 + Math.random() ** 3 * 2.8)), fast = Math.min(230, edge.speed * 0.5) * Math.random();
       if (!snowBit(x - way * Math.random() * 20 * k, s.t, way * (12 + Math.random() * 38 + fast), 0, big)) break;
       Object.assign(SNOW.bits[SNOW.bits.length - 1], { on: spot, way, deep: 0.35 + Math.random() * 0.75 });
       if (Math.random() < 0.3) snowBit(x + way * (Math.random() * 14 - 5), s.t - Math.random() * high, way * (14 + Math.random() * 46), 10 * Math.random(), 0);
@@ -495,7 +504,7 @@ function snowPour(ctx, dt, s) {
     }
     if (edge.snow <= 0.001) { edge.snow = 0; edge.due = 0; }
     // The pile itself bends over the edge there: it goes on from its own slope, and its end is never straight.
-    edge.out += (Math.min(9, 1.6 * Math.sqrt(edge.snow)) * k - edge.out) * Math.min(1, 9 * dt);
+    edge.out += (Math.min(9, 1.6 * Math.sqrt(edge.snow)) * k - edge.out) * Math.min(1, 14 * dt);
     if (edge.out < 0.4 && !edge.snow) { delete spot.pour[way]; return; }
     const out = edge.out, back = 14 * k, up = snowHeight(s, x - way * back), end = Math.max(2, snowHeight(s, x - way * 2)), wave = Math.sin(SNOW.last / 90) * 0.12;
     const top = () => {
