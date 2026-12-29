@@ -43,6 +43,7 @@ function renderLook(cfg) {
   }
   $("set-theme-booster").hidden = !booster;
   lookAccent(cfg);
+  snowRender(cfg);
   const themeSel = $("set-theme");
   if (document.activeElement !== themeSel) themeSel.value = want;
   const sizeSel = $("set-text-size");
@@ -279,6 +280,7 @@ function lookAccent(cfg) {
 }
 
 function lookBind() {
+  snowBind();
   $("set-accent").addEventListener("change", async () => { await mutate((a) => a.set_setting("accent_color", $("set-accent").value)); flashSaved(); });
   $("set-accent-reset").addEventListener("click", async () => { await mutate((a) => a.set_setting("accent_color", "")); flashSaved(); });
   $("set-theme").addEventListener("change", async () => {

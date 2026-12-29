@@ -99,6 +99,7 @@ SETTINGS: tuple[tuple[str, tuple[Setting, ...]], ...] = (
         Setting("language", "language", T("The language GD Quiet is in."), same("en", "es", "pt")),
         Setting("long-texts", "long_texts", T("Texts too long for their button in your language: a shorter version, or the full text on two lines."),
                 same("short", "full")),
+        Setting("snow", "snow", T("Snow in the window: in winter (December to February), always, or off."), same("winter", "always", "off")),
         Setting("motion", "page_motion", T("Things that move on their own, like the 3D heart. Off: they keep still."), next_start=True),
         Setting("on-top", "always_on_top", T("Keep GD Quiet above your other windows.")),
         Setting("level-card", "side_card_extra", T("What the level card in the sidebar adds."), same(*SIDE_CARD_KINDS)),

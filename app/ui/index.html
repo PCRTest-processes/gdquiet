@@ -2110,6 +2110,7 @@
                 <div class="setrow langrow"><span class="l">Theme<span class="sub-desc">Match Windows follows Windows' light or dark mode.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-theme" aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Match Windows</option><option value="booster" id="set-theme-booster" hidden>Booster</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
                 <div class="setrow langrow" id="set-accent-row" hidden><span class="l">Accent colour<span class="sub-desc">A booster perk: your own colour for GD Quiet's buttons and highlights.</span></span><div class="val perk-color"><input type="color" id="set-accent" aria-label="Accent colour" /><button type="button" class="btn ghost sm" id="set-accent-reset">Reset</button></div></div>
                 <div class="setrow langrow"><span class="l">Text size<span class="sub-desc">Makes everything in GD Quiet bigger.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-text-size" aria-label="Text size"><option value="100">100%</option><option value="110">110%</option><option value="125">125%</option><option value="150">150%</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
+                <div class="setrow langrow"><span class="l">Snow<span class="sub-desc">Falls behind the panels and piles up on them. Push it off with your mouse. It only moves while you're in GD Quiet, never while you play. In winter means December to February.</span></span><div class="val"><div class="select-sm"><select class="inp" id="set-snow" aria-label="Snow"><option value="winter">In winter</option><option value="always">Always</option><option value="off">Off</option></select><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6l4 4 4-4"/></svg></div></div></div>
               </div>
             </div>
             <div class="panel-group">
@@ -3619,6 +3620,7 @@
 
 <!-- The page script, in parts that share one scope: keep this order (app-start.js last). -->
 <div class="ctx-menu" id="side-ctx" role="menu" aria-label="Level card shows" hidden><button type="button" role="menuitemradio" data-kind="runs">Latest runs</button><button type="button" role="menuitemradio" data-kind="session">This session</button><button type="button" role="menuitemradio" data-kind="controls">Quick controls</button><button type="button" role="menuitemradio" data-kind="days">Best over time</button><button type="button" role="menuitemradio" data-kind="goal">Goal progress</button><button type="button" role="menuitemradio" data-kind="deaths">Where you die</button><button type="button" role="menuitemradio" data-kind="none">Nothing more</button></div>
+<canvas id="snow" class="snow" aria-hidden="true" hidden></canvas>
 <div class="undo-toast" id="undo-toast" role="status" hidden><span id="undo-text"></span><button type="button" class="btn sm" id="undo-btn">Undo</button></div>
 <script src="app.js"></script>
 <script src="app-processing.js"></script>
@@ -3645,6 +3647,7 @@
 <script src="app-practice.js"></script>
 <script src="app-goals.js"></script>
 <script src="app-dev.js"></script>
+<script src="app-snow.js"></script>
 <script src="app-nav.js"></script>
 <script src="app-overview.js"></script>
 <script src="app-balance.js"></script>

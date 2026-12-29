@@ -53,6 +53,15 @@ button:disabled{opacity:.46;cursor:not-allowed}
 .tb-controls button:hover{background:rgba(var(--hl),.07);color:var(--ink)}
 .tb-controls button.close:hover{background:#c42b1c;color:#fff}
 
+/* ---------- snow ---------- */
+/* (app-snow.js. The flakes are over the page, drawn only where there's no panel; what's piled up is in the
+   page itself, so it scrolls with the panels. Neither takes a click.) */
+.snow{position:fixed;top:32px;left:0;width:100%;height:calc(100vh / var(--zoom, 1) - 32px);z-index:20;pointer-events:none}
+.snow[hidden]{display:none}
+.snow-piles{position:absolute;top:0;left:0;width:100%;height:0;pointer-events:none}
+.snow-piles canvas{position:absolute;display:block;pointer-events:none}
+.snow-blowing,.snow-blowing *{cursor:none !important;user-select:none !important}
+
 /* ---------- app shell ---------- */
 /* (Divided by the zoom: Settings > Text size draws the page bigger, and 100vh with it.)
    The tabs keep to 188px in every window: 8.8.0 to 8.8.2 gave them up to 212px, which was too wide.
@@ -62,7 +71,7 @@ button:disabled{opacity:.46;cursor:not-allowed}
 .app{display:grid;grid-template-columns:188px minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:calc(100vh / var(--zoom, 1) - 32px)}
 
 /* ---------- navigation rail ---------- */
-.sidebar{height:100%;display:flex;flex-direction:column;gap:10px;padding:12px 9px 10px;background:var(--sidebar);border-right:1px solid var(--line);overflow:hidden}
+.sidebar{position:relative;height:100%;display:flex;flex-direction:column;gap:10px;padding:12px 9px 10px;background:var(--sidebar);border-right:1px solid var(--line);overflow:hidden}
 /* Only the tabs scroll: the status and Pause / Unmute & undeafen all always show. */
 /* (Its thin scrollbar has a strip of its own, there or not: it took its 5px from the tabs' names.) */
 .side-scroll{flex:1;min-height:0;overflow-y:auto;margin:0 -9px;padding:0 4px 0 9px;background:var(--sidebar);scrollbar-gutter:stable}
@@ -160,7 +169,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;heigh
    Text size, leaves less of it in the same window, and @media only sees the window.) */
 /* (Its own background, the same as what's behind it: without one the scrolling itself is drawn by the page's
    main thread, and waits whenever that's busy. With one it's smooth whatever the page is doing.) */
-.main-scroll{container:page / inline-size;height:100%;overflow-y:auto;background:var(--bg);scrollbar-width:thin;scrollbar-color:#3a3e48 transparent}
+.main-scroll{container:page / inline-size;position:relative;height:100%;overflow-y:auto;background:var(--bg);scrollbar-width:thin;scrollbar-color:#3a3e48 transparent}
 main{padding:16px 24px 30px;max-width:1120px}
 .view{display:none}
 .view.on{display:block}

@@ -124,6 +124,10 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   for Pemonlist, TPL and AREDL's platformer records allows no "visual overlaying software". Over other levels only if the player
   turned it on. GD Quiet often can't tell that a level is a platformer one, so "over a level" means one where a % was just
   seen (platformer levels never have one); the Mini window add-on goes by the same.
+- Snow (`app/ui/app-snow.js`, Settings > Look, `snow`: winter, always or off): it stands on what it lies on and is never
+  drawn over it or over a text, lets every click through, and only moves while GD Quiet is the window you're in, never
+  while you play. The mouse pushes it like a shovel, and held on an empty spot it's a snow blower (never on something to
+  click: `SNOW_NOT_ON`). It finds the panels by itself (whatever is drawn as a box), so a new tab or add-on needs nothing for it.
 - Terms: what's added to the terms goes in the website's `gdquiet/terms.txt` (repo `plugtopower.com`), never
   in `installer/TERMS.txt`: a change there rebuilds the permanent Setup, which then has to go to Microsoft
   again. An entry is a line `--- 2027-01-05 | A short title` with its text under it (the top of the file says

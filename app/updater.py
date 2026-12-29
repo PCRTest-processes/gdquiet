@@ -18,10 +18,12 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.9.8"
+APP_VERSION = "8.9.9"
 PATCH_NOTES = """
-- GD Quiet or the Watcher: a table with GD Quiet open next to GD Quiet closed with the Watcher on. It shows what each one tells you, what it does while you play and how it runs. Open it with What it does and doesn't do, in Settings under GD Quiet Watcher or on the Watcher tab
-- With the Watcher on, the table goes by your own switches, so you see right away what you turned off
+- Snow: it falls behind GD Quiet's panels and piles up on top of them. Push it along with your mouse, off the end and onto what's below. It slowly comes back
+- There's something hidden in the snow: hold your mouse button down on an empty spot
+- It's there in winter (December to February). Set it to Always or Off in Settings, under Look, or type snow in the Console
+- It only moves while you're in GD Quiet, never while you play, and it holds still if you've turned motion off
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their

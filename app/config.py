@@ -156,6 +156,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Settings > Look: "dark", "light" or "system" (follow Windows), and the text size in %.
     "theme": "dark",
     "text_size": "100",
+    "snow": "winter",         # snow in the window: "winter" (December to February), "always" or "off"
     # Levels tab > "Use the overall % on every level". Off: with level detection on, only
     # levels switched on with their own % mute, and the Overview slider sets the % of the
     # level being played. On: every level mutes at the overall % unless it has its own.

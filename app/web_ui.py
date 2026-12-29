@@ -190,6 +190,7 @@ LONG_TEXTS = ("short", "full")
 UI_TABS = ("default", "ultimate")
 THEMES = ("dark", "light", "system", "booster")   # (booster: shown as Dark for anyone not boosting)
 TEXT_SIZES = ("100", "110", "125", "150")
+SNOW = ("winter", "always", "off")
 _WINDOWS_LANGUAGE: list[str] = []
 
 
@@ -1519,6 +1520,8 @@ class GDQuietWebApp(
         if key == "platformer_mode" and value not in PLATFORMER_MODES:
             return self.get_state()
         if key == "text_size" and value not in TEXT_SIZES:
+            return self.get_state()
+        if key == "snow" and value not in SNOW:
             return self.get_state()
         if key == "side_card_extra" and value not in SIDE_CARD_KINDS:
             return self.get_state()
