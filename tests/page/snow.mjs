@@ -44,15 +44,17 @@ saw.room = run(`(() => {
 await apply("always");
 saw.sweep = run(`(() => {
   const sum = (h) => h.reduce((a, b) => a + b, 0);
-  const box = { x: 0, y: 100, w: 400, h: 80 }, spot = snowSpot("test:a", box, snowRoom(box, [box])), pile = spot.pile, mid = Math.round(pile.h.length / 2);
+  const box = { x: 0, y: 100, w: 400, h: 80 }, opened = Math.max(...snowSpot("test:0", box, snowRoom(box, [box])).pile.h);
+  SNOW.fell = SNOW_HIGH;   // (it's been snowing for a while)
+  const spot = snowSpot("test:a", box, snowRoom(box, [box])), pile = spot.pile, mid = Math.round(pile.h.length / 2);
   const start = [pile.h[mid], pile.h[8]], all = sum(pile.h);
-  const did = snowPush(spot, 200, 1);
-  const swept = [pile.h[mid], pile.h[8]], ahead = pile.h[mid + 6] > start[0], kept = Math.abs(sum(pile.h) - all) < 0.01;
+  const did = snowPush(spot, mid * 4, 1);
+  const swept = [pile.h[mid], pile.h[8]], near = Math.abs(pile.h[mid - 3] - pile.full[mid - 3]) < 0.01, ahead = pile.h[mid + 3] > start[0], kept = Math.abs(sum(pile.h) - all) < 0.01;
   const again = snowSpot("test:a", { ...box, w: 600 }, snowRoom({ ...box, w: 600 }, [])).pile;
   const resized = [again.h[Math.round(again.h.length / 2)], again.h[12]];
   // To the end of it: over the side, and what's left and what fell are what there was.
   let off = 0;
-  for (let x = 200; x <= 412; x += 6) { const d = snowPush(spot, x, 1); off += d.right; if (d.left) off = NaN; }
+  for (let x = 200; x <= 412; x += 3) { const d = snowPush(spot, x, 1); off += d.right; if (d.left) off = NaN; }
   const side = [off > 20, Math.abs(sum(pile.h) + off - all) < 0.01, pile.h[pile.h.length - 2]];
   // Heaped up under a title: never into it, however much is thrown there.
   const title = snowSpot("test:b", box, snowRoom(box, [box, { x: 0, y: 78, w: 100, h: 16 }]));
@@ -64,7 +66,7 @@ saw.sweep = run(`(() => {
   SNOW.grown = 1;
   for (let s = 1; s < 500; s++) snowGrow(1 + s * 1000);
   const full = pile.h.every((v, i) => Math.abs(v - pile.full[i]) < 0.1);
-  return { start, moved: did.moved, swept, ahead, kept, resized, side, heap, full, ends: parseFloat(spot.canvas.style.top) + parseFloat(spot.canvas.style.height) };
+  return { near, opened, start, moved: did.moved, swept, ahead, kept, resized, side, heap, full, ends: parseFloat(spot.canvas.style.top) + parseFloat(spot.canvas.style.height) };
 })()`);
 
 // The snow blower: held on an empty spot, not on something to click, not on a drag, and gone when it's let go.
@@ -88,6 +90,22 @@ saw.ground = run(`(() => {
   for (let i = 0; i < 90; i++) snowDrive(b, 0.016, 200); feet.push(b.feet);
   SNOW.h = high;
   return { found, feet, falling };
+})()`);
+// It only throws what it picked up: nothing where nothing lies, and none of it gets lost on the way.
+saw.blown = run(`(() => {
+  const sum = (h) => h.reduce((a, b) => a + b, 0), air = () => SNOW.bits.reduce((a, b) => a + b.snow, 0);
+  const box = { x: 0, y: 100, w: 800, h: 80 }, spot = snowSpot("test:d", box, snowRoom(box, [box])), host = { getBoundingClientRect: () => ({ left: 0, right: 800, top: 0, bottom: 600 }) };
+  const was = [SNOW.areas, SNOW.h, SNOW.bits], ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+  SNOW.areas = [{ host, layer: host, boxes: [], spots: [spot], k: 1 }]; SNOW.h = 600; SNOW.bits = [];
+  const b = SNOW.blow = { x: 100, y: 90, way: 1, since: -9999, eaten: 0 }, on = [{ l: 0, r: 800, t: 100, k: 1, spot }];
+  const all = sum(spot.pile.h), drive = (n, by) => { for (let i = 0; i < n; i++) { b.x += by; snowBlower(ctx, 0.033, 1, 0, on); } };
+  drive(60, 5);
+  const threw = SNOW.bits.length > 20, kept = Math.abs(sum(spot.pile.h) + b.eaten + air() - all) < 0.01;
+  spot.pile.h.fill(0); b.eaten = 0; SNOW.bits = [];
+  drive(60, -5);
+  const none = SNOW.bits.length;
+  SNOW.blow = null; [SNOW.areas, SNOW.h, SNOW.bits] = was;
+  return [threw, kept, none];
 })()`);
 area(); press(view.querySelector("button")); await wait(480); saw.blower.button = blowing(); up();
 area(); press(view); doc.dispatchEvent(new window.MouseEvent("pointermove", { bubbles: true, clientX: 360, clientY: 300 })); await wait(480); saw.blower.dragged = blowing(); up();

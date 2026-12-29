@@ -22,7 +22,7 @@ export const UPDATE_KINDS = [
 
 // Versions that are another kind than their number says. The last number never reaches 10, so what
 // comes after 8.8.9 is 8.9.0, however little is new in it.
-const SAID = { "v8.9.0": "small" };
+const SAID = { "v8.9.0": "small", "v9.0.0": "small" };
 
 const STABLE = /^v(\d+)\.(\d+)\.(\d+)$/;
 const numbers = (tag) => { const m = STABLE.exec(String(tag || "")); return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null; };

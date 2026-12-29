@@ -10,10 +10,6 @@ jobs:
     if: ${{ !contains(github.ref_name, '-') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-rc') }}
     runs-on: windows-latest
     timeout-minutes: 60
-    env:
-      # The first stable release with the short test run does all the tests too, to see that the short
-      # one misses nothing. After that release this goes (with its part of "All the tests").
-      COMPARE_TESTS: 'true'
     outputs:
       build_installer: ${{ steps.inst.outputs.build }}
       fingerprint: ${{ steps.inst.outputs.fingerprint }}
@@ -57,7 +53,7 @@ jobs:
       - name: The tests that depend on what the build writes in
         run: python scripts/full_run.py build-tests
       - name: All the tests
-        if: steps.full.outputs.passed != 'true' || env.COMPARE_TESTS == 'true'
+        if: steps.full.outputs.passed != 'true'
         run: python -m unittest discover -s tests -v
       # ---- The app: GDQuiet-App.zip, what the launcher downloads every release ----
       # A folder: GDQuietApp.exe, GDQuietWatcher.exe and what they share (scripts/app.spec).

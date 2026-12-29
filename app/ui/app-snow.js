@@ -3,23 +3,23 @@
 // (December to February) or always.
 //
 // Hidden in it: hold the mouse button down on an empty spot, and the mouse is a snow blower. It throws
-// snow the way it's facing, which piles up where it lands, and eats what's in front of it.
+// the snow it picks up the way it's facing, which piles up where it lands. No snow in its way: nothing to throw.
 //
 // It only moves while GD Quiet is the window you're in, so it's never drawn while you play, and it holds
 // still with less motion wanted. It never takes a click: both layers let the mouse through, and the blower
 // only comes out where there's nothing to click.
 
 const SNOW_COL = 4;          // a column of piled-up snow: this many px wide
-const SNOW_FULL_S = 80;      // from swept clean to full again
+const SNOW_FULL_S = 80;      // from nothing (GD Quiet just opened, or it was swept off) to full
 const SNOW_HIGH = 15;         // how high it gets by itself
 const SNOW_HEAP = 42;         // how high it can be heaped up, where nothing is in the way
 const SNOW_STEEP = 3.4;       // a side steeper than this (px a column) slides down
-const SNOW_REACH = 15;        // how far from the mouse it's pushed
+const SNOW_REACH = 6;         // how far from the tip of the mouse it's pushed
 const SNOW_HOLD_MS = 380;     // held this long: the snow blower
 const SNOW_BITS = 320;        // no more than this many flying about
 const snowStill = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 const snowContrast = window.matchMedia ? window.matchMedia("(forced-colors: active)") : { matches: false };
-const SNOW = { on: false, raf: 0, last: 0, w: 0, h: 0, flakes: [], bits: [], areas: [], depth: new Map(), looked: 0, grown: 0, mouse: null, held: null, blow: null, pace: 0, frames: 0, late: 0, smooth: 0, wait: 4 };
+const SNOW = { on: false, raf: 0, last: 0, w: 0, h: 0, flakes: [], bits: [], areas: [], depth: new Map(), looked: 0, grown: 0, fell: 0, mouse: null, held: null, blow: null, pace: 0, frames: 0, late: 0, smooth: 0, wait: 4 };
 
 const snowWinter = (d) => [11, 0, 1].includes(d.getMonth());
 const snowWanted = (cfg, now = new Date()) => cfg.snow === "always" || (cfg.snow !== "off" && snowWinter(now));
@@ -124,7 +124,8 @@ function snowSpot(key, box, room) {
   const old = SNOW.depth.get(key);
   // (Another size: what was swept off stays swept off, at the same part of it.)
   const left = (i) => { const j = Math.round(i / (n - 1) * (old.h.length - 1)); return old.full[j] > 0.1 ? old.h[j] / old.full[j] : 1; };
-  const pile = { h: full.map((f, i) => Math.min(room[i], f * (old ? left(i) : 0.75))), full, room };
+  // (Nothing lies there as GD Quiet opens. A tab opened later has what fell since.)
+  const pile = { h: full.map((f, i) => Math.min(room[i], old ? f * left(i) : Math.min(f, SNOW.fell))), full, room };
   SNOW.depth.set(key, pile);
   const canvas = document.createElement("canvas"), dpr = Math.min(2, window.devicePixelRatio || 1) * uiZoom(), top = SNOW_HEAP + 2;
   canvas.width = Math.ceil(box.w * dpr);
@@ -387,6 +388,7 @@ function snowOff(spot, a, way, snow, speed) {
 function snowGrow(now) {
   const s = SNOW.grown ? Math.min(2, (now - SNOW.grown) / 1000) : 0;
   SNOW.grown = now;
+  SNOW.fell += SNOW_HIGH / SNOW_FULL_S * s;
   SNOW.areas.forEach((a) => a.spots.forEach((spot) => {
     const { h, full } = spot.pile;
     if (h.every((v, i) => Math.abs(v - full[i]) < 0.02)) return;
@@ -404,7 +406,7 @@ function snowSweep(e) {
   if (SNOW.held && Math.hypot(e.clientX - SNOW.held.x, e.clientY - SNOW.held.y) > 7) snowLetGo();   // (selecting text, say)
   if (SNOW.blow && e.buttons === 0) snowBlowEnd();   // (let go of where the page couldn't see it)
   if (!SNOW.on || !SNOW.areas.length || !document.hasFocus()) return;
-  const dx = e.clientX - from.x, dy = e.clientY - from.y, steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 6));
+  const dx = e.clientX - from.x, dy = e.clientY - from.y, steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 3));
   if (SNOW.blow) {
     SNOW.blow.x = e.clientX;
     SNOW.blow.y = e.clientY;
@@ -420,7 +422,7 @@ function snowSweep(e) {
       for (let n = 1; n <= steps; n++) {
         const mx = (from.x + dx * n / steps - at.left) / a.k - spot.x, my = (from.y + dy * n / steps - at.top) / a.k - spot.y;
         const high = spot.pile.h[Math.max(0, Math.min(spot.pile.h.length - 1, Math.round(mx / spot.w * (spot.pile.h.length - 1))))];
-        if (my < -high - 9 || my > 9 || mx < -SNOW_REACH || mx > spot.w + SNOW_REACH) continue;
+        if (my < -high - 2 || my > 3 || mx < -SNOW_REACH || mx > spot.w + SNOW_REACH) continue;
         const did = snowPush(spot, mx, Math.abs(dx) < 0.5 ? 0 : Math.sign(dx));
         moved += did.moved;
         off[-1] += did.left;
@@ -454,7 +456,7 @@ function snowPush(spot, mx, way) {
   for (let i = Math.max(0, Math.floor((mx - SNOW_REACH) / step)); i <= Math.min(last, Math.ceil((mx + SNOW_REACH) / step)); i++) {
     const near = 1 - Math.abs(i * step - mx) / SNOW_REACH;
     if (near <= 0) continue;
-    const goes = h[i] * Math.min(1, near * 1.8);
+    const goes = h[i] * Math.min(1, near * 2.2);
     h[i] -= goes;
     got += goes;
   }
@@ -519,7 +521,7 @@ function snowBlowStart() {
   const { x, y } = SNOW.held;
   snowLetGo();
   if (!SNOW.on || !SNOW.areas.length) return;
-  SNOW.blow = { x, y, way: x > SNOW.w * 0.62 ? -1 : 1, since: performance.now(), eaten: 0, due: 0 };
+  SNOW.blow = { x, y, way: x > SNOW.w * 0.62 ? -1 : 1, since: performance.now(), eaten: 0 };
   document.documentElement.classList.add("snow-blowing");   // (no arrow, and no text gets selected)
   const picked = window.getSelection && window.getSelection();
   if (picked) picked.removeAllRanges();
@@ -575,16 +577,16 @@ function snowBlower(ctx, dt, t, top, spots) {
       }
     });
   });
-  // ...and out of the chute, with plenty of its own.
-  b.due = Math.min(12, b.due + dt * (75 + Math.min(120, b.eaten)));
-  const extra = Math.min(b.eaten, 200 * dt);
-  b.eaten -= extra;
-  const n = Math.floor(b.due);
-  b.due -= n;
-  for (let i = 0; i < n; i++) {
-    const fast = 0.75 + Math.random() * 0.5;
-    snowBit(x + b.way * 15 * size, y - 25 * size, b.way * 235 * fast + (Math.random() - 0.5) * 30, -185 * fast + (Math.random() - 0.5) * 40, 1.9 + extra / n);
-    if (Math.random() < 0.35) snowBit(x + b.way * 15 * size, y - 25 * size, b.way * 190 * Math.random(), -120 * Math.random(), 0);
+  // ...and that much comes out of the chute, no more. (Not for a flake or two: standing still, it's quiet.)
+  b.full = b.eaten > (b.full ? 0.3 : 8);
+  const out = Math.min(b.eaten, Math.max(90, b.eaten * 3) * dt), n = Math.min(Math.ceil(out / 1.6), SNOW_BITS - SNOW.bits.length);
+  if (b.full && n > 0) {
+    b.eaten -= out;
+    for (let i = 0; i < n; i++) {
+      const fast = 0.75 + Math.random() * 0.5;
+      snowBit(x + b.way * 15 * size, y - 25 * size, b.way * 235 * fast + (Math.random() - 0.5) * 30, -185 * fast + (Math.random() - 0.5) * 40, out / n);
+    }
+    if (Math.random() < 0.5) snowBit(x + b.way * 15 * size, y - 25 * size, b.way * 190 * Math.random(), -120 * Math.random(), 0);
   }
   ctx.save();
   ctx.translate(x + Math.sin(t * 71) * 0.5, y + Math.sin(t * 89) * 0.6);
@@ -667,7 +669,8 @@ function snowRender(cfg) {
   SNOW.on = on;
   $("snow").hidden = !on;
   if (!on) { snowClear(); SNOW.bits = []; snowBlowEnd(); return; }
-  Object.assign(SNOW, { pace: 0, frames: 0, late: 0, smooth: 0, wait: 4 });
+  Object.assign(SNOW, { pace: 0, frames: 0, late: 0, smooth: 0, wait: 4, fell: 0, grown: 0 });
+  SNOW.depth.clear();
   setTimeout(() => { snowSize(); snowLook(true); snowStart(); }, 0);
 }
 
@@ -680,5 +683,5 @@ function snowBind() {
   window.addEventListener("focus", snowStart);
   document.addEventListener("visibilitychange", snowStart);
   // (Holding still, it's only laid out again when the page changes.)
-  setInterval(() => { if (SNOW.on && !pageHidden()) { if (!SNOW.raf) snowLook(false); snowStart(); } }, 1000);
+  setInterval(() => { if (SNOW.on && !pageHidden()) { if (!SNOW.raf) snowLook(false); if (snowStill.matches && document.hasFocus()) snowGrow(performance.now()); snowStart(); } }, 1000);
 }

@@ -52,9 +52,11 @@ class SnowTests(unittest.TestCase):
         self.assertGreater(room["beside"], 20)
         self.assertLessEqual(room["walls"], 1.11)
         sweep = saw["sweep"]
+        self.assertEqual(sweep["opened"], 0, "nothing lies there yet as GD Quiet opens")
         self.assertGreater(sweep["start"][0], 5)
         self.assertLess(sweep["swept"][0], 1.5)
-        self.assertGreater(sweep["moved"], 20)
+        self.assertGreater(sweep["moved"], 10)
+        self.assertTrue(sweep["near"], "12 px from the mouse, it stays")
         self.assertAlmostEqual(sweep["swept"][1], sweep["start"][1], places=3, msg="only where the mouse was")
         self.assertEqual((sweep["ahead"], sweep["kept"]), (True, True), "it's pushed ahead, not gone")
         self.assertLess(sweep["resized"][0], sweep["resized"][1], "a wider window: still swept in the same place")
@@ -70,6 +72,7 @@ class SnowTests(unittest.TestCase):
         self.assertEqual(saw["away"], [True, True, True], "only while GD Quiet is the window you're in")
         self.assertEqual(saw["seen"], [[40, 20], [90, 10], None])
         self.assertEqual(saw["pace"], [2, 2, 1, 0, 1, 1, 0, 0])
+        self.assertEqual(saw["blown"], [True, True, 0], "it only throws the snow it picked up")
         self.assertEqual(saw["through"], [True, True], "clicks go through it")
 
 

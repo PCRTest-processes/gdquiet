@@ -18,12 +18,11 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "8.9.9"
+APP_VERSION = "9.0.0"
 PATCH_NOTES = """
-- Snow: it falls behind GD Quiet's panels and piles up on top of them. Push it along with your mouse, off the end and onto what's below. It slowly comes back
-- There's something hidden in the snow: hold your mouse button down on an empty spot
-- It's there in winter (December to February). Set it to Always or Off in Settings, under Look, or type snow in the Console
-- It only moves while you're in GD Quiet, never while you play, and it holds still if you've turned motion off
+- No more snow piled up when you open GD Quiet: it builds up while you're in it
+- The snow blower only throws the snow it picks up. With nothing in its way, it has nothing to throw
+- Your mouse only pushes the snow it touches. Before, it pushed snow from too far away
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their
