@@ -67,6 +67,11 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "Content-Type: application/json
   GitHub" > Run workflow, typing the same arguments (`.github/workflows/release_from_github.yml`;
   it pushes the tags with the `RELEASE_PUSH_TOKEN` secret, since GitHub's own token starts no
   build). `gh workflow run release_from_github.yml -f what="stable X.Y.Z addon all"`.
+- Tests: before a push, `python scripts/test_all.py` runs all of them on this PC two ways at the same time (together in one
+  process on Python 3.14 with the version and made-up sign-in settings written in, as GitHub does; and each file on its own
+  on 3.12). On GitHub they all run once for each commit (`tests.yml`): `release.py` waits for that run, and the build only
+  runs `BUILD_TESTS` (`scripts/full_run.py`: what depends on what it writes into the code). A commit without a passed run
+  still gets all of them there.
 - Never make a feature that would directly violate Pointercrate's or AREDL's
   record submission rules. If I ask for something that would, tell me directly
   before proceeding.

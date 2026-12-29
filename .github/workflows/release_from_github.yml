@@ -3,7 +3,8 @@ name: Release from GitHub
 # scripts/release.py on GitHub's machine, so a release needs no PC switched on: Actions >
 # Release from GitHub > Run workflow, and type what you'd give release.py ("stable 8.5.7",
 # "addon all", "stable 8.5.7 addon all", "addon lights 1.0.1"). It does what it does on a
-# PC: checks the versions, runs the tests, pushes the tags and waits for the builds.
+# PC: checks the versions, waits for this commit's test run (tests.yml), pushes the tags and
+# waits for the builds.
 #
 # The tags are pushed with RELEASE_PUSH_TOKEN, a personal access token (this repository,
 # Contents: read and write): a push made with GitHub's own token starts no workflow, so
@@ -16,7 +17,7 @@ on:
         required: true
         type: string
       dry_run:
-        description: Only the checks and the tests (nothing is pushed)
+        description: Only the checks (the tests too, or waiting for them; nothing is pushed)
         type: boolean
         default: false
 

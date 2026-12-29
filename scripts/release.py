@@ -18,8 +18,10 @@ released when it changes (its addon.json version bumped).
    app/updater.py says and each add-on's what its addon.json says, no tag exists yet, the
    patch notes aren't still the last version's, and the working tree is clean. Shows what the
    stable version's post says under "Additional information" (addinfo.md).
-2. Runs the tests the way the release build does (the version written in first, from a
-   copy of the committed files, with the page tests' jsdom if it's installed).
+2. Waits for the full test run of this commit on GitHub (every push to main starts one). If
+   there is none (it isn't pushed yet, or only .md files changed), it runs them all here, the
+   way the release build does: the version written in first, from a copy of the committed
+   files, with the page tests' jsdom if it's installed.
 3. Tags and pushes (main too) and waits for the builds: the stable version first, so new
    add-ons are tested on it. Add-on tags are pushed one at a time (GitHub starts no build
    for a push of more than three tags). Several add-ons share one Discord post and one
@@ -45,13 +47,15 @@ import urllib.request
 from pathlib import Path
 
 import addinfo
+import full_run
 
 ROOT = Path(__file__).resolve().parent.parent
-REPO = "PCRTest-processes/gdquiet"
+REPO = full_run.REPO
 HELPER = "https://gdquiet-api.plugtopower.com"
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 BUILD_WAIT_S = 45 * 60
+TESTS_WAIT_S = 35 * 60   # (tests.yml stops itself after 30 minutes)
 
 
 class ReleaseError(RuntimeError):
@@ -184,7 +188,37 @@ def unreleased_addons() -> list[tuple[str, str]]:
     return out
 
 
-# ---- tests, the way the release build runs them ----
+# ---- the tests: GitHub's full run of this commit, or all of them here ----
+
+def passed_on_github() -> bool:
+    """Did all the tests pass on GitHub for exactly this commit? Waits for a run that's still
+    going. False: there's no such run, so they run here. A failed one stops the release."""
+    commit = run("git", "rev-parse", "HEAD").strip()
+    if not run("git", "branch", "-r", "--contains", commit).strip():
+        return False   # not pushed yet
+    deadline, none_until = time.monotonic() + TESTS_WAIT_S, time.monotonic() + 60   # (just pushed: it can take a moment to start)
+    told = False
+    while time.monotonic() < deadline:
+        try:
+            state, run_id = full_run.look(commit)
+        except (OSError, ValueError) as exc:
+            state, run_id = "", ""
+            if time.monotonic() >= none_until:
+                say(f"  couldn't ask GitHub about its test run: {exc}")
+        if state == "passed":
+            say(f"  all the tests passed on GitHub for this commit (run {run_id})")
+            return True
+        if state == "failed":
+            raise ReleaseError(f"The tests failed on GitHub for this commit: gh run view {run_id} --log-failed")
+        if not state and time.monotonic() >= none_until:
+            return False
+        if state == "running" and not told:
+            say(f"  waiting for GitHub's test run of this commit (run {run_id})")
+            told = True
+        time.sleep(15)
+    return False
+
+
 
 def run_tests(version: str) -> None:
     folder = Path(tempfile.mkdtemp(prefix="gdq-release-"))
@@ -333,8 +367,10 @@ def main(argv: list[str]) -> int:
         check_repo(stable, addons)
         if stable:
             show_more_info(stable, addons)
-        say("Running the tests the way the release build does...")
-        run_tests(stable or app_version())
+        say("Checking the tests...")
+        if not passed_on_github():
+            say("No full test run of this commit on GitHub: running them all here, the way the release build does...")
+            run_tests(stable or app_version())
         if dry:
             say("Dry run: everything's ready, nothing was pushed.")
             return 0

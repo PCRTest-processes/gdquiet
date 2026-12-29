@@ -1,7 +1,8 @@
 name: Tests
 
 # Runs the tests on every push to main and on pull requests, so a problem shows up
-# when it's made, not when the next release is built (the release runs them too).
+# when it's made, not when the next release is built. A release waits for this run instead of
+# running them all again (scripts/full_run.py).
 on:
   push:
     branches: [main]
