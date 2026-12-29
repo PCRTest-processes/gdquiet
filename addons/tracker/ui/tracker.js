@@ -55,7 +55,8 @@ function trkGoogle(t) {
   if (!t.configured) {
     box.append(hrEl("span", "Google sign-in isn't set up in this version of GD Quiet yet.", "sub-desc"));
   } else if (t.signing_in) {
-    box.append(hrEl("span", "Finish signing in on Google's page (it opened in your browser).", "sub-desc"),
+    box.append(hrEl("span", t.picking ? "Pick your sheet on Google's page (it opened in your browser)."
+      : "Finish signing in on Google's page (it opened in your browser).", "sub-desc"),
       hrButton("Cancel", "btn ghost sm", () => trkCall("cancel_sign_in")));
   } else if (t.connected) {
     const row = trkRow();
@@ -63,7 +64,7 @@ function trkGoogle(t) {
       hrButton("Disconnect", "btn ghost sm", () => trkCall("disconnect")));
     box.append(row);
   } else {
-    box.append(hrEl("span", "GD Quiet asks Google for permission to edit your spreadsheets, so it can fill in your levels.", "sub-desc"),
+    box.append(hrEl("span", "GD Quiet only asks Google for the sheets it makes or you pick, so it can fill in your levels.", "sub-desc"),
       hrButton("Connect Google", "btn primary sm", () => trkCall("connect")));
   }
 }
@@ -75,6 +76,12 @@ function trkSheet(t) {
   box.classList.toggle("off", !t.connected);
   if (!t.connected) {
     box.append(hrEl("span", "Connect Google first.", "sub-desc"));
+    if (t.sheet.id) {   // (kept from before: Google's page shows just that one to pick)
+      const kept = trkRow();
+      kept.append(trkName([t.sheet.title, t.sheet.tab].filter(Boolean).join(" › "), "trk-sheet-name"),
+        hrButton("Use a different sheet", "btn ghost sm", () => trkCall("forget_sheet")));
+      box.append(kept);
+    }
     return;
   }
   if (t.sheet.id) {
@@ -108,7 +115,7 @@ function trkSheet(t) {
   use.disabled = !!t.busy;
   const own = trkRow();
   own.append(link, use);
-  box.append(made, hrEl("span", "Or connect a sheet you already have (it needs a \"Level\" column in its first row):", "sub-desc"), own);
+  box.append(made, hrEl("span", "Or connect a sheet you already have (it needs a \"Level\" column in its first row). Paste its link, or leave this empty, and pick it on Google's page:", "sub-desc"), own);
 }
 
 function trkSync(t) {
@@ -135,7 +142,7 @@ function trkRender(t) {
   trkHero(t);
   // (The steps are only made again when one of these changes: a name being typed stays.)
   const steps = $("trk-google");
-  const sig = JSON.stringify([t.configured, t.connected, t.signing_in, t.sheet, t.tabs, t.busy]);
+  const sig = JSON.stringify([t.configured, t.connected, t.signing_in, t.picking, t.sheet, t.tabs, t.busy]);
   if (steps.dataset.sig !== sig) {
     steps.dataset.sig = sig;
     trkGoogle(t);
@@ -234,7 +241,7 @@ function trkHero(t) {
   $("trk-hero-k").toggleAttribute("data-no-i18n", Boolean(t.sheet.title));   // (a sheet's name stays as it is)
   addonText("trk-hero-k", t.sheet.title ? `Google Sheets · ${t.sheet.title}` : "Your levels in Google Sheets");
   addonText("trk-hero-big", !t.configured ? "Google sign-in isn't set up in this version yet"
-    : !t.connected ? "Connect Google to start your sheet"
+    : !t.connected ? (t.sheet.id ? "Connect Google again to go on with your sheet" : "Connect Google to start your sheet")
       : !t.sheet.id ? "Pick a sheet for your levels"
         : t.busy ? `${t.busy}...`
           : !t.enabled ? "Your sheet is ready: turn on Keep my sheet updated"

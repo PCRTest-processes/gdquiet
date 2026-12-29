@@ -198,6 +198,7 @@ class AddonCase(unittest.TestCase):
     def connect(self, **cfg: Any) -> FakeGoogle:
         """Signed in, with a sheet: the stand-in Google it now talks to."""
         google = FakeGoogle()
+        self.app.cfg["tracker_google_scope"] = trk_tracker.FILES
         self.app._set_secret("google_refresh_enc", google.refresh_token)
         self.part._google = google
         with self.app.cfg_lock:
@@ -272,12 +273,16 @@ class AddonTests(AddonCase):
         for inside in ("sync", "levels", "sync_by_itself", "close", "_client"):
             self.assertNotIn(inside, self.part.PAGE_METHODS)
 
-    def test_the_sign_in_stays_on_this_pc(self) -> None:
-        self.assertIn("google_refresh_enc", backup.THIS_PC_KEYS)
-        self.assertIn("google_refresh_enc", backup.CLOUD_LEAVE_OUT)
-        addons.reset()
-        self.assertIn("google_refresh_enc", backup.THIS_PC_KEYS, "without the add-on too: it's still in the settings")
-        self.assertIn("google_refresh_enc", backup.CLOUD_LEAVE_OUT)
+    def test_the_sign_in_and_which_sheet_it_is_stay_on_this_pc(self) -> None:
+        """The privacy page says so: nothing about your sheets is sent to GD Quiet's developer."""
+        self.connect()
+        for _with_and_without_the_addon in range(2):
+            self.assertLessEqual(set(trk_tracker._ITS_SHEET), set(backup.THIS_PC_KEYS))
+            for sent in (backup.cloud_settings(self.app.cfg), backup.shareable_config(self.app.cfg)):
+                self.assertNotIn("s" * 44, json.dumps(sent))
+                self.assertNotIn("My levels", json.dumps(sent))
+            addons.reset()
+        self.assertNotIn("s" * 44, self.app.get_diagnostics())
 
     def test_a_reset_keeps_the_sheet_and_puts_the_choices_back(self) -> None:
         self.connect(tracker_add="demons", tracker_fill_best=False, tracker_memory={"id:14": {"attempts": 5}}, tracker_last_sync=5.0)
@@ -290,6 +295,27 @@ class AddonTests(AddonCase):
 
 
 class SignInTests(AddonCase):
+    def test_a_sign_in_for_every_spreadsheet_isnt_used_again(self) -> None:
+        """Up to 1.0.0 it could open all of them: given back, and the sheet stays set for connecting again."""
+        for drive in ("", "drive-token"):
+            with self.subTest(drive=drive), patch.object(ss, "revoke") as revoke:
+                self.connect(tracker_google_scope="")
+                self.app._set_secret("svb_drive_refresh_enc", drive)
+                part = trk_tracker.Tracker(self.app)
+                self.addCleanup(part.close)
+                t = part.state()
+                self.assertEqual((t["connected"], t["sheet"]["id"]), (False, "s" * 44))
+                self.assertIn("Connect Google again", t["status"])
+                self.assertEqual(self.app._secret("google_refresh_enc"), "")
+                # (Google may take back Save backup's Google Drive with it.)
+                self.assertEqual(wait_for(lambda: revoke.called, 0.3 if drive else 5), not drive)
+        self.connect()
+        with patch.object(ss, "revoke") as revoke:
+            part = trk_tracker.Tracker(self.app)
+            self.addCleanup(part.close)
+            self.assertTrue(part.state()["connected"], "the new kind stays")
+            self.assertFalse(revoke.called)
+
     def signed_in(self) -> None:
         with patch.object(ss, "sign_in", return_value="r"):
             self.part.connect()
@@ -306,8 +332,14 @@ class SignInTests(AddonCase):
         with patch.object(ss, "revoke"):
             self.part.disconnect()
         self.assertFalse(self.app.cfg["tracker_enabled"])
-        self.signed_in()
+        info = {"title": "My levels", "tabs": [{"id": 0, "title": "Notes"}, {"id": 1, "title": "Sam"}]}
+        with patch.object(ss, "pick", return_value=("r2", "s" * 44)) as pick, patch.object(ss.Google, "sheet_info", return_value=info):
+            self.part.connect()
+            self.idle()
+        self.assertEqual(pick.call_args.args[2], "s" * 44, "Google's page shows just the sheet it had")
         self.assertTrue(self.app.cfg["tracker_enabled"])
+        self.assertEqual((self.app._secret("google_refresh_enc"), self.app.cfg["tracker_tab"]), ("r2", "Sam"))
+        self.assertEqual(self.app.cfg["tracker_google_scope"], trk_tracker.FILES)
         self.assertIn("keeps your sheet updated again", self.part.status)
 
     def test_disconnect_forgets_and_revokes(self) -> None:
@@ -368,6 +400,30 @@ class SignInTests(AddonCase):
         self.assertTrue(asked[0]["code_verifier"])
         self.assertTrue(wait_for(lambda: pages))
         self.assertIn("Almost done", pages[0])
+        self.assertEqual(ss.SCOPE, "https://www.googleapis.com/auth/drive.file", "only the sheets it makes or you pick")
+
+    def test_picking_a_sheet_on_googles_page(self) -> None:
+        import urllib.parse
+        import urllib.request
+
+        asked: list[dict[str, str]] = []
+        answer = {"code": "c0de", "scope": ss.SCOPE, "picked_file_ids": "p" * 44}
+
+        def browser(url: str) -> None:
+            query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+            asked.append(query)
+            back = urllib.parse.urlencode({**answer, "state": query["state"]})
+            threading.Thread(target=lambda: urllib.request.urlopen(f"{query['redirect_uri']}/?{back}", timeout=5).read(), daemon=True).start()
+
+        with patch.object(ss, "client_settings", return_value=("client", "secret")), \
+                patch.object(ss, "_form_post", return_value={"refresh_token": "lasting", "scope": ss.SCOPE}):
+            self.assertEqual(ss.pick(browser, threading.Event(), "p" * 44), ("lasting", "p" * 44))
+            self.assertEqual(ss.pick(browser, threading.Event()), ("lasting", "p" * 44))
+            answer["picked_file_ids"] = ""
+            with self.assertRaisesRegex(ss.SheetsError, "No sheet was picked"):
+                ss.pick(browser, threading.Event())
+        self.assertEqual({(q["scope"], q["prompt"], q["trigger_onepick"]) for q in asked}, {(ss.SCOPE, "consent", "true")})
+        self.assertEqual([(q.get("file_ids"), q.get("mimetypes")) for q in asked[:2]], [("p" * 44, None), (None, ss.SHEET_TYPE)])
 
 
 class SheetTests(AddonCase):
@@ -400,6 +456,45 @@ class SheetTests(AddonCase):
             self.part.pick_tab("Notes")
             self.idle()
             self.assertEqual(self.app.cfg["tracker_tab"], "Notes", "the one you picked, whatever its first row says")
+
+    def test_one_it_cant_open_yet_is_picked_on_googles_page(self) -> None:
+        self.connect(tracker_sheet_id="", tracker_sheet_title="", tracker_tab="", tracker_enabled=False)
+        info = {"title": "Our list", "tabs": [{"id": 1, "title": "Sam"}]}
+        allowed: list[str] = []
+
+        def sheet_info(_google: Any, sheet_id: str) -> dict[str, Any]:
+            if sheet_id not in allowed:
+                raise ss.SheetsError("no", 404)
+            return info
+
+        def pick(_open: Any, cancel: threading.Event, sheet_id: str = "") -> tuple[str, str]:
+            t = self.part.state()
+            shown.append((sheet_id, t["picking"], t["signing_in"]))
+            if cancel.is_set() or not go:
+                raise ss.SheetsError("Sign-in cancelled.")
+            allowed.append("t" * 44)
+            return go[0], "t" * 44
+
+        shown: list[Any] = []
+        go: list[str] = []
+        with patch.object(ss.Google, "sheet_info", sheet_info), patch.object(ss.Google, "values", return_value=[THEIR_HEADER]), \
+                patch.object(ss, "pick", side_effect=pick):
+            self.part.use_sheet("https://docs.google.com/spreadsheets/d/" + "t" * 44 + "/edit")
+            self.idle()
+            self.assertEqual((self.part.status, self.app.cfg["tracker_sheet_id"]), ("Sign-in cancelled.", ""))
+            self.assertTrue(self.part.state()["connected"], "still signed in")
+            go.append("newer")
+            self.part.use_sheet("t" * 44)
+            self.idle()
+            self.assertEqual((self.app.cfg["tracker_sheet_id"], self.app._secret("google_refresh_enc")), ("t" * 44, "newer"))
+            self.part.use_sheet("t" * 44)   # (it can open it now: no page)
+            self.idle()
+            go[0] = ""                      # (no new sign-in came along: the one here stays)
+            self.part.use_sheet("")
+            self.idle()
+        self.assertEqual(shown, [("t" * 44, True, True), ("t" * 44, True, True), ("", True, True)])
+        self.assertEqual((self.part.state()["picking"], self.part.state()["signing_in"]), (False, False))
+        self.assertEqual(self.app._secret("google_refresh_enc"), "newer")
 
     def test_a_different_sheet_and_opening_it(self) -> None:
         self.connect()

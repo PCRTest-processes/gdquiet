@@ -12,7 +12,7 @@
   "reviewed": true,
   "tested": true
  },
- "version": "1.5.1",
+ "version": "1.5.2",
  "entry": "svb_backup",
  "tab": {
   "page": "savebackup",
@@ -27,7 +27,6 @@
   "savebackup.js"
  ],
  "notes": [
-  "The list of backups is up to date right after you restore one",
-  "Not beta any more: backing up, restoring, filling in and cleaning up were tried with a real save in the real game"
+  "Disconnecting Google Drive leaves the Tracker add-on's Google sign-in alone"
  ]
 }

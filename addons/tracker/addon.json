@@ -12,7 +12,7 @@
   "reviewed": true,
   "tested": true
  },
- "version": "1.0.0",
+ "version": "1.0.1",
  "entry": "trk_tracker",
  "tab": {
   "page": "tracker",
@@ -27,6 +27,8 @@
   "tracker.js"
  ],
  "notes": [
-  "The Tracker tab, now an add-on: a sheet you connected before carries on as it was"
+  "It asks Google for less: only the sheets it makes or you pick, never all your spreadsheets",
+  "Connected before? Press Connect Google once more and pick your sheet on Google's page",
+  "Which sheet you use stays on your PC: it isn't in the online backup of your settings any more"
  ]
 }

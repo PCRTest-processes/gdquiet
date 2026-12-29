@@ -29,7 +29,7 @@ RESET_KEEPS_KEYS = (
     "heart_online_id", "heart_online_key_enc", "google_refresh_enc", "pulsoid_token_enc",
     "obs_ws_password_enc", "heart_widget_url_enc", "heart_widget_host", "heart_ble_address", "heart_ble_name",
     # (The Tracker add-on's, named here too: they're kept while the add-on isn't there yet.)
-    "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
+    "tracker_google_scope", "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
     "stats_install_id", "rules_webhook_enc", "deck_token",
     # Your own things, not settings: goals, practice parts, categories, start positions
     # checked off, and the Discord app you set up for deafening.

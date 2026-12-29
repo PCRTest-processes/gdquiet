@@ -60,7 +60,9 @@ THIS_PC_KEYS = (
     "custom_sounds",   # (the sound files themselves stay in this PC's GD Quiet folder)
     "remote_enabled", "remote_token", "remote_port",   # (the phone remote: this PC's network)
     "pulsoid_token_enc", "heart_widget_url_enc", "heart_widget_host", "rules_webhook_enc", "deck_token",
-    "google_refresh_enc", "heart_online_id", "heart_online_key_enc", "obs_ws_password_enc",
+    # The Tracker add-on's (here too, for while it isn't installed): its sign-in, and which sheet it is.
+    "google_refresh_enc", "tracker_google_scope", "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync",
+    "heart_online_id", "heart_online_key_enc", "obs_ws_password_enc",
     "stats_install_id", "recording_output_id", "recording_output_renamed", "recording_output_history",
     "routed_apps_history", "start_with_windows", "heart_ble_address", "heart_ble_name",
     "discord_app_id", "discord_app_secret_enc", "discord_app_tokens_enc", "discord_deafen_mode",

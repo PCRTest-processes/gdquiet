@@ -2,7 +2,10 @@
 
 It was a tab of GD Quiet itself up to 8.7.3, and its settings kept their names: a sheet connected
 there carries on here. The start position a level's StartPOS best comes from (sp_best_start) is
-noted by GD Quiet itself, whether this add-on is there or not."""
+noted by GD Quiet itself, whether this add-on is there or not.
+
+1.0.1: it asks Google only for the sheets it makes or you pick, not for all of them any more. A
+sign-in from before (without tracker_google_scope) isn't used again: you connect once more."""
 
 from __future__ import annotations
 
@@ -23,6 +26,7 @@ FILLS = ("best", "startpos", "attempts", "difficulty")
 DEFAULTS = {
     "tracker_enabled": False,
     "google_refresh_enc": "",       # the Google sign-in, encrypted to this Windows account (DPAPI)
+    "tracker_google_scope": "",     # what that sign-in may do: FILES, or "" for one from before 1.0.1
     "tracker_sheet_id": "",
     "tracker_sheet_title": "",
     "tracker_tab": "",
@@ -36,10 +40,12 @@ DEFAULTS = {
     "tracker_last_sync": 0.0,
 }
 CHOICES = {"tracker_add": ADD, "tracker_when": WHEN}
-_ITS_SHEET = ("google_refresh_enc", "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory", "tracker_last_sync")
+FILES = "files"   # (only the sheets it made or you picked)
+_ITS_SHEET = ("google_refresh_enc", "tracker_google_scope", "tracker_sheet_id", "tracker_sheet_title", "tracker_tab", "tracker_memory",
+              "tracker_last_sync")
 PAGE_NEVER_SETS = _ITS_SHEET
 RESET_KEEPS = _ITS_SHEET
-THIS_PC_KEYS = ("google_refresh_enc",)
+THIS_PC_KEYS = _ITS_SHEET   # (which sheet it is never leaves this PC either: not in the online backup of your settings)
 RULE_ACTIONS = {"sync_tracker": ("Sync my Tracker sheet", [])}
 
 
@@ -66,11 +72,14 @@ class Tracker:
         self.tabs: list[str] = []
         self._signing_in: threading.Event | None = None
         self._google: sheets.Google | None = None
+        self.picking = False                 # ... to pick a sheet on Google's page
+        self._ready = False                  # the last sheet connected is in use
         self._synced_sig = ""
         self._failed_sig = ""
         self._retry_at = 0.0
         self._out_since: float | None = None
         self._last_auto: float | None = None
+        self._leave_old_sign_in()
         self._stop = threading.Event()
         threading.Thread(target=self._loop, daemon=True, name="GDQuiet-Tracker").start()
 
@@ -144,28 +153,72 @@ class Tracker:
             self._google = sheets.Google(refresh)
         return self._google
 
+    def _leave_old_sign_in(self) -> None:
+        """A sign-in from before 1.0.1 could open every spreadsheet: given back, never used again."""
+        with self.app.cfg_lock:
+            old = bool(self.app.cfg.get("google_refresh_enc")) and self.app.cfg.get("tracker_google_scope") != FILES
+        if not old:
+            return
+        self._sign_out()
+        self.status = "Connect Google again: GD Quiet only asks for the sheets it makes or you pick now."
+        log().info("Tracker: the old Google sign-in was given back")
+
+    def _sign_out(self) -> None:
+        refresh = self.app._secret("google_refresh_enc")
+        with self.app.cfg_lock:
+            self.app.cfg["tracker_google_scope"] = ""
+        self.app._set_secret("google_refresh_enc", "")
+        self._google = None
+        # Google may take back everything GD Quiet was allowed at once: not while Save backup's
+        # Google Drive (the same Google client) is still connected.
+        if refresh and not self.app._secret("svb_drive_refresh_enc"):
+            threading.Thread(target=sheets.revoke, args=(refresh,), daemon=True, name="GDQuiet-TrackerSignOut").start()
+
+    def _keep(self, refresh: str) -> None:
+        """The sign-in Google sent. (Picking another sheet may come without a new one: the one here can open it.)"""
+        if refresh:
+            with self.app.cfg_lock:
+                self.app.cfg["tracker_google_scope"] = FILES
+            self.app._set_secret("google_refresh_enc", refresh)
+            self._google = None
+        elif not self._connected():
+            raise sheets.SheetsError("Google didn't send a sign-in that lasts. Try again.")
+
+    def _pick(self, sheet_id: str) -> str:
+        """Google's page to pick a sheet on, waited for (Cancel works). The one picked."""
+        cancel = self._signing_in = threading.Event()
+        self.picking = True
+        try:
+            refresh, picked = sheets.pick(webbrowser.open, cancel, sheet_id)
+            self._keep(refresh)
+            return picked
+        finally:
+            self.picking = False
+            self._signing_in = None
+
     def connect(self) -> dict[str, Any]:
         if self._signing_in is not None:
             return self.state()
+        with self.app.cfg_lock:
+            # A sheet from before you disconnected is still set: on again with it. Google is asked for
+            # just that one, so you pick it there.
+            sheet_id = str(self.app.cfg.get("tracker_sheet_id") or "")
+            tab = str(self.app.cfg.get("tracker_tab") or "")
+        if sheet_id:
+            def back() -> str:
+                picked = self._pick(sheet_id)
+                log().info("Tracker: connected to Google")
+                said = self._use_picked(picked, tab)
+                return "Connected to Google. GD Quiet keeps your sheet updated again." if picked == sheet_id and self._ready else said
+            return self._background("Connecting the sheet", back)
         cancel = threading.Event()
         self._signing_in = cancel
         self.status = "Finish signing in on Google's page (it opened in your browser)."
 
         def run() -> None:
             try:
-                refresh = sheets.sign_in(webbrowser.open, cancel)
-                self.app._set_secret("google_refresh_enc", refresh)
-                self._google = None
-                with self.app.cfg_lock:
-                    # A sheet from before you disconnected is still set: on again with it.
-                    again = bool(self.app.cfg.get("tracker_sheet_id"))
-                    if again:
-                        self.app.cfg["tracker_enabled"] = True
-                if again:
-                    self.app._save_cfg()
-                    self._synced_sig = ""
-                self.status = ("Connected to Google. GD Quiet keeps your sheet updated again." if again else
-                               "Connected to Google. Now make a sheet or connect one you have.")
+                self._keep(sheets.sign_in(webbrowser.open, cancel))
+                self.status = "Connected to Google. Now make a sheet or connect one you have."
                 log().info("Tracker: connected to Google")
             except sheets.SheetsError as exc:
                 self.status = str(exc)
@@ -184,11 +237,7 @@ class Tracker:
         return self.state()
 
     def disconnect(self) -> dict[str, Any]:
-        refresh = self.app._secret("google_refresh_enc")
-        self.app._set_secret("google_refresh_enc", "")
-        self._google = None
-        if refresh:
-            threading.Thread(target=sheets.revoke, args=(refresh,), daemon=True, name="GDQuiet-TrackerSignOut").start()
+        self._sign_out()
         with self.app.cfg_lock:
             self.app.cfg["tracker_enabled"] = False
         self.app._save_cfg()
@@ -239,8 +288,10 @@ class Tracker:
         return self._background("Making your sheet", work)
 
     def use_sheet(self, link: Any, tab: Any = "") -> dict[str, Any]:
-        sheet_id = sheets.parse_sheet_id(link)
-        if not sheet_id:
+        """Your own sheet: its link, or none to pick it on Google's page. One GD Quiet can't open yet
+        (it didn't make it) is picked there too, with only that one shown."""
+        sheet_id = sheets.parse_sheet_id(link) or ""
+        if not sheet_id and str(link or "").strip():
             self.status = "That doesn't look like a Google Sheets link."
             return self.state()
 
@@ -248,22 +299,36 @@ class Tracker:
             google = self._client()
             if google is None:
                 return "Connect Google first."
-            info = google.sheet_info(sheet_id)
-            tabs = [t["title"] for t in info["tabs"]]
-            self.tabs = tabs
-            chosen = tab if tab in tabs else ""
-            if not chosen:
-                # The first tab with a Level column.
-                for t in tabs:
-                    head = google.values(sheet_id, f"{sheets.a1_tab(t)}!1:1")
-                    if "name" in sheets.find_columns(head[0] if head else []):
-                        chosen = t
-                        break
-            if not chosen:
-                return "None of that sheet's tabs has a \"Level\" column in its first row. Add one, or make a new sheet."
-            self._use(sheet_id, info["title"], chosen)
-            return f"Connected \"{info['title']}\". Press Sync now to fill it in."
+            if sheet_id:
+                try:
+                    return self._use_picked(sheet_id, tab)
+                except sheets.SheetsError as exc:
+                    if exc.status not in (403, 404):
+                        raise
+            return self._use_picked(self._pick(sheet_id), tab)
         return self._background("Connecting the sheet", work)
+
+    def _use_picked(self, sheet_id: str, tab: Any = "") -> str:
+        """That sheet from now on, with `tab` or its first one with a Level column. What to say about it."""
+        self._ready = False
+        google = self._client()
+        if google is None:
+            return "Connect Google first."
+        info = google.sheet_info(sheet_id)
+        tabs = [t["title"] for t in info["tabs"]]
+        self.tabs = tabs
+        chosen = tab if tab in tabs else ""
+        if not chosen:
+            for t in tabs:
+                head = google.values(sheet_id, f"{sheets.a1_tab(t)}!1:1")
+                if "name" in sheets.find_columns(head[0] if head else []):
+                    chosen = t
+                    break
+        if not chosen:
+            return "None of that sheet's tabs has a \"Level\" column in its first row. Add one, or make a new sheet."
+        self._use(sheet_id, info["title"], chosen)
+        self._ready = True
+        return f"Connected \"{info['title']}\". Press Sync now to fill it in."
 
     def pick_tab(self, tab: Any) -> dict[str, Any]:
         with self.app.cfg_lock:
@@ -412,7 +477,7 @@ class Tracker:
             sheet_id = str(c.get("tracker_sheet_id") or "")
             state = {
                 "enabled": bool(c.get("tracker_enabled")), "configured": bool(sheets.client_settings()[0]),
-                "connected": self._connected(), "signing_in": self._signing_in is not None,
+                "connected": self._connected(), "signing_in": self._signing_in is not None, "picking": self.picking,
                 "sheet": {"id": sheet_id, "title": str(c.get("tracker_sheet_title") or ""), "tab": str(c.get("tracker_tab") or "")},
                 "tabs": list(self.tabs), "add": self._choice("tracker_add"), "when": self._choice("tracker_when"),
                 "last_sync": float(c.get("tracker_last_sync") or 0.0),

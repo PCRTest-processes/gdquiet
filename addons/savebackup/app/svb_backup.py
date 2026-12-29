@@ -872,7 +872,8 @@ class SaveBackup:
             self.app.cfg["svb_drive"] = False
         self.app._save_cfg()
         self._drive, self.drive = None, {"copies": [], "message": "Google Drive disconnected. The copies already there stay in your Drive."}
-        if refresh:
+        # (Google may take back everything GD Quiet was allowed at once: not while the Tracker add-on is connected.)
+        if refresh and not self.app._secret("google_refresh_enc"):
             threading.Thread(target=svb_drive.revoke, args=(refresh,), daemon=True, name="GDQuiet-DriveRevoke").start()
         return self.state()
 

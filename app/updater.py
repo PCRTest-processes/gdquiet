@@ -18,14 +18,16 @@ from typing import Any, Callable
 
 import online_api
 
-APP_VERSION = "9.0.3"
+APP_VERSION = "9.0.4"
 PATCH_NOTES = """
-- Snow pushed off a panel falls right as you push it. After a quick push with a lot of snow, it kept falling for seconds with none left on the panel
+- The Tracker add-on (1.0.1) asks Google for less: only the sheets it makes or you pick, never all your spreadsheets
+- Which Google Sheet you use stays on your PC: it isn't in the online backup of your settings or in a backup file any more
 """.strip()
 # What else players should know about this version, a line each ("" for nothing): under "Additional information" at the
 # bottom of its Discord post and its GitHub page. A new installer, new terms, a new tab and more are said there on their
 # own (addinfo.md, which also says how to use its other options here or leave one out).
 MORE_INFO = """
+Using the Tracker add-on? Press Connect Google once more in its tab, and pick your sheet on Google's page
 """.strip()
 GITHUB_REPO = "PCRTest-processes/gdquiet"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"

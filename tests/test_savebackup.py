@@ -451,6 +451,11 @@ class AddonTests(AddonCase):
             self.assertFalse(st["drive"]["connected"])
             self.assertIn(("POST", svb_drive.REVOKE_URL), g.calls, "GD Quiet's permission taken back")
             self.assertIs(self.app.cfg["svb_drive"], False)
+            g.calls.clear()   # With the Tracker connected, Google may sign that out with it: only forgotten here.
+            self.app._set_secret("google_refresh_enc", "the-tracker's")
+            self.app._set_secret("svb_drive_refresh_enc", "refresh-1")
+            self.assertFalse(self.part.drive_disconnect()["drive"]["connected"])
+            self.assertNotIn(("POST", svb_drive.REVOKE_URL), g.calls)
 
     def test_a_damaged_backup_isnt_restored(self) -> None:
         name = self.part.backup_now()["backups"][0]["name"]

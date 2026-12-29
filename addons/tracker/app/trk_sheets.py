@@ -1,8 +1,12 @@
 """The Tracker add-on's Google part: the sign-in, the sheets, and what to write in them.
 
-GD Quiet signs in to Google (only to edit spreadsheets), then either makes a new
-sheet from the GD Quiet template or uses one you already have, and fills in each
-level's name, best from 0, start-position best, attempts and difficulty.
+GD Quiet signs in to Google, then either makes a new sheet from the GD Quiet template
+or uses one you already have, and fills in each level's name, best from 0,
+start-position best, attempts and difficulty.
+
+What it may open: only the sheets it made itself and the ones you picked on Google's own
+page (the drive.file permission; up to 1.0.0 it asked for all your spreadsheets). So a sheet
+you already have is always picked there, also when you gave its link: pick().
 
 What it writes, and what it never touches:
   - It only writes the Level, Best from 0, StartPOS best, Attempts and Difficulty
@@ -35,7 +39,8 @@ from typing import Any, Callable
 
 from sheets_sync import client_settings
 
-SCOPE = "https://www.googleapis.com/auth/spreadsheets"
+SCOPE = "https://www.googleapis.com/auth/drive.file"
+SHEET_TYPE = "application/vnd.google-apps.spreadsheet"
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
@@ -65,11 +70,11 @@ def make_pkce_pair() -> tuple[str, str]:
     return verifier, _b64url(hashlib.sha256(verifier.encode("ascii")).digest())
 
 
-def build_auth_url(client_id: str, redirect_uri: str, challenge: str, state: str) -> str:
+def build_auth_url(client_id: str, redirect_uri: str, challenge: str, state: str, more: dict[str, str] | None = None) -> str:
     return AUTH_URL + "?" + urllib.parse.urlencode({
         "client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": SCOPE,
         "code_challenge": challenge, "code_challenge_method": "S256", "state": state,
-        "access_type": "offline", "prompt": "consent",
+        "access_type": "offline", "prompt": "consent", **(more or {}),
     })
 
 
@@ -99,13 +104,13 @@ class _Callback(BaseHTTPRequestHandler):
             self.end_headers()
             return
         # Only what this page can tell: the code still has to be traded in. It said
-        # "connected" before, even with the Sheets box unticked or a stale tab.
+        # "connected" before, even with the box unticked or a stale tab.
         if "code" not in query:
             body = "<h2>Google sign-in was cancelled.</h2><p>You can close this tab.</p>"
         elif self.state and query.get("state") != self.state:
             body = "<h2>This sign-in didn't match.</h2><p>Close this tab and try again from GD Quiet.</p>"
         elif SCOPE not in str(query.get("scope") or "").split():
-            body = ("<h2>GD Quiet needs permission to edit your spreadsheets.</h2>"
+            body = ("<h2>GD Quiet needs permission for the sheets it makes or you pick.</h2>"
                     "<p>Close this tab and sign in again from GD Quiet, ticking the box on Google's page.</p>")
         else:
             body = "<h2>Almost done.</h2><p>You can close this tab: GD Quiet finishes connecting to Google Sheets.</p>"
@@ -121,6 +126,27 @@ class _Callback(BaseHTTPRequestHandler):
 
 def sign_in(open_browser: Callable[[str], Any], cancel: threading.Event) -> str:
     """Runs Google's sign-in; returns the refresh token. Raises SheetsError."""
+    _result, tokens = _ask_google(open_browser, cancel)
+    refresh = str(tokens.get("refresh_token") or "")
+    if not refresh:
+        raise SheetsError("Google didn't send a sign-in that lasts. Try again.")
+    return refresh
+
+
+def pick(open_browser: Callable[[str], Any], cancel: threading.Event, sheet_id: str = "") -> tuple[str, str]:
+    """Google's own page to pick a spreadsheet on, which lets GD Quiet open that one: (refresh token,
+    the picked sheet's ID). `sheet_id`: the one you mean, so it's the only one shown there."""
+    result, tokens = _ask_google(open_browser, cancel, {
+        "trigger_onepick": "true", **({"file_ids": sheet_id} if sheet_id else {"mimetypes": SHEET_TYPE})})
+    picked = parse_sheet_id(str(result.get("picked_file_ids") or "").split(",")[0])
+    if not picked:
+        raise SheetsError("No sheet was picked. Try again.")
+    return str(tokens.get("refresh_token") or ""), picked
+
+
+def _ask_google(open_browser: Callable[[str], Any], cancel: threading.Event,
+                more: dict[str, str] | None = None) -> tuple[dict[str, str], dict[str, Any]]:
+    """Google's page in the browser, answered: (what it sent back, the sign-in it was traded in for)."""
     client_id, client_secret = client_settings()
     if not client_id:
         raise SheetsError("Google sign-in isn't set up in this version of GD Quiet.")
@@ -131,7 +157,7 @@ def sign_in(open_browser: Callable[[str], Any], cancel: threading.Event) -> str:
     server.timeout = 0.5
     redirect = f"http://127.0.0.1:{server.server_address[1]}"
     try:
-        open_browser(build_auth_url(client_id, redirect, challenge, state))
+        open_browser(build_auth_url(client_id, redirect, challenge, state, more))
         deadline = time.monotonic() + SIGN_IN_WAIT_S
         while not handler.result and not cancel.is_set() and time.monotonic() < deadline:
             server.handle_request()
@@ -152,11 +178,8 @@ def sign_in(open_browser: Callable[[str], Any], cancel: threading.Event) -> str:
         "grant_type": "authorization_code", "redirect_uri": redirect,
     })
     if SCOPE not in str(tokens.get("scope", "")).split():
-        raise SheetsError("GD Quiet needs permission to edit your spreadsheets. Tick the box on Google's page.")
-    refresh = str(tokens.get("refresh_token") or "")
-    if not refresh:
-        raise SheetsError("Google didn't send a sign-in that lasts. Try again.")
-    return refresh
+        raise SheetsError("GD Quiet needs permission for the sheets it makes or you pick. Tick the box on Google's page.")
+    return result, tokens
 
 
 def revoke(refresh_token: str) -> None:
@@ -204,7 +227,7 @@ class Google:
             except Exception:
                 msg = ""
             if exc.code == 404:
-                raise SheetsError("That sheet wasn't found. Check the link.", 404)
+                raise SheetsError("GD Quiet can't open that sheet. Press Use a different sheet and pick it again.", 404)
             if exc.code == 403:
                 raise SheetsError("Your Google account can't edit that sheet. Use one you own or can edit.", 403)
             if exc.code == 401:
