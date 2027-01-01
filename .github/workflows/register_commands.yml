@@ -28,7 +28,7 @@ jobs:
       COMMIT: ${{ inputs.commit }}
     steps:
       - name: Get the code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ env.COMMIT || github.sha }}
       - name: Install Node
